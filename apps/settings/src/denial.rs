@@ -325,6 +325,12 @@ pub fn at<'a>(document: &'a Value, path: &str) -> &'a Value {
     path.split('.').fold(document, |value, key| &value[key])
 }
 
+/// Whether the switch at `path` is on: `start` while the document holds no
+/// bool there.
+pub fn flag(document: &Value, path: &str, start: bool) -> bool {
+    at(document, path).as_bool().unwrap_or(start)
+}
+
 /// Puts `value` at `path`, making the objects on the way.
 pub fn put(document: &mut Value, path: &str, value: Value) {
     let target = path.split('.').fold(document, |value, key| {
@@ -1029,6 +1035,34 @@ fn paths_reach_into_the_document() {
     set_appearance(&mut document, Appearance::NoPreference);
     assert_eq!(Prefs::of(&document).appearance, Appearance::NoPreference);
     assert_eq!(at(&document, "appearance.glass.appearance"), "light");
+}
+
+#[cfg(test)]
+#[test]
+fn the_phone_screen_stays_on_unless_turned_off() {
+    let path = "power.phoneScreenWithMonitor";
+    let mut document = json!({
+        "power": {"idleDpmsEnabled": true, "screenOffLockDelaySeconds": 5},
+        "layout": {"windowLayout": "dwindle"},
+    });
+    assert!(flag(&document, path, true));
+    put(&mut document, path, json!("off"));
+    assert!(flag(&document, path, true));
+    put(&mut document, path, json!(false));
+    assert!(!flag(&document, path, true));
+    assert_eq!(
+        document,
+        json!({
+            "power": {
+                "idleDpmsEnabled": true,
+                "screenOffLockDelaySeconds": 5,
+                "phoneScreenWithMonitor": false,
+            },
+            "layout": {"windowLayout": "dwindle"},
+        })
+    );
+    put(&mut document, path, json!(true));
+    assert!(flag(&document, path, true));
 }
 
 #[cfg(test)]
