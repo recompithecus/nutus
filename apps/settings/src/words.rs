@@ -803,6 +803,11 @@ pub static CHINESE: &[(&str, &str)] = &[
     ("Show window frames", "显示窗口边框"),
     ("Tiling", "平铺"),
     ("Scrolling", "滚动"),
+    ("Phone screen", "手机屏幕"),
+    (
+        "Stays on beside the monitor, or turns off while it is connected",
+        "在显示器旁保持亮屏，或在连接显示器时关闭",
+    ),
     ("Scale", "缩放"),
     (
         "Larger text and windows on the monitor",
