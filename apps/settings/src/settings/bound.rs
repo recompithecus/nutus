@@ -66,7 +66,11 @@ impl Settings {
             return false;
         };
         match item.source {
-            Source::Denial(path) => self.kept(path).and_then(Value::as_bool).unwrap_or(start),
+            Source::Denial(path) => self
+                .denial
+                .document
+                .as_ref()
+                .map_or(start, |document| denial::flag(document, path, start)),
             Source::Own => self
                 .idle_power_on(item.key)
                 .unwrap_or_else(|| self.own_on(item)),
