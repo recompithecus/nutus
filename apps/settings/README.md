@@ -224,7 +224,10 @@ once. Android apps
 sets the monitor's own size in Droidloom's density file (`outputs`, by
 connector); without one it takes every screen's. Windows and Wallpaper
 are Denial's `layout.windowLayout` and the monitor's entries in the shell's
-wallpaper file (`outputs`, `outputAlignments`, `outputZooms`).
+wallpaper file (`outputs`, `outputAlignments`, `outputZooms`). Phone screen
+is Denial's `power.phoneScreenWithMonitor`, on unless set: off, the phone's
+panel turns off while the monitor is connected. It changes at once, with no
+question to keep it, since the monitor stays lit to turn it back on.
 
 Accessibility and Updates are kept in the catalog but not listed.
 

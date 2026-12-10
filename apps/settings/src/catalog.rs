@@ -483,6 +483,9 @@ pub static GROUPS: &[Group] = &[
                             "layout.windowLayout",
                             &["stacking", "dwindle", "scrolling"],
                         )),
+                        item("monitor.phoneScreen", "Phone screen", Kind::Toggle(true))
+                            .detail("Stays on beside the monitor, or turns off while it is connected")
+                            .denial("power.phoneScreenWithMonitor"),
                         item("monitor.wallpaper", "Wallpaper", Kind::Opens)
                             .icon(Icon::Photos)
                             .from(Source::Own),
@@ -1498,6 +1501,20 @@ mod tests {
                 assert_eq!(words.len(), options.len(), "{}", item.key);
             }
         }
+    }
+
+    #[test]
+    fn the_monitor_page_keeps_the_phone_screen_on_by_default() {
+        set_monitor(true);
+        let (page, _, item) = items()
+            .find(|(_, _, item)| item.key == "monitor.phoneScreen")
+            .expect("monitor.phoneScreen");
+        assert!(matches!(page.content, Content::Monitor(_)));
+        assert!(matches!(item.kind, Kind::Toggle(true)));
+        assert!(matches!(
+            item.source,
+            Source::Denial("power.phoneScreenWithMonitor")
+        ));
     }
 
     #[test]
