@@ -1420,7 +1420,14 @@ pub fn find(key: &str) -> Option<&'static Item> {
 /// The Display page's settings under its screen controls, each only on a
 /// device that has what it needs: a light sensor, the home screen, or a panel
 /// that keeps a picture while off. More of the dark screen's options go last.
+/// The first section shows under the brightness slider, the rest after the
+/// screen's settings.
 pub static DISPLAY_SETTINGS: &[Section] = &[
+    lead(&[
+        item("display.extraDim", "Extra dim on the brightness slider", Kind::Toggle(false))
+            .detail("Below the dimmest backlight, the slider dims the picture further. Waking in bright light undoes it")
+            .denial("appearance.extraDim"),
+    ]),
     section(
         "Automatic brightness",
         &[
