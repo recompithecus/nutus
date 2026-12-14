@@ -998,6 +998,13 @@ pub static CHINESE: &[(&str, &str)] = &[
     ("Connected", "已连接"),
     ("Idle inhibition", "空闲计时抑制"),
     ("Application activity such as video playback can temporarily pause these timers.", "视频播放等应用活动可以暂时暂停这些计时器。"),
+    ("Stay awake while media plays", "媒体播放时保持唤醒"),
+    (
+        "Music and videos that play pause these timers. A screen already off stays off.",
+        "正在播放的音乐和视频会暂停这些计时器。已关闭的屏幕保持关闭。",
+    ),
+    ("Stay awake in full screen", "全屏时保持唤醒"),
+    ("A full-screen app in front pauses these timers.", "前台的全屏应用会暂停这些计时器。"),
     ("Wi-Fi is off", "Wi-Fi 已关闭"),
     ("Local network only", "仅可访问本地网络"),
     ("Limited internet access", "互联网访问受限"),

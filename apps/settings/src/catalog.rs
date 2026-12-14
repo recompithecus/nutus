@@ -621,6 +621,12 @@ pub static GROUPS: &[Group] = &[
                         item("power.idleInhibit", "Idle inhibition", Kind::Info(""))
                             .icon(Icon::Info)
                             .detail("Application activity such as video playback can temporarily pause these timers."),
+                        item("power.media", "Stay awake while media plays", Kind::Toggle(false))
+                            .detail("Music and videos that play pause these timers. A screen already off stays off.")
+                            .denial("power.inhibitWhileMediaPlays"),
+                        item("power.fullscreen", "Stay awake in full screen", Kind::Toggle(false))
+                            .detail("A full-screen app in front pauses these timers.")
+                            .denial("power.inhibitWhileFullscreen"),
                     ]),
                     // A computer with a battery keeps a set for each power
                     // source, the tabs choosing which one the card shows; one
@@ -1515,6 +1521,22 @@ pub fn items() -> impl Iterator<Item = (&'static Page, &'static Section, &'stati
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn media_and_full_screen_keep_the_screen_on_only_when_asked() {
+        for (key, denial) in [
+            ("power.media", "power.inhibitWhileMediaPlays"),
+            ("power.fullscreen", "power.inhibitWhileFullscreen"),
+        ] {
+            let (page, section, item) = items()
+                .find(|(_, _, item)| item.key == key)
+                .expect(key);
+            assert_eq!(page.id, "power");
+            assert_eq!(section.title, Some("Automatic idle actions"));
+            assert!(matches!(item.kind, Kind::Toggle(false)));
+            assert!(matches!(item.source, Source::Denial(path) if path == denial));
+        }
+    }
 
     #[test]
     fn keys_are_unique_and_start_with_their_page() {
