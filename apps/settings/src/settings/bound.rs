@@ -158,7 +158,8 @@ impl Settings {
         if item.key == "display.autoBrightness" && !crate::light_sensor::present() {
             return false;
         }
-        if item.key == "display.homeLabels"
+        // The home screen and its gesture hints are the mobile shell's.
+        if matches!(item.key, "display.homeLabels" | "display.gestureHint")
             && std::env::var("DENIAL_SHELL_PROFILE").as_deref() != Ok("mobile")
         {
             return false;

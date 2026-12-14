@@ -152,7 +152,9 @@ rate are read again every second while the page shows, since the shade
 changes them too. A new refresh rate is applied with Denial's confirmation
 timeout: a dialog asks to keep it, and Denial goes back by itself after 15 s
 if nobody answers, so a rate the panel cannot show does not leave the
-screen dark.
+screen dark. On a phone, Gesture hint is Denial's `appearance.gestureHint`,
+on unless set: off, the shell no longer draws the home pill or the pill
+where the keyboard's swipe starts, and both swipes work as before.
 
 Battery is real (`src/battery.rs`, `src/settings/power.rs`), through UPower
 (`org.freedesktop.UPower`), which starts when first asked. Only batteries
