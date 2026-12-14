@@ -1469,6 +1469,14 @@ pub static DISPLAY_SETTINGS: &[Section] = &[
                 .only("display.aod", &[0]),
         ],
     ),
+    section(
+        "Screen rotation",
+        &[
+            item("display.rotationAnimation", "Animation", Kind::Choice(&["Turn", "Turn and fade", "Fade"], 0))
+                .detail("How the screen moves to the new way up")
+                .from(Source::Words("display.rotationAnimation", &["turn", "crossfade", "fade"])),
+        ],
+    ),
 ];
 
 pub static INPUT_DECK_CONTROLS: &[Section] = &[lead(&[
@@ -1541,6 +1549,20 @@ mod tests {
             assert!(keys.insert(item.key), "{} twice", item.key);
             assert_eq!(item.key.split('.').next(), Some(page.id), "{}", item.key);
         }
+    }
+
+    #[test]
+    fn the_display_page_keeps_the_turn_as_the_rotation_default() {
+        let (page, section, item) = items()
+            .find(|(_, _, item)| item.key == "display.rotationAnimation")
+            .expect("display.rotationAnimation");
+        assert!(matches!(page.content, Content::Display));
+        assert_eq!(section.title, Some("Screen rotation"));
+        assert!(matches!(item.kind, Kind::Choice(_, 0)));
+        assert!(matches!(
+            item.source,
+            Source::Words("display.rotationAnimation", ["turn", "crossfade", "fade"])
+        ));
     }
 
     #[test]
