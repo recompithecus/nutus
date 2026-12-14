@@ -253,7 +253,10 @@ where its value lives (`src/settings/bound.rs`):
 
 - In Denial's settings document, changed with `settings.document.apply`
   and followed like the display's: Do not disturb, notifications on the
-  lock screen (all or none), waking the screen for one, keyboard vibration,
+  lock screen (all or none), waking the screen for one, staying awake
+  while media plays or an app is full screen
+  (`power.inhibitWhileMediaPlays`, `power.inhibitWhileFullscreen`, off
+  unless set), keyboard vibration,
   fingerprint unlock, the lock's delay once the screen goes off
   (`power.screenOffLockDelaySeconds`; Never turns `power.idleLockEnabled`
   off),
