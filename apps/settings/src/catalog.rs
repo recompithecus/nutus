@@ -1165,6 +1165,9 @@ pub static GROUPS: &[Group] = &[
                                 Kind::Toggle(true),
                             )
                             .denial("osk.keyPopup"),
+                            item("language.resize", "Make room for the keyboard", Kind::Toggle(false))
+                                .detail("Apps get shorter while it shows, so it does not cover them")
+                                .denial("osk.resizeApps"),
                             item("language.height", "Keyboard height", Kind::Slider(0.5)).fixed(),
                         ],
                     ),
@@ -1508,6 +1511,17 @@ pub fn items() -> impl Iterator<Item = (&'static Page, &'static Section, &'stati
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_keyboard_makes_room_only_when_asked() {
+        let (page, section, item) = items()
+            .find(|(_, _, item)| item.key == "language.resize")
+            .expect("language.resize");
+        assert_eq!(page.id, "language");
+        assert_eq!(section.title, Some("Keyboard"));
+        assert!(matches!(item.kind, Kind::Toggle(false)));
+        assert!(matches!(item.source, Source::Denial("osk.resizeApps")));
+    }
 
     #[test]
     fn keys_are_unique_and_start_with_their_page() {
