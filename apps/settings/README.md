@@ -192,7 +192,10 @@ sets Denial's `localization.locale`, which the shell and the native apps
 follow at once; `LANG` in Denial's application environment, for the apps
 Denial starts next; and the system's language, through systemd's localed.
 The apps translate through `denial_look::words`, each with its own table of
-words (`src/words.rs` here). The keyboard settings are not on the phone yet.
+words (`src/words.rs` here). The keyboard settings are not on the phone yet,
+except one: on a phone, Make room for the keyboard is Denial's
+`osk.resizeApps`, off unless set. On, the app the keyboard types into gets
+shorter while the keyboard shows, so the keys do not cover it.
 
 timedated, localed and hostnamed change things only with polkit's yes: on the 12R
 Phonewave's `48-phone-settings.rules` gives it to the phone's owner at the

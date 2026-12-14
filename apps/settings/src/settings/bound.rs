@@ -141,6 +141,12 @@ impl Settings {
         if item.key == "style.allowTransparency" {
             return self.opaque_until_accepted();
         }
+        // Only the mobile shell's keyboard slides in over apps.
+        if item.key == "language.resize"
+            && std::env::var("DENIAL_SHELL_PROFILE").as_deref() != Ok("mobile")
+        {
+            return false;
+        }
         // The always-on display needs a panel that keeps a picture while
         // off; the sensor's ring, an under-display sensor too.
         if item.key == "display.aod" && !crate::lock::always_on_display() {

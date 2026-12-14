@@ -675,6 +675,11 @@ pub static CHINESE: &[(&str, &str)] = &[
     ("Keyboard", "键盘"),
     ("Autocorrect", "自动更正"),
     ("Show the key you press", "显示按下的键"),
+    ("Make room for the keyboard", "为键盘留出空间"),
+    (
+        "Apps get shorter while it shows, so it does not cover them",
+        "键盘显示时应用变矮，不会被它遮住",
+    ),
     ("Keyboard height", "键盘高度"),
     (
         "Could not change the system's language: {why}",
