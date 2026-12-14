@@ -13,6 +13,7 @@ mod call_volume;
 mod developer;
 mod devices;
 mod display_controls;
+mod extra_dim;
 mod dialogs;
 mod cursor;
 mod default_apps;

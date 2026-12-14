@@ -34,6 +34,9 @@ const HANDLE: f32 = 3.0;
 const HANDLE_PAD: f32 = 6.0;
 /// Between the fill's end and the handle.
 const HANDLE_GAP: f32 = 2.0;
+/// A mark across a slider's bar: a notch this wide on each edge.
+const MARK: f32 = 1.5;
+const MARK_LENGTH: f32 = 6.0;
 
 impl Settings {
     /// The page's islands, top to bottom: each section's chip, then its
@@ -220,6 +223,25 @@ impl Settings {
         cx: &mut Context<Self>,
         slide: OnSlide,
     ) -> Stateful<Div> {
+        self.marked_slider_row(key, glyph, title, detail, shown, (level, None), live, ends, cx, slide)
+    }
+
+    /// As [`Self::slider_row`], with a mark across the bar at `level.1`
+    /// (0 to 1): where one range of the level ends and the next begins.
+    #[expect(clippy::too_many_arguments)]
+    pub(super) fn marked_slider_row(
+        &self,
+        key: impl Into<ElementId>,
+        glyph: Option<Icon>,
+        title: impl Into<SharedString>,
+        detail: Option<SharedString>,
+        shown: SharedString,
+        (level, mark): (f32, Option<f32>),
+        live: bool,
+        ends: (bool, bool),
+        cx: &mut Context<Self>,
+        slide: OnSlide,
+    ) -> Stateful<Div> {
         let key = key.into();
         self.frame(key.clone(), ends)
             .flex()
@@ -233,7 +255,7 @@ impl Settings {
                         .child(say(shown)),
                 ),
             )
-            .child(self.slider(key, level, live && self.dialog.is_none(), cx, slide))
+            .child(self.slider(key, (level, mark), live && self.dialog.is_none(), cx, slide))
     }
 
     /// A row with a few short options side by side under its title. `pick`
@@ -366,7 +388,7 @@ impl Settings {
     fn slider(
         &self,
         key: ElementId,
-        level: f32,
+        (level, mark): (f32, Option<f32>),
         live: bool,
         cx: &mut Context<Self>,
         slide: OnSlide,
@@ -418,7 +440,8 @@ impl Settings {
                     .w(px(HANDLE))
                     .rounded_full()
                     .bg(solid(self.look.palette.foreground)),
-            );
+            )
+            .children(mark.map(|mark| self.slider_mark(mark, level)));
         let slider = div().relative().h(px(TOUCH)).child(bar).child(travel);
         if !live {
             return slider;
@@ -503,6 +526,35 @@ impl Settings {
             .absolute()
             .inset_0(),
         )
+    }
+
+    /// Short notches on the bar's top and bottom edges at `mark`, in the
+    /// ink of what they sit on: the accent's below the level, the muted
+    /// text's beyond it.
+    fn slider_mark(&self, mark: f32, level: f32) -> Div {
+        let ink = if mark < level {
+            self.look.on_accent
+        } else {
+            self.look.palette.secondary
+        };
+        let notch = || {
+            div()
+                .absolute()
+                .left_0()
+                .w(px(MARK))
+                .h(px(MARK_LENGTH))
+                .rounded_full()
+                .bg(solid(ink))
+        };
+        div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(relative(mark.clamp(0.0, 1.0)))
+            .ml(-px(MARK / 2.))
+            .w(px(MARK))
+            .child(notch().top_0())
+            .child(notch().bottom_0())
     }
 
     /// The options side by side, the picked one in the accent. Named by its
