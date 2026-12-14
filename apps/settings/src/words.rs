@@ -809,6 +809,12 @@ pub static CHINESE: &[(&str, &str)] = &[
     ),
     ("Home screen", "主屏幕"),
     ("App name size", "应用名称大小"),
+    ("Navigation", "导航"),
+    ("Gesture hint", "手势提示"),
+    (
+        "Pills at the bottom show where to swipe. Swiping works without them",
+        "底部的横条提示从哪里滑动。没有横条，滑动照常有效",
+    ),
     ("Appearance", "外观"),
     ("Dark", "深色"),
     ("Light", "浅色"),
