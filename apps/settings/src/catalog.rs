@@ -1436,6 +1436,14 @@ pub static DISPLAY_SETTINGS: &[Section] = &[
         ],
     ),
     section(
+        "Navigation",
+        &[
+            item("display.gestureHint", "Gesture hint", Kind::Toggle(true))
+                .detail("Pills at the bottom show where to swipe. Swiping works without them")
+                .denial("appearance.gestureHint"),
+        ],
+    ),
+    section(
         "Always-on display",
         &[
             item("display.aod", "Show the clock while locked", Kind::Toggle(true))
@@ -1550,5 +1558,19 @@ mod tests {
         let delays: Vec<&str> = LOCK_DELAYS.iter().map(|(name, _)| *name).collect();
         assert_eq!(options("security.after")[..delays.len()], delays[..]);
         assert_eq!(options("security.after")[delays.len()..], ["Never"]);
+    }
+
+    #[test]
+    fn the_display_page_shows_the_gesture_hint_by_default() {
+        let (page, section, item) = items()
+            .find(|(_, _, item)| item.key == "display.gestureHint")
+            .expect("display.gestureHint");
+        assert!(matches!(page.content, Content::Display));
+        assert_eq!(section.title, Some("Navigation"));
+        assert!(matches!(item.kind, Kind::Toggle(true)));
+        assert!(matches!(
+            item.source,
+            Source::Denial("appearance.gestureHint")
+        ));
     }
 }
