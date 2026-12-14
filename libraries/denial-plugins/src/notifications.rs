@@ -39,14 +39,8 @@ pub enum Event {
     Closed {
         id: u32,
     },
-}
-
-impl Event {
-    pub fn id(&self) -> u32 {
-        match self {
-            Event::Action { id, .. } | Event::Closed { id } => *id,
-        }
-    }
+    /// The server ended, and the notifications with it.
+    Ended,
 }
 
 pub trait Notifier {
@@ -101,6 +95,7 @@ impl DesktopNotifications {
             .build();
         let signals = MessageIterator::for_match_rule(rule, &connection, None).map_err(bus)?;
         let (sender, events) = channel();
+        let ended = sender.clone();
         std::thread::Builder::new()
             .name("notifications".into())
             .spawn(move || {
@@ -144,6 +139,16 @@ impl DesktopNotifications {
                 }
             })?;
         let proxy = Proxy::new_owned(connection, INTERFACE, PATH, INTERFACE).map_err(bus)?;
+        let owners = proxy.receive_owner_changed().map_err(bus)?;
+        std::thread::Builder::new()
+            .name("notification server".into())
+            .spawn(move || {
+                for owner in owners {
+                    if owner.is_none() && ended.send(Event::Ended).is_err() {
+                        return;
+                    }
+                }
+            })?;
         let notifications = Self { proxy, events };
         notifications
             .proxy
@@ -216,6 +221,31 @@ impl Notifier for DesktopNotifications {
 /// NetworkManager's global connectivity: Some(true) when connected,
 /// Some(false) when it knows the session is offline, None when nobody can
 /// tell.
+/// Opens `url` in the app the desktop picks for it, through the desktop
+/// portal, which asks which app when more than one could and none is
+/// remembered; `gio open` when no portal answers. Not `xdg-open`: phones
+/// carry no xdg-utils.
+pub fn open_url(url: &str, token: Option<&str>) {
+    let through_portal = || -> zbus::Result<()> {
+        let connection = Connection::session()?;
+        let mut options = std::collections::HashMap::new();
+        if let Some(token) = token {
+            options.insert("activation_token", zbus::zvariant::Value::from(token));
+        }
+        connection.call_method(
+            Some("org.freedesktop.portal.Desktop"),
+            "/org/freedesktop/portal/desktop",
+            Some("org.freedesktop.portal.OpenURI"),
+            "OpenURI",
+            &("", url, options),
+        )?;
+        Ok(())
+    };
+    if through_portal().is_err() {
+        let _ = launch_detached(&["gio".into(), "open".into(), url.into()], token);
+    }
+}
+
 pub fn network_connected() -> Option<bool> {
     let connection = Connection::system().ok()?;
     let proxy = Proxy::new(

@@ -8,12 +8,14 @@
 mod android;
 mod bound;
 mod cellular;
+mod color;
 mod call_volume;
 mod developer;
 mod devices;
 mod display_controls;
 mod dialogs;
 mod cursor;
+mod default_apps;
 mod fingers;
 mod environment;
 mod home;
@@ -29,6 +31,7 @@ mod parts;
 mod permissions;
 mod position;
 mod phone;
+mod plugin_options;
 mod plugins;
 mod profile;
 mod power;
@@ -109,9 +112,19 @@ enum Screen {
     Zones,
     /// The countries the Wi-Fi rules can follow.
     Countries,
+    /// The country for manual weather lookup.
+    WeatherCountries,
+    /// On-screen keyboard word suggestion languages.
+    SuggestionLanguages,
+    /// Keyboard XKB layout choices.
+    KeyboardLayouts,
     /// One Android app, by its package.
     AndroidApp {
         package: SharedString,
+    },
+    /// The options of one plugin, by its page's id.
+    PluginOptions {
+        page: SharedString,
     },
     /// Battery and charging: the level, the charge limit and bypass
     /// charging, opened from Power or from Battery.
@@ -130,11 +143,15 @@ impl PartialEq for Screen {
             | (Screen::Fingers, Screen::Fingers)
             | (Screen::Zones, Screen::Zones)
             | (Screen::Countries, Screen::Countries)
+            | (Screen::WeatherCountries, Screen::WeatherCountries)
+            | (Screen::SuggestionLanguages, Screen::SuggestionLanguages)
+            | (Screen::KeyboardLayouts, Screen::KeyboardLayouts)
             | (Screen::Charging { .. }, Screen::Charging { .. }) => true,
             (Screen::Page(a), Screen::Page(b)) => std::ptr::eq(*a, *b),
             (Screen::Network { id: a, .. }, Screen::Network { id: b, .. }) => a == b,
             (Screen::Device { path: a }, Screen::Device { path: b }) => a == b,
             (Screen::AndroidApp { package: a }, Screen::AndroidApp { package: b }) => a == b,
+            (Screen::PluginOptions { page: a }, Screen::PluginOptions { page: b }) => a == b,
             _ => false,
         }
     }
@@ -154,7 +171,11 @@ impl Screen {
             Screen::Fingers => "fingers",
             Screen::Zones => "zones",
             Screen::Countries => "countries",
+            Screen::WeatherCountries => "weather-countries",
+            Screen::SuggestionLanguages => "suggestion-languages",
+            Screen::KeyboardLayouts => "keyboard-layouts",
             Screen::AndroidApp { .. } => "android-app",
+            Screen::PluginOptions { .. } => "plugin-options",
             Screen::Charging { .. } => "charging",
         }
     }
@@ -350,7 +371,7 @@ enum Dialog {
     OutputPosition { name: String },
     ProfilePhoto { image: std::sync::Arc<gpui::Image> },
     TextEdit {
-        title: &'static str,
+        title: SharedString,
         detail: &'static str,
         valid: Rc<dyn Fn(&str) -> bool>,
         save: Rc<dyn Fn(&mut Settings, String, &mut Context<Settings>)>,
@@ -421,6 +442,8 @@ enum Dialog {
         date: bool,
         error: Option<&'static str>,
     },
+    /// The city name for manual weather lookup.
+    WeatherCity,
 }
 
 /// Wi-Fi as Settings knows it.
@@ -603,6 +626,8 @@ struct Location {
     locating: bool,
     /// A Start or Stop on its way to dmail.
     asking: bool,
+    /// A Wi-Fi location change on its way to dmail.
+    asking_wifi: bool,
 }
 
 /// Bluetooth as Settings knows it.
@@ -632,6 +657,7 @@ pub struct Settings {
     searching: bool,
     permissions: permissions::Permissions,
     plugins: plugins::Plugins,
+    plugin_options: plugin_options::PluginOptions,
     developer: developer::Developer,
     profile: profile::Profile,
     environment_scope: Option<String>,
@@ -656,6 +682,9 @@ pub struct Settings {
     /// The home screen's top group leaves as the pages scroll on, and comes
     /// back as they scroll back.
     top_away: ScrollAway,
+    /// Mirrors `-top_away.away()` so replayed scroll frames can slide the top
+    /// group in lockstep without re-rendering the view.
+    top_bar_offset: ScrollHandle,
     /// Each screen's scroll position, by `Screen::key`. A page opened afresh
     /// starts at its top; one gone back to is where it was left.
     scrolls: HashMap<&'static str, ScrollHandle>,
@@ -685,6 +714,10 @@ pub struct Settings {
     wallhaven_field: Entity<TextInput>,
     /// What to look for among the countries.
     country_field: Entity<TextInput>,
+    /// The city name for manual weather lookup.
+    city_field: Entity<TextInput>,
+    /// What to look for among the keyboard layouts.
+    layout_field: Entity<TextInput>,
     /// The slider under a finger or the mouse.
     /// The key of the slider the finger holds.
     sliding: Option<ElementId>,
@@ -700,14 +733,20 @@ pub struct Settings {
     power: Power,
     /// The device's own lights, read once: they are part of it.
     lights: Vec<crate::lights::Light>,
+    /// Installed on-screen keyboard prediction dictionaries.
+    prediction_languages: Vec<String>,
     denial: Denial,
     display_controls: display_controls::DisplayControls,
     output_modes: output_modes::OutputModes,
+    color: color::ColorPage,
     lock: Lock,
     fingers: Fingers,
     about: About,
     /// The clock as timedated says; None while it does not answer.
     clock: Option<clock::State>,
+    /// Live status of `org.denialwm.Weather` on the session bus, read while
+    /// Date and time shows.
+    weather: Option<crate::weather::Status>,
     /// The country the Wi-Fi rules follow; None while none is set.
     country: Option<&'static str>,
     storage: Storage,
@@ -794,6 +833,8 @@ impl Settings {
         let wallhaven_field = cx.new(|cx| TextInput::new("Search Wallhaven", &look, 1, cx));
         let input = input::Input::new(&look, cx);
         let country_field = cx.new(|cx| TextInput::new("Search countries", &look, 1, cx));
+        let city_field = cx.new(|cx| TextInput::new("City name", &look, 1, cx));
+        let layout_field = cx.new(|cx| TextInput::new("Search layouts", &look, 1, cx));
         let secret = |hint: &str, cx: &mut Context<Self>| {
             cx.new(|cx| {
                 let mut input = TextInput::new(hint, &look, 1, cx);
@@ -835,6 +876,8 @@ impl Settings {
             cx.observe(&clock_field, |_, _, cx| cx.notify()),
             cx.observe(&wallhaven_field, |this, _, cx| this.typed_wallhaven(cx)),
             cx.observe(&country_field, |_, _, cx| cx.notify()),
+            cx.observe(&city_field, |_, _, cx| cx.notify()),
+            cx.observe(&layout_field, |_, _, cx| cx.notify()),
             cx.subscribe_in(
                 &wallhaven_field,
                 window,
@@ -845,6 +888,11 @@ impl Settings {
             }),
             cx.subscribe_in(
                 &clock_field,
+                window,
+                |this, _, _: &Submitted, window, cx| this.submit_dialog(window, cx),
+            ),
+            cx.subscribe_in(
+                &city_field,
                 window,
                 |this, _, _: &Submitted, window, cx| this.submit_dialog(window, cx),
             ),
@@ -918,6 +966,7 @@ impl Settings {
             searching: false,
             permissions: permissions::Permissions::default(),
             plugins: plugins::Plugins::default(),
+            plugin_options: plugin_options::PluginOptions::default(),
             developer,
             profile: profile::Profile::default(),
             environment_scope: None,
@@ -932,6 +981,7 @@ impl Settings {
             nested: std::cell::Cell::new(false),
             appeared: Default::default(),
             top_away: ScrollAway::default(),
+            top_bar_offset: ScrollHandle::new(),
             scrolls: HashMap::new(),
             dialog: None,
             password,
@@ -948,6 +998,8 @@ impl Settings {
             output_field,
             wallhaven_field,
             country_field,
+            city_field,
+            layout_field,
             sliding: None,
             notice: None,
             screen,
@@ -967,6 +1019,7 @@ impl Settings {
                 catalog::set_lights(!lights.is_empty());
                 lights
             },
+            prediction_languages: crate::language::prediction_languages(),
             _power: cx.spawn(async move |this, cx| Self::follow_power(this, cx).await),
             denial: Denial {
                 link: denial::Link::new(),
@@ -986,6 +1039,7 @@ impl Settings {
             },
             display_controls: display_controls::DisplayControls::default(),
             output_modes: output_modes::OutputModes::default(),
+            color: color::ColorPage::default(),
             lock: Lock::default(),
             fingers: Fingers::default(),
             // The home screen names the model under About.
@@ -994,6 +1048,7 @@ impl Settings {
                 denial: None,
             },
             clock: None,
+            weather: None,
             storage: Storage::default(),
             installed: Installed::default(),
             wallpapers: Wallpapers {
@@ -1068,6 +1123,8 @@ impl Settings {
             &self.output_field,
             &self.wallhaven_field,
             &self.country_field,
+            &self.city_field,
+            &self.layout_field,
             &self.input.layouts,
             &self.input.options,
         ] {
@@ -1147,6 +1204,7 @@ impl Settings {
         let sleeps = this.clone();
         cx.spawn(async move |cx| {
             idle_power::probe_sleeps().await;
+            crate::light_sensor::probe().await;
             let _ = sleeps.update(cx, |_, cx| cx.notify());
         })
         .detach();
@@ -1241,9 +1299,11 @@ impl Settings {
         self.follow_panel(cx);
         self.follow_display_controls(cx);
         self.follow_output_modes(cx);
+        self.follow_color(cx);
         self.follow_permissions(cx);
         self.follow_locating(cx);
         self.follow_plugins(cx);
+        self.follow_plugin_options(cx);
         self.follow_developer(cx);
         self.follow_profile(cx);
         self.follow_shortcuts(cx);
@@ -1404,11 +1464,17 @@ impl Settings {
                 catalog::page("monitor").map_or(Screen::Home, Screen::Page)
             }
             Screen::Fingers => catalog::page("security").map_or(Screen::Home, Screen::Page),
-            Screen::Zones | Screen::Countries => {
+            Screen::Zones | Screen::Countries | Screen::WeatherCountries => {
                 catalog::page("time").map_or(Screen::Home, Screen::Page)
+            }
+            Screen::SuggestionLanguages | Screen::KeyboardLayouts => {
+                catalog::page("language").map_or(Screen::Home, Screen::Page)
             }
             Screen::AndroidApp { .. } => {
                 catalog::page("android").map_or(Screen::Home, Screen::Page)
+            }
+            Screen::PluginOptions { .. } => {
+                catalog::page("plugins").map_or(Screen::Home, Screen::Page)
             }
             Screen::Charging { from_battery } => {
                 catalog::page(if *from_battery { "battery" } else { "power" })
@@ -1475,6 +1541,8 @@ impl Settings {
             }
             offset => self.top_away = ScrollAway::shown(offset.unwrap_or(0.0)),
         }
+        self.top_bar_offset
+            .set_offset(gpui::point(px(0.), px(-self.top_away.away())));
     }
 
     fn show(&mut self, dialog: Dialog, cx: &mut Context<Self>) {
@@ -1609,6 +1677,7 @@ impl Settings {
                 Content::Bluetooth => self.bluetooth_page(layer, cx),
                 Content::Battery => self.battery_page(layer, cx),
                 Content::Lights => self.lights_page(layer, cx),
+                Content::Color => self.color_page(layer, cx),
                 Content::Display => self.display_page(layer, cx),
                 Content::OutputConfiguration => {
                     let mut parts = self.output_modes_page(width, layer, cx);
@@ -1638,8 +1707,12 @@ impl Settings {
             }
             Screen::Fingers => self.fingers_screen(layer, cx),
             Screen::Zones => self.zones_screen(layer, cx),
-            Screen::Countries => self.countries_screen(layer, cx),
+            Screen::Countries => self.countries_screen(false, layer, cx),
+            Screen::WeatherCountries => self.countries_screen(true, layer, cx),
+            Screen::SuggestionLanguages => self.suggestion_languages_screen(layer, cx),
+            Screen::KeyboardLayouts => self.keyboard_layouts_screen(layer, cx),
             Screen::AndroidApp { package } => self.android_app_screen(package, layer, cx),
+            Screen::PluginOptions { page } => self.plugin_options_screen(page, layer, cx),
             Screen::Charging { from_battery } => self.charging_screen(*from_battery, layer, cx),
         }
     }
@@ -1657,18 +1730,22 @@ impl Settings {
     ) -> AnyElement {
         let scroll = self.scroll(screen);
         let parts = self.screen_parts(screen, layer, width, cx);
+        let sliding = self.arrival.gone(now).is_some();
         let this = cx.entity().downgrade();
         let content = div()
             .cull_offscreen()
-            // A scroll shows the last frame moved, unless the top group
-            // moves with it.
-            .replay_scroll(move |_, _, cx| {
-                this.update(cx, |this, _| {
-                    let away = this.top_away.away();
-                    this.follow_scroll();
-                    this.top_away.away() != away
+            // A scroll shows the last frame moved, translating both the list
+            // and the top group without re-rendering. Skip during slide
+            // transitions and on the leaving layer, which are not scrolling and
+            // do not need the replay margin.
+            .when(layer.live() && !sliding, |div| {
+                div.replay_scroll(move |_, _, cx| {
+                    this.update(cx, |this, _| {
+                        this.follow_scroll();
+                        false
+                    })
+                    .unwrap_or(true)
                 })
-                .unwrap_or(true)
             })
             .id(screen.key())
             .size_full()
@@ -1831,12 +1908,20 @@ impl Settings {
             .filter(|_| self.arrival.gone(now).is_some())
             .map(|screen| contents(screen, Layer::Leaving, cx));
         let shown = contents(&self.screen, Layer::Shown, cx);
+        let replay_top = self.screen == Screen::Home
+            && !self.searching
+            && self.arrival.gone(now).is_none();
         div()
             .absolute()
-            .top(px(INSET - self.top_away.away()))
+            .top(px(if replay_top {
+                INSET
+            } else {
+                INSET - self.top_away.away()
+            }))
             .left(px(INSET))
             .right(px(INSET))
             .h(px(GROUP_HEIGHT))
+            .when(replay_top, |div| div.replay_offset(&self.top_bar_offset))
             .child(
                 glass_group(&self.look)
                     .size_full()
@@ -1876,7 +1961,11 @@ impl Settings {
             Screen::Fingers => "Fingerprint".into(),
             Screen::Zones => "Time zone".into(),
             Screen::Countries => "Country or region".into(),
+            Screen::WeatherCountries => "Country".into(),
+            Screen::SuggestionLanguages => "Suggestion languages".into(),
+            Screen::KeyboardLayouts => "Keyboard layout".into(),
             Screen::Charging { .. } => "Battery and charging".into(),
+            Screen::PluginOptions { page } => self.plugin_page_title(page),
             Screen::AndroidApp { package } => self
                 .android_app(package)
                 .map(|app| app.name.clone().into())

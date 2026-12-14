@@ -44,6 +44,8 @@ pub enum Content {
     Lights,
     /// The display, through deniald.
     Display,
+    /// The desktop's color grade, and where each display does it.
+    Color,
     OutputConfiguration,
     Input,
     Permissions,
@@ -341,6 +343,13 @@ pub static GROUPS: &[Group] = &[
                 content: Content::OutputConfiguration,
             },
             Page {
+                id: "color",
+                title: "Colour",
+                icon: Icon::Palette,
+                summary: "White balance, saturation, contrast, looks",
+                content: Content::Color,
+            },
+            Page {
                 id: "shortcuts",
                 title: "Shortcuts",
                 icon: Icon::Keyboard,
@@ -366,6 +375,8 @@ pub static GROUPS: &[Group] = &[
                         item("layout.frames", "Show window frames", Kind::Toggle(false))
                             .denial("layout.windowFrames")
                             .only("layout.windows", &[0]),
+                        item("layout.focus", "Focus follows the cursor", Kind::Toggle(false))
+                            .denial("layout.focusFollowsCursor"),
                         item("layout.minimized", "Minimized windows", Kind::Segmented(&["On desktop", "Off-screen"], 1))
                             .from(Source::Words("layout.minimizedWindowPlacement", &["desktop", "offscreen"])),
                         measured(
@@ -524,8 +535,27 @@ pub static GROUPS: &[Group] = &[
                         "Feedback",
                         &[
                             item("sound.touch", "Touch sounds", Kind::Toggle(false)).fixed(),
+                            item("sound.vibration", "Vibration", Kind::Toggle(true))
+                                .detail("Taps, keys, long presses and a rejected fingerprint")
+                                .icon(Icon::Vibrate)
+                                .denial("sound.vibration"),
+                            measured(
+                                "sound.vibrationStrength",
+                                "Vibration strength",
+                                "sound.vibrationStrength",
+                                1.0,
+                                0.25,
+                                2.0,
+                                SliderUnit::Percent,
+                            )
+                            .only("sound.vibration", &[1]),
                             item("sound.keys", "Keyboard vibration", Kind::Toggle(true))
-                                .denial("sound.keyboardVibration"),
+                                .denial("sound.keyboardVibration")
+                                .only("sound.vibration", &[1]),
+                            item("sound.swipe", "Swipe typing vibration", Kind::Toggle(false))
+                                .detail("A faint pulse at each key a swipe crosses")
+                                .denial("sound.swipeVibration")
+                                .only("sound.vibration", &[1]),
                         ],
                     ),
                 ]),
@@ -883,6 +913,8 @@ pub static GROUPS: &[Group] = &[
                                 Kind::Toggle(true),
                             )
                             .denial("appearance.focusedWindowBorderEnabled"),
+                            item("style.allowTransparency", "Allow transparent windows", Kind::Action(""))
+                                .from(Source::Own),
                             measured(
                                 "style.focusOpacity", "Focused-window opacity",
                                 "appearance.focusedWindowOpacity",
@@ -940,6 +972,18 @@ pub static GROUPS: &[Group] = &[
                             item("style.lockLayout", "Customize tablet lock screen", Kind::Opens)
                                 .detail("Clock place and size, PIN pad side")
                                 .from(Source::Own),
+                            item(
+                                "style.clockStyle",
+                                "Clock style",
+                                Kind::Choice(
+                                    &["Classic", "Editorial", "Stacked", "Compact", "Monospace"],
+                                    0,
+                                ),
+                            )
+                            .from(Source::Words(
+                                "lockScreen.clockStyle",
+                                &["classic", "editorial", "stacked", "compact", "mono"],
+                            )),
                             item(
                                 "style.systemStatus",
                                 "Show system status",
@@ -1075,6 +1119,9 @@ pub static GROUPS: &[Group] = &[
                         item("apps.phone", "Phone", Kind::Choice(&["Calls"], 0))
                             .icon(Icon::Phone)
                             .fixed(),
+                        item("apps.clearDefaults", "Clear default apps", Kind::Action(""))
+                            .detail("Ask again which app opens links and files")
+                            .from(Source::Own),
                     ],
                 )]),
             },
@@ -1109,13 +1156,25 @@ pub static GROUPS: &[Group] = &[
                     section(
                         "Keyboard",
                         &[
-                            item("language.correct", "Autocorrect", Kind::Toggle(false)).fixed(),
+                            item("language.layout", "Keyboard layout", Kind::Opens)
+                                .from(Source::Own),
+                            item("language.suggestions", "Suggestion languages", Kind::Opens)
+                                .from(Source::Own),
+                            item("language.correct", "Autocorrect", Kind::Toggle(true))
+                                .denial("osk.autocorrect"),
                             item(
                                 "language.popup",
                                 "Show the key you press",
+                                Kind::Toggle(true),
+                            )
+                            .denial("osk.keyPopup"),
+                            item(
+                                "language.resize",
+                                "Resize apps above the keyboard",
                                 Kind::Toggle(false),
                             )
-                            .fixed(),
+                            .detail("On a phone, the app fits above the keyboard instead of under it")
+                            .denial("osk.resizeApps"),
                             item("language.height", "Keyboard height", Kind::Slider(0.5)).fixed(),
                         ],
                     ),
@@ -1125,7 +1184,7 @@ pub static GROUPS: &[Group] = &[
                 id: "time",
                 title: "Date and time",
                 icon: Icon::Recent,
-                summary: "Time zone, 24-hour clock",
+                summary: "Time zone, 24-hour clock, weather",
                 content: Content::Settings(&[
                     lead(&[
                         item("time.auto", "Set the time by itself", Kind::Toggle(true))
@@ -1151,9 +1210,42 @@ pub static GROUPS: &[Group] = &[
                     ),
                     section(
                         "Region",
-                        &[item("time.country", "Country or region", Kind::Opens)
-                            .icon(Icon::Wifi)
-                            .from(Source::Own)],
+                        &[
+                            item("time.country", "Country or region", Kind::Opens)
+                                .icon(Icon::Wifi)
+                                .from(Source::Own),
+                            item(
+                                "time.temperatureUnit",
+                                "Temperature unit",
+                                Kind::Segmented(&["°C", "°F"], 0),
+                            )
+                            .from(Source::Words(
+                                "localization.temperatureUnit",
+                                &["celsius", "fahrenheit"],
+                            )),
+                        ],
+                    ),
+                    section(
+                        "Weather",
+                        &[
+                            item(
+                                "time.weatherMode",
+                                "Weather",
+                                Kind::Segmented(&["Off", "Automatic", "Manual"], 0),
+                            )
+                            .detail("Provided over D-Bus (org.denialwm.Weather)")
+                            .from(Source::Words("weather.mode", &["off", "auto", "manual"])),
+                            item("time.weatherCountry", "Country", Kind::Opens)
+                                .icon(Icon::Location)
+                                .from(Source::Own)
+                                .only("time.weatherMode", &[2]),
+                            item("time.weatherCity", "City", Kind::Opens)
+                                .from(Source::Own)
+                                .only("time.weatherMode", &[2]),
+                            item("time.weatherStatus", "Provider", Kind::Info(""))
+                                .from(Source::Own)
+                                .only("time.weatherMode", &[1, 2]),
+                        ],
                     ),
                 ]),
             },
@@ -1335,22 +1427,46 @@ pub fn find(key: &str) -> Option<&'static Item> {
         .find(|item| item.key == key)
 }
 
-/// The Display page's always-on display, under its screen controls. Only
-/// on a phone whose panel keeps a picture while off; more of the dark
-/// screen's options go here.
-pub static ALWAYS_ON_DISPLAY: &[Section] = &[section(
-    "Always-on display",
-    &[
-        item("display.aod", "Show the clock while locked", Kind::Toggle(true))
-            .detail("The time and date stay on the dark screen. Over a moving wallpaper they stay on black")
-            .denial("lockScreen.alwaysOnDisplay"),
-        item("display.fingerprintDark", "Show the fingerprint sensor", Kind::Toggle(true))
-            .icon(Icon::Fingerprint)
-            .detail("Only the sensor's ring stays on the dark screen, so you know where to touch")
-            .denial("lockScreen.fingerprintWhileDark")
-            .only("display.aod", &[0]),
-    ],
-)];
+/// The Display page's settings under its screen controls, each only on a
+/// device that has what it needs: a light sensor, the home screen, or a panel
+/// that keeps a picture while off. More of the dark screen's options go last.
+pub static DISPLAY_SETTINGS: &[Section] = &[
+    section(
+        "Automatic brightness",
+        &[
+            item("display.autoBrightness", "Follow the light around you", Kind::Toggle(false))
+                .detail("Setting the brightness yourself makes it brighter or darker in every light")
+                .denial("display.automaticBrightness"),
+        ],
+    ),
+    section(
+        "Home screen",
+        &[
+            measured("display.homeLabels", "App name size", "appearance.homeLabelSize", 13.0, 11.0, 18.0, SliderUnit::Count),
+        ],
+    ),
+    section(
+        "Gestures",
+        &[
+            item("display.hidePills", "Hide gesture pills", Kind::Toggle(false))
+                .detail("The swipes still work where the pills were")
+                .denial("appearance.hideGesturePills"),
+        ],
+    ),
+    section(
+        "Always-on display",
+        &[
+            item("display.aod", "Show the clock while locked", Kind::Toggle(true))
+                .detail("The time and date stay on the dark screen. Over a moving wallpaper they stay on black")
+                .denial("lockScreen.alwaysOnDisplay"),
+            item("display.fingerprintDark", "Show the fingerprint sensor", Kind::Toggle(true))
+                .icon(Icon::Fingerprint)
+                .detail("Only the sensor's ring stays on the dark screen, so you know where to touch")
+                .denial("lockScreen.fingerprintWhileDark")
+                .only("display.aod", &[0]),
+        ],
+    ),
+];
 
 pub static INPUT_DECK_CONTROLS: &[Section] = &[lead(&[
     measured("displays.deck-keyboard", "Keyboard height", "inputDeck.keyboardHeight", 0.48, 0.30, 0.65, SliderUnit::Percent),
@@ -1371,13 +1487,14 @@ pub fn items() -> impl Iterator<Item = (&'static Page, &'static Section, &'stati
             | Content::Android(sections)
             | Content::Monitor(sections) => sections,
             Content::OutputConfiguration => INPUT_DECK_CONTROLS,
-            Content::Display => ALWAYS_ON_DISPLAY,
+            Content::Display => DISPLAY_SETTINGS,
             Content::Wifi
             | Content::Mobile
             | Content::Location
             | Content::Bluetooth
             | Content::Battery
             | Content::Lights
+            | Content::Color
             | Content::Input
             | Content::Permissions
             | Content::Profile

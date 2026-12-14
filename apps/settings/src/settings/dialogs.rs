@@ -277,8 +277,8 @@ impl Settings {
                 .child(gpui::img(image.clone()).size(px(112.)).rounded_full())
                 .child(self.answers("Save", Fill::Accent, true, cx)),
             Dialog::TextEdit { title, detail, valid, .. } => self.form(island)
-                .child(self.dialog_title(*title))
-                .child(self.said(*detail, false))
+                .child(self.dialog_title(title.clone()))
+                .children((!detail.is_empty()).then(|| self.said(*detail, false)))
                 .child(self.dialog_field(&self.output_field, false, cx))
                 .child(self.answers("Save", Fill::Accent, valid(self.output_field.read(cx).text()), cx)),
             Dialog::OutputPosition { name } => self.form(island)
@@ -310,6 +310,14 @@ impl Settings {
                     .child(self.dialog_title(if *date { "Date" } else { "Time" }))
                     .child(self.said(said, error.is_some()))
                     .child(self.dialog_field(&self.clock_field, false, cx))
+                    .child(self.answers("Set", Fill::Accent, typed, cx))
+            }
+            Dialog::WeatherCity => {
+                let typed = !self.city_field.read(cx).text().trim().is_empty();
+                self.form(island)
+                    .child(self.dialog_title("City"))
+                    .child(self.said("Enter a city name, such as Rome or Tokyo", false))
+                    .child(self.dialog_field(&self.city_field, false, cx))
                     .child(self.answers("Set", Fill::Accent, typed, cx))
             }
             Dialog::Finger { finger } => {
@@ -578,6 +586,7 @@ impl Settings {
                 }
             }
             Dialog::Clock { date, .. } => self.set_clock(date, window, cx),
+            Dialog::WeatherCity => self.set_weather_city(window, cx),
             Dialog::Finger { finger } => {
                 let name = self.finger_field.read(cx).text().trim().to_owned();
                 if !name.is_empty() {

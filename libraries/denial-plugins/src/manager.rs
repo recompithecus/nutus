@@ -1025,7 +1025,8 @@ impl Manager {
     /// to do; then it waits for the requests it started.
     pub fn resume(&self) -> Result<()> {
         let store = &self.store;
-        let Some(_lock) = store.try_named_lock("resume.lock")? else {
+        // The last session's resume ends with that session.
+        let Some(lock) = store.named_lock("resume.lock", Duration::from_secs(10))? else {
             // Another resume already keeps the user informed.
             return Ok(());
         };
@@ -1078,15 +1079,15 @@ impl Manager {
             open_plugins: plugins
                 .is_some()
                 .then_some(&open_plugins as &dyn Fn(Option<&str>)),
-            open_url: &|url, token| {
-                let _ = notifications::launch_detached(&["xdg-open".into(), url.into()], token);
-            },
+            open_url: &|url, token| notifications::open_url(url, token),
             online: &notifications::network_connected,
             tick: Duration::from_secs(1),
             clock: &clock,
             sleep: &std::thread::sleep,
         })
         .run();
+        // A rebuild it started goes on; the next resume reports it.
+        drop(lock);
         finish();
         outcome
     }

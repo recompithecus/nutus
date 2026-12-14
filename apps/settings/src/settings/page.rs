@@ -272,7 +272,7 @@ impl Settings {
         layer: Layer,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let changes = item.source.changes();
+        let changes = item.source.changes() && !self.held_opaque(item);
         let live = layer.live() && changes;
         if item.key == "style.cursorTheme" {
             return self.cursor_cards(item.key, (first, last), live, cx);
@@ -335,15 +335,18 @@ impl Settings {
                     }
                 })
             }
-            Kind::Info(value) => row.child(
-                line(item.title.into(), detail).child(
-                    div()
-                        .flex_none()
-                        .max_w(relative(0.5))
-                        .text_color(solid(palette.secondary))
-                        .child(say(value)),
-                ),
-            ),
+            Kind::Info(value) => {
+                let text = self.own_shown(item).unwrap_or_else(|| say(value));
+                row.child(
+                    line(item.title.into(), detail).child(
+                        div()
+                            .flex_none()
+                            .max_w(relative(0.5))
+                            .text_color(solid(palette.secondary))
+                            .child(text),
+                    ),
+                )
+            }
             Kind::Action(_) => {
                 let row = row.child(
                     line(item.title.into(), detail)

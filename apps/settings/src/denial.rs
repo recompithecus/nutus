@@ -5,7 +5,7 @@
 //! request per connection; the document is followed by a subscription that
 //! streams it on every change.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use async_channel::Sender;
@@ -414,6 +414,65 @@ impl Link {
         Ok(self.ask_with_error(method, params, true).await?.0)
     }
 
+    /// The grade and base look of the desktop, or of the app `app_id`.
+    pub async fn color_target(
+        &self,
+        app_id: Option<&str>,
+    ) -> Result<crate::color::Target, Refusal> {
+        let params = match app_id {
+            Some(app_id) => json!({"app_id": app_id}),
+            None => json!({}),
+        };
+        Ok(serde_json::from_value(
+            self.call("color.grade.get", Some(params)).await?,
+        )?)
+    }
+
+    /// Shows `grade` on the desktop or the app `app_id`, saved when `save`.
+    pub async fn set_grade(
+        &self,
+        app_id: Option<&str>,
+        grade: &crate::color::Grade,
+        save: bool,
+    ) -> Result<(), Refusal> {
+        let mut params = json!({"grade": grade, "save": save});
+        if let Some(app_id) = app_id {
+            params["app_id"] = json!(app_id);
+        }
+        self.call("color.grade.set", Some(params)).await.map(drop)
+    }
+
+    /// Where each display does the grade's parts, and the grade shown now.
+    pub async fn color_outputs(&self) -> Result<Vec<crate::color::Output>, Refusal> {
+        let state: crate::color::Outputs =
+            serde_json::from_value(self.call("color.outputs.get", None).await?)?;
+        Ok(state.outputs)
+    }
+
+    /// Puts the `.cube` look at `path` under the grade of the desktop or the
+    /// app `app_id`, or none.
+    pub async fn set_base(&self, app_id: Option<&str>, path: Option<&Path>) -> Result<(), Refusal> {
+        match (app_id, path) {
+            (Some(app_id), Some(path)) => {
+                self.call(
+                    "color.app.lut.load",
+                    Some(json!({"app_id": app_id, "path": path})),
+                )
+                .await
+            }
+            (Some(app_id), None) => {
+                self.call("color.app.lut.clear", Some(json!({"app_id": app_id})))
+                    .await
+            }
+            (None, Some(path)) => {
+                self.call("color.lut.load", Some(json!({"path": path})))
+                    .await
+            }
+            (None, None) => self.call("color.lut.clear", None).await,
+        }
+        .map(drop)
+    }
+
     /// Every display with its ICC profile.
     pub async fn icc(&self) -> Result<Vec<IccOutput>, Refusal> {
         let state: IccState = serde_json::from_value(self.call("color.icc.get", None).await?)?;
@@ -646,10 +705,16 @@ impl Link {
         Ok(())
     }
 
-    /// Asks the shell to edit the tablet lock screen's layout in place.
     pub async fn shortcut_request(&self, method: &str, params: Option<Value>) -> Result<Value, Refusal> {
         self.ask_with_error(method, params, true).await.map(|(answer, _)| answer)
     }
+
+    /// The settings pages of the plugins the shell runs.
+    pub async fn plugin_pages(&self) -> Result<Value, Refusal> {
+        self.call("settings.plugins.get", None).await
+    }
+
+    /// Asks the shell to edit the tablet lock screen's layout in place.
 
     pub async fn edit_lock_screen(&self) -> Result<(), Refusal> {
         self.call("shell.lockScreen.edit", None).await.map(drop)
@@ -875,6 +940,7 @@ pub fn reset_desktop_layout(document: &mut Value) {
     let defaults = json!({
         "windowLayout": "stacking",
         "windowFrames": false,
+        "focusFollowsCursor": false,
         "scrollingLayoutPreserveSwapSizes": true,
         "scrollingLayoutDefaultColumnWidth": 0.6,
         "scrollingLayoutWheelSpeed": 1.0,
