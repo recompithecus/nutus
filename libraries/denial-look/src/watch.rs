@@ -24,8 +24,9 @@ pub struct SettingsWatch {
 }
 
 impl SettingsWatch {
-    /// Watches settings.json, and the wallpaper's accent when its folder
-    /// is there; fails when settings.json's folder does not exist.
+    /// Watches settings.json, the system's defaults for it and the
+    /// wallpaper's accent when they are there; fails when settings.json's
+    /// folder does not exist.
     pub fn new() -> io::Result<Self> {
         let path = crate::settings_path()
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no home folder"))?;
@@ -37,6 +38,9 @@ impl SettingsWatch {
         // SAFETY: fd is a fresh descriptor nothing else owns.
         let fd = unsafe { OwnedFd::from_raw_fd(fd) };
         let mut names = vec![watch(&fd, &path)?];
+        // The system's defaults, when there are any: deniald writes only the
+        // values that differ from them.
+        names.extend(crate::defaults::path().and_then(|defaults| watch(&fd, &defaults).ok()));
         if let Some(accent) = crate::wallpaper_accent_path() {
             // Denial makes the folder once it has taken an accent; until
             // then there is none to follow.
