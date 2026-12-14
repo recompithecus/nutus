@@ -137,6 +137,10 @@ here: comparing a code, typing a PIN or passkey, or showing one to type on
 the other device. Pairings another device starts go to the default agent,
 Denial's shell.
 
+Screen rotation on the Display page is Denial's `display.rotationAnimation`:
+Turn (`turn`, also when the key is missing), Turn and fade (`crossfade`,
+Android's rotation) or Fade (`fade`). Denial reads it at the next rotation.
+
 Display is real (`src/display.rs`, `src/settings/panel.rs`), through
 Denial's control socket (`$DENIAL_SOCKET`, else
 `$XDG_RUNTIME_DIR/denial/control.sock`; Denial's
