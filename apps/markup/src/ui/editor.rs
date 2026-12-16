@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use denial_look::mobile::{GESTURE_INSET, KEYBOARD_GAP};
 use denial_look::{Look, Tween, decelerate, motion};
 use denial_look_gpui::motion::Shake;
-use gpui::{AppContext, Context, FocusHandle, Subscription, Task, Window};
+use gpui::{AppContext, Context, FocusHandle, ListState, Subscription, Task, Window};
 use image::RgbaImage;
 
 use super::sheets::SheetState;
@@ -126,6 +126,8 @@ pub struct Editor {
     pub(super) space: bool,
     pub(super) last_tap: Option<(Instant, Pt)>,
     pub(super) apps: Option<Vec<App>>,
+    /// The Share sheet's app rows, a virtual list.
+    pub(super) share_list: ListState,
     pub(super) saved_to: Option<PathBuf>,
     /// A save or copy is out: Done waits for it.
     pub(super) busy: bool,
@@ -233,6 +235,7 @@ impl Editor {
             space: false,
             last_tap: None,
             apps: None,
+            share_list: denial_look_gpui::list_state(0),
             saved_to: None,
             busy: false,
             clipboard: Arc::from(crate::clipboard::system()),
