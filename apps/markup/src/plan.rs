@@ -211,10 +211,12 @@ pub struct Plan {
 
 impl Plan {
     /// Every item placed inline, in group order.
+    #[cfg(test)]
     pub fn inline(&self) -> impl Iterator<Item = Item> + '_ {
         self.groups.iter().flat_map(|group| group.items.iter().map(|placed| placed.item))
     }
 
+    #[cfg(test)]
     pub fn has(&self, item: Item) -> bool {
         self.inline().any(|inline| inline == item)
     }
@@ -233,6 +235,7 @@ impl Plan {
     }
 
     /// The chrome's share of the axis it lies on.
+    #[cfg(test)]
     pub fn share(&self) -> f32 {
         self.chrome / if self.mode == Mode::Rails { self.w } else { self.h }
     }
@@ -642,7 +645,7 @@ impl RailPlacer<'_> {
         let k = self.k;
         let cols = count.div_ceil(per).max(1);
         let gw = cols as f32 * k.btn + 2.0 * k.pad();
-        let gx = if self.left == !far { self.x } else { self.x - gw };
+        let gx = if self.left != far { self.x } else { self.x - gw };
         let gh = self.h - 2.0 * k.gut;
         let placed = column_items(items, gx, k.gut, gh, cols, pitch, k, far);
         Group { id, rect: Rect::new(gx, k.gut, gw, gh), axis: Axis::Col, cols, slots: 0, items: placed }

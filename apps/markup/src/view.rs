@@ -19,11 +19,11 @@ impl Default for View {
 }
 
 impl View {
-    pub fn to_u(&self, p: Pt) -> Pt {
+    pub fn to_u(self, p: Pt) -> Pt {
         [self.x + p[0] * self.s, self.y + p[1] * self.s]
     }
 
-    pub fn to_img(&self, p: Pt) -> Pt {
+    pub fn to_img(self, p: Pt) -> Pt {
         [(p[0] - self.x) / self.s, (p[1] - self.y) / self.s]
     }
 
