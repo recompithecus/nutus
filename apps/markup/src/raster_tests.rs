@@ -109,6 +109,15 @@ fn a_pen_draws_its_ink_with_a_halo_under_it() {
 }
 
 #[test]
+fn half_averages_two_by_two_and_keeps_an_odd_edge() {
+    let image = RgbaImage::from_fn(3, 2, |x, y| image::Rgba([(x * 100) as u8, (y * 100) as u8, 0, 255]));
+    let small = half(&image);
+    assert_eq!(small.dimensions(), (2, 1));
+    assert_eq!(small.get_pixel(0, 0).0, [50, 50, 0, 255]);
+    assert_eq!(small.get_pixel(1, 0).0, [200, 50, 0, 255]);
+}
+
+#[test]
 fn nearest_upscaling_keeps_pixels_square() {
     let c = canvas(3, 2);
     let big = to_bgra(&render(&c, &[], (0, 0, 3, 2)), 4);

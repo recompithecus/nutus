@@ -14,13 +14,16 @@ use crate::raster::{self, Canvas};
 
 /// A tile's side, image px. GPUI keeps each in one texture.
 pub const TILE: u32 = 1024;
+/// Each tile also at a half, a quarter and an eighth of its size.
+const LEVELS: usize = 4;
 
 pub struct Layer {
     canvas: Canvas,
     cols: u32,
     /// Each tile drawn this many times larger with nearest sampling.
     factor: u32,
-    images: Vec<Option<Arc<RenderImage>>>,
+    /// Each tile's image, then its mipmaps; empty until drawn.
+    images: Vec<Vec<Arc<RenderImage>>>,
     /// The marks the tiles show.
     shown: Vec<Mark>,
     /// The marks the tiles should show.
@@ -46,7 +49,7 @@ impl Layer {
             canvas,
             cols,
             factor: factor.max(1),
-            images: vec![None; (cols * rows) as usize],
+            images: vec![Vec::new(); (cols * rows) as usize],
             shown: Vec::new(),
             wanted: Vec::new(),
             drawn_once: false,
@@ -60,10 +63,12 @@ impl Layer {
         &self.canvas
     }
 
-    /// The tiles drawn so far, with where each sits in image px.
-    pub fn tiles(&self) -> impl Iterator<Item = Tile> + '_ {
-        self.images.iter().enumerate().filter_map(|(index, image)| {
-            let image = image.clone()?;
+    /// The tiles drawn so far, with where each sits in image px, at the
+    /// mipmap for `device_px_per_image_px`: never shrunk by more than half.
+    pub fn tiles(&self, device_px_per_image_px: f32) -> impl Iterator<Item = Tile> + '_ {
+        let shrink = (1.0 / device_px_per_image_px.max(1e-3)).log2().floor().max(0.0) as usize;
+        self.images.iter().enumerate().filter_map(move |(index, levels)| {
+            let image = levels.get(shrink).or(levels.last())?.clone();
             Some(Tile { rect: self.tile_rect(index as u32), image })
         })
     }
@@ -112,8 +117,13 @@ impl Layer {
                 .map(|(index, rect)| {
                     let region = (rect.x as u32, rect.y as u32, rect.w as u32, rect.h as u32);
                     let pixmap = raster::render_tile(&canvas, &marks, region);
-                    let bgra = raster::to_bgra(&pixmap, factor);
-                    (index, Arc::new(RenderImage::new([Frame::new(bgra)])))
+                    let mut levels = vec![raster::to_bgra(&pixmap, factor)];
+                    while factor == 1 && levels.len() < LEVELS && levels.last().is_some_and(|l| l.width().min(l.height()) >= 32) {
+                        let smaller = raster::half(levels.last().expect("a level"));
+                        levels.push(smaller);
+                    }
+                    let images: Vec<Arc<RenderImage>> = levels.into_iter().map(|level| Arc::new(RenderImage::new([Frame::new(level)]))).collect();
+                    (index, images)
                 })
                 .collect::<Vec<_>>()
         });
@@ -123,10 +133,9 @@ impl Layer {
             let _ = this.update(cx, |view, cx| {
                 let layer = done(view);
                 layer.job = None;
-                for (index, image) in drawn {
-                    if let Some(old) = layer.images[index].replace(image) {
-                        layer.retired.push(old);
-                    }
+                for (index, images) in drawn {
+                    let old = std::mem::replace(&mut layer.images[index], images);
+                    layer.retired.extend(old);
                 }
                 layer.shown = marks;
                 layer.drawn_once = true;

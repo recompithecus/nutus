@@ -108,7 +108,7 @@ impl Render for Editor {
             Load::Loading => {}
             Load::Failed(error) => root = root.child(self.failed(error)),
             Load::Ready => {
-                let frame = self.frame(now);
+                let frame = self.frame(now, window.scale_factor());
                 root = root
                     .child(canvas_element(frame, cx.entity(), self.focus.clone()))
                     .child(self.chrome(now, cx))
