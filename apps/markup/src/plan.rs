@@ -8,6 +8,26 @@
 
 use crate::geom::Rect;
 
+/// Where the tools carry their names under their icons. A name is a
+/// readout: it may leave when it cannot keep its inset or would cost a
+/// control, and then it shows as a chip when its tool is picked and as a
+/// hint under the pointer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Labels {
+    /// At every size, on cells made for them: a name may then cost a
+    /// control its place, or sit closer to its pill's edge than
+    /// `label_inset`.
+    Always,
+    /// Icons alone at every size.
+    Never,
+    /// Where every name keeps `label_inset` inside its pill and costs no
+    /// control its place.
+    Fit,
+}
+
+/// The rule in use. The other two are the candidates it was chosen over.
+pub const LABELS: Labels = Labels::Fit;
+
 /// The constants `plan` decides with. `Default` holds the approved values.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct K {
@@ -17,11 +37,9 @@ pub struct K {
     pub btn: f32,
     /// A bar's height or a rail's width: `mobile::GROUP_HEIGHT`.
     pub bar: f32,
-    /// A labelled tool cell in a rail: icon 24, label line 14, padding.
-    pub tool_pitch: f32,
     /// Space between groups in a bar; it yields to 0 first.
     pub sep: f32,
-    /// The options row in bars.
+    /// The options row in bars: a bar, its controls `pad` from its edges.
     pub opt_row: f32,
     /// Chrome takes at most this share of the axis it lies on.
     pub share: f32,
@@ -40,6 +58,16 @@ pub struct K {
     pub mirror: bool,
     /// Done at the top of the action rail.
     pub done_top: bool,
+    /// Where the tools carry their names: `LABELS`.
+    pub labels: Labels,
+    /// A name keeps this far from the edge of the pill it sits in: the
+    /// gutter, `denial_look::INSET`.
+    pub label_inset: f32,
+    /// The widest tool name at the label's size ("Marker", "Redact"), as
+    /// DejaVu Sans sets it, the widest of Denial's fallback fonts.
+    pub label_w: f32,
+    /// The widest option name ("Pixelate", "Original"), likewise.
+    pub opt_label_w: f32,
 }
 
 impl Default for K {
@@ -48,9 +76,8 @@ impl Default for K {
             gut: 6.0,
             btn: 48.0,
             bar: 56.0,
-            tool_pitch: 52.0,
             sep: 8.0,
-            opt_row: 48.0,
+            opt_row: 56.0,
             share: 0.34,
             rail_aspect: 1.0,
             opt_full: 10,
@@ -59,6 +86,10 @@ impl Default for K {
             img_pad: 12.0,
             mirror: false,
             done_top: false,
+            labels: LABELS,
+            label_inset: 6.0,
+            label_w: 38.0,
+            opt_label_w: 44.0,
         }
     }
 }
@@ -68,10 +99,44 @@ impl K {
     pub fn pad(&self) -> f32 {
         (self.bar - self.btn) / 2.0
     }
+
+    /// How far a control's face (a pill, a pressed fill) sits inside its
+    /// hit cell: faces then keep the gutter from their group's edge, as
+    /// `denial_look_gpui::control_radius` expects, and twice this from each
+    /// other.
+    pub fn face_inset(&self) -> f32 {
+        self.gut - self.pad()
+    }
+
+    /// The narrowest pill that holds a name `label` u wide at `label_inset`.
+    pub fn label_pill(&self, label: f32) -> f32 {
+        label + 2.0 * self.label_inset
+    }
+
+    /// Whether a pill `pill` u wide holds a name `label` u wide.
+    pub fn label_fits(&self, pill: f32, label: f32) -> bool {
+        pill >= self.label_pill(label)
+    }
+
+    /// A tool's cell in a rail: a button, or wide enough that its pill
+    /// holds its name.
+    fn rail_cell(&self, labelled: bool) -> f32 {
+        if labelled { (self.label_pill(self.label_w) + 2.0 * self.face_inset()).max(self.btn) } else { self.btn }
+    }
+
+    /// The face of a hit cell: the cell less `face_inset` all round, at
+    /// most `PILL_MAX` wide.
+    pub fn pill(&self, cell: Rect) -> Rect {
+        let inset = self.face_inset();
+        let w = (cell.w - 2.0 * inset).min(PILL_MAX);
+        Rect::new(cell.x + (cell.w - w) / 2.0, cell.y + inset, w, cell.h - 2.0 * inset)
+    }
 }
 
 /// The widest tool cell in a bar; the rest centres the row.
 pub const TOOL_CELL_MAX: f32 = 80.0;
+/// The widest pill in a bar.
+pub const PILL_MAX: f32 = 64.0;
 
 /// Everything the chrome can place.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -195,6 +260,8 @@ pub struct Plan {
     pub more: Vec<Item>,
     /// What More tools holds, in order.
     pub more_tools: Vec<Item>,
+    /// The tools show their names under their icons.
+    pub labels: bool,
     pub groups: Vec<Group>,
     /// What the chrome takes of the axis it lies on, u.
     pub chrome: f32,
@@ -263,6 +330,7 @@ fn base(mode: Mode, w: f32, h: f32) -> Plan {
         opt_slots: 0,
         more: Vec::new(),
         more_tools: Vec::new(),
+        labels: false,
         groups: Vec::new(),
         chrome: 0.0,
         canvas: Rect::default(),
@@ -306,7 +374,7 @@ fn bars(w: f32, h: f32, k: &K) -> Plan {
     let base_h = if options_inline { full_rows(k) } else { two_rows(k) };
     let extra: &[Item] = if options_inline { &[] } else { &[Item::Style] };
     let tools = pack_tools(inner, h, k, extra, base_h);
-    let bottom_h = k.bar + (tools.rows as f32 - 1.0) * (k.bar - k.pad());
+    let bottom_h = k.bar + (tools.rows as f32 - 1.0) * k.btn;
     let chrome = base_h + bottom_h - k.bar;
     let mut plan = base(Mode::Bars, w, h);
     plan.groups.push(place_top(&top, k.gut, k.gut, w - 2.0 * k.gut, k, k.pad(), GroupId::Top));
@@ -332,6 +400,14 @@ fn bars(w: f32, h: f32, k: &K) -> Plan {
     plan.tool_rows = tools.rows;
     plan.more = top.more;
     plan.more_tools = tools.more_tools;
+    plan.labels = match k.labels {
+        Labels::Always => true,
+        Labels::Never => false,
+        Labels::Fit => {
+            let cell = tool_cell(inner, tools.items.len().div_ceil(tools.rows));
+            k.label_fits(k.pill(Rect::new(0.0, 0.0, cell, k.btn)).w, k.label_w)
+        }
+    };
     plan.chrome = chrome;
     plan.canvas = Rect::new(k.gut, k.gut + k.bar + k.gut, w - 2.0 * k.gut, (h - chrome).max(0.0));
     plan.below_floor = top.below_floor || tools.below_floor;
@@ -454,7 +530,7 @@ fn pack_tools(inner: f32, h: f32, k: &K, extra: &[Item], base_h: f32) -> Tools {
         if (count as f32 / rows as f32).ceil() * k.btn <= inner {
             return Tools { items: items(&tools, &more_tools), more_tools, rows, below_floor: false };
         }
-        if rows == 1 && base_h + (k.bar - k.pad()) <= k.share * h {
+        if rows == 1 && base_h + k.btn <= k.share * h {
             rows = 2;
             continue;
         }
@@ -466,12 +542,18 @@ fn pack_tools(inner: f32, h: f32, k: &K, extra: &[Item], base_h: f32) -> Tools {
     }
 }
 
+/// The width of a tool cell in a bar with `inner` u between its paddings
+/// and `per` cells a row.
+fn tool_cell(inner: f32, per: usize) -> f32 {
+    TOOL_CELL_MAX.min(inner / per.max(1) as f32)
+}
+
 fn place_tool_rows(ids: &[Item], x: f32, y: f32, w: f32, h: f32, rows: usize, k: &K) -> Group {
     let per = ids.len().div_ceil(rows.max(1)).max(1);
+    let inner = w - 2.0 * k.pad();
+    let cell = tool_cell(inner, per);
     let mut items = Vec::new();
     for (row_index, row) in ids.chunks(per).enumerate() {
-        let inner = w - 2.0 * k.pad();
-        let cell = TOOL_CELL_MAX.min(inner / per as f32);
         let x0 = x + k.pad() + (inner - cell * row.len() as f32) / 2.0;
         for (index, &item) in row.iter().enumerate() {
             let rect = Rect::new(x0 + index as f32 * cell, y + k.pad() + row_index as f32 * k.btn, cell, k.btn);
@@ -520,11 +602,10 @@ fn one_bar(w: f32, h: f32, k: &K, inner: f32) -> Plan {
 
 // ---- rails: wide-short. Chrome goes to the plentiful axis.
 
-/// Buttons a rail holds in one column, tool cells in one column, and a
-/// rail's width for `n` items in columns of `per`.
+/// Buttons a rail holds in one column, and a rail's width for `n` items
+/// in columns of `per`.
 pub struct RailGeometry {
     pub slots: usize,
-    pub tool_slots: usize,
     btn: f32,
     pad: f32,
     gut: f32,
@@ -533,17 +614,17 @@ pub struct RailGeometry {
 impl RailGeometry {
     pub fn new(h: f32, k: &K) -> Self {
         let room = h - 2.0 * k.gut - 2.0 * k.pad();
-        Self {
-            slots: ((room / k.btn).floor() as usize).max(1),
-            tool_slots: ((room / k.tool_pitch).floor() as usize).max(1),
-            btn: k.btn,
-            pad: k.pad(),
-            gut: k.gut,
-        }
+        Self { slots: ((room / k.btn).floor() as usize).max(1), btn: k.btn, pad: k.pad(), gut: k.gut }
     }
 
     pub fn width(&self, n: usize, per: usize) -> f32 {
-        if n == 0 { 0.0 } else { n.div_ceil(per) as f32 * self.btn + 2.0 * self.pad + self.gut }
+        self.width_of(n, per, self.btn)
+    }
+
+    /// The width of a rail whose `n` cells are `cell` wide, with the gutter
+    /// beside it.
+    fn width_of(&self, n: usize, per: usize, cell: f32) -> f32 {
+        if n == 0 { 0.0 } else { n.div_ceil(per) as f32 * cell + 2.0 * self.pad + self.gut }
     }
 }
 
@@ -579,8 +660,9 @@ impl RailState {
         items
     }
 
-    fn total(&self, geometry: &RailGeometry, opt_n: usize, k: &K) -> f32 {
-        geometry.width(self.tool_items().len(), geometry.tool_slots)
+    /// The chrome's width with tool cells `cell` wide.
+    fn total(&self, geometry: &RailGeometry, opt_n: usize, k: &K, cell: f32) -> f32 {
+        geometry.width_of(self.tool_items().len(), geometry.slots, cell)
             + if self.style { 0.0 } else { geometry.width(opt_n, geometry.slots) }
             + geometry.width(self.action_items().len(), geometry.slots)
             + k.gut
@@ -598,8 +680,11 @@ fn rails(w: f32, h: f32, k: &K) -> Plan {
     };
     let opt_n = if geometry.slots >= k.opt_full { k.opt_full } else { k.opt_short };
     let budget = k.share * w;
+    // A name is a readout: the steps below are taken on cells without
+    // names, so a name never costs a control its place.
+    let cell = k.rail_cell(k.labels == Labels::Always);
     for step in 0..3 {
-        if state.total(&geometry, opt_n, k) <= budget {
+        if state.total(&geometry, opt_n, k, cell) <= budget {
             break;
         }
         match step {
@@ -614,7 +699,7 @@ fn rails(w: f32, h: f32, k: &K) -> Plan {
             }
         }
     }
-    while state.total(&geometry, opt_n, k) > budget && state.tools.len() > 2 {
+    while state.total(&geometry, opt_n, k, cell) > budget && state.tools.len() > 2 {
         let Some(drop) = TOOL_DROP.into_iter().find(|tool| state.tools.contains(tool)) else {
             break;
         };
@@ -623,12 +708,18 @@ fn rails(w: f32, h: f32, k: &K) -> Plan {
     }
     // Still over the share with every step taken: the one bar is the
     // cheaper structure. Nothing may overlap.
-    if state.total(&geometry, opt_n, k) > budget {
+    if state.total(&geometry, opt_n, k, cell) > budget {
         let mut plan = one_bar(w, h, k, w - 2.0 * k.gut - 2.0 * k.pad());
         plan.fallback = true;
         return plan;
     }
-    place_rails(w, h, k, &geometry, &state, opt_n)
+    // The names come back where the wider cells still fit the share.
+    let labels = match k.labels {
+        Labels::Always => true,
+        Labels::Never => false,
+        Labels::Fit => state.total(&geometry, opt_n, k, k.rail_cell(true)) <= budget,
+    };
+    place_rails(w, h, k, &geometry, &state, opt_n, labels)
 }
 
 struct RailPlacer<'a> {
@@ -641,23 +732,24 @@ struct RailPlacer<'a> {
 impl RailPlacer<'_> {
     /// A rail of `count` slots in columns of `per`, at the placer's edge:
     /// the near side for tools and options, the far side for actions.
-    fn place(&mut self, id: GroupId, items: &[Item], count: usize, per: usize, pitch: f32, far: bool) -> Group {
+    fn place(&mut self, id: GroupId, items: &[Item], count: usize, per: usize, cell: f32, far: bool) -> Group {
         let k = self.k;
         let cols = count.div_ceil(per).max(1);
-        let gw = cols as f32 * k.btn + 2.0 * k.pad();
+        let gw = cols as f32 * cell + 2.0 * k.pad();
         let gx = if self.left != far { self.x } else { self.x - gw };
         let gh = self.h - 2.0 * k.gut;
-        let placed = column_items(items, gx, k.gut, gh, cols, pitch, k, far);
+        let placed = column_items(items, gx, k.gut, gh, cols, cell, k, far);
         Group { id, rect: Rect::new(gx, k.gut, gw, gh), axis: Axis::Col, cols, slots: 0, items: placed }
     }
 }
 
-fn place_rails(w: f32, h: f32, k: &K, geometry: &RailGeometry, state: &RailState, opt_n: usize) -> Plan {
+fn place_rails(w: f32, h: f32, k: &K, geometry: &RailGeometry, state: &RailState, opt_n: usize, labels: bool) -> Plan {
     let left = !k.mirror;
     let mut placer = RailPlacer { k, h, left, x: if left { k.gut } else { w - k.gut } };
     let mut plan = base(Mode::Rails, w, h);
+    let cell = k.rail_cell(labels);
     let tool_items = state.tool_items();
-    let tools = placer.place(GroupId::Tools, &tool_items, tool_items.len(), geometry.tool_slots, k.tool_pitch, false);
+    let tools = placer.place(GroupId::Tools, &tool_items, tool_items.len(), geometry.slots, cell, false);
     placer.x = if left { tools.rect.right() + k.gut } else { tools.rect.x - k.gut };
     let mut canvas_near = if left { tools.rect.right() } else { tools.rect.x };
     plan.groups.push(tools);
@@ -672,7 +764,7 @@ fn place_rails(w: f32, h: f32, k: &K, geometry: &RailGeometry, state: &RailState
     let actions = placer.place(GroupId::Actions, &action_items, action_items.len(), geometry.slots, k.btn, true);
     let canvas_far = if left { actions.rect.x - k.gut } else { actions.rect.right() + k.gut };
     plan.groups.push(actions);
-    let chrome = state.total(geometry, opt_n, k);
+    let chrome = state.total(geometry, opt_n, k, cell);
     let cx = if left { canvas_near } else { canvas_far };
     plan.options = if state.style {
         Options::Popover
@@ -684,6 +776,7 @@ fn place_rails(w: f32, h: f32, k: &K, geometry: &RailGeometry, state: &RailState
     plan.opt_slots = if state.style { 0 } else { opt_n };
     plan.more = state.more.clone();
     plan.more_tools = state.more_tools.clone();
+    plan.labels = labels;
     plan.chrome = chrome;
     plan.canvas = Rect::new(cx, 0.0, (w - chrome).max(0.0), h);
     plan.below_floor = h < k.btn + 2.0 * k.gut + 2.0 * k.pad();
@@ -691,9 +784,10 @@ fn place_rails(w: f32, h: f32, k: &K, geometry: &RailGeometry, state: &RailState
 }
 
 /// Items in a rail, column by column and balanced: n items in c columns,
-/// ceil(n / c) rows. Done sits at the rail's far end, the bottom by default.
+/// ceil(n / c) rows, in cells `cell` wide. Done sits at the rail's far end,
+/// the bottom by default.
 #[allow(clippy::too_many_arguments)]
-fn column_items(ids: &[Item], x: f32, y: f32, h: f32, cols: usize, pitch: f32, k: &K, done_end: bool) -> Vec<Placed> {
+fn column_items(ids: &[Item], x: f32, y: f32, h: f32, cols: usize, cell: f32, k: &K, done_end: bool) -> Vec<Placed> {
     if ids.is_empty() {
         return Vec::new();
     }
@@ -711,12 +805,11 @@ fn column_items(ids: &[Item], x: f32, y: f32, h: f32, cols: usize, pitch: f32, k
         .enumerate()
         .map(|(index, &item)| {
             let (col, row) = (index / per, index % per);
-            let mut iy = y + k.pad() + row as f32 * pitch;
+            let mut iy = y + k.pad() + row as f32 * k.btn;
             if item == Item::Done && has_done && !k.done_top {
                 iy = y + h - k.pad() - k.btn;
             }
-            let cell_h = if item == Item::Done { k.btn } else { pitch };
-            Placed { item, rect: Rect::new(x + k.pad() + col as f32 * k.btn, iy, k.btn, cell_h) }
+            Placed { item, rect: Rect::new(x + k.pad() + col as f32 * cell, iy, cell, k.btn) }
         })
         .collect()
 }

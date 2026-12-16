@@ -25,11 +25,11 @@ fn rails_and_bars_meet_at_w_over_h_1() {
 }
 
 #[test]
-fn options_row_gives_way_to_style_at_h_541_2() {
-    assert_eq!(p(360.0, 542.0).rows, Some(Rows::Full));
-    assert_eq!(p(360.0, 541.0).rows, Some(Rows::Two));
-    assert!(p(360.0, 541.0).has(Style));
-    assert!(!p(360.0, 542.0).has(Style));
+fn options_row_gives_way_to_style_at_h_564_7() {
+    assert_eq!(p(360.0, 565.0).rows, Some(Rows::Full));
+    assert_eq!(p(360.0, 564.0).rows, Some(Rows::Two));
+    assert!(p(360.0, 564.0).has(Style));
+    assert!(!p(360.0, 565.0).has(Style));
 }
 
 #[test]
@@ -182,17 +182,19 @@ fn one_bar_sends_style_then_the_tool_button_to_more() {
 #[test]
 fn ladder_rows_keep_their_canvas_sizes() {
     let rows: [(&str, f32, f32, bool, f32, f32, Mode); 11] = [
-        ("A", 360.0, 726.0, false, 348.0, 542.0, Mode::Bars),
-        ("B", 796.0, 290.0, false, 556.0, 290.0, Mode::Rails),
+        // The options row is a bar (8 u more than the mock-up's), and a
+        // rail whose tools carry names is 6 u wider a column.
+        ("A", 360.0, 726.0, false, 348.0, 534.0, Mode::Bars),
+        ("B", 796.0, 290.0, false, 544.0, 290.0, Mode::Rails),
         ("C", 360.0, 476.0, true, 348.0, 346.0, Mode::Bars),
         ("C2", 360.0, 430.0, true, 348.0, 300.0, Mode::Bars),
-        ("E", 1280.0, 771.0, false, 1088.0, 771.0, Mode::Rails),
-        ("E2", 889.0, 622.0, false, 697.0, 622.0, Mode::Rails),
-        ("F", 640.0, 771.0, false, 628.0, 587.0, Mode::Bars),
-        ("G", 320.0, 771.0, false, 308.0, 587.0, Mode::Bars),
-        ("G2", 640.0, 385.0, false, 448.0, 385.0, Mode::Rails),
+        ("E", 1280.0, 771.0, false, 1082.0, 771.0, Mode::Rails),
+        ("E2", 889.0, 622.0, false, 691.0, 622.0, Mode::Rails),
+        ("F", 640.0, 771.0, false, 628.0, 579.0, Mode::Bars),
+        ("G", 320.0, 771.0, false, 308.0, 579.0, Mode::Bars),
+        ("G2", 640.0, 385.0, false, 442.0, 385.0, Mode::Rails),
         ("H", 267.0, 356.0, false, 255.0, 288.0, Mode::Bars),
-        ("I", 1067.0, 231.0, false, 731.0, 231.0, Mode::Rails),
+        ("I", 1067.0, 231.0, false, 719.0, 231.0, Mode::Rails),
     ];
     for (name, w, h, editing, cw, ch, mode) in rows {
         let plan = plan(w, h, editing, &K::default());
@@ -279,4 +281,131 @@ fn ladder_a_matches_the_approved_screen() {
     // Done sits at the action rail's bottom.
     let done = b.rect_of(Done).unwrap();
     assert_eq!(done.bottom(), 290.0 - 6.0 - 4.0);
+}
+
+// ---- names under the tools, and the faces of the controls --------------------
+
+fn with(labels: Labels) -> K {
+    K { labels, ..K::default() }
+}
+
+fn tool_cells(plan: &Plan) -> Vec<Rect> {
+    plan.group(GroupId::Tools).unwrap().items.iter().filter(|p| p.item.is_tool() || p.item == Crop).map(|p| p.rect).collect()
+}
+
+#[test]
+fn names_show_in_a_bar_while_each_keeps_its_inset_from_w_344() {
+    let k = K::default();
+    assert!(p(344.0, 726.0).labels);
+    assert!(!p(343.0, 726.0).labels);
+    for w in [344.0, 360.0, 640.0] {
+        for cell in tool_cells(&p(w, 726.0)) {
+            assert!(k.pill(cell).w >= k.label_w + 2.0 * k.label_inset, "a name too close to its pill's edge at {w}");
+        }
+    }
+    // The six tools stay on the bar without their names: nothing left.
+    let narrow = p(320.0, 771.0);
+    assert!(!narrow.labels && narrow.more_tools.is_empty());
+    assert_eq!(tool_cells(&narrow).len(), 6);
+}
+
+#[test]
+fn names_show_in_a_rail_where_the_wider_cells_fit_the_share() {
+    let k = K::default();
+    // Copy and Share are in More either side: the names cost no control.
+    assert!(p(742.0, 290.0).labels);
+    assert!(!p(741.0, 290.0).labels);
+    assert_eq!(p(742.0, 290.0).more, p(741.0, 290.0).more);
+    assert_eq!(p(742.0, 290.0).options, p(741.0, 290.0).options);
+    for (w, h) in [(796.0, 290.0), (1280.0, 771.0), (889.0, 622.0), (640.0, 385.0), (1067.0, 231.0)] {
+        let plan = p(w, h);
+        assert!(plan.labels, "{w}x{h}");
+        assert!(plan.share() <= k.share + 1e-3, "{w}x{h}");
+        for cell in tool_cells(&plan) {
+            assert!(k.pill(cell).w >= k.label_w + 2.0 * k.label_inset, "{w}x{h}");
+        }
+    }
+}
+
+#[test]
+fn a_name_never_costs_a_control_its_place() {
+    let (fit, never) = (K::default(), with(Labels::Never));
+    let mut w = 160.0;
+    while w <= 1600.0 {
+        let mut h = 90.0;
+        while h <= 1000.0 {
+            let (a, b) = (plan(w, h, false, &fit), plan(w, h, false, &never));
+            assert_eq!(ids(&a), ids(&b), "inline at {w}x{h}");
+            assert_eq!((&a.more, &a.more_tools, a.options), (&b.more, &b.more_tools, b.options), "overflow at {w}x{h}");
+            assert!(!b.labels);
+            if a.mode == Mode::Rails && a.labels {
+                assert!(a.share() <= fit.share + 1e-3, "share at {w}x{h}");
+            }
+            h += 13.0;
+        }
+        w += 9.0;
+    }
+}
+
+#[test]
+fn the_other_candidates_are_one_constant_away() {
+    assert_eq!(LABELS, Labels::Fit);
+    let (always, never) = (with(Labels::Always), with(Labels::Never));
+    // Always: names in the quarter column too, and on rail cells made for
+    // them from the start.
+    assert!(plan(320.0, 771.0, false, &always).labels);
+    assert!(plan(741.0, 290.0, false, &always).labels);
+    // Never: buttons, and the rails as wide as before the names fitted.
+    let desk = plan(1280.0, 771.0, false, &never);
+    assert!(!desk.labels && !plan(360.0, 726.0, false, &never).labels);
+    assert_eq!(desk.group(GroupId::Tools).unwrap().rect.w, 56.0);
+    assert_eq!(desk.canvas.w, 1088.0);
+}
+
+#[test]
+fn faces_keep_the_gutter_from_their_group_and_twice_the_inset_apart() {
+    let k = K::default();
+    assert_eq!(k.face_inset(), 2.0);
+    for (w, h) in [(360.0, 726.0), (320.0, 771.0), (796.0, 290.0), (1280.0, 771.0), (1067.0, 231.0)] {
+        let plan = p(w, h);
+        let group = plan.group(GroupId::Tools).unwrap();
+        let pills: Vec<Rect> = group.items.iter().map(|placed| k.pill(placed.rect)).collect();
+        for pill in &pills {
+            assert!(pill.x - group.rect.x >= k.gut - 0.01 && group.rect.right() - pill.right() >= k.gut - 0.01, "sides at {w}x{h}");
+            assert!(pill.y - group.rect.y >= k.gut - 0.01 && group.rect.bottom() - pill.bottom() >= k.gut - 0.01, "ends at {w}x{h}");
+            assert_eq!(pill.h, k.btn - 2.0 * k.face_inset());
+        }
+        for a in &pills {
+            for b in &pills {
+                let apart_x = (b.x - a.right()).max(a.x - b.right());
+                let apart_y = (b.y - a.bottom()).max(a.y - b.bottom());
+                assert!(a == b || apart_x.max(apart_y) >= 2.0 * k.face_inset() - 0.01, "pills touch at {w}x{h}");
+            }
+        }
+    }
+}
+
+#[test]
+fn the_options_row_is_a_bar_and_a_second_tool_row_sits_under_the_first() {
+    let k = K::default();
+    let a = p(360.0, 726.0);
+    let (options, tools) = (a.group(GroupId::Options).unwrap(), a.group(GroupId::Tools).unwrap());
+    assert_eq!(options.rect.h, k.bar);
+    assert_eq!(tools.rect.y - options.rect.bottom(), k.gut);
+    // 300 u wide and tall: the six tools take two rows of three.
+    let two = p(300.0, 900.0);
+    assert_eq!(two.tool_rows, 2);
+    let group = two.group(GroupId::Tools).unwrap();
+    assert_eq!(group.rect.h, k.bar + k.btn);
+    let last = group.items.last().unwrap().rect;
+    assert_eq!(group.rect.bottom() - last.bottom(), k.pad());
+}
+
+#[test]
+fn a_wide_option_holds_its_name_in_a_row_and_not_in_a_rail() {
+    let k = K::default();
+    let row = k.pill(Rect::new(0.0, 0.0, 64.0, k.btn));
+    let rail = k.pill(Rect::new(0.0, 0.0, k.btn, k.btn));
+    assert!(k.label_fits(row.w, k.opt_label_w));
+    assert!(!k.label_fits(rail.w, k.opt_label_w));
 }

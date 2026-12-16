@@ -3,6 +3,7 @@
 //! chrome, text, crop, keys and output have modules of their own.
 
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -74,7 +75,8 @@ pub enum Source {
 }
 
 pub struct Editor {
-    pub(super) look: Look,
+    /// Shared with the hints, which are views of their own.
+    pub(super) look: Rc<Look>,
     pub(super) args: Args,
     pub(super) path: PathBuf,
     pub(super) focus: FocusHandle,
@@ -147,6 +149,22 @@ pub struct Editor {
     _subscriptions: Vec<Subscription>,
 }
 
+/// The constants the layout is planned with. A debug build takes the names'
+/// rule from `MARKUP_LABELS` (`always`, `never`, `fit`), so the screenshot
+/// harness draws the three candidates from one build.
+fn constants() -> K {
+    #[allow(unused_mut)]
+    let mut k = K::default();
+    #[cfg(debug_assertions)]
+    match std::env::var("MARKUP_LABELS").as_deref() {
+        Ok("always") => k.labels = crate::plan::Labels::Always,
+        Ok("never") => k.labels = crate::plan::Labels::Never,
+        Ok("fit") => k.labels = crate::plan::Labels::Fit,
+        _ => {}
+    }
+    k
+}
+
 impl Editor {
     /// The editor on `path`, under a status bar `status_top` u tall; the
     /// window covers the screen when `full_screen`.
@@ -173,11 +191,11 @@ impl Editor {
         let ui_font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
         let blink = denial_look_gpui::motion::keep_blinking(cx, |editor: &Editor| editor.text.as_ref().map(|session| session.blink));
         let mut editor = Self {
-            look,
+            look: Rc::new(look),
             path: path.clone(),
             focus: cx.focus_handle(),
-            k: K::default(),
-            plan: plan(360.0, 726.0, false, &K::default()),
+            k: constants(),
+            plan: plan(360.0, 726.0, false, &constants()),
             planned_for: (0.0, 0.0, 0.0, 0.0, false),
             status_top,
             keyboard: 0.0,

@@ -10,6 +10,21 @@ use super::ops::Values;
 use crate::doc::RedactMode;
 use crate::style::{Aspect, INKS, SIZE_NAMES, STRENGTH_NAMES, Tool, WIDTH_NAMES, ink};
 
+/// A name under an icon: the size of the names in Calls' tab bar, and its
+/// line.
+const LABEL_TEXT: f32 = 11.0;
+const LABEL_LINE: f32 = 14.0;
+/// Between an icon and the name under it, as in Calls' tab bar.
+pub const LABEL_GAP: f32 = 2.0;
+/// An icon with its name under it, as Calls' tabs have it; alone, an icon
+/// is 24 u, as in Camera's bars.
+pub const NAMED_ICON: f32 = 20.0;
+
+/// A tool's or an option's name under its icon, on one line.
+pub fn label(word: &'static str) -> Div {
+    div().text_size(px(LABEL_TEXT)).font_weight(FontWeight::MEDIUM).line_height(px(LABEL_LINE)).whitespace_nowrap().child(word)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Opt {
     Swatch(usize),
@@ -33,7 +48,7 @@ pub struct OptItem {
     pub opt: Opt,
     /// Shows as chosen: a pressed-fill pill, or a swatch's ring.
     pub on: bool,
-    /// A labelled option, 64 u wide in a row.
+    /// An option with a name under its icon: wider in a row.
     pub wide: bool,
 }
 
@@ -145,19 +160,16 @@ pub fn width_dot(step: usize, ink: u32) -> Div {
     div().size(px(d)).rounded_full().bg(solid(ink))
 }
 
-/// What an option shows: its icon, dot or swatch, and its word when wide.
-pub fn content(look: &Look, item: &OptItem, v: &Values) -> AnyElement {
+/// What an option shows: its icon, dot or swatch, and under the icon its
+/// name when `named`: where its face holds the name.
+pub fn content(look: &Look, item: &OptItem, v: &Values, named: bool) -> AnyElement {
     let ink = if item.on { look.palette.foreground } else { look.palette.secondary };
     let ic = |g: Glyph, size: f32| glyph(g, size, solid(ink)).into_any_element();
-    let labelled = |icon: AnyElement, word: &'static str| {
-        div()
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap(px(2.))
-            .child(icon)
-            .child(div().text_size(px(12.)).font_weight(FontWeight::MEDIUM).line_height(px(14.)).child(word))
-            .into_any_element()
+    let labelled = |g: Glyph, word: &'static str| {
+        if !named {
+            return ic(g, 24.0);
+        }
+        div().flex().flex_col().items_center().gap(px(LABEL_GAP)).child(ic(g, NAMED_ICON)).child(label(word)).into_any_element()
     };
     match item.opt {
         Opt::Swatch(i) => swatch(look, i, item.on, 24.0).into_any_element(),
@@ -172,12 +184,14 @@ pub fn content(look: &Look, item: &OptItem, v: &Values) -> AnyElement {
             .into_any_element(),
         Opt::Filled => ic(if v.filled { Glyph::BoxFilled } else { Glyph::Box }, 24.0),
         Opt::Label => ic(if v.label { Glyph::Label } else { Glyph::Plain }, 24.0),
-        Opt::Mode(RedactMode::Pixelate) => labelled(ic(Glyph::Redact, 20.0), "Pixelate"),
-        Opt::Mode(RedactMode::Blur) => labelled(ic(Glyph::Blur, 20.0), "Blur"),
-        Opt::Aspect(Aspect::Free) => labelled(ic(Glyph::Free, 20.0), "Free"),
-        Opt::Aspect(Aspect::Original) => labelled(ic(Glyph::Box, 20.0), "Original"),
-        Opt::Aspect(Aspect::Square) => labelled(ic(Glyph::Crop, 20.0), "Square"),
-        Opt::Reset => labelled(ic(Glyph::Undo, 20.0), "Reset"),
+        Opt::Mode(RedactMode::Pixelate) => labelled(Glyph::Redact, "Pixelate"),
+        Opt::Mode(RedactMode::Blur) => labelled(Glyph::Blur, "Blur"),
+        Opt::Aspect(Aspect::Free) => labelled(Glyph::Free, "Free"),
+        // Original is the picture's own shape; Square a square; Reset is
+        // not Undo, which sits in the chrome with its own arrow.
+        Opt::Aspect(Aspect::Original) => labelled(Glyph::Shared(Icon::Photos), "Original"),
+        Opt::Aspect(Aspect::Square) => labelled(Glyph::Box, "Square"),
+        Opt::Reset => labelled(Glyph::Shared(Icon::Retry), "Reset"),
         Opt::Trash => ic(Glyph::Shared(Icon::Delete), 24.0),
     }
 }

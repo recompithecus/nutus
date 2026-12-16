@@ -113,6 +113,10 @@ impl Editor {
         if tool != self.tool && inline(tool) && inline(self.tool) {
             self.pill = Some((self.tool, self.look.tween(PILL)));
         }
+        // A name the cell does not show is said once the tool is picked.
+        if tool != self.tool && inline(tool) && !self.plan.labels {
+            self.show_chip(tool.name(), false);
+        }
         self.tool = tool;
         self.sel = None;
         cx.notify();
