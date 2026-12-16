@@ -142,7 +142,10 @@ Denial's control socket (`$DENIAL_SOCKET`, else
 `$XDG_RUNTIME_DIR/denial/control.sock`; Denial's
 docs/protocol/control-v1.md). The page has the panel's brightness, the dark
 or light appearance, when the idle screen turns off (from 30 seconds, or
-never), and the refresh rate. Appearance and timeout live in Denial's
+never), and the refresh rate. On a phone, Extra dim on the brightness slider
+(`appearance.extraDim`, off unless set) makes Brightness and Software dimming
+one slider, as the shade's: the backlight above a mark, the dimming below it,
+read as "Extra dim 37%". Appearance and timeout live in Denial's
 settings document: Settings changes them with `settings.document.apply` and
 follows them with `settings.document.subscribe`. Brightness and the refresh
 rate are read again every second while the page shows, since the shade
