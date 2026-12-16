@@ -189,8 +189,8 @@ pub fn content(look: &Look, item: &OptItem, v: &Values, named: bool) -> AnyEleme
         Opt::Aspect(Aspect::Free) => labelled(Glyph::Free, "Free"),
         // Original is the picture's own shape; Square a square; Reset is
         // not Undo, which sits in the chrome with its own arrow.
-        Opt::Aspect(Aspect::Original) => labelled(Glyph::Shared(Icon::Photos), "Original"),
-        Opt::Aspect(Aspect::Square) => labelled(Glyph::Box, "Square"),
+        Opt::Aspect(Aspect::Original) => labelled(Glyph::Original, "Original"),
+        Opt::Aspect(Aspect::Square) => labelled(Glyph::Square, "Square"),
         Opt::Reset => labelled(Glyph::Shared(Icon::Retry), "Reset"),
         Opt::Trash => ic(Glyph::Shared(Icon::Delete), 24.0),
     }
