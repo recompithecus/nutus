@@ -51,7 +51,8 @@ pub struct Frame {
 }
 
 impl Editor {
-    pub fn frame(&self, now: Instant) -> Frame {
+    /// The canvas's frame; `device` is device pixels per u.
+    pub fn frame(&self, now: Instant, device: f32) -> Frame {
         let view = self.view_at(now);
         let selection = self.selected().filter(|_| self.text.is_none() && self.gesture.is_none()).map(|mark| {
             let t = self.appear.map_or(1.0, |tween| tween.progress(now));
@@ -77,7 +78,11 @@ impl Editor {
         Frame {
             canvas: self.canvas_rect(),
             view,
-            tiles: self.layer.as_ref().map(|layer| layer.tiles().map(|tile| (tile.rect, tile.image)).collect()).unwrap_or_default(),
+            tiles: self
+                .layer
+                .as_ref()
+                .map(|layer| layer.tiles(view.s * device).map(|tile| (tile.rect, tile.image)).collect())
+                .unwrap_or_default(),
             out,
             full: self.doc.full(),
             live: self.live_marks(),

@@ -105,6 +105,28 @@ pub fn to_bgra(pixmap: &Pixmap, factor: u32) -> RgbaImage {
     })
 }
 
+/// `image` at half its size, each pixel the average of the 2 × 2 under
+/// it: a step of the tiles' mipmaps, so the GPU never shrinks a tile by
+/// more than half and small text does not shred.
+pub fn half(image: &RgbaImage) -> RgbaImage {
+    let (w, h) = image.dimensions();
+    let (hw, hh) = (w.div_ceil(2).max(1), h.div_ceil(2).max(1));
+    RgbaImage::from_fn(hw, hh, |x, y| {
+        let mut sum = [0u32; 4];
+        let mut n = 0;
+        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            let (sx, sy) = (2 * x + dx, 2 * y + dy);
+            if sx < w && sy < h {
+                for (total, value) in sum.iter_mut().zip(image.get_pixel(sx, sy).0) {
+                    *total += value as u32;
+                }
+                n += 1;
+            }
+        }
+        image::Rgba(sum.map(|total| ((total + n / 2) / n) as u8))
+    })
+}
+
 /// Copies `src`'s `area` into `pixmap` at `at`, premultiplied.
 fn copy_in(pixmap: &mut Pixmap, src: &RgbaImage, (x, y, w, h): (u32, u32, u32, u32), at: (u32, u32)) {
     let width = pixmap.width();
