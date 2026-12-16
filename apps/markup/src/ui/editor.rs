@@ -135,6 +135,8 @@ pub struct Editor {
     /// A text edit ended: once the layout leaves field mode, the view goes
     /// back to the fit (none) or to this.
     pub(super) after_text: Option<Option<View>>,
+    /// Left by Done, Back or Discard, which settled the draft themselves.
+    pub(super) left: bool,
     /// A redaction's live pixels while it is drawn or moved.
     pub(super) preview: Option<(Rect, Arc<gpui::RenderImage>)>,
     /// Images replaced, for the window to let go of.
@@ -155,6 +157,13 @@ impl Editor {
         if window.handle_keyboard_inset() {
             subscriptions.push(cx.observe_keyboard_inset(window, |this, window, cx| this.keyboard_moved(window, cx)));
         }
+        // Closed from outside, as by the shell: the marks stay as a draft.
+        subscriptions.push(cx.on_app_quit(|this, _| {
+            if !this.left && this.ready() {
+                this.keep_draft();
+            }
+            async {}
+        }));
         let app_unit = denial_look::app_zoom(denial_look::Surface::Layer);
         let open_from = args
             .from
@@ -213,6 +222,7 @@ impl Editor {
             work: None,
             open_from,
             after_text: None,
+            left: false,
             preview: None,
             retired: Vec::new(),
             ui_font,
@@ -524,10 +534,7 @@ impl Editor {
     /// What the canvas draws over the tiles: marks the tiles do not show yet,
     /// the mark being drawn, moved or typed.
     pub fn live_marks(&self) -> Vec<Mark> {
-        let mut out: Vec<Mark> = match &self.layer {
-            Some(layer) => self.tile_marks().into_iter().filter(|mark| !layer.shown().contains(mark)).collect(),
-            None => Vec::new(),
-        };
+        let mut out = self.layer.as_ref().map(Layer::pending).unwrap_or_default();
         out.extend(self.lifted.iter().cloned());
         if let Some(session) = &self.text
             && let Some(mark) = self.doc.find(session.id)
