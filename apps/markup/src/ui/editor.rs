@@ -362,6 +362,8 @@ impl Editor {
         if key == self.planned_for {
             return;
         }
+        // The keyboard moving is `keyboard_moved`'s to follow.
+        let keys_moved = key.3 != self.planned_for.3;
         self.planned_for = key;
         self.window_size = (w, h);
         let before = self.canvas_rect();
@@ -374,6 +376,11 @@ impl Editor {
             return;
         }
         let moving = self.view_tween.is_some_and(|tween| tween.running(Instant::now()));
+        if self.text.is_some() && !keys_moved && !moving && before != after && self.ready() {
+            // The window changed under a text edit: its caret stays on the canvas.
+            self.caret_view(false);
+            return;
+        }
         if !self.ready() || self.text.is_some() || moving || before == after {
             return;
         }
