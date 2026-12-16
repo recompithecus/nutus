@@ -4,11 +4,12 @@
 
 use std::time::Instant;
 
-use denial_look::{CONTROL_FILL, decelerate};
-use denial_look_gpui::{Icon, color, island, solid};
+use denial_look::mobile::TOUCH;
+use denial_look::{HOVER_FILL, INSET, PRESSED_FILL, decelerate};
+use denial_look_gpui::{Icon, color, control_radius, modal_island, solid};
 use gpui::{AnyElement, Context, IntoElement, div, prelude::*, px};
 
-use super::chrome::{item_glyph, item_name, tool_of_item, tool_glyph};
+use super::chrome::{WIDE_OPTION, item_glyph, item_name, tool_of_item, tool_glyph};
 use super::editor::{Editor, Pop};
 use super::icons::{Glyph, glyph};
 use super::options::{self, Opt, OptItem, pill_fill};
@@ -16,9 +17,21 @@ use crate::geom::Rect;
 use crate::plan::{Item, Mode, TOOLS};
 use crate::style::Tool;
 
-const ROW: f32 = 48.0;
-const MENU_W: f32 = 196.0;
-const PAD: f32 = 6.0;
+/// A menu's row, and an option's cell.
+const ROW: f32 = TOUCH;
+/// A menu's rows sit the gutter inside its island, so their corners follow
+/// the island's.
+const PAD: f32 = INSET;
+/// The narrowest menu row: its icon, and room for "Delete mark".
+const ROW_MIN: f32 = 184.0;
+const MENU_W: f32 = ROW_MIN + 2.0 * PAD;
+/// A row's icon, the space after it, and the row's ends.
+const ROW_ICON: f32 = 20.0;
+const ROW_GAP: f32 = 14.0;
+const ROW_START: f32 = 12.0;
+const ROW_END: f32 = 16.0;
+/// From a popover to the control that opened it, and under the header.
+const OFFSET: f32 = 10.0;
 
 /// A row of a menu.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -68,23 +81,25 @@ impl Editor {
         let rows = self.menu_rows(pop.kind);
         let option_rows = self.option_rows(pop.kind);
         let header = pop.kind == Pop::Style && self.sel.is_some() && self.crop.is_none();
-        let row_w = |row: &Vec<OptItem>| row.iter().map(|item| if item.wide { 64.0 } else { 48.0 }).sum::<f32>();
+        let row_w = |row: &Vec<OptItem>| row.iter().map(|item| if item.wide { WIDE_OPTION } else { ROW }).sum::<f32>();
+        // Option cells sit `pad` inside the island, so their faces keep
+        // the gutter, as in a group; a menu's rows are their own faces.
+        let pad = if option_rows.is_empty() { PAD } else { self.k.pad() };
         let (w, h) = if option_rows.is_empty() {
-            (MENU_W, rows.len() as f32 * ROW + 2.0 * PAD)
+            (MENU_W, rows.len() as f32 * ROW + 2.0 * pad)
         } else {
             let widest = option_rows.iter().map(row_w).fold(0.0, f32::max);
-            let header_h = if header { ROW + 8.0 } else { 0.0 };
-            (widest.max(if header { 184.0 } else { 0.0 }) + 2.0 * PAD, option_rows.len() as f32 * ROW + header_h + 2.0 * PAD)
+            let header_h = if header { ROW + 2.0 * self.k.pad() } else { 0.0 };
+            (widest.max(if header { MENU_W - 2.0 * pad } else { 0.0 }) + 2.0 * pad, option_rows.len() as f32 * ROW + header_h + 2.0 * pad)
         };
         let r = self.pop_place(anchor, w, h);
-        let mut body = island(&self.look)
+        let mut body = modal_island(&self.look)
             .id("popover")
-            .occlude()
             .absolute()
             .left(px(r.x))
             .top(px(r.y))
             .w(px(w))
-            .p(px(PAD))
+            .p(px(pad))
             .flex()
             .flex_col()
             .opacity(decelerate(pop.tween.progress(now)))
@@ -92,8 +107,9 @@ impl Editor {
         if header {
             body = body.child(
                 div()
-                    .pb(px(4.))
-                    .mb(px(4.))
+                    .mx(px(PAD - pad))
+                    .pb(px(self.k.pad()))
+                    .mb(px(self.k.pad()))
                     .border_b(px(denial_look::floating::EDGE_WIDTH))
                     .border_color(color(self.look.palette.foreground, self.look.palette.edge_alpha))
                     .child(self.menu_row(Row::Delete, 0, cx)),
@@ -106,7 +122,7 @@ impl Editor {
             let mut line = div().relative().h(px(ROW)).w(px(row_w(row)));
             let mut x = 0.0;
             for (column, item) in row.iter().enumerate() {
-                let item_w = if item.wide { 64.0 } else { 48.0 };
+                let item_w = if item.wide { WIDE_OPTION } else { ROW };
                 line = line.child(self.option_button(*item, Rect::new(x, 0.0, item_w, ROW), ("pop-opt", index * 16 + column), cx));
                 x += item_w;
             }
@@ -122,14 +138,14 @@ impl Editor {
         let (win_w, win_h) = self.window_size;
         let in_rail = self.plan.mode == Mode::Rails && !self.plan.typing;
         let (x, y) = if in_rail {
-            let x = if anchor.x < canvas.x { anchor.right() + 10.0 } else { anchor.x - w - 10.0 };
-            (x, anchor.y.min(win_h - h - 6.0))
-        } else if anchor.y < canvas.y + 8.0 {
-            (anchor.centre()[0] - w / 2.0, anchor.bottom() + 10.0)
+            let x = if anchor.x < canvas.x { anchor.right() + OFFSET } else { anchor.x - w - OFFSET };
+            (x, anchor.y.min(win_h - h - INSET))
+        } else if anchor.bottom() <= canvas.y {
+            (anchor.centre()[0] - w / 2.0, anchor.bottom() + OFFSET)
         } else {
-            (anchor.centre()[0] - w / 2.0, anchor.y - h - 10.0)
+            (anchor.centre()[0] - w / 2.0, anchor.y - h - OFFSET)
         };
-        Rect::new(x.min(win_w - w - 6.0).max(6.0), y.min(win_h - h - 6.0).max(6.0), w, h)
+        Rect::new(x.min(win_w - w - INSET).max(INSET), y.min(win_h - h - INSET).max(INSET), w, h)
     }
 
     fn menu_row(&self, row: Row, index: usize, cx: &mut Context<Self>) -> AnyElement {
@@ -148,25 +164,25 @@ impl Editor {
                 (icon, item_name(item), on)
             }
         };
-        let pressed = solid(look.palette.control);
-        let hover = color(look.palette.foreground, CONTROL_FILL);
+        let pressed = color(look.palette.foreground, PRESSED_FILL);
+        let hover = color(look.palette.foreground, HOVER_FILL);
         div()
             .id(("menu", index + if row == Row::Delete { 100 } else { 0 }))
             .h(px(ROW))
-            .min_w(px(184.))
-            .pl(px(12.))
-            .pr(px(16.))
+            .min_w(px(ROW_MIN))
+            .pl(px(ROW_START))
+            .pr(px(ROW_END))
             .flex()
             .items_center()
-            .gap(px(14.))
-            .rounded(px(12.))
+            .gap(px(ROW_GAP))
+            .rounded(control_radius(look))
             .text_size(px(15.))
             .text_color(solid(look.palette.foreground))
             .cursor_pointer()
             .when(on, |r| r.bg(pill_fill(look)))
             .hover(move |r| r.bg(hover))
             .active(move |r| r.bg(pressed))
-            .child(glyph(icon, 20.0, solid(look.palette.secondary)))
+            .child(glyph(icon, ROW_ICON, solid(look.palette.secondary)))
             .child(label)
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();

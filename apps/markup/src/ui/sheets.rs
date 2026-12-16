@@ -3,18 +3,29 @@
 
 use std::time::Instant;
 
-use denial_look::mobile::bottom_inset;
-use denial_look::{INSET, Tween, decelerate, ease_in, motion, on, palette};
-use denial_look_gpui::{Icon, modal_layer, modal_sheet, solid};
-use gpui::{AppContext, Context, FontWeight, IntoElement, Window, div, prelude::*, px};
+use denial_look::mobile::{TOUCH, bottom_inset};
+use denial_look::{INSET, PRESSED_FILL, Tween, decelerate, ease_in, motion, nested_radius, on, palette};
+use denial_look_gpui::{Icon, color, control_fill, modal_layer, modal_sheet, solid};
+use gpui::{AnyElement, AppContext, Context, FontWeight, IntoElement, Window, div, list, prelude::*, px};
 
 use super::editor::Editor;
 use super::icons::{Glyph, glyph};
-use crate::apps::App;
 
 /// Dims what is under a sheet to this.
 const DIM: f32 = 0.6;
 const WIDEST: f32 = 480.0;
+/// From the sheet's sides to what it shows, as Camera's confirmation.
+const SIDE: f32 = INSET + 20.0;
+/// A row's icon and the space to the row's text.
+const ROW_ICON: f32 = 24.0;
+const ROW_GAP: f32 = 14.0;
+/// An app's letter tile: it reaches this far out of the icon's column.
+const TILE_OUT: f32 = 2.0;
+/// Between two rows, and between the sheet's parts: the gutter.
+const ROW_SPACE: f32 = INSET;
+/// The app rows the sheet shows before its list scrolls: the last one cut
+/// in half, so more plainly follows.
+const ROWS_SHOWN: f32 = 7.5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sheet {
@@ -44,6 +55,7 @@ impl Editor {
             cx.spawn(async move |this, cx| {
                 let apps = scan.await;
                 let _ = this.update(cx, |editor, cx| {
+                    editor.share_list.reset(apps.len());
                     editor.apps = Some(apps);
                     cx.notify();
                 });
@@ -94,12 +106,12 @@ impl Editor {
             .w(px(width))
             .mb(px(-travel))
             .opacity((shown * 2.0).min(1.0))
-            .px(px(INSET + 20.))
+            .px(px(SIDE))
             .pt(px(20.))
             .pb(px(bottom_inset(self.keyboard) + 20.))
             .flex()
             .flex_col()
-            .gap(px(6.))
+            .gap(px(ROW_SPACE))
             .text_color(solid(look.palette.foreground))
             .on_click(|_, _, cx| cx.stop_propagation())
             .child(body);
@@ -119,17 +131,17 @@ impl Editor {
         div().text_size(px(17.)).font_weight(FontWeight::SEMIBOLD).mb(px(4.)).child(text)
     }
 
+    /// A row of the sheet, as a row of an island: its press runs from one
+    /// side of the sheet to the other, and its text keeps the sheet's side.
     fn sheet_row(&self, id: impl Into<gpui::ElementId>) -> gpui::Stateful<gpui::Div> {
-        let pressed = solid(self.look.palette.control);
+        let pressed = color(self.look.palette.foreground, PRESSED_FILL);
         div()
             .id(id)
-            .h(px(48.))
-            .mx(px(-8.))
-            .px(px(8.))
+            .h(px(TOUCH))
+            .px(px(SIDE))
             .flex()
             .items_center()
-            .gap(px(14.))
-            .rounded(px(12.))
+            .gap(px(ROW_GAP))
             .text_size(px(15.))
             .cursor_pointer()
             .active(move |row| row.bg(pressed))
@@ -138,48 +150,60 @@ impl Editor {
     fn share_body(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let look = &self.look;
         let secondary = solid(look.palette.secondary);
-        let mut rows = div().flex().flex_col().gap(px(6.)).id("share-apps").max_h(px(420.)).overflow_y_scroll();
-        match &self.apps {
-            Some(apps) if apps.is_empty() => {
-                rows = rows.child(div().h(px(48.)).flex().items_center().text_size(px(15.)).text_color(secondary).child("No app here opens images"));
-            }
+        // The apps are a virtual list (denial-apps AGENTS.md): a phone can
+        // have any number that open images.
+        let rows: Option<AnyElement> = match &self.apps {
+            Some(apps) if apps.is_empty() => Some(
+                div().h(px(TOUCH)).px(px(SIDE)).mx(px(-SIDE)).flex().items_center().text_size(px(15.)).text_color(secondary).child("No app here opens images").into_any_element(),
+            ),
             Some(apps) => {
-                for (index, app) in apps.iter().enumerate() {
-                    rows = rows.child(self.app_row(index, app.clone(), cx));
-                }
+                let height = (apps.len() as f32).min(ROWS_SHOWN) * (TOUCH + ROW_SPACE);
+                Some(
+                    list(self.share_list.clone(), cx.processor(|this, ix: usize, _, cx| this.app_row(ix, cx)))
+                        .mx(px(-SIDE))
+                        .h(px(height))
+                        .into_any_element(),
+                )
             }
-            None => {}
-        }
+            None => None,
+        };
         div()
             .flex()
             .flex_col()
-            .gap(px(6.))
+            .gap(px(ROW_SPACE))
             .child(self.sheet_title("Share"))
             .child(
                 self.sheet_row("copy-image")
-                    .child(glyph(Glyph::Shared(Icon::Copy), 24.0, secondary))
+                    .mx(px(-SIDE))
+                    .child(glyph(Glyph::Shared(Icon::Copy), ROW_ICON, secondary))
                     .child("Copy image")
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.close_sheet(cx);
                         this.copy(cx);
                     })),
             )
-            .child(rows)
+            .children(rows)
             .child(self.sheet_buttons(false, cx))
     }
 
-    fn app_row(&self, index: usize, app: App, cx: &mut Context<Self>) -> impl IntoElement {
+    /// App row `index`, the gutter under it.
+    fn app_row(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+        let Some(app) = self.apps.as_ref().and_then(|apps| apps.get(index)).cloned() else {
+            return div().into_any_element();
+        };
         let look = &self.look;
         let letter = app.name.trim().chars().next().map_or("?".to_owned(), |c| c.to_uppercase().collect());
         let name = app.name.clone();
-        self.sheet_row(("app", index))
+        let row = self
+            .sheet_row(("app", index))
             .child(
                 div()
                     .flex_none()
-                    .size(px(28.))
-                    .mx(px(-2.))
-                    .rounded(px(8.))
-                    .bg(solid(look.palette.control))
+                    .size(px(ROW_ICON + 2.0 * TILE_OUT))
+                    .mx(px(-TILE_OUT))
+                    // A tile in a row in the sheet: the island's corner, nested twice.
+                    .rounded(px(nested_radius(nested_radius(look.group_radius(), INSET), INSET)))
+                    .bg(control_fill(look))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -189,14 +213,15 @@ impl Editor {
                     .child(letter),
             )
             .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(name))
-            .on_click(cx.listener(move |this, _, _, cx| this.share_to(app.clone(), cx)))
+            .on_click(cx.listener(move |this, _, _, cx| this.share_to(app.clone(), cx)));
+        div().pb(px(ROW_SPACE)).child(row).into_any_element()
     }
 
     fn discard_body(&self, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .flex()
             .flex_col()
-            .gap(px(6.))
+            .gap(px(ROW_SPACE))
             .child(self.sheet_title("Discard your marks?"))
             .child(div().text_size(px(14.)).text_color(solid(self.look.palette.secondary)).child("The screenshot stays as it was."))
             .child(self.sheet_buttons(true, cx))
@@ -209,7 +234,7 @@ impl Editor {
             div()
                 .id(id)
                 .flex_1()
-                .h(px(48.))
+                .h(px(TOUCH))
                 .rounded_full()
                 .flex()
                 .items_center()
@@ -226,7 +251,7 @@ impl Editor {
             .gap(px(8.))
             .child(
                 button("cancel", "Cancel")
-                    .bg(solid(look.palette.control))
+                    .bg(control_fill(look))
                     .text_color(solid(look.palette.foreground))
                     .on_click(cx.listener(|this, _, _, cx| this.close_sheet(cx))),
             )
