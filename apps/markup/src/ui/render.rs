@@ -1,0 +1,122 @@
+//! The editor's frame: the canvas under the chrome, then the popover, the
+//! chips and a sheet over everything.
+
+use std::sync::Arc;
+use std::time::Instant;
+
+use denial_look_gpui::{backing, island, motion::drive, solid};
+use gpui::{Context, EventEmitter, IntoElement, Render, RenderImage, Window, div, prelude::*, px, relative};
+
+use image::Frame;
+
+use super::editor::{Editor, Load};
+use super::keys::Back;
+use super::paint::canvas_element;
+use crate::doc::{Mark, Shape};
+use crate::raster;
+
+/// How the editor is left.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Leave {
+    /// Saved, or closed with nothing to save: the app is done.
+    Done,
+    /// Back, or discarded: to where it came from.
+    Back,
+}
+
+impl EventEmitter<Leave> for Editor {}
+
+/// Above this many pixels a redaction's live preview waits for the tiles.
+const PREVIEW_MAX: u32 = 2_500_000;
+
+impl Editor {
+    pub fn leave(&mut self, how: Leave, cx: &mut Context<Self>) {
+        cx.emit(how);
+    }
+
+    /// The live redaction's pixels, for the mark drawn or moved.
+    pub fn refresh_preview(&mut self) {
+        let mark = self.live.as_ref().or(self.lifted.as_ref());
+        let Some(Mark { shape: Shape::Redact { rect, mode, strength }, .. }) = mark else {
+            if let Some((_, old)) = self.preview.take() {
+                self.retired.push(old);
+            }
+            return;
+        };
+        let r = rect.norm();
+        if self.preview.as_ref().is_some_and(|(at, _)| *at == r) {
+            return;
+        }
+        let Some(base) = &self.base else {
+            return;
+        };
+        let pixels = r.pixels(base.width(), base.height()).filter(|p| p.2 * p.3 <= PREVIEW_MAX);
+        let image = pixels.map(|pixels| {
+            let patch = raster::redaction_patch(base, pixels, *mode, *strength, self.px_per_lp());
+            let bgra = image::RgbaImage::from_fn(patch.width(), patch.height(), |x, y| {
+                let [r, g, b, a] = patch.get_pixel(x, y).0;
+                image::Rgba([b, g, r, a])
+            });
+            (r, Arc::new(RenderImage::new([Frame::new(bgra)])))
+        });
+        if let Some((_, old)) = std::mem::replace(&mut self.preview, image) {
+            self.retired.push(old);
+        }
+    }
+
+    fn failed(&self, error: &str) -> impl IntoElement {
+        let name = self.path.file_name().map_or_else(|| self.path.display().to_string(), |n| n.to_string_lossy().into_owned());
+        div().absolute().inset_0().flex().items_center().justify_center().p(px(12.)).child(
+            island(&self.look)
+                .p(px(16.))
+                .max_w(px(420.))
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .child(div().text_size(px(17.)).child(format!("Could not open {name}")))
+                .child(div().text_size(px(14.)).text_color(solid(self.look.palette.secondary)).child(format!("{error}."))),
+        )
+    }
+}
+
+impl Render for Editor {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let now = Instant::now();
+        self.sync_layout(window);
+        self.settle_sheet(now);
+        let retired: Vec<_> = self.retired.drain(..).chain(self.layer.iter_mut().flat_map(|layer| layer.retired.drain(..))).collect();
+        for image in retired {
+            let _ = window.drop_image(image);
+        }
+        let look = &self.look;
+        let mut root = div()
+            .id("markup")
+            .key_context("Markup")
+            .track_focus(&self.focus)
+            .size_full()
+            .relative()
+            .overflow_hidden()
+            .bg(backing(look))
+            .font(self.ui_font.clone())
+            .text_color(solid(look.palette.foreground))
+            .line_height(relative(1.3))
+            .on_action(cx.listener(|this, _: &Back, _, cx| this.back(cx)))
+            .on_key_down(cx.listener(Self::key_down))
+            .on_key_up(cx.listener(Self::key_up));
+        match &self.load {
+            Load::Loading => {}
+            Load::Failed(error) => root = root.child(self.failed(error)),
+            Load::Ready => {
+                let frame = self.frame(now);
+                root = root
+                    .child(canvas_element(frame, cx.entity(), self.focus.clone()))
+                    .child(self.chrome(now, cx))
+                    .children(self.popover(now, cx))
+                    .children(self.chips(now))
+                    .children(self.sheet_layer(window, now, cx));
+            }
+        }
+        drive(window, self.animating(now));
+        root
+    }
+}
