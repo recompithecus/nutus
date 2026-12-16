@@ -64,7 +64,7 @@ impl Editor {
     /// The popover, placed beside the control that opened it.
     pub fn popover(&self, now: Instant, cx: &mut Context<Self>) -> Option<AnyElement> {
         let pop = self.pop.as_ref()?;
-        let anchor = self.item_rect(pop.anchor).or_else(|| self.item_rect(Item::More))?;
+        let anchor = pop.at.or_else(|| self.item_rect(pop.anchor)).or_else(|| self.item_rect(Item::More))?;
         let rows = self.menu_rows(pop.kind);
         let option_rows = self.option_rows(pop.kind);
         let header = pop.kind == Pop::Style && self.sel.is_some() && self.crop.is_none();

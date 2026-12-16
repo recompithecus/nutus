@@ -47,6 +47,9 @@ pub enum Pop {
 pub struct PopState {
     pub kind: Pop,
     pub anchor: Item,
+    /// Where it opens from when that is not a chrome item, such as the
+    /// options group's colour button; window u.
+    pub at: Option<Rect>,
     pub tween: Tween,
 }
 
@@ -115,6 +118,8 @@ pub struct Editor {
     pub(super) vanish: Option<(Mark, Tween)>,
     pub(super) chrome_in: Option<Tween>,
     pub(super) straighten: Option<Tween>,
+    /// The selected-tool pill travelling from the tool chosen before.
+    pub(super) pill: Option<(Tool, Tween)>,
     pub(super) hover: Option<u64>,
     pub(super) space: bool,
     pub(super) last_tap: Option<(Instant, Pt)>,
@@ -196,6 +201,7 @@ impl Editor {
             vanish: None,
             chrome_in: None,
             straighten: None,
+            pill: None,
             hover: None,
             space: false,
             last_tap: None,
@@ -559,6 +565,7 @@ impl Editor {
             || running(&self.appear)
             || running(&self.chrome_in)
             || running(&self.straighten)
+            || self.pill.is_some_and(|(_, t)| t.running(now))
             || self.vanish.as_ref().is_some_and(|(_, t)| t.running(now))
             || self.shake.running(now)
             || self.pop.as_ref().is_some_and(|p| p.tween.running(now))

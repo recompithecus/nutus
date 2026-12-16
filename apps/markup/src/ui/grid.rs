@@ -142,6 +142,7 @@ impl Shots {
                     .flex_none()
                     .size(px(tile))
                     .rounded(radius)
+                    .overflow_hidden()
                     .bg(raised)
                     .cursor_pointer()
                     .active(|tile| tile.opacity(0.7))

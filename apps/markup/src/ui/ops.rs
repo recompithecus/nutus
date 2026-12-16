@@ -12,6 +12,9 @@ use crate::raster::NoFont;
 use crate::style::{self, Tool};
 use crate::text::Glyphs;
 
+/// The selected-tool pill travels to a new tool this long (SNAPPY's settle).
+const PILL: u64 = 180;
+
 /// One change to a style, of the tool's next mark or of the selection.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum StyleChange {
@@ -102,6 +105,13 @@ impl Editor {
         self.close_pop();
         if tool == Tool::Crop && self.crop.is_none() {
             self.enter_crop(cx);
+        }
+        // The pill travels when both tools are cells of the tool group.
+        let inline = |t: Tool| {
+            self.plan.group(crate::plan::GroupId::Tools).is_some_and(|g| g.items.iter().any(|p| super::chrome::tool_of_item(p.item) == Some(t)))
+        };
+        if tool != self.tool && inline(tool) && inline(self.tool) {
+            self.pill = Some((self.tool, self.look.tween(PILL)));
         }
         self.tool = tool;
         self.sel = None;
