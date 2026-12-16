@@ -31,6 +31,7 @@ const PREVIEW_MAX: u32 = 2_500_000;
 
 impl Editor {
     pub fn leave(&mut self, how: Leave, cx: &mut Context<Self>) {
+        self.left = true;
         cx.emit(how);
     }
 

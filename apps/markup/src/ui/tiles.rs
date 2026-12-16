@@ -26,6 +26,8 @@ pub struct Layer {
     /// The marks the tiles should show.
     wanted: Vec<Mark>,
     drawn_once: bool,
+    /// The tiles show what is wanted and nothing is being drawn.
+    settled: bool,
     job: Option<Task<()>>,
     /// Images replaced, for the window to let go of.
     pub retired: Vec<Arc<RenderImage>>,
@@ -48,6 +50,7 @@ impl Layer {
             shown: Vec::new(),
             wanted: Vec::new(),
             drawn_once: false,
+            settled: false,
             job: None,
             retired: Vec::new(),
         }
@@ -65,9 +68,13 @@ impl Layer {
         })
     }
 
-    /// The marks the tiles show, for the editor to know which to draw live.
-    pub fn shown(&self) -> &[Mark] {
-        &self.shown
+    /// The marks wanted that the tiles do not show yet, for the editor to
+    /// draw live; none once the tiles have caught up.
+    pub fn pending(&self) -> Vec<Mark> {
+        if self.settled {
+            return Vec::new();
+        }
+        self.wanted.iter().filter(|mark| !self.shown.contains(mark)).cloned().collect()
     }
 
     fn tile_rect(&self, index: u32) -> Rect {
@@ -79,12 +86,19 @@ impl Layer {
 
     /// Asks for the tiles to show `marks`.
     pub fn show<V: 'static>(&mut self, marks: Vec<Mark>, cx: &mut Context<V>, done: fn(&mut V) -> &mut Layer) {
-        self.wanted = marks;
+        if marks != self.wanted {
+            self.wanted = marks;
+            self.settled = false;
+        }
         self.start(cx, done);
     }
 
     fn start<V: 'static>(&mut self, cx: &mut Context<V>, done: fn(&mut V) -> &mut Layer) {
-        if self.job.is_some() || (self.drawn_once && self.wanted == self.shown) {
+        if self.job.is_some() {
+            return;
+        }
+        if self.drawn_once && self.wanted == self.shown {
+            self.settled = true;
             return;
         }
         let dirty = self.dirty();
