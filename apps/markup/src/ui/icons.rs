@@ -27,6 +27,10 @@ pub enum Glyph {
     Tune,
     Free,
     Blur,
+    /// The picture's own shape, for the crop's Original.
+    Original,
+    /// A square, for the crop's Square.
+    Square,
 }
 
 impl Glyph {
@@ -49,6 +53,8 @@ impl Glyph {
             Glyph::Tune => "tune",
             Glyph::Free => "free",
             Glyph::Blur => "blur",
+            Glyph::Original => "original",
+            Glyph::Square => "square",
         }
     }
 
@@ -79,11 +85,13 @@ impl Glyph {
             Glyph::Blur => {
                 r#"<circle cx="12" cy="12" r="3" fill="black" stroke="none"/><circle cx="12" cy="12" r="6" stroke-opacity=".55"/><circle cx="12" cy="12" r="9" stroke-opacity=".25"/>"#
             }
+            Glyph::Original => r#"<rect x="3" y="6" width="18" height="12" rx="1.5"/>"#,
+            Glyph::Square => r#"<rect x="5" y="5" width="14" height="14" rx="1.5"/>"#,
         }
     }
 }
 
-const OWN: [Glyph; 16] = [
+const OWN: [Glyph; 18] = [
     Glyph::Marker,
     Glyph::Arrow,
     Glyph::Box,
@@ -100,6 +108,8 @@ const OWN: [Glyph; 16] = [
     Glyph::Tune,
     Glyph::Free,
     Glyph::Blur,
+    Glyph::Original,
+    Glyph::Square,
 ];
 
 /// `glyph`, `size` u square, in `color`.
