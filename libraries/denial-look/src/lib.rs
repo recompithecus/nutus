@@ -3,11 +3,13 @@
 //! Tokens follow Denial's docs/APPLICATION_MATERIALS.md and, on phones,
 //! docs/MOBILE_APP_MATERIALS.md: neutral glass for floating groups and chips,
 //! warm opaque surfaces for content. The user's appearance, accent, opacity,
-//! roundness and motion come from ~/.config/denial/settings.json, the
+//! roundness and motion come from ~/.config/denial/settings.json (over the
+//! system's defaults in /etc/xdg/denial/settings.json), the
 //! accent taken from the wallpaper from Denial's
 //! ~/.local/state/denial/accent-color-v1, and `SettingsWatch` follows both.
 //! The language the apps' words are in comes from there too (`words`).
 
+mod defaults;
 pub mod spring;
 mod watch;
 pub mod words;
@@ -444,12 +446,20 @@ fn settings_path() -> Option<PathBuf> {
         .map(|dir| dir.join("denial/settings.json"))
 }
 
-/// Denial's settings document; Null when there is none to read.
+/// Denial's settings document, over the system's defaults when there are
+/// any (`defaults`); Null when there is neither to read.
 fn settings() -> Value {
-    settings_path()
-        .and_then(|path| std::fs::read(path).ok())
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or(Value::Null)
+    let read = |path: PathBuf| {
+        std::fs::read(path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+    };
+    let user = settings_path().and_then(read);
+    match (defaults::path().and_then(read), user) {
+        (Some(base), Some(user)) => defaults::layer(base, user),
+        (Some(base), None) => base,
+        (None, user) => user.unwrap_or(Value::Null),
+    }
 }
 
 /// Denial's apps scale (`apps.scale`, 1 to 3): how much larger than the
