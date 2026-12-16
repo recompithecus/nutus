@@ -132,6 +132,13 @@ pub fn tool_glyph(tool: Tool) -> Glyph {
     }
 }
 
+/// A tool cell's face, where its pill sits: at most 64 u wide in a bar.
+fn pill_rect(cell: Rect, row: bool) -> Rect {
+    let w = if row { (cell.w - 4.0).min(64.0) } else { cell.w };
+    let h = cell.h.min(48.0);
+    Rect::new(cell.x + (cell.w - w) / 2.0, cell.y + (cell.h - h) / 2.0, w, h)
+}
+
 fn place<E: Styled>(element: E, r: Rect) -> E {
     element.absolute().left(px(r.x)).top(px(r.y)).w(px(r.w)).h(px(r.h))
 }
@@ -141,6 +148,10 @@ impl Editor {
         let p = &self.look.palette;
         let inks = [solid(p.foreground), solid(p.secondary), color(p.glass, self.look.chip_alpha()), color(p.foreground, p.edge_alpha)];
         let text = SharedString::from(text);
+        // No hints over a sheet: the pointer that opened it still hovers.
+        if self.sheet.is_some() {
+            return element;
+        }
         element
             .tooltip(move |_, cx: &mut App| -> AnyView { cx.new(|_| Hint { text: text.clone(), key, inks }).into() })
             .tooltip_show_delay(HINT_DELAY)
@@ -156,6 +167,9 @@ impl Editor {
         }
         for group in &self.plan.groups {
             layer = layer.child(place(glass_group(&self.look), shift(group.rect)));
+            if group.id == GroupId::Tools {
+                layer = layer.children(self.travelling_pill(group, now));
+            }
             if group.id == GroupId::Options {
                 layer = layer.children(self.options_group(group, shift(group.rect), cx));
             }
@@ -262,24 +276,37 @@ impl Editor {
         }
     }
 
+    /// The pill moving between two tool cells, while it moves.
+    fn travelling_pill(&self, group: &Group, now: Instant) -> Option<AnyElement> {
+        let (from, tween) = self.pill.filter(|(_, t)| t.running(now))?;
+        let row = group.axis == Axis::Row;
+        let cell = |tool: Tool| group.items.iter().find(|p| tool_of_item(p.item) == Some(tool)).map(|p| pill_rect(p.rect, row));
+        let (a, b) = (cell(from)?, cell(self.tool)?);
+        let t = denial_look::decelerate(tween.progress(now));
+        let mix = |p: f32, q: f32| p + (q - p) * t;
+        let r = Rect::new(mix(a.x, b.x), mix(a.y, b.y) + self.status_top, mix(a.w, b.w), mix(a.h, b.h));
+        Some(place(div(), r).rounded(denial_look_gpui::control_radius(&self.look)).bg(pill_fill(&self.look)).into_any_element())
+    }
+
     /// A labelled tool cell: icon and word; the selected one has the pill.
     fn tool_cell(&self, item: Item, r: Rect, row: bool, cx: &mut Context<Self>) -> AnyElement {
         let look = &self.look;
         let on = tool_of_item(item) == Some(self.tool);
+        let travelling = self.pill.is_some_and(|(_, t)| t.running(Instant::now()));
         let ink = solid(if on { look.palette.foreground } else { look.palette.secondary });
-        let pill_w = if row { (r.w - 4.0).min(64.0) } else { r.w };
+        let face_rect = pill_rect(r, row);
         let hover = color(look.palette.foreground, HOVER_FILL);
         let pressed = color(look.palette.foreground, denial_look::CONTROL_FILL);
         let face = div()
-            .w(px(pill_w))
-            .h(px(r.h.min(48.0)))
+            .w(px(face_rect.w))
+            .h(px(face_rect.h))
             .rounded(denial_look_gpui::control_radius(look))
             .flex()
             .flex_col()
             .items_center()
             .justify_center()
             .gap(px(2.))
-            .when(on, |f| f.bg(pill_fill(look)))
+            .when(on && !travelling, |f| f.bg(pill_fill(look)))
             .when(!on, |f| f.hover(move |f| f.bg(hover)))
             .child(glyph(item_glyph(item), 24.0, ink))
             .child(
@@ -353,17 +380,22 @@ impl Editor {
             .child(options::content(look, &item, &v))
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
-                this.pick(item.opt, cx);
+                this.pick(item.opt, Some(r), cx);
             }));
         self.hinted(button, item.label(&v), None).into_any_element()
     }
 
     /// An option chosen, in a group or a popover.
-    pub fn pick(&mut self, opt: Opt, cx: &mut Context<Self>) {
+    pub fn pick(&mut self, opt: Opt, at: Option<Rect>, cx: &mut Context<Self>) {
         let v = self.values();
         match opt {
             Opt::Swatch(i) => self.set_style(StyleChange::Color(i), cx),
-            Opt::Colour => self.open_pop(Pop::Colour, Item::Colour, cx),
+            Opt::Colour => {
+                self.open_pop(Pop::Colour, Item::Colour, cx);
+                if let Some(pop) = &mut self.pop {
+                    pop.at = at.filter(|_| self.plan.rect_of(Item::Colour).is_none());
+                }
+            }
             Opt::Width(i) => self.set_style(StyleChange::Width(i), cx),
             Opt::WidthCycle => self.set_style(StyleChange::Width((v.width + 1) % 3), cx),
             Opt::Size(i) => self.set_style(StyleChange::Size(i), cx),
@@ -410,7 +442,7 @@ impl Editor {
             Item::Tool | Item::Tools => self.open_pop(Pop::ToolMenu, Item::Tool, cx),
             Item::Colour => self.open_pop(Pop::Colour, item, cx),
             Item::Size => self.open_pop(Pop::Size, item, cx),
-            Item::Label => self.pick(Opt::Label, cx),
+            Item::Label => self.pick(Opt::Label, None, cx),
             Item::End => self.end_text(cx),
             tool => {
                 if let Some(tool) = tool_of_item(tool) {
@@ -425,7 +457,7 @@ impl Editor {
         if self.pop.as_ref().is_some_and(|pop| pop.kind == kind) {
             self.close_pop();
         } else {
-            self.pop = Some(super::editor::PopState { kind, anchor, tween: self.look.tween(motion::OUT) });
+            self.pop = Some(super::editor::PopState { kind, anchor, at: None, tween: self.look.tween(motion::OUT) });
         }
         cx.notify();
     }
