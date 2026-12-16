@@ -256,7 +256,9 @@ where its value lives (`src/settings/bound.rs`):
   lock screen (all or none), waking the screen for one, keyboard vibration,
   fingerprint unlock, the lock's delay once the screen goes off
   (`power.screenOffLockDelaySeconds`; Never turns `power.idleLockEnabled`
-  off),
+  off), which controller input turns a dark screen on
+  (`power.gamepadWakesDisplay`: `home`, `never` or `any`; any controller
+  input keeps a lit screen on),
   the accent, the material and what it takes (glass opacities and frost,
   or blur quality and panel and card opacity), roundness and the lock
   screen's clock and wallpaper.
