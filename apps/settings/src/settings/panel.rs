@@ -51,7 +51,9 @@ impl Settings {
         let live = layer.live();
         let mut parts = Vec::new();
         let levels = self.display_level_parts(layer, cx);
-        if levels.is_empty() && let Some(row) = self.panel_brightness_row(live, cx) {
+        if levels.is_empty()
+            && let Some(row) = self.panel_brightness_row(live, cx)
+        {
             parts.push(island(&self.look).child(row));
         }
         parts.extend(levels);
@@ -60,24 +62,31 @@ impl Settings {
         parts.extend(self.page(under_brightness, layer, cx));
 
         parts.push(self.chip_row("Appearance"));
-        parts.push(island(&self.look).child(self.options_row(
-            "display.scheme",
-            // The chip over the island names it.
-            "",
-            None,
-            &["Dark", "Light", "No preference"],
-            APPEARANCES.iter().position(|&choice| choice == prefs.appearance).unwrap_or(0),
-            live,
-            (true, true),
-            cx,
-            Rc::new(|this, option, _, cx| {
-                this.change(
-                    "Appearance",
-                    move |document| denial::set_appearance(document, APPEARANCES[option]),
+        parts.push(
+            island(&self.look).child(
+                self.options_row(
+                    "display.scheme",
+                    // The chip over the island names it.
+                    "",
+                    None,
+                    &["Dark", "Light", "No preference"],
+                    APPEARANCES
+                        .iter()
+                        .position(|&choice| choice == prefs.appearance)
+                        .unwrap_or(0),
+                    live,
+                    (true, true),
                     cx,
-                );
-            }),
-        )));
+                    Rc::new(|this, option, _, cx| {
+                        this.change(
+                            "Appearance",
+                            move |document| denial::set_appearance(document, APPEARANCES[option]),
+                            cx,
+                        );
+                    }),
+                ),
+            ),
+        );
 
         parts.push(self.chip_row("Screen"));
         let timeout = self
