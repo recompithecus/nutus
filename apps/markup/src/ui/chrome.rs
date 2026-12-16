@@ -1,11 +1,12 @@
 //! The chrome: glass groups and their controls, placed from `plan`. Only
 //! ✓ Done is filled. The selected tool has a pressed-fill pill.
 
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use denial_look::{HOVER_FILL, motion};
-use denial_look_gpui::{Icon, color, glass_group, solid};
-use gpui::{AnyElement, AnyView, App, Context, FontWeight, IntoElement, Render, SharedString, Stateful, Window, div, prelude::*, px};
+use denial_look::{HOVER_FILL, Look, PRESSED_FILL, motion};
+use denial_look_gpui::{Icon, chip, color, control_radius, glass_group, solid};
+use gpui::{AnyElement, AnyView, App, Context, IntoElement, Render, SharedString, Stateful, Window, div, prelude::*, px};
 
 use super::editor::{Editor, Pop};
 use super::icons::{Glyph, glyph};
@@ -17,33 +18,23 @@ use crate::style::{INKS, Tool};
 
 /// A hover hint shows after this long, with the name and the key.
 const HINT_DELAY: Duration = Duration::from_millis(600);
+/// An icon in a bar or a rail, as Camera's bars have them.
+const ICON: f32 = 24.0;
+/// ✓ Done's accent face: the one fill, a step inside the other faces.
+const DONE_FACE: f32 = 40.0;
+/// A labelled option's cell in a row.
+pub const WIDE_OPTION: f32 = 64.0;
 
 /// The hint under a pointer: a chip with the name and the shortcut.
 struct Hint {
     text: SharedString,
     key: Option<&'static str>,
-    /// Foreground, secondary, chip fill, edge.
-    inks: [gpui::Hsla; 4],
+    look: Rc<Look>,
 }
 
 impl Render for Hint {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        let [foreground, secondary, fill, edge] = self.inks;
-        div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .px(px(9.))
-            .py(px(3.))
-            .rounded_full()
-            .bg(fill)
-            .border(px(denial_look::floating::EDGE_WIDTH))
-            .border_color(edge)
-            .text_size(px(denial_look::mobile::CHIP_TEXT))
-            .text_color(foreground)
-            .whitespace_nowrap()
-            .child(self.text.clone())
-            .children(self.key.map(|key| div().text_color(secondary).child(key)))
+        chip(&self.look).child(self.text.clone()).children(self.key)
     }
 }
 
@@ -132,28 +123,20 @@ pub fn tool_glyph(tool: Tool) -> Glyph {
     }
 }
 
-/// A tool cell's face, where its pill sits: at most 64 u wide in a bar.
-fn pill_rect(cell: Rect, row: bool) -> Rect {
-    let w = if row { (cell.w - 4.0).min(64.0) } else { cell.w };
-    let h = cell.h.min(48.0);
-    Rect::new(cell.x + (cell.w - w) / 2.0, cell.y + (cell.h - h) / 2.0, w, h)
-}
-
 fn place<E: Styled>(element: E, r: Rect) -> E {
     element.absolute().left(px(r.x)).top(px(r.y)).w(px(r.w)).h(px(r.h))
 }
 
 impl Editor {
     fn hinted(&self, element: Stateful<gpui::Div>, text: String, key: Option<&'static str>) -> Stateful<gpui::Div> {
-        let p = &self.look.palette;
-        let inks = [solid(p.foreground), solid(p.secondary), color(p.glass, self.look.chip_alpha()), color(p.foreground, p.edge_alpha)];
+        let look = self.look.clone();
         let text = SharedString::from(text);
         // No hints over a sheet: the pointer that opened it still hovers.
         if self.sheet.is_some() {
             return element;
         }
         element
-            .tooltip(move |_, cx: &mut App| -> AnyView { cx.new(|_| Hint { text: text.clone(), key, inks }).into() })
+            .tooltip(move |_, cx: &mut App| -> AnyView { cx.new(|_| Hint { text: text.clone(), key, look: look.clone() }).into() })
             .tooltip_show_delay(HINT_DELAY)
     }
 
@@ -200,26 +183,26 @@ impl Editor {
         let item = placed.item;
         let as_tool = item.is_tool() || (item == Item::Crop && group.id == GroupId::Tools);
         if as_tool {
-            return self.tool_cell(item, r, group.axis == Axis::Row, cx);
+            return self.tool_cell(item, r, cx);
         }
         let look = &self.look;
         let on = self.is_on(item);
         let enabled = self.enabled(item);
         let ink = solid(if on || matches!(item, Item::Tool) { look.palette.foreground } else { look.palette.secondary });
-        let pressed = solid(look.palette.control);
+        let pressed = color(look.palette.foreground, PRESSED_FILL);
         let hover = color(look.palette.foreground, HOVER_FILL);
         let content: AnyElement = match item {
             Item::Done => {
                 let shake = self.shake.offset(now);
                 div()
-                    .size(px(40.))
+                    .size(px(DONE_FACE))
                     .ml(px(shake))
                     .rounded_full()
                     .bg(solid(look.accent))
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(glyph(Glyph::Shared(Icon::Read), 24.0, solid(look.on_accent)))
+                    .child(glyph(Glyph::Shared(Icon::Read), ICON, solid(look.on_accent)))
                     .into_any_element()
             }
             Item::Tool => {
@@ -227,29 +210,46 @@ impl Editor {
                 div().flex().items_center().child(glyph(tool_glyph(tool), 22.0, ink)).child(glyph(Glyph::ChevronDown, 14.0, ink)).into_any_element()
             }
             Item::Style => self.style_glyph(),
-            Item::Colour => options::swatch(look, self.values().color, false, 24.0).into_any_element(),
-            Item::Label => glyph(if self.values().label { Glyph::Label } else { Glyph::Plain }, 24.0, ink).into_any_element(),
-            item => glyph(item_glyph(item), 24.0, ink).into_any_element(),
+            Item::Colour => options::swatch(look, self.values().color, false, ICON).into_any_element(),
+            Item::Label => glyph(if self.values().label { Glyph::Label } else { Glyph::Plain }, ICON, ink).into_any_element(),
+            item => glyph(item_glyph(item), ICON, ink).into_any_element(),
         };
         let name = match item {
             Item::Tool => format!("Tool: {}", if self.crop.is_some() { "Crop" } else { self.tool.name() }),
             Item::Colour => format!("Colour: {}", INKS[self.values().color.min(5)].name),
             item => item_name(item).to_owned(),
         };
-        let button = place(div().id(("chrome", item as usize)), r)
+        // The face is round, the gutter from the group's edge; the whole
+        // cell takes the tap.
+        let group = item_name(item);
+        let face = self.k.pill(r);
+        let face = div()
+            .id(("face", item as usize))
+            .w(px(face.w))
+            .h(px(face.h))
+            .rounded_full()
             .flex()
             .items_center()
             .justify_center()
-            .rounded_full()
-            .when(on, |b| b.bg(pill_fill(look)))
+            .when(on, |f| f.bg(pill_fill(look)))
+            .when(enabled && item != Item::Done, |f| f.group_hover(group, move |f| f.bg(hover)).group_active(group, move |f| f.bg(pressed)))
+            .child(content);
+        let button = place(div().id(("chrome", item as usize)), r)
+            .group(group)
+            .flex()
+            .items_center()
+            .justify_center()
             .when(!enabled, |b| b.opacity(0.4))
-            .when(enabled && item != Item::Done, |b| b.cursor_pointer().hover(move |b| b.bg(hover)).active(move |b| b.bg(pressed)))
-            .when(item == Item::Done, |b| b.cursor_pointer())
-            .child(content)
+            .when(enabled, |b| b.cursor_pointer())
+            .child(face)
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.act(item, cx);
             }));
+        // The popover it opened names it already, and the hint would cover it.
+        if self.pop.as_ref().is_some_and(|pop| pop.anchor == item) {
+            return button.into_any_element();
+        }
         self.hinted(button, name, item_key(item)).into_any_element()
     }
 
@@ -258,7 +258,7 @@ impl Editor {
         let look = &self.look;
         let v = self.values();
         match v.kind {
-            Tool::Redact | Tool::Crop => glyph(tool_glyph(v.kind), 24.0, solid(look.palette.secondary)).into_any_element(),
+            Tool::Redact | Tool::Crop => glyph(tool_glyph(v.kind), ICON, solid(look.palette.secondary)).into_any_element(),
             _ => {
                 let step = if v.kind == Tool::Text { v.size } else { v.width };
                 let dot = [4.0, 8.0, 12.0][step.min(2)];
@@ -279,51 +279,46 @@ impl Editor {
     /// The pill moving between two tool cells, while it moves.
     fn travelling_pill(&self, group: &Group, now: Instant) -> Option<AnyElement> {
         let (from, tween) = self.pill.filter(|(_, t)| t.running(now))?;
-        let row = group.axis == Axis::Row;
-        let cell = |tool: Tool| group.items.iter().find(|p| tool_of_item(p.item) == Some(tool)).map(|p| pill_rect(p.rect, row));
+        let cell = |tool: Tool| group.items.iter().find(|p| tool_of_item(p.item) == Some(tool)).map(|p| self.k.pill(p.rect));
         let (a, b) = (cell(from)?, cell(self.tool)?);
         let t = denial_look::decelerate(tween.progress(now));
         let mix = |p: f32, q: f32| p + (q - p) * t;
         let r = Rect::new(mix(a.x, b.x), mix(a.y, b.y) + self.status_top, mix(a.w, b.w), mix(a.h, b.h));
-        Some(place(div(), r).rounded(denial_look_gpui::control_radius(&self.look)).bg(pill_fill(&self.look)).into_any_element())
+        Some(place(div(), r).rounded(control_radius(&self.look)).bg(pill_fill(&self.look)).into_any_element())
     }
 
-    /// A labelled tool cell: icon and word; the selected one has the pill.
-    fn tool_cell(&self, item: Item, r: Rect, row: bool, cx: &mut Context<Self>) -> AnyElement {
+    /// A tool cell: its icon, and its name where the plan shows names. The
+    /// selected one has the pill, the gutter from the group's edge; the
+    /// whole cell takes the tap.
+    fn tool_cell(&self, item: Item, r: Rect, cx: &mut Context<Self>) -> AnyElement {
         let look = &self.look;
         let on = tool_of_item(item) == Some(self.tool);
         let travelling = self.pill.is_some_and(|(_, t)| t.running(Instant::now()));
         let ink = solid(if on { look.palette.foreground } else { look.palette.secondary });
-        let face_rect = pill_rect(r, row);
+        let pill = self.k.pill(r);
         let hover = color(look.palette.foreground, HOVER_FILL);
-        let pressed = color(look.palette.foreground, denial_look::CONTROL_FILL);
+        let pressed = color(look.palette.foreground, PRESSED_FILL);
+        let group = item_name(item);
         let face = div()
-            .w(px(face_rect.w))
-            .h(px(face_rect.h))
-            .rounded(denial_look_gpui::control_radius(look))
+            .id(("face", item as usize))
+            .w(px(pill.w))
+            .h(px(pill.h))
+            .rounded(control_radius(look))
             .flex()
             .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(2.))
+            .gap(px(options::LABEL_GAP))
             .when(on && !travelling, |f| f.bg(pill_fill(look)))
-            .when(!on, |f| f.hover(move |f| f.bg(hover)))
-            .child(glyph(item_glyph(item), 24.0, ink))
-            .child(
-                div()
-                    .text_size(px(12.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .line_height(px(14.))
-                    .text_color(ink)
-                    .whitespace_nowrap()
-                    .child(item_name(item)),
-            );
+            .when(!on, |f| f.group_hover(group, move |f| f.bg(hover)).group_active(group, move |f| f.bg(pressed)))
+            .child(glyph(item_glyph(item), if self.plan.labels { options::NAMED_ICON } else { ICON }, ink))
+            .children(self.plan.labels.then(|| options::label(item_name(item)).text_color(ink)));
         let cell = place(div().id(("tool", item as usize)), r)
+            .group(group)
             .flex()
             .items_center()
             .justify_center()
             .cursor_pointer()
-            .active(move |c| c.opacity(1.0).bg(pressed).rounded(px(12.)))
             .child(face)
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
@@ -332,56 +327,79 @@ impl Editor {
         self.hinted(cell, item_name(item).to_owned(), item_key(item)).into_any_element()
     }
 
-    /// The options group's items, fitted to its slots.
+    /// The options group's items, fitted to its slots: cells `pad` from the
+    /// group's edge, a labelled one wider in a row.
     fn options_group(&self, group: &Group, r: Rect, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let v = self.values();
+        let (pad, btn) = (self.k.pad(), self.k.btn);
         let row = group.axis == Axis::Row;
-        let per_col = (((r.h - 8.0) / 48.0).floor() as usize).max(1);
-        let cap = if row { ((r.w - 8.0) / 48.0).floor() as usize } else { group.cols.max(1) * per_col };
+        let per_col = (((r.h - 2.0 * pad) / btn).floor() as usize).max(1);
+        let cap = if row { ((r.w - 2.0 * pad) / btn).floor() as usize } else { group.cols.max(1) * per_col };
         let (list, _) = options::fit(&v, self.styles.aspect, group.slots == self.k.opt_full, cap, row);
-        let mut x = r.x + 4.0;
+        let mut x = r.x + pad;
         let mut out = Vec::new();
         for (index, item) in list.iter().enumerate() {
-            let w = if row && item.wide { 64.0 } else { 48.0 };
+            let w = if row && item.wide { WIDE_OPTION } else { btn };
             let at = if row {
                 if item.opt == Opt::Trash {
-                    x = x.max(r.right() - 4.0 - 48.0);
+                    x = x.max(r.right() - pad - btn);
                 }
-                let at = Rect::new(x, r.y + 4.0, w, 48.0);
+                let at = Rect::new(x, r.y + pad, w, btn);
                 x += w;
                 at
             } else {
                 let (col, rr) = (index / per_col, index % per_col);
-                let y = if item.opt == Opt::Trash { r.bottom() - 4.0 - 48.0 } else { r.y + 4.0 + rr as f32 * 48.0 };
-                Rect::new(r.x + 4.0 + col as f32 * 48.0, y, 48.0, 48.0)
+                let y = if item.opt == Opt::Trash { r.bottom() - pad - btn } else { r.y + pad + rr as f32 * btn };
+                Rect::new(r.x + pad + col as f32 * btn, y, btn, btn)
             };
             out.push(self.option_button(*item, at, ("opt", index), cx));
         }
         out
     }
 
-    /// One option, as a button at `r`.
+    /// One option, as a button in the cell `r`: its face the gutter from
+    /// the group's edge, its name under its icon where the face holds it.
     pub fn option_button(&self, item: OptItem, r: Rect, id: (&'static str, usize), cx: &mut Context<Self>) -> AnyElement {
         let look = &self.look;
         let v = self.values();
-        let pressed = solid(look.palette.control);
+        let pressed = color(look.palette.foreground, PRESSED_FILL);
         let hover = color(look.palette.foreground, HOVER_FILL);
         let pill = item.on && !matches!(item.opt, Opt::Swatch(_));
-        let button = place(div().id(id), r)
+        let face = self.k.pill(r);
+        let named = item.wide && self.k.label_fits(face.w, self.k.opt_label_w);
+        let group = SharedString::from(format!("{}-{}", id.0, id.1));
+        let face = div()
+            .id(("face", id.1))
+            .w(px(face.w))
+            .h(px(face.h))
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(12.))
-            .cursor_pointer()
+            .rounded(control_radius(look))
             .text_color(solid(if item.on { look.palette.foreground } else { look.palette.secondary }))
-            .when(pill, |b| b.bg(pill_fill(look)))
-            .when(!pill, |b| b.hover(move |b| b.bg(hover)))
-            .active(move |b| b.bg(pressed))
-            .child(options::content(look, &item, &v))
+            .when(pill, |f| f.bg(pill_fill(look)))
+            .when(!pill, |f| f.group_hover(group.clone(), move |f| f.bg(hover)))
+            .group_active(group.clone(), move |f| f.bg(pressed))
+            .child(options::content(look, &item, &v, named));
+        let button = place(div().id(id), r)
+            .group(group)
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .child(face)
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
                 this.pick(item.opt, Some(r), cx);
+                // A name the face could not hold is said once it is picked.
+                if item.wide && !named {
+                    let said = item.label(&this.values());
+                    this.show_chip(said, false);
+                }
             }));
+        if item.opt == Opt::Colour && self.pop.as_ref().is_some_and(|pop| pop.kind == Pop::Colour) {
+            return button.into_any_element();
+        }
         self.hinted(button, item.label(&v), None).into_any_element()
     }
 
