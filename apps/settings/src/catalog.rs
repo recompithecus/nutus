@@ -1218,6 +1218,13 @@ pub static GROUPS: &[Group] = &[
                             )
                             .detail("On a phone, the app fits above the keyboard instead of under it")
                             .denial("osk.resizeApps"),
+                            item(
+                                "language.cluster",
+                                "Keys between the halves",
+                                Kind::Segmented(&["D-pad", "Number pad", "Editing"], 0),
+                            )
+                            .detail("When a wide screen splits the keyboard")
+                            .from(Source::Words("osk.clusterPreset", &["dpad", "numpad", "editing"])),
                             item("language.height", "Keyboard height", Kind::Slider(0.5)).fixed(),
                         ],
                     ),
