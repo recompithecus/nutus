@@ -7,8 +7,8 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use denial_look::mobile::{CONTENT_EDGE, GESTURE_INSET, GROUP_HEIGHT};
-use denial_look::{INSET, Look, MIN_RADIUS};
-use denial_look_gpui::{Icon, glass_group, icon, island, keep_count, list_state, solid};
+use denial_look::{INSET, Look, MIN_RADIUS, PRESSED_FILL};
+use denial_look_gpui::{Icon, backing, color, glass_group, icon, island, keep_count, list_state, solid};
 use gpui::{
     AnyElement, AppContext, Context, EventEmitter, FontWeight, IntoElement, ListState, ObjectFit, Render, RenderImage, Window, div, img, list,
     prelude::*, px, relative,
@@ -154,11 +154,13 @@ impl Shots {
 
     fn top_group(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let look = &self.look;
+        // With none, the empty state says so; the count would say it twice.
         let count = match self.shots.len() {
-            1 => "1 screenshot".to_owned(),
-            n => format!("{n} screenshots"),
+            0 => None,
+            1 => Some("1 screenshot".to_owned()),
+            n => Some(format!("{n} screenshots")),
         };
-        let pressed = solid(look.palette.control);
+        let pressed = color(look.palette.foreground, PRESSED_FILL);
         glass_group(look)
             .absolute()
             .top(px(self.status_top + INSET))
@@ -189,7 +191,7 @@ impl Shots {
                     .flex()
                     .flex_col()
                     .child(div().text_size(px(17.)).font_weight(FontWeight::SEMIBOLD).child("Screenshots"))
-                    .children(self.loaded.then(|| div().text_size(px(13.)).text_color(solid(look.palette.secondary)).child(count))),
+                    .children(count.filter(|_| self.loaded).map(|count| div().text_size(px(13.)).text_color(solid(look.palette.secondary)).child(count))),
             )
     }
 }
@@ -214,7 +216,7 @@ impl Render for Shots {
             .track_focus(&self.focus)
             .size_full()
             .relative()
-            .bg(solid(0x000000))
+            .bg(backing(look))
             .font(self.font.clone())
             .text_color(solid(look.palette.foreground))
             .line_height(relative(1.3))
