@@ -121,8 +121,10 @@ is the shell's to do.
 | Arrows, Shift+arrows | Nudge the selection 1 or 10 px |
 
 Double tap on empty canvas zooms to 2.5× around the tap and back; a touchpad
-pinch zooms too. A two-finger pinch on a touchscreen does not reach the app:
-the GPUI Denial pins recognises one touch at a time.
+pinch zooms too. A two-finger pan or pinch on a touchscreen does not reach
+the app: the GPUI Denial pins has no touch pinch, and while the first finger
+draws (a touch drag the canvas claims) it drops every other touch, so the
+app never learns of the second finger.
 
 ## Icon
 
