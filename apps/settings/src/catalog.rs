@@ -664,6 +664,9 @@ pub static GROUPS: &[Group] = &[
                             .from(Source::Own),
                         item("power.suspendMode", "Suspend mode", Kind::Opens)
                             .from(Source::Own),
+                        item("power.gamepad", "Controller wakes the screen", Kind::Choice(&["Home button", "Never", "Any button"], 0))
+                            .detail("Controller input keeps the screen on. Once it is off, only this turns it on.")
+                            .from(Source::Words("power.gamepadWakesDisplay", &["home", "never", "any"])),
                         item("power.idleInhibit", "Idle inhibition", Kind::Info(""))
                             .icon(Icon::Info)
                             .detail("Application activity such as video playback can temporarily pause these timers."),
@@ -1677,5 +1680,22 @@ mod tests {
         let delays: Vec<&str> = LOCK_DELAYS.iter().map(|(name, _)| *name).collect();
         assert_eq!(options("security.after")[..delays.len()], delays[..]);
         assert_eq!(options("security.after")[delays.len()..], ["Never"]);
+    }
+
+    #[test]
+    fn a_controller_wakes_the_screen_on_its_home_button_unless_told_otherwise() {
+        let (page, section, item) = items()
+            .find(|(_, _, item)| item.key == "power.gamepad")
+            .expect("power.gamepad");
+        assert_eq!(page.id, "power");
+        assert_eq!(section.title, Some("Automatic idle actions"));
+        assert!(matches!(
+            item.kind,
+            Kind::Choice(&["Home button", "Never", "Any button"], 0)
+        ));
+        assert!(matches!(
+            item.source,
+            Source::Words("power.gamepadWakesDisplay", &["home", "never", "any"])
+        ));
     }
 }
