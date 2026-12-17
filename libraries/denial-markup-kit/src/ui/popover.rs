@@ -39,6 +39,8 @@ const OFFSET: f32 = 10.0;
 enum Row {
     Item(Item),
     Delete,
+    /// A row of Shows: `SHOWS_ROWS`.
+    Shows(usize),
 }
 
 impl<H: Host> Editor<H> {
@@ -53,6 +55,7 @@ impl<H: Host> Editor<H> {
             }
             Pop::MoreTools => self.plan.more_tools.iter().map(|&item| Row::Item(item)).collect(),
             Pop::ToolMenu => TOOLS.iter().map(|&item| Row::Item(item)).collect(),
+            Pop::Shows => (0..super::host::SHOWS_ROWS.len()).map(Row::Shows).collect(),
             _ => Vec::new(),
         }
     }
@@ -153,6 +156,7 @@ impl<H: Host> Editor<H> {
         let look = &self.look;
         let (icon, label, on) = match row {
             Row::Delete => (Glyph::Shared(Icon::Delete), "Delete mark", false),
+            Row::Shows(index) => (super::host::SHOWS_ROWS[index].1, super::host::SHOWS_ROWS[index].0, false),
             Row::Item(item) => {
                 let on = match tool_of_item(item) {
                     Some(tool) => tool == self.tool && (tool != Tool::Crop || self.crop.is_some()),
@@ -168,7 +172,7 @@ impl<H: Host> Editor<H> {
         let pressed = color(look.palette.foreground, PRESSED_FILL);
         let hover = color(look.palette.foreground, HOVER_FILL);
         div()
-            .id(("menu", index + if row == Row::Delete { 100 } else { 0 }))
+            .id(("menu", index + if row == Row::Delete { 100 } else { 0 } + if matches!(row, Row::Shows(_)) { 200 } else { 0 }))
             .h(px(ROW))
             .min_w(px(ROW_MIN))
             .pl(px(ROW_START))
@@ -196,6 +200,7 @@ impl<H: Host> Editor<H> {
         self.close_pop();
         match row {
             Row::Delete => self.delete_selected(cx),
+            Row::Shows(index) => H::pick_shows(self, index, cx),
             Row::Item(Item::Tools) => self.open_pop(Pop::ToolMenu, Item::More, cx),
             Row::Item(Item::Style) => self.open_pop(Pop::Style, Item::More, cx),
             Row::Item(item) => self.act(item, cx),

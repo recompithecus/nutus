@@ -44,6 +44,8 @@ pub enum Pop {
     Style,
     Colour,
     Size,
+    /// When the selected mark shows (Clip).
+    Shows,
 }
 
 pub struct PopState {
@@ -199,12 +201,12 @@ impl<H: Host> Editor<H> {
         let ui_font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
         let blink = denial_look_gpui::motion::keep_blinking(cx, |editor: &Editor<H>| editor.text.as_ref().map(|session| session.blink));
         let mut editor = Self {
+            plan: host.plan(360.0, 726.0, false, &constants()),
             host,
             look: Rc::new(look),
             path: path.clone(),
             focus: cx.focus_handle(),
             k: constants(),
-            plan: H::plan(360.0, 726.0, false, &constants()),
             planned_for: (0.0, 0.0, 0.0, 0.0, false),
             status_top,
             keyboard: 0.0,
@@ -266,15 +268,7 @@ impl<H: Host> Editor<H> {
     /// Decodes the image and finds the font off the main thread.
     fn start_loading(&mut self, path: PathBuf, user_font: Option<String>, cx: &mut Context<Self>) {
         let font = cx.background_spawn(async move { Font::load(user_font.as_deref()) });
-        let decode = cx.background_spawn(async move {
-            image::ImageReader::open(&path)
-                .map_err(|error| error.to_string())?
-                .with_guessed_format()
-                .map_err(|error| error.to_string())?
-                .decode()
-                .map(|image| image.to_rgba8())
-                .map_err(|error| error.to_string())
-        });
+        let decode = cx.background_spawn(async move { H::decode(&path) });
         self.work = Some(cx.spawn(async move |this, cx| {
             let font = font.await;
             let decoded = decode.await;
@@ -285,9 +279,9 @@ impl<H: Host> Editor<H> {
         }));
     }
 
-    pub fn loaded(&mut self, decoded: Result<RgbaImage, String>, cx: &mut Context<Self>) {
-        let base = match decoded {
-            Ok(base) => Arc::new(base),
+    pub fn loaded(&mut self, decoded: Result<(RgbaImage, H::Opened), String>, cx: &mut Context<Self>) {
+        let (base, opened) = match decoded {
+            Ok((base, opened)) => (Arc::new(base), opened),
             Err(error) => {
                 self.load = Load::Failed(error);
                 cx.notify();
@@ -304,11 +298,11 @@ impl<H: Host> Editor<H> {
         let factor = if fit.nearest { (shown.ceil() as u32).min(4096 / w.max(h).max(1)).clamp(1, 8) } else { 1 };
         let canvas = Canvas { base, font: self.font.clone(), px_per_lp: self.px_per_lp() };
         self.layer = Some(Layer::new(canvas, factor));
-        if let Some(dir) = crate::drafts::dir() {
+        if let Some(dir) = crate::drafts::dir_for(H::STATE) {
             crate::drafts::prune(&dir, std::time::SystemTime::now());
             if let Some(snapshot) = crate::drafts::take(&dir, &self.path, (w, h), std::time::SystemTime::now()) {
                 self.doc.restore(snapshot);
-                self.show_chip("Your marks are back", false);
+                self.show_chip(H::DRAFT_BACK, false);
             }
         }
         self.view = self.fit();
@@ -331,6 +325,7 @@ impl<H: Host> Editor<H> {
         if self.args.share {
             self.open_sheet(super::sheets::Sheet::Share, cx);
         }
+        H::opened(self, opened, cx);
         self.sync_layer(cx);
         cx.notify();
     }
@@ -375,7 +370,7 @@ impl<H: Host> Editor<H> {
         self.planned_for = key;
         self.window_size = (w, h);
         let before = self.canvas_rect();
-        self.plan = H::plan(w, (h - self.status_top - reserve).max(1.0), self.text.is_some(), &self.k);
+        self.plan = self.host.plan(w, (h - self.status_top - reserve).max(1.0), self.text.is_some(), &self.k);
         let after = self.canvas_rect();
         if let Some(back) = self.after_text.take().filter(|_| self.text.is_none() && self.ready()) {
             let to = back.map_or_else(|| self.fit(), |v| self.clamp(v));
@@ -562,7 +557,7 @@ impl<H: Host> Editor<H> {
     /// The marks the tiles should show: all but the one moved or edited.
     fn tile_marks(&self) -> Vec<Mark> {
         let hidden = [self.lifted.as_ref().map(|m| m.id), self.text.as_ref().map(|t| t.id)];
-        self.doc.marks.iter().filter(|mark| !hidden.contains(&Some(mark.id))).cloned().collect()
+        self.doc.marks.iter().filter(|mark| !hidden.contains(&Some(mark.id)) && H::shown(self, mark)).cloned().collect()
     }
 
     /// Asks the tiles for the document as it is now.
@@ -593,13 +588,13 @@ impl<H: Host> Editor<H> {
 
     /// Keeps the marks as a draft: Back never asks.
     pub fn keep_draft(&self) {
-        let Some(dir) = crate::drafts::dir() else {
+        let Some(dir) = crate::drafts::dir_for(H::STATE) else {
             return;
         };
-        if self.doc.dirty() && self.saved_to.is_none() {
+        if H::dirty(self) && self.saved_to.is_none() {
             let snapshot: Snapshot = self.doc.snapshot();
             if let Err(error) = crate::drafts::keep(&dir, &self.path, (self.doc.width, self.doc.height), &snapshot, std::time::SystemTime::now()) {
-                eprintln!("denial-markup: keeping a draft: {error}");
+                eprintln!("{}: keeping a draft: {error}", H::STATE);
             }
         } else {
             crate::drafts::forget(&dir, &self.path);
@@ -610,7 +605,8 @@ impl<H: Host> Editor<H> {
     pub fn animating(&self, now: Instant) -> bool {
         let running = |tween: &Option<Tween>| tween.is_some_and(|t| t.running(now));
         let chip_running = |chip: &Option<Chip>| chip.as_ref().is_some_and(|c| super::chips::visible(c, now, &self.look));
-        running(&self.view_tween)
+        H::animating(self, now)
+            || running(&self.view_tween)
             || running(&self.appear)
             || running(&self.chrome_in)
             || running(&self.straighten)
@@ -621,5 +617,28 @@ impl<H: Host> Editor<H> {
             || self.sheet.as_ref().is_some_and(|s| s.tween.running(now))
             || chip_running(&self.chip)
             || chip_running(&self.zoom_chip)
+    }
+}
+
+impl<H: Host> Editor<H> {
+    /// A new picture of the same size under the marks, as the frame of a
+    /// recording the playhead came to rest on. The tiles are drawn again.
+    pub fn set_base(&mut self, image: Arc<RgbaImage>, cx: &mut Context<Self>) {
+        if !self.ready() || image.dimensions() != (self.doc.width, self.doc.height) {
+            return;
+        }
+        let canvas = Canvas { base: image.clone(), font: self.font.clone(), px_per_lp: self.px_per_lp() };
+        if let Some(old) = self.layer.replace(Layer::new(canvas, 1)) {
+            self.retired.extend(old.into_images());
+        }
+        self.base = Some(image);
+        self.sync_layer(cx);
+        cx.notify();
+    }
+
+    /// Plans the layout again at the next frame: the app's own layout
+    /// state changed.
+    pub fn replan(&mut self) {
+        self.planned_for = (0.0, 0.0, 0.0, 0.0, false);
     }
 }

@@ -13,11 +13,16 @@ pub const EXPIRY: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 /// `$XDG_STATE_HOME/denial-markup/drafts`, else under `~/.local/state`.
 pub fn dir() -> Option<PathBuf> {
+    dir_for("denial-markup")
+}
+
+/// `$XDG_STATE_HOME/<app>/drafts`, else under `~/.local/state`.
+pub fn dir_for(app: &str) -> Option<PathBuf> {
     std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .filter(|dir| dir.is_absolute())
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state")))
-        .map(|state| state.join("denial-markup/drafts"))
+        .map(|state| state.join(app).join("drafts"))
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -110,6 +115,7 @@ mod tests {
         Snapshot {
             marks: vec![Mark { id: 4, color: 2, shape: Shape::Arrow { a: [1.0, 2.0], b: [3.0, 4.0], width: 6.0 } }],
             crop: Some(Rect::new(0.0, 0.0, 10.0, 20.0)),
+            extra: None,
         }
     }
 

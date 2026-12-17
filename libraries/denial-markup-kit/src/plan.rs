@@ -120,7 +120,7 @@ impl K {
 
     /// A tool's cell in a rail: a button, or wide enough that its pill
     /// holds its name.
-    fn rail_cell(&self, labelled: bool) -> f32 {
+    pub fn rail_cell(&self, labelled: bool) -> f32 {
         if labelled { (self.label_pill(self.label_w) + 2.0 * self.face_inset()).max(self.btn) } else { self.btn }
     }
 
@@ -166,6 +166,18 @@ pub enum Item {
     Size,
     Label,
     End,
+    /// A recording's sound, kept or dropped (Clip).
+    Sound,
+    /// Play or pause (Clip).
+    Play,
+    /// The track: the scrubber, the trim and a mark's range (Clip).
+    Track,
+    /// The time readout beside the track (Clip).
+    Time,
+    /// Swaps the one bar for Play and the track (Clip).
+    TimeToggle,
+    /// "Timeline" as a row in More (Clip).
+    Timeline,
 }
 
 impl Item {
@@ -221,6 +233,8 @@ pub enum GroupId {
     Bottom,
     Actions,
     Text,
+    /// Play, the track and the readout (Clip).
+    Timeline,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -278,12 +292,10 @@ pub struct Plan {
 
 impl Plan {
     /// Every item placed inline, in group order.
-    #[cfg(test)]
     pub fn inline(&self) -> impl Iterator<Item = Item> + '_ {
         self.groups.iter().flat_map(|group| group.items.iter().map(|placed| placed.item))
     }
 
-    #[cfg(test)]
     pub fn has(&self, item: Item) -> bool {
         self.inline().any(|inline| inline == item)
     }
@@ -302,7 +314,6 @@ impl Plan {
     }
 
     /// The chrome's share of the axis it lies on.
-    #[cfg(test)]
     pub fn share(&self) -> f32 {
         self.chrome / if self.mode == Mode::Rails { self.w } else { self.h }
     }
@@ -319,7 +330,7 @@ pub fn plan(w: f32, h: f32, editing_text: bool, k: &K) -> Plan {
     }
 }
 
-fn base(mode: Mode, w: f32, h: f32) -> Plan {
+pub fn base(mode: Mode, w: f32, h: f32) -> Plan {
     Plan {
         mode,
         typing: false,
@@ -414,7 +425,7 @@ fn bars(w: f32, h: f32, k: &K) -> Plan {
     plan
 }
 
-fn width_of(groups: &[Vec<Item>], sep: f32, btn: f32) -> f32 {
+pub fn width_of(groups: &[Vec<Item>], sep: f32, btn: f32) -> f32 {
     let count: usize = groups.iter().map(Vec::len).sum();
     count as f32 * btn + groups.len().saturating_sub(1) as f32 * sep
 }
@@ -432,10 +443,15 @@ pub struct Packed {
 /// The top bar: close | crop | undo redo | copy share | done. Space yields
 /// first (SEP to 0), then groups leave whole to More: output, then crop.
 pub fn pack_top(inner: f32, k: &K) -> Packed {
+    pack_top_with(inner, k, [Item::Copy, Item::Share])
+}
+
+/// The top bar with `output` as its output pair.
+pub fn pack_top_with(inner: f32, k: &K, output: [Item; 2]) -> Packed {
     use Item::*;
-    let mut groups = vec![vec![Close], vec![Crop], vec![Undo, Redo], vec![Copy, Share], vec![Done]];
+    let mut groups = vec![vec![Close], vec![Crop], vec![Undo, Redo], output.to_vec(), vec![Done]];
     let mut more = Vec::new();
-    let mut order = vec![[Copy, Share].to_vec(), [Crop].to_vec()].into_iter();
+    let mut order = vec![output.to_vec(), [Crop].to_vec()].into_iter();
     loop {
         if width_of(&groups, k.sep, k.btn) <= inner {
             return Packed { groups, more, sep: k.sep, below_floor: false };
@@ -466,7 +482,7 @@ pub fn pack_top(inner: f32, k: &K) -> Packed {
 /// The left part packed from the left, the right part from the right,
 /// history centred between them. Spare space goes to the gaps around
 /// history.
-fn place_top(top: &Packed, x: f32, y: f32, w: f32, k: &K, pad: f32, id: GroupId) -> Group {
+pub fn place_top(top: &Packed, x: f32, y: f32, w: f32, k: &K, pad: f32, id: GroupId) -> Group {
     let mut items = Vec::new();
     let history = top.groups.iter().position(|group| group[0] == Item::Undo).unwrap_or(top.groups.len());
     let (left, rest) = top.groups.split_at(history);
@@ -504,16 +520,16 @@ fn place_top(top: &Packed, x: f32, y: f32, w: f32, k: &K, pad: f32, id: GroupId)
     Group { id, rect: Rect::new(x, y, w, k.bar), axis: Axis::Row, cols: 1, slots: 0, items }
 }
 
-struct Tools {
-    items: Vec<Item>,
-    more_tools: Vec<Item>,
-    rows: usize,
-    below_floor: bool,
+pub struct Tools {
+    pub items: Vec<Item>,
+    pub more_tools: Vec<Item>,
+    pub rows: usize,
+    pub below_floor: bool,
 }
 
 /// Tools in the bottom bar. A second row only if the height pays for it;
 /// otherwise the tail leaves for More tools, one at a time.
-fn pack_tools(inner: f32, h: f32, k: &K, extra: &[Item], base_h: f32) -> Tools {
+pub fn pack_tools(inner: f32, h: f32, k: &K, extra: &[Item], base_h: f32) -> Tools {
     let mut tools = TOOLS.to_vec();
     let mut more_tools = Vec::new();
     let mut rows = 1;
@@ -544,11 +560,11 @@ fn pack_tools(inner: f32, h: f32, k: &K, extra: &[Item], base_h: f32) -> Tools {
 
 /// The width of a tool cell in a bar with `inner` u between its paddings
 /// and `per` cells a row.
-fn tool_cell(inner: f32, per: usize) -> f32 {
+pub fn tool_cell(inner: f32, per: usize) -> f32 {
     TOOL_CELL_MAX.min(inner / per.max(1) as f32)
 }
 
-fn place_tool_rows(ids: &[Item], x: f32, y: f32, w: f32, h: f32, rows: usize, k: &K) -> Group {
+pub fn place_tool_rows(ids: &[Item], x: f32, y: f32, w: f32, h: f32, rows: usize, k: &K) -> Group {
     let per = ids.len().div_ceil(rows.max(1)).max(1);
     let inner = w - 2.0 * k.pad();
     let cell = tool_cell(inner, per);
@@ -623,7 +639,7 @@ impl RailGeometry {
 
     /// The width of a rail whose `n` cells are `cell` wide, with the gutter
     /// beside it.
-    fn width_of(&self, n: usize, per: usize, cell: f32) -> f32 {
+    pub fn width_of(&self, n: usize, per: usize, cell: f32) -> f32 {
         if n == 0 { 0.0 } else { n.div_ceil(per) as f32 * cell + 2.0 * self.pad + self.gut }
     }
 }
@@ -787,7 +803,7 @@ fn place_rails(w: f32, h: f32, k: &K, geometry: &RailGeometry, state: &RailState
 /// ceil(n / c) rows, in cells `cell` wide. Done sits at the rail's far end,
 /// the bottom by default.
 #[allow(clippy::too_many_arguments)]
-fn column_items(ids: &[Item], x: f32, y: f32, h: f32, cols: usize, cell: f32, k: &K, done_end: bool) -> Vec<Placed> {
+pub fn column_items(ids: &[Item], x: f32, y: f32, h: f32, cols: usize, cell: f32, k: &K, done_end: bool) -> Vec<Placed> {
     if ids.is_empty() {
         return Vec::new();
     }
@@ -842,7 +858,7 @@ fn bars_typing(w: f32, h: f32, k: &K) -> Plan {
 }
 
 /// Colour, Size, Label at the start; End at the far end, by the thumb.
-fn place_text_bar(x: f32, y: f32, w: f32, k: &K) -> Group {
+pub fn place_text_bar(x: f32, y: f32, w: f32, k: &K) -> Group {
     let mut items: Vec<Placed> = TEXT_GROUP[..3]
         .iter()
         .enumerate()
