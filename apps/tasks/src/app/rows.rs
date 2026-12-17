@@ -46,6 +46,8 @@ struct Draw<'a> {
     /// What leads the name, and the gap after it.
     lead_width: f32,
     height: f32,
+    /// How much of the row shows: half while a close is under way.
+    fade: f32,
 }
 
 impl Tasks {
@@ -54,15 +56,27 @@ impl Tasks {
     pub(super) fn name_x(&self) -> f32 {
         PAD + self.p.tile + GAP
     }
-    pub(super) fn page(&self, cx: &mut Cx) -> AnyElement {
+    /// The list of the shown screen, or of the one a tab change leaves.
+    pub(super) fn page(&self, leaving: bool, cx: &mut Cx) -> AnyElement {
         let p = &self.p;
-        let cols = p.grid.filter(|_| self.filtering()).map(|g| g.0);
-        let count = cols.map_or(self.m.rows.len(), |c| self.m.targets.len().div_ceil(c));
-        if self.list.item_count() != count {
-            let old = self.list.logical_scroll_top();
-            self.list.reset(count);
+        let screen = self
+            .moves
+            .turn
+            .as_ref()
+            .map(|turn| &turn.leaving)
+            .filter(|_| leaving);
+        let cols = p.grid.filter(|_| self.filtering() && !leaving).map(|g| g.0);
+        let list = screen.map_or(&self.list, |screen| &screen.list);
+        let count = match (screen, cols) {
+            (Some(screen), _) => screen.rows.len(),
+            (None, Some(cols)) => self.m.targets.len().div_ceil(cols),
+            (None, None) => self.m.rows.len(),
+        };
+        if list.item_count() != count {
+            let old = list.logical_scroll_top();
+            list.reset(count);
             if old.item_ix < count {
-                self.list.scroll_to(old)
+                list.scroll_to(old)
             }
         }
         let top = if p.shape != Shape::Full {
@@ -71,22 +85,31 @@ impl Tasks {
             p.content_top - if p.wide { 0. } else { p.top }
         };
         let list = ui::island_list(
-            &self.list,
+            list,
             &self.look,
             top,
             p.pad_bottom,
             cx,
             move |v, i, _, cx| {
                 if let Some(n) = cols {
-                    v.grid(i, n, cx)
-                } else {
-                    let item = v.item(i, cx);
-                    if v.p.wide && i > 0 {
-                        v.desk_gap(item)
-                    } else {
-                        item
-                    }
+                    return v.grid(i, n, cx);
                 }
+                // The leaving screen's rows stand in the model's place
+                // while they are built.
+                if leaving && !v.swap_screen() {
+                    return Item::None;
+                }
+                let item = v.item(i, cx);
+                let item = if v.p.wide && i > 0 {
+                    v.desk_gap(item)
+                } else {
+                    item
+                };
+                let item = v.arrive(i, item);
+                if leaving {
+                    v.swap_screen();
+                }
+                item
             },
         );
         let width = p.row_width() + 2. * CONTENT_EDGE;
@@ -126,6 +149,66 @@ impl Tasks {
                 Item::apart(first.child(row))
             }
             rest => rest,
+        }
+    }
+    /// A row's share of its island, as `island_list` draws it: the smoke,
+    /// the edge, the corners, and the separator over it.
+    fn piece(&self, segment: Segment, separator: Option<f32>, row: AnyElement) -> Div {
+        let radius = px(self.look.group_radius());
+        let mut island = div()
+            .bg(ui::island_fill(&self.look))
+            .when(segment.first, |d| d.rounded_t(radius))
+            .when(segment.last, |d| d.rounded_b(radius));
+        if let Some(edge) = ui::island_edge(&self.look) {
+            let width = px(floating::EDGE_WIDTH);
+            island = island
+                .border_color(edge)
+                .border_l(width)
+                .border_r(width)
+                .when(segment.first, |d| d.border_t(width))
+                .when(segment.last, |d| d.border_b(width));
+        }
+        island
+            .children(
+                separator
+                    .filter(|_| !segment.first)
+                    .map(|indent| self.hairline(indent)),
+            )
+            .child(row)
+    }
+    /// Item `i` where it is on its way in: an island rises and fades as
+    /// one, so a row comes with its own share of the island.
+    fn arrive(&self, i: usize, item: Item) -> Item {
+        let rise = self.rise_of(i);
+        if rise == moves::STILL {
+            return item;
+        }
+        let moved = |gap: f32, element: AnyElement| {
+            Item::apart(
+                div()
+                    .mt(px(gap))
+                    .relative()
+                    .top(px(rise.offset))
+                    .opacity(rise.opacity)
+                    .child(element),
+            )
+        };
+        match item {
+            Item::Apart(element) => moved(0., element),
+            Item::Row {
+                segment,
+                separator,
+                row,
+            } => moved(
+                // `island_list` sets a gap over what stands apart.
+                if segment.first || i == 0 {
+                    0.
+                } else {
+                    -ISLAND_GAP
+                },
+                self.piece(segment, separator, row).into_any_element(),
+            ),
+            Item::None => Item::None,
         }
     }
     /// Results beside the keyboard in a short window: cells a touch high.
@@ -170,11 +253,13 @@ impl Tasks {
         let Some(r) = rows.get(i) else {
             return Item::None;
         };
-        let head = |r: &Row| matches!(r, Row::Label(..) | Row::Found(..));
-        let first =
-            i == 0 || head(r) || !(matches!(rows[i - 1], Row::Task(..)) || head(&rows[i - 1]));
-        let last = !matches!(rows.get(i + 1), Some(Row::Task(..) | Row::More(..)));
+        let first = moves::starts_island(rows, i);
+        let last = !matches!(
+            rows.get(i + 1),
+            Some(Row::Task(..) | Row::Gone(..) | Row::More(..))
+        );
         let segment = Segment { first, last };
+        let after_row = i > 0 && matches!(rows[i - 1], Row::Task(..) | Row::Gone(..));
         // An item that draws nothing still takes the list's gap above it.
         let nothing = || Item::apart(div().mt(px(-ISLAND_GAP)));
         match r {
@@ -250,25 +335,26 @@ impl Tasks {
                     .child(format!("Show {n} more")),
                 )
             }
-            Row::Task(k, depth, elbow) => {
-                let line = &self.m.lines[k];
+            Row::Task(k, depth, _) => {
                 let tree = matches!(k, Key::Process(_)) && self.m.tree && !filter;
                 let depth = if tree { *depth } else { 0 };
-                let separator = (!first && matches!(rows[i - 1], Row::Task(..))).then(|| {
+                let separator = (!first && after_row).then(|| {
                     if matches!(k, Key::Group(_)) {
                         PAD + self.row_tile() + GAP
                     } else {
                         PAD + leading_width(depth)
                     }
                 });
-                let place = Place {
-                    depth,
-                    elbow: *elbow,
-                    table,
-                    last,
-                };
-                Item::row(segment, separator, self.task(i, line, place, cx))
+                match self.row_at(i, cx) {
+                    Some(row) => Item::row(segment, separator, self.shifted(i, k, row, cx)),
+                    None => Item::None,
+                }
             }
+            // Its own separator went with it; the next row's stays.
+            Row::Gone(k) => match self.moves.ghost(k) {
+                Some(ghost) => Item::row(segment, None, self.ghost_row(ghost, last)),
+                None => Item::None,
+            },
             Row::Footer => {
                 let Some(s) = self.m.sample.as_ref().filter(|_| table) else {
                     return nothing();
@@ -291,6 +377,56 @@ impl Tasks {
                 )
             }
         }
+    }
+    /// Row `i` of the list, where its place is.
+    fn row_at(&self, i: usize, cx: &mut Cx) -> Option<Div> {
+        let rows = &self.m.rows;
+        let Row::Task(k, depth, elbow) = rows.get(i)? else {
+            return None;
+        };
+        let filter = self.filtering();
+        let tree = matches!(k, Key::Process(_)) && self.m.tree && !filter;
+        let place = Place {
+            depth: if tree { *depth } else { 0 },
+            elbow: *elbow,
+            table: self.p.table && !filter,
+            last: !matches!(
+                rows.get(i + 1),
+                Some(Row::Task(..) | Row::Gone(..) | Row::More(..))
+            ),
+        };
+        Some(self.task(i, self.m.lines.get(k)?, place, cx))
+    }
+    /// Row `i` after a new order: on its way to its place from above it,
+    /// or, while it is still under its place, left out here and painted
+    /// by the row it is over (`Shift::host`). With it, the rows this one
+    /// paints.
+    fn shifted(&self, i: usize, key: &Key, row: Div, cx: &mut Cx) -> Div {
+        let Some(shift) = &self.moves.shift else {
+            return row;
+        };
+        let under = shift.offset(key, self.now);
+        let guests = shift.guests(i);
+        if under == 0. && guests.is_empty() {
+            return row;
+        }
+        let own = if under > 0. {
+            div().h(px(self.row_height() - self.separated(i)))
+        } else {
+            row.top(px(under))
+        };
+        let mut slot = div().relative().child(own);
+        for &(guest, over) in guests {
+            if let Some(row) = self.row_at(guest, cx) {
+                slot = slot.child(div().absolute().left_0().right_0().top(px(over)).child(row));
+            }
+        }
+        slot
+    }
+    /// What the separator over row `i` takes of its height.
+    fn separated(&self, i: usize) -> f32 {
+        let after_row = i > 0 && matches!(self.m.rows[i - 1], Row::Task(..) | Row::Gone(..));
+        if after_row { 1. } else { 0. }
     }
     /// The name of an island, inside it: Packages' `group_label` (15 bold,
     /// the foreground, sentence case; 12 above, 2 under). At the row's end,
@@ -501,13 +637,24 @@ impl Tasks {
                 .child("Not closing");
         }
         if closing {
+            // The dot swells and shrinks while the app is given its time
+            // (`motion::pulse`); it holds at full size with reduced motion.
+            let dot = 8. * self.moves.pulse.size(0, self.now);
             return line
                 .text_color(self.dim())
                 .child(
                     div()
+                        .flex_none()
                         .size(px(8.))
-                        .rounded_full()
-                        .bg(solid(self.look.accent)),
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            div()
+                                .size(px(dot))
+                                .rounded_full()
+                                .bg(solid(self.look.accent)),
+                        ),
                 )
                 .child("Closing…");
         }
@@ -520,15 +667,22 @@ impl Tasks {
             .children(glyph.map(|glyph| icon(glyph, px(14.), self.dim())))
             .child(div().min_w_0().truncate().child(l.fact.clone()))
     }
-    /// One row: what leads it, its name over its second line, and on the
-    /// name's line its meter and value, or a table's cells.
-    fn task(&self, i: usize, l: &Line, place: Place, cx: &mut Cx) -> Div {
+    /// The height of a row of the list as it shows now.
+    pub(super) fn row_height(&self) -> f32 {
+        match (self.filtering(), self.p.mouse) {
+            (false, _) => self.p.row,
+            (true, true) => TOUCH,
+            (true, false) => 60.,
+        }
+    }
+    /// What one row shows, decided once for its parts. `closing` says
+    /// whether its close is under way.
+    fn shape(&self, l: &Line, place: Place, closing: bool) -> Draw<'_> {
         let k = &l.key;
         let p = &self.p;
         let proc = matches!(k, Key::Process(_));
         let table = place.table;
-        let closing = self.m.closing.contains_key(k);
-        let force = closing && self.m.force_due(k, Instant::now());
+        let force = closing && self.m.force_due(k, self.now);
         let cols: &[Col] = match (table, proc) {
             (false, _) => &[],
             (true, true) => &p.procs,
@@ -536,7 +690,7 @@ impl Tasks {
         };
         let measure = self.measure();
         let total = self.m.sample.as_ref().map_or(0, |s| s.system.mem_total);
-        let shape = Draw {
+        Draw {
             table,
             touch_table: table && !p.mouse,
             proc,
@@ -563,61 +717,129 @@ impl Tasks {
             } else {
                 self.row_tile() + GAP
             },
-            height: if self.filtering() {
-                if p.mouse { TOUCH } else { 60. }
-            } else {
-                p.row
-            },
-        };
-        let mut row = self.row_ground(i, k, shape.height, place.last, cx);
-        if !table
-            && self.m.settings.mark == Mark::Fill
-            && let Some(v) = shape.share
-            && v > 0.
-        {
-            let tile = self.row_tile();
-            row = row.child(
-                div()
-                    .absolute()
-                    .left(px(PAD))
-                    .top(px((shape.height - tile) / 2.))
-                    .h(px(tile))
-                    .w(px(tile + v.min(1.) * (p.row_width() - 2. * PAD - tile)))
-                    .rounded(control_radius(&self.look))
-                    .bg(color(self.look.accent, self.m.settings.alpha as f32 / 100.)),
-            );
+            height: self.row_height(),
+            // While a close is under way the row steps back; its action
+            // does not.
+            fade: if closing { 0.5 } else { 1. },
         }
-        // While a close is under way the row steps back; its action does not.
-        let fade = if closing { 0.5 } else { 1. };
-        let lead = self.leading(k, place.depth, place.elbow);
-        row = row
-            .children(lead.map(|lead| lead.opacity(fade)))
-            .child(self.row_names(l, &shape).opacity(fade));
-        if force && !table {
-            let key = k.clone();
-            row = row.child(
-                self.filled(("force", i), Fill::Control, cx, move |v, _, _| {
-                    v.ask(key.clone(), true)
-                })
-                .h(px(36.))
-                .px(px(16.))
-                .text_size(px(14.))
-                .child("Force close"),
-            );
-        }
-        // Everything on the name's line starts at its top: in a two-line row
-        // the block is as high as both lines.
-        row = row.child(
+    }
+    /// The "Row content fills" mark: the row's content box, filled from
+    /// under the tile by its share.
+    fn poured(&self, l: &Line, shape: &Draw) -> Option<Div> {
+        let share = shape
+            .share
+            .filter(|v| *v > 0. && !shape.table && self.m.settings.mark == Mark::Fill)?;
+        let tile = self.row_tile();
+        let level = self.fill_level(&l.key, share.min(1.));
+        Some(
             div()
-                .flex_none()
-                .h(px(if shape.two {
-                    NAME_LINE + 2. + SECOND_LINE
-                } else {
-                    NAME_LINE
-                }))
-                .child(self.row_trail(l, &shape).opacity(fade)),
-        );
+                .absolute()
+                .left(px(PAD))
+                .top(px((shape.height - tile) / 2.))
+                .h(px(tile))
+                .w(px(tile + level * (self.p.row_width() - 2. * PAD - tile)))
+                .rounded(control_radius(&self.look))
+                .bg(color(self.look.accent, self.m.settings.alpha as f32 / 100.)),
+        )
+    }
+    /// Puts in `row` what a row holds: what leads it, its name over its
+    /// second line, `action` where it has one, and on the name's line its
+    /// meter and value, or a table's cells.
+    fn face<E: ParentElement>(
+        &self,
+        row: E,
+        l: &Line,
+        lead: Option<Div>,
+        shape: &Draw,
+        action: Option<AnyElement>,
+    ) -> E {
+        row.children(lead.map(|lead| lead.opacity(shape.fade)))
+            .child(self.row_names(l, shape).opacity(shape.fade))
+            .children(action)
+            // Everything on the name's line starts at its top: in a two-line
+            // row the block is as high as both lines.
+            .child(
+                div()
+                    .flex_none()
+                    .h(px(if shape.two {
+                        NAME_LINE + 2. + SECOND_LINE
+                    } else {
+                        NAME_LINE
+                    }))
+                    .child(self.row_trail(l, shape).opacity(shape.fade)),
+            )
+    }
+    /// One row, pressed and swiped.
+    fn task(&self, i: usize, l: &Line, place: Place, cx: &mut Cx) -> Div {
+        let k = &l.key;
+        let shape = self.shape(l, place, self.m.closing.contains_key(k));
+        let mut row = self.row_ground(i, k, shape.height, place.last, cx);
+        if let Some(fill) = self.poured(l, &shape) {
+            row = row.child(fill);
+        }
+        let action = (shape.force && !shape.table).then(|| {
+            let key = k.clone();
+            self.filled(("force", i), Fill::Control, cx, move |v, _, _| {
+                v.ask(key.clone(), true)
+            })
+            .h(px(36.))
+            .px(px(16.))
+            .text_size(px(14.))
+            .child("Force close")
+            .into_any_element()
+        });
+        let lead = self.leading(k, place.depth, place.elbow);
+        let row = self.face(row, l, lead, &shape, action);
         self.swipe(i, row, k, cx)
+    }
+    /// The row of an app that has gone: what it showed fades, then its
+    /// place closes and the rows under it come up.
+    fn ghost_row(&self, ghost: &moves::Ghost, last: bool) -> Div {
+        let place = Place {
+            depth: 0,
+            elbow: false,
+            table: self.p.table,
+            last,
+        };
+        let shape = self.shape(&ghost.line, place, ghost.closing);
+        let lead = self.tile_of(Some(&ghost.group), self.row_tile());
+        let row = div()
+            .h(px(shape.height))
+            .w_full()
+            .flex()
+            .items_center()
+            .px(px(PAD))
+            .gap(px(GAP))
+            .opacity(ghost.shown(self.now));
+        div()
+            .h(px(shape.height * ghost.height(self.now)))
+            .overflow_hidden()
+            .child(self.face(row, &ghost.line, Some(lead), &shape, None))
+    }
+    /// What row `key` shows, for the island a long press lifts.
+    pub(super) fn lifted_row(&self, key: &Key) -> Option<Div> {
+        let l = self.m.lines.get(key)?;
+        let (depth, elbow) = self.m.rows.iter().find_map(|row| match row {
+            Row::Task(k, depth, elbow) if k == key => Some((*depth, *elbow)),
+            _ => None,
+        })?;
+        let filter = self.filtering();
+        let tree = matches!(key, Key::Process(_)) && self.m.tree && !filter;
+        let place = Place {
+            depth: if tree { depth } else { 0 },
+            elbow,
+            table: self.p.table && !filter,
+            last: true,
+        };
+        let shape = self.shape(l, place, self.m.closing.contains_key(key));
+        let lead = self.leading(key, place.depth, place.elbow);
+        let row = div()
+            .size_full()
+            .flex()
+            .items_center()
+            .px(px(PAD))
+            .gap(px(GAP));
+        Some(self.face(row, l, lead, &shape, None))
     }
     /// What a row is pressed on: its press fills, the island's corners on a
     /// last row, a tap for the detail, a right click for its actions, and
@@ -630,12 +852,7 @@ impl Tasks {
         let row = div()
             .id(("task", i))
             .relative()
-            .h(px(height
-                - if i > 0 && matches!(self.m.rows[i - 1], Row::Task(..)) {
-                    1.
-                } else {
-                    0.
-                }))
+            .h(px(height - self.separated(i)))
             .w_full()
             .flex()
             .items_center()
@@ -742,7 +959,7 @@ impl Tasks {
                 - shape.lead_width
                 - shape.cols.iter().map(|c| c.width() + GAP).sum::<f32>();
             if self.has_meter(shape) && cell > METER_CELL {
-                title = title.child(self.meter(shape.share));
+                title = title.child(self.meter(&l.key, shape.share, shape.fade));
             }
         }
         let names = div()
@@ -790,7 +1007,7 @@ impl Tasks {
                     .h(px(NAME_LINE))
                     .flex()
                     .items_center()
-                    .child(self.meter(shape.share)),
+                    .child(self.meter(&l.key, shape.share, shape.fade)),
             );
         }
         trail.child(

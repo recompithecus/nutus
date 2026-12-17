@@ -18,14 +18,30 @@ const SPARK_MIN: f32 = 480.;
 const SEGMENT_GAP: f32 = 3.;
 
 impl Tasks {
+    /// How far up and away the phone's top group is: it leaves with the
+    /// list and comes back as soon as the list scrolls back.
+    pub(super) fn top_away(&mut self) -> f32 {
+        if self.p.wide || self.filtering() || self.graphs() {
+            return 0.;
+        }
+        let offset = -f32::from(self.list.scroll_px_offset_for_scrollbar().y);
+        self.away.follow(offset, GROUP_HEIGHT + ISLAND_GAP)
+    }
     pub(super) fn top_bar(&mut self, cx: &mut Cx) -> Div {
+        let away = self.top_away();
         let p = &self.p;
         let desk = p.wide;
-        let offset = -f32::from(self.list.scroll_px_offset_for_scrollbar().y);
-        let away = if desk || self.filtering() || self.graphs() {
-            0.
-        } else {
-            self.away.follow(offset, GROUP_HEIGHT + ISLAND_GAP)
+        let now = self.now;
+        // The field is the top of Apps and Processes; the Graphs have none.
+        // Between them it fades as a group's contents do, and the menu
+        // button stays (MOBILE_APP_MATERIALS.md, Motion).
+        let fielded = !self.graphs() || desk || p.shape != Shape::Full;
+        let turn = self.moves.turn.as_ref().filter(|_| !desk);
+        let field = match turn.map(|turn| (turn.leaving.graphs(), turn.group(now))) {
+            Some((true, (_, come))) if fielded => come,
+            Some((false, (left, _))) if !fielded => left,
+            _ if fielded => 1.,
+            _ => 0.,
         };
         let using = !self.m.query.is_empty();
         // Calls' `search_bar`: the glyph at 16, 10 to the field, 16 at the
@@ -93,9 +109,9 @@ impl Tasks {
             .items_center()
             .justify_end()
             .gap(px(if desk { 8. } else { INSET }))
-            .when(!self.graphs() || desk || p.shape != Shape::Full, |d| {
-                d.child(search)
-            })
+            // At launch the top fades in as glass groups do.
+            .opacity(self.moves.group(now))
+            .when(field > 0., |d| d.child(search.opacity(field)))
             .when(desk && using, |d| {
                 d.child(self.icon_button("clear", Icon::Close, cx, |v, w, cx| v.clear(w, cx)))
             })
@@ -119,32 +135,48 @@ impl Tasks {
     }
     /// Packages' `tab_bar`: anchored, the window's full width from the
     /// bottom edge up, the gesture zone under its tabs, the shown tab's
-    /// glyph on the accent pill. Its top edge cuts the list; nothing fades.
-    /// The tabs stand `tab_lift` lower than Packages': on the shell's own
-    /// gesture zone at any apps scale.
+    /// glyph on the accent pill, which slides from tab to tab. Its top edge
+    /// cuts the list; nothing fades. The tabs stand `tab_lift` lower than
+    /// Packages': on the shell's own gesture zone at any apps scale.
     pub(super) fn tabs(&self, cx: &mut Cx) -> Div {
         let palette = &self.look.palette;
         let lift = self.p.tab_lift;
-        let mut tabs = div().h(px(TAB_BAR + lift)).flex();
-        for (tab, glyph, name) in TABS.into_iter().take(self.p.tabs().len()) {
+        let count = self.p.tabs().len();
+        let shown = TABS
+            .iter()
+            .position(|(tab, ..)| *tab == self.m.tab)
+            .unwrap_or(0) as f32;
+        // Where the pill is, in tabs from the left.
+        let pill = self
+            .moves
+            .turn
+            .as_ref()
+            .map_or(shown, |turn| turn.pill(self.now))
+            .min(count.saturating_sub(1) as f32);
+        let cell = self.p.w / count.max(1) as f32;
+        let mut tabs = div().relative().h(px(TAB_BAR + lift)).flex().child(
+            div()
+                .absolute()
+                .top(px(PILL_TOP + lift))
+                .left(px(pill * cell + (cell - PILL_WIDTH) / 2.))
+                .w(px(PILL_WIDTH))
+                .h(px(PILL_HEIGHT))
+                .rounded_full()
+                .bg(solid(self.look.accent)),
+        );
+        for (index, (tab, glyph, name)) in TABS.into_iter().take(count).enumerate() {
             let active = self.m.tab == tab;
-            let pill = div()
+            // The glyph takes the pill's ink as the pill comes over it.
+            let under = (1. - (pill - index as f32).abs()).clamp(0., 1.);
+            let ink = denial_look::lerp_rgb(palette.secondary, self.look.on_accent, under);
+            let glyph = div()
+                .relative()
                 .flex()
                 .items_center()
                 .justify_center()
                 .w(px(PILL_WIDTH))
                 .h(px(PILL_HEIGHT))
-                .rounded_full()
-                .when(active, |d| d.bg(solid(self.look.accent)))
-                .child(icon(
-                    glyph,
-                    px(20.),
-                    solid(if active {
-                        self.look.on_accent
-                    } else {
-                        palette.secondary
-                    }),
-                ));
+                .child(icon(glyph, px(20.), solid(ink)));
             tabs = tabs.child(
                 div()
                     .id(name)
@@ -173,7 +205,7 @@ impl Tasks {
                         cx.stop_propagation();
                         v.switch(tab, w, cx)
                     }))
-                    .child(pill)
+                    .child(glyph)
                     .child(div().max_w_full().truncate().child(name)),
             );
         }
@@ -300,19 +332,55 @@ impl Tasks {
     }
     /// Settings' `segmented` track: the control fill, the control radius,
     /// options 36 high and 3 apart. The picked one is on the pressed fill,
-    /// not the accent: the accent is the data's (the row meters).
+    /// not the accent: the accent is the data's (the row meters). Its
+    /// marker slides to another option on Settings' control spring.
     fn segments(&self, cx: &mut Cx) -> Div {
         let radius = px(nested_radius(
             f32::from(control_radius(&self.look)),
             SEGMENT_GAP,
         ));
+        let measures = &APPS[..4];
+        let count = measures.len() as f32;
+        let at = measures
+            .iter()
+            .position(|col| *col == self.m.sort)
+            .unwrap_or(0);
+        let fill = self.pressed();
+        // Its box is an option and the gap after it wide (Settings'
+        // `segmented`).
+        let marker = div()
+            .absolute()
+            .top(px(SEGMENT_GAP))
+            .bottom(px(SEGMENT_GAP))
+            .left(px(SEGMENT_GAP))
+            .right_0()
+            .child(self.sprung("measure", at as f32, move |at| {
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left(relative(at.clamp(0., count - 1.) / count))
+                    .w(relative(1. / count))
+                    .child(
+                        div()
+                            .absolute()
+                            .top_0()
+                            .bottom_0()
+                            .left_0()
+                            .right(px(SEGMENT_GAP))
+                            .rounded(radius)
+                            .bg(fill),
+                    )
+            }));
         let mut group = div()
+            .relative()
             .flex()
             .rounded(control_radius(&self.look))
             .p(px(SEGMENT_GAP))
             .gap(px(SEGMENT_GAP))
-            .bg(control_fill(&self.look));
-        for (i, col) in APPS[..4].iter().copied().enumerate() {
+            .bg(control_fill(&self.look))
+            .child(marker);
+        for (i, col) in measures.iter().copied().enumerate() {
             let picked = col == self.m.sort;
             group =
                 group.child(
@@ -326,9 +394,7 @@ impl Tasks {
                         .justify_center()
                         .rounded(radius)
                         .text_color(if picked { self.ink() } else { self.dim() })
-                        .when(picked, |d| {
-                            d.bg(self.pressed()).font_weight(FontWeight::BOLD)
-                        })
+                        .when(picked, |d| d.font_weight(FontWeight::BOLD))
                         .child(div().max_w_full().px(px(8.)).truncate().child(
                             if col == Col::Battery {
                                 "Battery"

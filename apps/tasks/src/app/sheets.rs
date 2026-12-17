@@ -113,10 +113,26 @@ impl Tasks {
             || (self.foreign(l) && !l.user.is_empty())
             || (self.api() && (f.game_floor.is_some() || f.paused || f.keeps_awake.is_some()))
     }
-    pub(super) fn sheet(&self, k: &Key, y: f32, cx: &mut Cx) -> Option<AnyElement> {
+    /// The detail where `motion` has it: a bottom sheet slides in from
+    /// under the window's edge (SLIDE, decelerate) and out again (OUT,
+    /// ease-in) while the screen dims; beside a wide list it comes from
+    /// the side and fades (IN, decelerate).
+    pub(super) fn sheet(
+        &self,
+        k: &Key,
+        motion: &mut layers::SheetMotion,
+        now: Instant,
+        cx: &mut Cx,
+    ) -> Option<AnyElement> {
         let l = self.m.lines.get(k)?;
         let p = &self.p;
         let side = p.side;
+        let (down, shade) = if side {
+            motion.place(moves::SIDE_TRAVEL, motion::IN, now)
+        } else {
+            // Its height and its shadow.
+            motion.place(p.h * SHEET + INSET, motion::SLIDE, now)
+        };
         let parts = self.parts(k);
         let count = parts.count();
         ui::keep_count(&self.detail_list, count);
@@ -154,7 +170,8 @@ impl Tasks {
             // above the bars, the content's edge from the window's side.
             island(&self.look)
                 .absolute()
-                .right(px(if p.wide { INSET } else { CONTENT_EDGE }))
+                .right(px(if p.wide { INSET } else { CONTENT_EDGE } - down))
+                .opacity(1. - down / moves::SIDE_TRAVEL)
                 .top(px(if p.wide { INSET } else { p.content_top }))
                 .bottom(px(p.h - p.bars + INSET))
                 .w(px(SIDE.min(p.w - 2. * CONTENT_EDGE)))
@@ -162,7 +179,7 @@ impl Tasks {
         } else {
             ui::modal_sheet(&self.look)
                 .relative()
-                .top(px(y))
+                .top(px(down))
                 .w_full()
                 .h(px(p.h * SHEET))
                 .pb(px(p.zone.max(self.keyboard)))
@@ -179,15 +196,12 @@ impl Tasks {
         Some(if side {
             sheet.into_any_element()
         } else {
-            ui::modal_layer(motion::DIM_ALPHA)
+            ui::modal_layer(motion::DIM_ALPHA * shade)
                 .id("detail-layer")
                 .flex()
                 .flex_col()
                 .justify_end()
-                .on_click(cx.listener(|v, _, _, cx| {
-                    v.detail = None;
-                    cx.notify();
-                }))
+                .on_click(cx.listener(|v, _, _, cx| v.close_detail(cx)))
                 .child(sheet)
                 .into_any_element()
         })
@@ -236,7 +250,11 @@ impl Tasks {
             .child(self.icon_button("actions", Icon::More, cx, move |v, _, _| {
                 v.menu = Some(Menu::Actions(key.clone()))
             }))
-            .child(self.icon_button("dismiss-detail", Icon::Close, cx, |v, _, _| v.detail = None))
+            .child(
+                self.icon_button("dismiss-detail", Icon::Close, cx, |v, _, cx| {
+                    v.close_detail(cx)
+                }),
+            )
     }
     /// The one action, on the sheet's foot whatever the body scrolls to. A
     /// touch high and the sheet's width on a phone; under a pointer a desk

@@ -42,6 +42,13 @@ saves the image. Use `portrait`, `landscape` or `desk`, then a scene:
 | `twins` | open rows as asama showed them: two windows of one process, two Markup windows titled alike, Tasks itself |
 | `loading`, `empty`, `one`, `offline`, `stress` | no sample yet; no groups; one group; no Denial API; a 160-letter name and a value past the phone's total |
 
+A scene named `play-…` acts one move out for a recording instead of holding
+still: `play-launch`, `play-tabs`, `play-measure`, `play-swipe`, `play-sheet`,
+`play-lift`, `play-confirm`, `play-notice`, `play-filter`, `play-menu`,
+`play-tune` and `play-live` (a sample a second). [MOTION.md](MOTION.md) has
+every move with its timing and the upstream app it is taken from, and what
+was measured from those recordings.
+
 For the approved 1.25 apps scale, use a headless Sway output at scale 2.5:
 `mode 1216x2688` for the phone (608×1344 lp), `2688x1216` for landscape and
 `2880x1800` for a desk (1440×900 lp). One app unit is then 2.25 px, as in the
