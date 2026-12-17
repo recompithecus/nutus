@@ -20,6 +20,8 @@ pub struct ProcSource {
     pub(crate) cache: HashMap<Pid, Info>,
     pub(crate) groups: Vec<Group>,
     pub(crate) windows: windows::Windows,
+    estimate_since: super::EstimateSince,
+    was_charging: bool,
     energy: HashMap<String, f64>,
     total_energy: f64,
 }
@@ -247,14 +249,36 @@ impl ProcSource {
         out.sort_unstable_by_key(|p| p.pid);
         Ok(out)
     }
-    fn battery_shares(&mut self, charging: bool, seconds: f32, cores: usize) {
-        if charging {
+    pub(crate) fn battery_shares(
+        &mut self,
+        battery: &mut super::Battery,
+        seconds: f32,
+        cores: usize,
+    ) {
+        let unplugged = self.was_charging && !battery.charging;
+        self.was_charging = battery.charging;
+        if unplugged {
+            self.estimate_since = super::EstimateSince::Unplugged;
+        }
+        battery.estimate_since = self.estimate_since;
+        // Do not count the sample spanning a charge transition.
+        if battery.charging || unplugged {
             self.energy.clear();
             self.total_energy = 0.;
+            for group in &mut self.groups {
+                group.battery_est = None;
+            }
             return;
         }
+        // Rows for windows sharing a process tree show the same live counters.
+        // Split the estimated work between them rather than counting it twice.
+        let mut rows = HashMap::new();
         for g in &self.groups {
-            let work = (g.cpu * cores as f32 + g.gpu.unwrap_or_default()) as f64 * seconds as f64;
+            *rows.entry(g.pids[0]).or_insert(0u32) += 1;
+        }
+        for g in &self.groups {
+            let work = (g.cpu * cores as f32 + g.gpu.unwrap_or_default()) as f64 * seconds as f64
+                / f64::from(rows[&g.pids[0]]);
             if work > 0. {
                 *self.energy.entry(g.id.clone()).or_default() += work;
                 self.total_energy += work;
@@ -302,8 +326,8 @@ impl Source for ProcSource {
             &self.catalog,
             denial == DenialState::Unavailable,
         );
-        if let Some(b) = &system.battery {
-            self.battery_shares(b.charging, seconds, system.cores.len())
+        if let Some(b) = &mut system.battery {
+            self.battery_shares(b, seconds, system.cores.len())
         }
         Ok(Sample {
             at,

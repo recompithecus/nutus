@@ -119,3 +119,31 @@ fn service_carries_manager_and_all_owners() {
     let mixed = Action::ForceClose(vec![ps[0].target(), ps[1].target()]);
     assert!(mixed.needs_auth(1000));
 }
+
+#[test]
+fn battery_history_labels_only_an_observed_unplug() {
+    let mut source = ProcSource::new();
+    let mut battery = Battery::default();
+    let mut group = fake::FakeSource::default()
+        .sample()
+        .unwrap()
+        .groups
+        .remove(1);
+    group.cpu = 0.5;
+    group.gpu = None;
+    let mut other = group.clone();
+    other.id = "second-window".into();
+    source.groups = vec![group, other];
+    source.battery_shares(&mut battery, 1., 8);
+    assert_eq!(battery.estimate_since, EstimateSince::TasksStarted);
+    assert_eq!(source.groups[0].battery_est, Some(0.5));
+    battery.charging = true;
+    source.battery_shares(&mut battery, 1., 8);
+    battery.charging = false;
+    source.battery_shares(&mut battery, 1., 8);
+    assert_eq!(battery.estimate_since, EstimateSince::Unplugged);
+    assert_eq!(source.groups[0].battery_est, None);
+    source.groups.pop();
+    source.battery_shares(&mut battery, 1., 8);
+    assert_eq!(source.groups[0].battery_est, Some(1.));
+}
