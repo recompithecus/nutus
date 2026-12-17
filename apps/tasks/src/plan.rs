@@ -1,0 +1,272 @@
+//! The approved plan.js in Denial app units. No device or orientation tests.
+use denial_look::{INSET, mobile::*};
+pub const SIDEBAR: f32 = 320.;
+const PAGE_MIN: f32 = 480.;
+const PAGE_MAX: f32 = 960.;
+pub const SIDE: f32 = 400.;
+pub const GRAPH_COLUMN: f32 = 340.;
+const INLINE_HEIGHT: f32 = 600.;
+const SEGMENTS: f32 = 380.;
+const SHORT: f32 = 560.;
+const STRIP_HEIGHT: f32 = 260.;
+const STRIP_WIDTH: f32 = 600.;
+const TINY: f32 = 240.;
+const BAND: f32 = 160.;
+const RESULT: f32 = 280.;
+pub const EDGE_LP: f32 = 32.;
+pub const PAD: f32 = 12.;
+pub const GAP: f32 = 12.;
+const NAME: f32 = 200.;
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Col {
+    Cpu,
+    Memory,
+    Gpu,
+    Battery,
+    State,
+    User,
+    Threads,
+    Pid,
+}
+use Col::*;
+pub const APPS: [Col; 6] = [Cpu, Memory, Gpu, Battery, State, User];
+pub const PROCS: [Col; 6] = [Cpu, Memory, Threads, Pid, User, State];
+impl Col {
+    pub fn width(self) -> f32 {
+        match self {
+            Cpu => 64.,
+            Memory | User => 84.,
+            Gpu => 60.,
+            Battery => 116.,
+            State => 112.,
+            Threads | Pid => 76.,
+        }
+    }
+    pub fn title(self) -> &'static str {
+        match self {
+            Cpu => "CPU",
+            Memory => "Memory",
+            User => "User",
+            Gpu => "GPU",
+            Battery => "Battery estimate",
+            State => "State",
+            Threads => "Threads",
+            Pid => "PID",
+        }
+    }
+}
+pub fn fit_columns(order: &[Col], avail: f32, hidden: &[Col]) -> Vec<Col> {
+    let mut cols: Vec<_> = order
+        .iter()
+        .copied()
+        .filter(|c| !hidden.contains(c) || *c == Cpu)
+        .collect();
+    while cols.len() > 1 && NAME + cols.iter().map(|c| c.width()).sum::<f32>() > avail {
+        cols.pop();
+    }
+    cols
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shape {
+    Full,
+    Strip,
+    Tiny,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Measure {
+    Segments,
+    Chip,
+    Headers,
+    More,
+}
+#[derive(Clone, Copy, Debug)]
+pub struct Tune<'a> {
+    pub desk: bool,
+    pub mouse: bool,
+    pub top: f32,
+    pub bottom: f32,
+    pub keyboard: f32,
+    pub footer: f32,
+    pub detail: bool,
+    pub hidden: &'a [Col],
+    pub table_min: f32,
+    pub inline_min: f32,
+    pub contract_gap: bool,
+}
+impl Default for Tune<'_> {
+    fn default() -> Self {
+        Self {
+            desk: false,
+            mouse: false,
+            top: 0.,
+            bottom: 0.,
+            keyboard: 0.,
+            footer: 0.,
+            detail: false,
+            hidden: &[],
+            table_min: 720.,
+            inline_min: 1100.,
+            contract_gap: false,
+        }
+    }
+}
+#[derive(Clone, Debug)]
+pub struct Plan {
+    pub w: f32,
+    pub h: f32,
+    pub shape: Shape,
+    pub wide: bool,
+    pub mouse: bool,
+    pub table: bool,
+    pub inline: bool,
+    pub meters: bool,
+    pub side: bool,
+    pub top: f32,
+    pub content_top: f32,
+    pub bars: f32,
+    pub pad_bottom: f32,
+    pub zone: f32,
+    pub footer: f32,
+    pub main_x: f32,
+    pub main_w: f32,
+    pub content_w: f32,
+    pub row: f32,
+    pub tile: f32,
+    pub measure: Measure,
+    pub grid: Option<(usize, usize)>,
+    pub strip: Option<(f32, usize)>,
+    pub apps: Vec<Col>,
+    pub procs: Vec<Col>,
+}
+impl Plan {
+    pub fn content_x(&self) -> f32 {
+        self.main_x + (self.main_w - self.content_w) / 2.
+    }
+    pub fn meter(&self, tree: bool) -> bool {
+        self.content_w >= if tree { 420. } else { 300. }
+    }
+}
+fn reveal_gap(h: f32, top: f32) -> f32 {
+    ((h * 0.36).clamp(160., 280.) - top).max(56.)
+}
+pub fn plan(width: f32, height: f32, t: Tune) -> Plan {
+    let (w, h) = (width.round(), height.round());
+    let shape = if h <= STRIP_HEIGHT && w >= STRIP_WIDTH {
+        Shape::Strip
+    } else if w <= TINY || h <= TINY {
+        Shape::Tiny
+    } else {
+        Shape::Full
+    };
+    let full = shape == Shape::Full;
+    let wide = full && t.desk && w >= SIDEBAR + PAGE_MIN;
+    let footer = if full && t.desk {
+        t.footer.min((h / 2.).floor())
+    } else {
+        0.
+    };
+    let inline = full && !wide && w >= t.inline_min && h >= INLINE_HEIGHT;
+    let main_x = if wide {
+        SIDEBAR
+    } else if inline {
+        CONTENT_EDGE + GRAPH_COLUMN
+    } else {
+        0.
+    };
+    let page = if wide { w - SIDEBAR } else { w };
+    let side = t.detail && page >= PAGE_MIN + SIDE;
+    let main_w = w
+        - main_x
+        - if side {
+            SIDE + if wide { INSET } else { ISLAND_GAP }
+        } else {
+            0.
+        };
+    let content_w = if wide {
+        (main_w - 2. * INSET).min(PAGE_MAX)
+    } else {
+        main_w - 2. * CONTENT_EDGE
+    };
+    let table = full && page - if wide { 2. * INSET } else { 0. } >= t.table_min;
+    let measure = if !full {
+        Measure::More
+    } else if table {
+        Measure::Headers
+    } else if (if wide { content_w } else { w }) >= SEGMENTS {
+        Measure::Segments
+    } else {
+        Measure::Chip
+    };
+    let row = match (t.mouse, table || !full) {
+        (true, true) => 30.,
+        (false, false) => 60.,
+        _ => TOUCH,
+    };
+    let tile = if table {
+        if t.mouse { 22. } else { 32. }
+    } else {
+        40.
+    };
+    let inner = content_w - 2. * PAD - tile - GAP;
+    let top = if wide { 0. } else { t.top + INSET };
+    let content_top = if wide {
+        INSET
+            + if t.contract_gap {
+                reveal_gap(h, 0.).round()
+            } else {
+                0.
+            }
+    } else if full {
+        top + content_top()
+    } else {
+        top
+    };
+    let zone = footer + if wide { 0. } else { t.bottom };
+    let bars = h - zone - if full && !wide { TAB_BAR } else { 0. };
+    let pad_bottom = INSET + t.keyboard.max(if wide || !full { 0. } else { h - bars });
+    let avail = h - t.keyboard - content_top - KEYBOARD_GAP;
+    let grid = (full && !wide && t.keyboard > 0. && avail < BAND).then(|| {
+        let cols = ((w - 2. * CONTENT_EDGE + ISLAND_GAP) / (RESULT + ISLAND_GAP))
+            .floor()
+            .max(1.);
+        let rows = ((avail + INSET) / (TOUCH + INSET)).floor().max(1.);
+        (cols as usize, rows as usize)
+    });
+    let strip = (shape == Shape::Strip).then(|| {
+        let m = (w * 0.3).min(420.);
+        let cells = ((w - m - 2. * TOUCH - INSET - 3. * CONTENT_EDGE) / 220.)
+            .floor()
+            .clamp(1., 5.);
+        (m, cells as usize)
+    });
+    Plan {
+        w,
+        h,
+        shape,
+        wide,
+        mouse: t.mouse,
+        table,
+        inline,
+        meters: wide || (full && !inline && h >= SHORT),
+        side,
+        top,
+        content_top,
+        bars,
+        pad_bottom,
+        zone,
+        footer,
+        main_x,
+        main_w,
+        content_w,
+        row,
+        tile,
+        measure,
+        grid,
+        strip,
+        apps: fit_columns(&APPS, inner, t.hidden),
+        procs: fit_columns(&PROCS, inner, t.hidden),
+    }
+}
+#[cfg(test)]
+#[path = "plan_tests.rs"]
+mod tests;
