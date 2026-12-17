@@ -79,10 +79,6 @@ fn exchange(mut stream: UnixStream, method: &str, params: Value) -> Option<Value
 pub(crate) fn read() -> Option<Windows> {
     serde_json::from_value(request("windows.get", json!({}))?).ok()
 }
-pub(crate) fn close(id: &Value) -> bool {
-    request("close", json!({"id":id})).is_some()
-}
-
 #[test]
 fn control_round_trip() {
     let (client, mut server) = UnixStream::pair().unwrap();
@@ -107,7 +103,7 @@ fn control_round_trip() {
     peer.join().unwrap();
     assert_eq!(
         reply.game.unwrap().floors,
-        [Floor::Utilization {
+        [Floor {
             tid: 902991,
             util_min: 615
         }]

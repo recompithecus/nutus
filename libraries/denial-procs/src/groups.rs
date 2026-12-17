@@ -225,18 +225,15 @@ impl<'a> Index<'a> {
             .game
             .as_ref()
             .filter(|g| belongs(g.pid, &g.window))
-            .and_then(|g| {
-                g.floors.iter().max_by_key(|f| match f {
-                    super::Floor::Frequency { min_khz, .. } => *min_khz,
-                    super::Floor::Utilization { util_min, .. } => *util_min,
-                })
-            })
+            .and_then(|g| g.floors.iter().max_by_key(|f| f.util_min))
             .copied();
         Group {
             kind,
             name,
             app_id,
             icon: entry.and_then(|e| e.icon.clone()),
+            targets: vec![],
+            manager: super::Manager::System,
             pids,
             unit: service
                 .filter(|s| {

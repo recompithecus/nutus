@@ -101,6 +101,7 @@ impl Source for FakeSource {
                 };
                 procs.push(Proc {
                     pid,
+                    start_time: pid.into(),
                     ppid: if i > 0 {
                         leader
                     } else {
@@ -129,6 +130,22 @@ impl Source for FakeSource {
                 name: name.into(),
                 app_id: matches!(kind, Android | App).then(|| comm.into()),
                 icon: None,
+                targets: if matches!(kind, App | Android | Game) || !unit.is_empty() {
+                    pids.iter()
+                        .map(|&pid| Target {
+                            pid,
+                            start_time: pid.into(),
+                            uid,
+                        })
+                        .collect()
+                } else {
+                    vec![]
+                },
+                manager: if uid == 1000 {
+                    Manager::User(uid)
+                } else {
+                    Manager::System
+                },
                 pids,
                 unit: (!unit.is_empty()).then(|| unit.into()),
                 user,
@@ -139,9 +156,9 @@ impl Source for FakeSource {
                 facts: Facts {
                     paused: name == "Telegram",
                     keeps_awake: (name == "Teams").then(|| "media".into()),
-                    game_floor: (kind == Game).then_some(Floor::Frequency {
-                        cpu: 6,
-                        min_khz: 2400000,
+                    game_floor: (kind == Game).then_some(Floor {
+                        tid: 903941,
+                        util_min: 615,
                     }),
                     korri: kind == Game,
                 },
@@ -169,6 +186,7 @@ impl Source for FakeSource {
                 time_left: Some(Duration::from_secs(9000)),
                 temp: Some(37.),
                 charging: false,
+                estimate_since: EstimateSince::Unplugged,
             }),
             temp_cpu: Some(54.),
             load: [2.93, 2.85, 1.86],

@@ -164,5 +164,6 @@ pub(crate) fn battery(path: &Path) -> Option<Battery> {
             .and_then(|s| Duration::try_from_secs_f32(s.round()).ok()),
         temp: read("temp").map(|t| t / 10.),
         charging,
+        estimate_since: Default::default(),
     })
 }
