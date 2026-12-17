@@ -177,4 +177,6 @@ pub use linux::ProcSource;
 mod actions;
 mod operation;
 #[cfg(test)]
+mod review_tests;
+#[cfg(test)]
 mod tests;

@@ -130,7 +130,9 @@ impl Source for FakeSource {
                 name: name.into(),
                 app_id: matches!(kind, Android | App).then(|| comm.into()),
                 icon: None,
-                targets: if matches!(kind, App | Android | Game) || !unit.is_empty() {
+                targets: if matches!(kind, App | Android | Game)
+                    || matches!(name, "Syncthing" | "PipeWire" | "NetworkManager")
+                {
                     pids.iter()
                         .map(|&pid| Target {
                             pid,
