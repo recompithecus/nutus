@@ -152,6 +152,10 @@ impl Settings {
         {
             return false;
         }
+        // The shade's brightness slider is the mobile shell's.
+        if item.key == "display.extraDim" && std::env::var("DENIAL_SHELL_PROFILE").as_deref() != Ok("mobile") {
+            return false;
+        }
         if item.key == "display.autoBrightness" && !crate::light_sensor::present() {
             return false;
         }
