@@ -1,0 +1,520 @@
+//! Keep ordering separate from readings. A tick can replace every value without moving a row.
+use crate::plan::Col;
+use denial_procs::*;
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    time::{Duration, Instant},
+};
+const RESORT: Duration = Duration::from_secs(3);
+const HOLD: Duration = Duration::from_secs(2);
+const GRACE: Duration = Duration::from_secs(5);
+pub const HISTORY: usize = 90;
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub enum Tab {
+    #[default]
+    Apps,
+    Processes,
+    Graphs,
+}
+#[derive(Clone, Debug, Eq, PartialEq, Hash)]
+pub enum Key {
+    Group(GroupId),
+    Process(Pid),
+}
+#[derive(Clone, Debug, Default)]
+pub struct Values {
+    pub cpu: f32,
+    pub mem: u64,
+    pub gpu: Option<f32>,
+    pub battery: Option<f32>,
+}
+impl Values {
+    pub fn add(&mut self, v: &Self) {
+        self.cpu += v.cpu;
+        self.mem += v.mem;
+        if let Some(x) = v.gpu {
+            *self.gpu.get_or_insert(0.) += x;
+        }
+        if let Some(x) = v.battery {
+            *self.battery.get_or_insert(0.) += x;
+        }
+    }
+    pub fn share(&self, c: Col, total: u64) -> Option<f32> {
+        match c {
+            Col::Memory => Some(self.mem as f32 / total.max(1) as f32),
+            Col::Gpu => self.gpu,
+            Col::Battery => self.battery,
+            _ => Some(self.cpu),
+        }
+    }
+    pub fn text(&self, c: Col) -> String {
+        match c {
+            Col::Cpu => percent(Some(self.cpu)),
+            Col::Memory => gb(self.mem),
+            Col::Gpu => percent(self.gpu),
+            Col::Battery => percent(self.battery),
+            _ => String::new(),
+        }
+    }
+}
+pub fn percent(v: Option<f32>) -> String {
+    match v.map(|x| 100. * x) {
+        None => "–".into(),
+        Some(0.) => "0%".into(),
+        Some(x) if x < 0.1 => "<0.1%".into(),
+        Some(x) if x < 10. => format!("{x:.1}%"),
+        Some(x) => format!("{x:.0}%"),
+    }
+}
+pub fn gb(v: u64) -> String {
+    let n = v as f64 / 1e9;
+    if n < 1. {
+        format!("{n:.2} GB")
+    } else {
+        format!("{n:.1} GB")
+    }
+}
+pub fn fact(g: &Group, api: bool) -> (&'static str, String) {
+    let f = &g.facts;
+    if api && f.game_floor.is_some() {
+        return ("CPU floor", "Game, Denial keeps its CPU up".into());
+    }
+    if api && f.paused {
+        return (
+            "Paused",
+            if g.cpu > 0.01 {
+                "Paused, still using CPU"
+            } else {
+                "Paused in background"
+            }
+            .into(),
+        );
+    }
+    if api && f.keeps_awake.is_some() {
+        return ("Screen on", "Keeps the screen on".into());
+    }
+    let kind = match g.kind {
+        Kind::Game => "Game",
+        Kind::Android => "Android",
+        Kind::System => "System",
+        Kind::Background => "Service",
+        Kind::App => "App",
+    };
+    let count = g.pids.len();
+    (
+        "",
+        format!(
+            "{}, {count} process{}",
+            g.unit.as_deref().unwrap_or(kind),
+            if count == 1 { "" } else { "es" }
+        ),
+    )
+}
+#[derive(Clone, Debug)]
+pub enum Row {
+    Summary,
+    Header,
+    Label(String, Values),
+    Task(Key, usize),
+    More(usize, usize),
+    Empty(&'static str),
+    Skeleton,
+    Footer,
+}
+#[derive(Clone, Debug)]
+pub struct Line {
+    pub key: Key,
+    pub name: String,
+    pub user: String,
+    pub state: String,
+    pub fact: String,
+    pub pid: Pid,
+    pub threads: u32,
+    pub v: Values,
+    pub section: usize,
+    pub index: usize,
+}
+impl Line {
+    pub fn text(&self, c: Col) -> String {
+        match c {
+            Col::State => self.state.clone(),
+            Col::User => self.user.clone(),
+            Col::Threads => self.threads.to_string(),
+            Col::Pid => self.pid.to_string(),
+            _ => self.v.text(c),
+        }
+    }
+    fn group(i: usize, g: &Group, api: bool) -> Self {
+        let (state, fact) = fact(g, api);
+        Self {
+            key: Key::Group(g.id.clone()),
+            name: g.name.clone(),
+            user: g.user.clone(),
+            state: state.into(),
+            fact,
+            pid: g.pids.first().copied().unwrap_or_default(),
+            threads: 0,
+            v: Values {
+                cpu: g.cpu,
+                mem: g.mem,
+                gpu: g.gpu,
+                battery: g.battery_est,
+            },
+            section: match g.kind {
+                Kind::App | Kind::Game => 0,
+                Kind::Android => 1,
+                Kind::Background => 2,
+                Kind::System => 3,
+            },
+            index: i,
+        }
+    }
+    fn process(i: usize, p: &Proc) -> Self {
+        let state = match p.state {
+            'R' => "Running",
+            'Z' => "Zombie",
+            'S' => "Sleeping",
+            'I' => "Idle",
+            'T' | 't' => "Stopped",
+            'D' => "Waiting",
+            _ => "Other",
+        };
+        Self {
+            key: Key::Process(p.pid),
+            name: p.name.clone(),
+            user: p.user.clone(),
+            state: state.into(),
+            fact: format!(
+                "pid {}, {}, {} thread{}",
+                p.pid,
+                p.user,
+                p.threads,
+                if p.threads == 1 { "" } else { "s" }
+            ),
+            pid: p.pid,
+            threads: p.threads,
+            v: Values {
+                cpu: p.cpu,
+                mem: p.rss,
+                gpu: p.gpu,
+                battery: None,
+            },
+            section: 4,
+            index: i,
+        }
+    }
+}
+pub struct Model {
+    pub sample: Option<Sample>,
+    pub lines: HashMap<Key, Line>,
+    pub rows: Vec<Row>,
+    pub targets: Vec<Key>,
+    pub tab: Tab,
+    pub sort: Col,
+    pub ascending: bool,
+    pub tree: bool,
+    pub others: bool,
+    pub idle: bool,
+    pub query: String,
+    pub expanded: [bool; 4],
+    pub selected: Option<Key>,
+    pub marked: HashSet<Key>,
+    pub closing: HashMap<Key, Instant>,
+    pub history: HashMap<Key, VecDeque<f32>>,
+    pub cpu: VecDeque<f32>,
+    pub gpu: VecDeque<f32>,
+    pub uid: u32,
+    pub scope: Option<GroupId>,
+    pub open: usize,
+    order: Vec<Key>,
+    last_sort: Option<Instant>,
+    pub touched: Option<Instant>,
+}
+impl Model {
+    pub fn new(uid: u32) -> Self {
+        Self {
+            sample: None,
+            lines: HashMap::new(),
+            rows: vec![Row::Skeleton; 6],
+            targets: vec![],
+            tab: Tab::Apps,
+            sort: Col::Cpu,
+            ascending: false,
+            tree: true,
+            others: true,
+            idle: true,
+            query: String::new(),
+            expanded: [false; 4],
+            selected: None,
+            marked: HashSet::new(),
+            closing: HashMap::new(),
+            history: HashMap::new(),
+            cpu: VecDeque::new(),
+            gpu: VecDeque::new(),
+            uid,
+            scope: None,
+            open: 0,
+            order: vec![],
+            last_sort: None,
+            touched: None,
+        }
+    }
+    pub fn group(&self, key: &Key) -> Option<&Group> {
+        let Key::Group(_) = key else { return None };
+        self.sample.as_ref()?.groups.get(self.lines.get(key)?.index)
+    }
+    pub fn proc(&self, pid: Pid) -> Option<&Proc> {
+        self.sample
+            .as_ref()?
+            .procs
+            .get(self.lines.get(&Key::Process(pid))?.index)
+    }
+    pub fn needs_auth(&self, key: &Key) -> bool {
+        self.lines
+            .get(key)
+            .and_then(|l| self.proc(l.pid))
+            .is_none_or(|p| p.uid != self.uid)
+    }
+    pub fn force_due(&self, k: &Key, now: Instant) -> bool {
+        self.closing
+            .get(k)
+            .is_some_and(|start| now.saturating_duration_since(*start) >= GRACE)
+    }
+    pub fn update(&mut self, s: Sample) {
+        let now = s.at;
+        let api = s.denial != DenialState::Unavailable;
+        self.lines.clear();
+        self.open = 0;
+        for (i, g) in s.groups.iter().enumerate() {
+            let l = Line::group(i, g, api);
+            self.open += usize::from(l.section == 0);
+            self.lines.insert(l.key.clone(), l);
+        }
+        for (i, p) in s.procs.iter().enumerate() {
+            let l = Line::process(i, p);
+            self.lines.insert(l.key.clone(), l);
+        }
+        self.closing.retain(|k, _| self.lines.contains_key(k));
+        self.marked.retain(|k| self.lines.contains_key(k));
+        self.history.retain(|k, _| self.lines.contains_key(k));
+        for (k, l) in &self.lines {
+            push(self.history.entry(k.clone()).or_default(), l.v.cpu);
+        }
+        push(&mut self.cpu, s.system.cpu);
+        push(&mut self.gpu, s.system.gpu.unwrap_or_default());
+        self.sample = Some(s);
+        let due = self
+            .last_sort
+            .is_none_or(|a| now.saturating_duration_since(a) >= RESORT)
+            && self
+                .touched
+                .is_none_or(|a| now.saturating_duration_since(a) >= HOLD);
+        self.rebuild(due);
+    }
+    pub fn rebuild(&mut self, sort: bool) {
+        let Some(s) = &self.sample else { return };
+        if sort {
+            self.last_sort = Some(s.at);
+        }
+        let mut items: Vec<_> = self.lines.values().collect();
+        let rank: HashMap<_, _> = self.order.iter().enumerate().map(|(i, k)| (k, i)).collect();
+        items.sort_by(|a, b| {
+            if !sort {
+                return rank
+                    .get(&a.key)
+                    .unwrap_or(&usize::MAX)
+                    .cmp(rank.get(&b.key).unwrap_or(&usize::MAX));
+            }
+            let cmp = match self.sort {
+                Col::Cpu => a.v.cpu.total_cmp(&b.v.cpu),
+                Col::Memory => a.v.mem.cmp(&b.v.mem),
+                Col::Gpu => a.v.gpu.partial_cmp(&b.v.gpu).unwrap_or(std::cmp::Ordering::Equal),
+                Col::Battery => a.v.battery.partial_cmp(&b.v.battery).unwrap_or(std::cmp::Ordering::Equal),
+                Col::Pid => a.pid.cmp(&b.pid),
+                Col::Threads => a.threads.cmp(&b.threads),
+                Col::User => b.user.cmp(&a.user),
+                Col::State => b.state.cmp(&a.state),
+            };
+            (if self.ascending { cmp } else { cmp.reverse() })
+                .then_with(|| a.name.cmp(&b.name))
+                .then(a.pid.cmp(&b.pid))
+        });
+        self.order = items.iter().map(|l| l.key.clone()).collect();
+        let q = self.query.trim().to_lowercase();
+        let filter = !q.is_empty();
+        let mut sections: [Vec<&Line>; 5] = Default::default();
+        let scope = self
+            .scope
+            .as_ref()
+            .and_then(|id| self.group(&Key::Group(id.clone())));
+        for l in items {
+            let p = self.proc(l.pid);
+            if filter
+                && !l.name.to_lowercase().contains(&q)
+                && !l.fact.to_lowercase().contains(&q)
+                && !l.user.to_lowercase().contains(&q)
+                && !p.is_some_and(|p| p.cmdline.iter().any(|a| a.to_lowercase().contains(&q)))
+            {
+                continue;
+            }
+            if l.section == 4
+                && ((!self.others && self.needs_auth(&l.key))
+                    || (!self.idle && l.v.cpu == 0.)
+                    || scope.is_some_and(|g| !g.pids.contains(&l.pid)))
+            {
+                continue;
+            }
+            sections[if filter && l.section < 4 {
+                0
+            } else {
+                l.section
+            }]
+            .push(l);
+        }
+        let mut rows = vec![];
+        if !filter {
+            rows.extend([Row::Summary, Row::Header]);
+        }
+        if filter || self.tab == Tab::Apps {
+            for (i, label) in ["Open apps", "Android", "Background", "System"]
+                .iter()
+                .enumerate()
+            {
+                let group = &sections[i];
+                if group.is_empty() {
+                    if i == 0 && !filter {
+                        rows.push(Row::Empty("No apps open"));
+                    }
+                    continue;
+                }
+                let mut total = Values::default();
+                for l in group {
+                    total.add(&l.v)
+                }
+                rows.push(Row::Label(
+                    if filter {
+                        format!("Apps · {}", group.len())
+                    } else {
+                        label.to_string()
+                    },
+                    total,
+                ));
+                let n = if i >= 2 && !self.expanded[i] {
+                    3
+                } else {
+                    group.len()
+                };
+                rows.extend(group.iter().take(n).map(|l| Row::Task(l.key.clone(), 0)));
+                if group.len() > n {
+                    rows.push(Row::More(i, group.len() - n))
+                }
+            }
+        }
+        if filter || self.tab == Tab::Processes {
+            let list = &sections[4];
+            if filter && !list.is_empty() {
+                rows.push(Row::Label(
+                    format!("Processes · {}", list.len()),
+                    Values::default(),
+                ));
+            }
+            if self.tree && !filter {
+                rows.extend(tree(list, s, sort, &self.targets));
+            } else {
+                rows.extend(list.iter().map(|l| Row::Task(l.key.clone(), 0)));
+            }
+        }
+        self.targets = rows
+            .iter()
+            .filter_map(|r| {
+                if let Row::Task(k, _) = r {
+                    Some(k.clone())
+                } else {
+                    None
+                }
+            })
+            .collect();
+        if self.targets.is_empty() && !rows.iter().any(|r| matches!(r, Row::Empty(_))) {
+            rows.push(Row::Empty(if filter {
+                "No matches"
+            } else {
+                "No processes"
+            }));
+        }
+        if !filter {
+            rows.push(Row::Footer);
+        }
+        if self
+            .selected
+            .as_ref()
+            .is_none_or(|k| !self.targets.contains(k))
+        {
+            self.selected = self.targets.first().cloned()
+        }
+        self.rows = rows;
+    }
+}
+fn push(h: &mut VecDeque<f32>, x: f32) {
+    if h.len() == HISTORY {
+        h.pop_front();
+    }
+    h.push_back(x);
+}
+// Iterative post-order: a long parent chain must not overflow the stack. A
+// missing parent, or a cycle during a /proc read, must not hide a process.
+fn tree(list: &[&Line], s: &Sample, sort: bool, old: &[Key]) -> Vec<Row> {
+    let mut kids: HashMap<Pid, Vec<Pid>> = HashMap::new();
+    let mut total: HashMap<_, _> = list.iter().map(|l| (l.pid, l.v.cpu)).collect();
+    let mut roots = vec![];
+    for l in list {
+        let parent = s.procs[l.index].ppid;
+        if total.contains_key(&parent) {
+            kids.entry(parent).or_default().push(l.pid);
+        } else {
+            roots.push(l.pid)
+        }
+    }
+    let mut seen = HashSet::new();
+    let mut stack = roots.clone();
+    let mut walk = vec![];
+    while let Some(p) = stack.pop() {
+        if seen.insert(p) {
+            walk.push(p);
+            stack.extend(kids.get(&p).into_iter().flatten());
+        }
+    }
+    for &p in walk.iter().rev() {
+        if let Some(k) = kids.get(&p) {
+            let sum: f32 = k.iter().map(|c| total[c]).sum();
+            *total.get_mut(&p).unwrap() += sum;
+        }
+    }
+    let rank: HashMap<_, _> = old.iter().enumerate().map(|(i, k)| (k, i)).collect();
+    for group in kids.values_mut().chain(std::iter::once(&mut roots)) {
+        group.sort_by(|a, b| {
+            if sort {
+                total[b].total_cmp(&total[a])
+            } else {
+                let pos = |p| rank.get(&Key::Process(p)).copied().unwrap_or(usize::MAX);
+                pos(*a).cmp(&pos(*b))
+            }
+        });
+    }
+    let mut stack: Vec<_> = roots.into_iter().rev().map(|p| (p, 0)).collect();
+    let mut rows = vec![];
+    while let Some((p, d)) = stack.pop() {
+        rows.push(Row::Task(Key::Process(p), d));
+        if let Some(k) = kids.get(&p) {
+            stack.extend(k.iter().rev().map(|&c| (c, d + 1)));
+        }
+    }
+    rows.extend(
+        list.iter()
+            .filter(|l| !seen.contains(&l.pid))
+            .map(|l| Row::Task(l.key.clone(), 0)),
+    );
+    rows
+}
+#[cfg(test)]
+#[path = "model_tests.rs"]
+mod tests;
