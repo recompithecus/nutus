@@ -73,6 +73,7 @@ impl Tasks {
                         g.gpu = None;
                     }
                 }
+                "twins" => twins(&mut s, &mut self.m.me),
                 "stress" => {
                     s.groups[0].name = "A".repeat(160);
                     s.groups[0].mem = 999_000_000_000;
@@ -123,4 +124,44 @@ impl Tasks {
             ));
         }
     }
+}
+/// The open rows asama showed (windows.get, 2026-12-17): two Chromium web
+/// apps of one process, two Markup windows titled alike, and Tasks itself.
+fn twins(s: &mut denial_procs::Sample, me: &mut u32) {
+    let Some(base) = s.groups.iter().position(|g| g.name == "Forgerie") else {
+        return;
+    };
+    let template = s.groups.remove(base);
+    for (id, name, title, pid) in [
+        ("11", "Chromium", "Forgerie", template.pids[0]),
+        (
+            "31",
+            "Chromium",
+            "My New Favorite Skill Is Effortless - YouTube",
+            template.pids[0],
+        ),
+        ("25", "Markup", "Markup", 15424),
+        ("30", "Markup", "Markup", 20467),
+        ("28", "Tasks", "Tasks", 19270),
+    ] {
+        let mut g = template.clone();
+        g.id = format!("window:{id}");
+        g.name = name.into();
+        g.window = Some(denial_procs::OpenWindow {
+            id: id.into(),
+            title: Some(title.into()),
+        });
+        g.facts.paused = id != "28";
+        g.shared = pid == template.pids[0];
+        if !g.shared {
+            g.pids = vec![pid];
+            g.share_key.pid = pid;
+            g.cpu = 0.002;
+            g.mem = 140_000_000;
+            g.gpu = None;
+            g.battery_est = None;
+        }
+        s.groups.insert(base, g);
+    }
+    *me = 19270;
 }
