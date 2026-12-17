@@ -125,3 +125,33 @@ fn signal_captures_start_even_if_pid_is_reused() {
     assert_eq!(a, Action::Signal(t, Signal::Term));
     assert_ne!(m.action(&k, false), Some(a));
 }
+#[test]
+fn shared_windows_count_once_in_open_apps_and_phone() {
+    let mut s = sample();
+    let mut a = s.groups[0].clone();
+    a.kind = Kind::App;
+    a.cpu = 0.2;
+    a.mem = 1234;
+    a.gpu = Some(0.4);
+    a.battery_est = Some(0.125);
+    let mut b = a.clone();
+    b.id = "other window".into();
+    b.kind = Kind::Game;
+    s.groups = vec![a, b];
+    let mut m = Model::new(1000);
+    m.update(s);
+    assert_eq!(m.phone.cpu, 0.2);
+    assert_eq!(m.phone.mem, 1234);
+    let v = m
+        .rows
+        .iter()
+        .find_map(|row| match row {
+            Row::Label(label, v) if label == "Open apps" => Some(v),
+            _ => None,
+        })
+        .unwrap();
+    assert_eq!(v.cpu, 0.2);
+    assert_eq!(v.mem, 1234);
+    assert_eq!(v.gpu, Some(0.4));
+    assert_eq!(v.battery, Some(0.25));
+}

@@ -50,7 +50,7 @@ impl Tasks {
             );
         }
         let row = row.left(px(-offset)).when(force, |d| {
-            d.w(px((self.p.content_w - 128.).max(64.)))
+            d.w(px((self.p.row_width() - 128.).max(64.)))
                 .overflow_hidden()
         });
         outer
@@ -92,7 +92,8 @@ impl Tasks {
                         if let Some(k) = &key {
                             if event.phase == TouchPhase::Started {
                                 let start = f32::from(event.start_position.x);
-                                let guard = v.m.settings.edge as f32 / w.zoom();
+                                let guard =
+                                    v.m.settings.edge as f32 / (w.zoom() * v.compositor_scale);
                                 v.m.touched = Some(Instant::now());
                                 if start < guard || start > v.p.w - guard || v.reveal.is_some() {
                                     return;
@@ -152,14 +153,14 @@ impl Tasks {
         .detach();
     }
     fn reveal_distance(&self) -> f32 {
-        (self.p.content_w * self.m.settings.reveal())
+        (self.p.row_width() * self.m.settings.reveal())
             .max(122.)
-            .min(self.p.content_w)
+            .min(self.p.row_width())
     }
     fn update_drag(&mut self, x: f32, y: f32, phase: TouchPhase, cx: &mut Cx) {
         let reveal = self.reveal_distance();
         let Some(d) = &mut self.drag else { return };
-        let width = self.p.content_w;
+        let width = self.p.row_width();
         let k = d.key.clone();
         let ordinary = self.m.group(&k).is_some_and(|g| {
             matches!(g.kind, Kind::App | Kind::Android)
@@ -167,20 +168,25 @@ impl Tasks {
                 && g.unit.is_none()
                 && !g.targets.is_empty()
         });
-        let previous = (d.x, d.y);
+        let previous = d.x;
+        let mut scrolled = false;
         let swipe = x > y.abs() && matches!(k, Key::Group(_));
         d.moved |= x.abs().max(y.abs()) > 6.;
         if swipe {
             d.x = x.min(if ordinary { width } else { reveal });
         } else if d.moved {
+            let old = self.list.logical_scroll_top();
             self.list.scroll_by(px(d.y - y));
+            let new = self.list.logical_scroll_top();
+            scrolled = old.item_ix != new.item_ix || old.offset_in_item != new.offset_in_item;
             d.x = 0.;
         }
         d.y = y;
-        let changed = d.x != previous.0 || (d.moved && d.y != previous.1);
+        let offset = d.x;
         if matches!(phase, TouchPhase::Ended | TouchPhase::Cancelled) {
             self.drag = None;
             self.m.touched = Some(Instant::now());
+            let before = self.visible();
             if phase == TouchPhase::Ended && swipe && x >= self.m.settings.reveal() * width {
                 if ordinary && x >= self.m.settings.commit() * width {
                     if self.m.needs_auth(&k) {
@@ -192,7 +198,10 @@ impl Tasks {
                     self.reveal = Some(k);
                 }
             }
-        } else if !changed {
+            if previous == 0. && !scrolled && before == self.visible() {
+                return;
+            }
+        } else if previous == offset && !scrolled {
             return;
         }
         cx.notify();

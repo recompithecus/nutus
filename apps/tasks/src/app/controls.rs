@@ -451,6 +451,7 @@ impl Tasks {
                                     } else {
                                         v.hidden.push(c);
                                     }
+                                    v.columns = crate::plan::Columns::new(&v.hidden);
                                     v.layout_key = None;
                                 },
                             ));

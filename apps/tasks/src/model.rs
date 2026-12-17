@@ -26,17 +26,17 @@ pub struct Values {
     pub gpu: Option<f32>,
     pub battery: Option<f32>,
 }
-impl Values {
-    pub fn add(&mut self, v: &Self) {
-        self.cpu += v.cpu;
-        self.mem += v.mem;
-        if let Some(x) = v.gpu {
-            *self.gpu.get_or_insert(0.) += x;
-        }
-        if let Some(x) = v.battery {
-            *self.battery.get_or_insert(0.) += x;
+impl From<Usage> for Values {
+    fn from(u: Usage) -> Self {
+        Self {
+            cpu: u.cpu,
+            mem: u.mem,
+            gpu: u.gpu,
+            battery: u.battery_est,
         }
     }
+}
+impl Values {
     pub fn share(&self, c: Col, total: u64) -> Option<f32> {
         match c {
             Col::Memory => Some(self.mem as f32 / total.max(1) as f32),
@@ -226,6 +226,8 @@ pub struct Model {
     pub uid: u32,
     pub scope: Option<GroupId>,
     pub open: usize,
+    pub phone: Usage,
+    sections: [Usage; 4],
     pub top_app: Option<Key>,
     order: Vec<Key>,
     last_sort: Option<Instant>,
@@ -257,6 +259,8 @@ impl Model {
             uid,
             scope: None,
             open: 0,
+            phone: Usage::default(),
+            sections: Default::default(),
             top_app: None,
             order: vec![],
             last_sort: None,
@@ -303,6 +307,33 @@ impl Model {
         let api = s.denial != DenialState::Unavailable;
         self.lines.clear();
         self.open = 0;
+        let usage = denial_procs::totals(&s.groups);
+        self.phone = usage.overall;
+        let kind = |k| usage.by_kind.get(&k).copied().unwrap_or_default();
+        // Games and ordinary apps share one header. A shared process must
+        // count once even if its windows are classified differently.
+        let open = match (
+            usage.by_kind.get(&Kind::Game),
+            usage.by_kind.get(&Kind::App),
+        ) {
+            (Some(_), Some(_)) => {
+                let apps: Vec<_> = s
+                    .groups
+                    .iter()
+                    .filter(|g| matches!(g.kind, Kind::Game | Kind::App))
+                    .cloned()
+                    .collect();
+                denial_procs::totals(&apps).overall
+            }
+            (Some(g), _) => *g,
+            _ => kind(Kind::App),
+        };
+        self.sections = [
+            open,
+            kind(Kind::Android),
+            kind(Kind::Background),
+            kind(Kind::System),
+        ];
         for (i, g) in s.groups.iter().enumerate() {
             let l = Line::group(i, g, api);
             self.open += usize::from(l.section == 0);
@@ -424,10 +455,12 @@ impl Model {
                     }
                     continue;
                 }
-                let mut total = Values::default();
-                for l in group {
-                    total.add(&l.v)
-                }
+                // Search labels display the result count only.
+                let total = if filter {
+                    Values::default()
+                } else {
+                    self.sections[i].into()
+                };
                 rows.push(Row::Label(
                     if filter {
                         format!("Apps · {}", group.len())
