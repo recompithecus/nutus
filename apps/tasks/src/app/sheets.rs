@@ -1,135 +1,181 @@
+//! The detail of one row. On a phone it is denial-look-gpui's `modal_sheet`
+//! on a `modal_layer` (denial-apps AGENTS.md, "Dialogs and sheets"; Packages'
+//! sheet); beside a wide list it is an island at the side that does not dim
+//! the table. Inside it the second tier is Settings' `panel`: `CARD_INSET`
+//! from the sheet's edges and from each other.
 use super::*;
 use denial_procs::EstimateSince;
+use gpui::list;
+
+/// How many of a group's processes show before "Show all".
+const PROCESSES: usize = 5;
+/// A command longer than this offers "Show all".
+const COMMAND: usize = 100;
+/// The sheet's share of the window's height (`modal_sheet`'s 85%).
+pub(super) const SHEET: f32 = 0.85;
+
+/// One item of the detail's virtual list.
+enum Part {
+    Stats,
+    Graph,
+    Facts,
+    ProcessesLabel,
+    Process(usize),
+    Command,
+}
+/// Which parts the open detail has: decided once per frame, read per item.
+#[derive(Clone, Copy)]
+struct Parts {
+    graph: bool,
+    facts: bool,
+    /// Rows of the processes panel, 0 without one.
+    processes: usize,
+    command: bool,
+}
+impl Parts {
+    fn count(&self) -> usize {
+        1 + usize::from(self.graph)
+            + usize::from(self.facts)
+            + if self.processes > 0 {
+                1 + self.processes
+            } else {
+                0
+            }
+            + usize::from(self.command)
+    }
+    fn at(&self, mut ix: usize) -> Option<Part> {
+        if ix == 0 {
+            return Some(Part::Stats);
+        }
+        ix -= 1;
+        for (has, part) in [(self.graph, Part::Graph), (self.facts, Part::Facts)] {
+            if has {
+                if ix == 0 {
+                    return Some(part);
+                }
+                ix -= 1;
+            }
+        }
+        if self.processes > 0 {
+            if ix == 0 {
+                return Some(Part::ProcessesLabel);
+            }
+            ix -= 1;
+            if ix < self.processes {
+                return Some(Part::Process(ix));
+            }
+            ix -= self.processes;
+        }
+        (self.command && ix == 0).then_some(Part::Command)
+    }
+}
+
 impl Tasks {
+    fn parts(&self, k: &Key) -> Parts {
+        let Some(l) = self.m.lines.get(k) else {
+            return Parts {
+                graph: false,
+                facts: false,
+                processes: 0,
+                command: false,
+            };
+        };
+        let group = self.m.group(k);
+        let count = group.map_or(0, |g| g.pids.len());
+        Parts {
+            graph: group.is_some() && self.m.history.contains_key(k),
+            facts: group.is_none() || self.has_facts(l),
+            processes: if self.process_all {
+                count
+            } else {
+                count.min(PROCESSES)
+            },
+            command: group.is_none_or(|g| g.id != ANDROID_SYSTEM)
+                && self.m.proc(l.pid).is_some_and(|p| !p.cmdline.is_empty()),
+        }
+    }
+    fn api(&self) -> bool {
+        self.m
+            .sample
+            .as_ref()
+            .is_some_and(|s| s.denial != DenialState::Unavailable)
+    }
+    /// Whether another user owns this row's leader.
+    fn foreign(&self, l: &Line) -> bool {
+        self.m.proc(l.pid).is_some_and(|p| p.uid != self.m.uid)
+    }
+    fn has_facts(&self, l: &Line) -> bool {
+        let Some(g) = self.m.group(&l.key) else {
+            return true;
+        };
+        let f = &g.facts;
+        g.unit.is_some()
+            || (self.foreign(l) && !l.user.is_empty())
+            || (self.api() && (f.game_floor.is_some() || f.paused || f.keeps_awake.is_some()))
+    }
     pub(super) fn sheet(&self, k: &Key, y: f32, cx: &mut Cx) -> Option<AnyElement> {
         let l = self.m.lines.get(k)?;
         let p = &self.p;
         let side = p.side;
-        let zone = p.zone.max(self.keyboard);
-        let count = self.m.group(k).map_or(0, |g| g.pids.len());
-        let visible = if self.process_all {
-            count
-        } else {
-            count.min(3)
-        };
-        ui::keep_count(&self.detail_list, visible + 2);
-        let list = ui::island_list(
-            &self.detail_list,
-            &self.look,
-            INSET,
-            8.,
-            cx,
-            move |v, i, _, cx| v.detail_item(i, visible, cx),
-        );
-        let mut head = div()
+        let parts = self.parts(k);
+        let count = parts.count();
+        ui::keep_count(&self.detail_list, count);
+        let body = list(
+            self.detail_list.clone(),
+            cx.processor(move |v, ix: usize, _, cx| {
+                v.detail_item(ix, parts, count, cx).into_any_element()
+            }),
+        )
+        .size_full();
+        let head = div()
             .relative()
             .flex_none()
-            .flex()
-            .h(px(60.))
-            .items_center()
-            .gap(px(12.))
-            .px(px(PAD));
-        if matches!(k, Key::Group(_)) {
-            head = head.child(self.tile(k, 40.));
-        }
-        head = head.child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .child(
+            .when(!side, |d| {
+                // The grab bar: 36 by 4, the foreground at 0.30.
+                d.child(
                     div()
-                        .truncate()
-                        .font_weight(FontWeight::BOLD)
-                        .text_size(px(18.))
-                        .child(l.name.clone()),
+                        .h(px(20.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(
+                            div()
+                                .w(px(36.))
+                                .h(px(4.))
+                                .rounded_full()
+                                .bg(color(self.look.palette.foreground, 0.30)),
+                        ),
                 )
-                .child(
-                    self.label(
-                        if self.m.group(k).is_some_and(|g| g.facts.korri) {
-                            "Korri game".into()
-                        } else {
-                            l.fact.clone()
-                        },
-                        13.,
-                    )
-                    .truncate(),
-                ),
-        );
-        let key = k.clone();
-        head = head
-            .child(
-                self.button("actions", cx, move |v, _, _| {
-                    v.menu = Some(Menu::Actions(key.clone()))
-                })
-                .size(px(40.))
-                .child(icon(Icon::More, px(20.), self.ink())),
-            )
-            .child(
-                self.button("dismiss-detail", cx, |v, _, _| v.detail = None)
-                    .size(px(40.))
-                    .child(icon(Icon::Close, px(20.), self.ink())),
-            );
-        if !side {
-            head = head
-                .child(
-                    div()
-                        .absolute()
-                        .top_0()
-                        .left(relative(0.45))
-                        .w(relative(0.1))
-                        .h(px(3.))
-                        .bg(self.dim())
-                        .rounded_full(),
-                )
-                .child(self.sensor(None, cx));
-        }
-        let force = self.m.force_due(k, Instant::now());
-        let request = self.request(k, force);
-        let key = k.clone();
-        let foot = div()
-            .flex_none()
-            .flex()
-            .justify_end()
-            .p(px(8.))
-            .children(request.map(|request| {
-                self.button("action", cx, move |v, _, _| v.ask(key.clone(), force))
-                    .h(px(if p.mouse { 36. } else { TOUCH }))
-                    .px(px(16.))
-                    .when(!p.mouse, |d| d.w_full())
-                    .bg(solid(self.look.accent))
-                    .text_color(solid(self.look.on_accent))
-                    .font_weight(FontWeight::BOLD)
-                    .gap(px(INSET))
-                    .when(request.action.needs_auth(self.m.uid), |d| {
-                        d.child(icon(Icon::Lock, px(16.), solid(self.look.on_accent)))
-                    })
-                    .child(request.verb)
-            }));
+            })
+            .child(self.sheet_head(l, cx))
+            .when(!side, |d| d.child(self.sensor(None, cx)));
         let sheet = if side {
+            // Beside the list: from the first island's top to the gutter
+            // above the bars, the content's edge from the window's side.
             island(&self.look)
                 .absolute()
-                .right(px(INSET))
-                .top(px(p.top + INSET))
-                .bottom(px(zone + INSET))
-                .w(px(SIDE))
+                .right(px(if p.wide { INSET } else { CONTENT_EDGE }))
+                .top(px(if p.wide { INSET } else { p.content_top }))
+                .bottom(px(p.h - p.bars + INSET))
+                .w(px(SIDE.min(p.w - 2. * CONTENT_EDGE)))
+                .pt(px(CARD_INSET))
         } else {
             ui::modal_sheet(&self.look)
                 .relative()
                 .top(px(y))
                 .w_full()
-                .h(px(p.h * 0.85))
-                .pb(px(zone))
+                .h(px(p.h * SHEET))
+                .pb(px(p.zone.max(self.keyboard)))
         };
         let sheet = sheet
             .id("detail")
             .overflow_hidden()
             .flex()
             .flex_col()
-            .pt(px(INSET))
             .on_click(|_, _, cx| cx.stop_propagation())
             .child(head)
-            .child(div().flex_1().min_h_0().child(list))
-            .child(foot);
+            .child(div().flex_1().min_h_0().child(body))
+            .children(self.sheet_foot(k, cx));
         Some(if side {
             sheet.into_any_element()
         } else {
@@ -146,308 +192,426 @@ impl Tasks {
                 .into_any_element()
         })
     }
-    fn detail_item(&self, i: usize, visible: usize, cx: &mut Cx) -> Item {
-        let Some(k) = &self.detail else {
-            return Item::None;
-        };
-        let Some(l) = self.m.lines.get(k) else {
-            return Item::None;
-        };
+    /// The sheet's head: the row's tile, its name over what it is, its
+    /// further actions and Close.
+    fn sheet_head(&self, l: &Line, cx: &mut Cx) -> Div {
+        let k = &l.key;
         let group = self.m.group(k);
-        if i == 0 {
-            return Item::apart(self.detail_stats(l, cx));
-        }
-        if i <= visible {
-            let Some(&pid) = group.and_then(|g| g.pids.get(i - 1)) else {
-                return Item::None;
-            };
-            let Some(p) = self.m.proc(pid) else {
-                return Item::None;
-            };
-            return Item::row(
-                Segment::at(i - 1, visible),
-                Some(PAD),
-                self.button(("process", i), cx, move |v, _, cx| {
-                    v.open(Key::Process(pid), cx)
-                })
-                .h(px(TOUCH))
-                .w_full()
-                .px(px(PAD))
-                .text_size(px(14.))
-                .child(div().flex_1().min_w_0().truncate().child(p.name.clone()))
-                .child(percent(Some(p.cpu))),
-            );
-        }
-        let Some(p) = self.m.proc(l.pid) else {
-            return Item::None;
+        let what = match group {
+            Some(g) => match g.kind {
+                Kind::Game if g.facts.korri => "Korri game".to_owned(),
+                Kind::Game => "Game".into(),
+                Kind::App => "App".into(),
+                Kind::Android if g.id == ANDROID_SYSTEM => "Android".into(),
+                Kind::Android => "Android app".into(),
+                Kind::Background => "Service".into(),
+                Kind::System => "System".into(),
+            },
+            None => format!("pid {}, {}, {}", l.pid, l.user, l.state.to_lowercase()),
         };
-        let command = p.cmdline.join(" ");
-        let copy = command.clone();
-        let long = command.chars().count() > 100;
-        let shown = if long && !self.command_all {
-            format!("{}…", command.chars().take(100).collect::<String>())
-        } else {
-            command
+        let package = group
+            .filter(|g| g.kind == Kind::Android)
+            .and_then(|g| g.app_id.clone());
+        let key = k.clone();
+        div()
+            .flex()
+            .items_center()
+            .gap(px(GAP))
+            .pl(px(CARD_INSET + 4.))
+            .pr(px(CARD_INSET))
+            .py(px(4.))
+            .when(group.is_some(), |d| d.child(self.tile(k, 46.)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        self.text(l.name.clone(), 20.)
+                            .font_weight(FontWeight::BOLD)
+                            .line_clamp(2),
+                    )
+                    .child(self.label(what, 13.).truncate())
+                    .children(package.map(|package| self.label(package, 13.).truncate())),
+            )
+            .child(self.icon_button("actions", Icon::More, cx, move |v, _, _| {
+                v.menu = Some(Menu::Actions(key.clone()))
+            }))
+            .child(self.icon_button("dismiss-detail", Icon::Close, cx, |v, _, _| v.detail = None))
+    }
+    /// The one action, on the sheet's foot whatever the body scrolls to. A
+    /// touch high and the sheet's width on a phone; under a pointer a desk
+    /// button, as wide as its words, at the trailing edge.
+    fn sheet_foot(&self, k: &Key, cx: &mut Cx) -> Option<Div> {
+        let force = self.m.force_due(k, Instant::now());
+        let request = self.request(k, force)?;
+        let key = k.clone();
+        let label = match request.action {
+            Action::EndGame(_) => "End game session",
+            _ => request.verb,
         };
-        Item::apart(
-            self.panel()
+        let ink = solid(self.look.on_accent);
+        Some(
+            div()
+                .flex_none()
+                .flex()
+                .justify_end()
+                .p(px(CARD_INSET))
                 .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .child(
-                            div()
-                                .flex_1()
-                                .font_weight(FontWeight::BOLD)
-                                .child("Command"),
-                        )
-                        .when(long, |d| {
-                            d.child(
-                                self.button("show-command", cx, |v, _, _| {
-                                    v.command_all = !v.command_all
-                                })
-                                .text_color(self.accent())
-                                .px(px(INSET))
-                                .h(px(TOUCH))
-                                .child(if self.command_all {
-                                    "Show less"
-                                } else {
-                                    "Show all"
-                                }),
-                            )
-                        })
-                        .child(
-                            self.button("copy", cx, move |_, _, cx| {
-                                cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy.clone()))
-                            })
-                            .h(px(TOUCH))
-                            .text_color(self.accent())
-                            .child("Copy"),
-                        ),
-                )
-                .child(self.label(wrap(&shown), 13.)),
+                    self.filled("action", Fill::Accent, cx, move |v, _, _| {
+                        v.ask(key.clone(), force)
+                    })
+                    .when(!self.p.mouse, |d| d.flex_1())
+                    .when(request.action.needs_auth(self.m.uid), |d| {
+                        d.child(icon(Icon::Lock, px(18.), ink))
+                    })
+                    .child(label),
+                ),
         )
+    }
+    fn detail_item(&self, ix: usize, parts: Parts, count: usize, cx: &mut Cx) -> Div {
+        let item = |gap: f32, part: Div| {
+            div()
+                .px(px(CARD_INSET))
+                .pt(px(gap))
+                .when(ix + 1 == count, |d| d.pb(px(CARD_INSET)))
+                .child(part)
+        };
+        let Some(l) = self.detail.as_ref().and_then(|k| self.m.lines.get(k)) else {
+            return div();
+        };
+        match parts.at(ix) {
+            Some(Part::Stats) => item(CARD_INSET, self.stats(l)),
+            Some(Part::Graph) => item(CARD_INSET, self.cpu_graph(l)),
+            Some(Part::Facts) => item(CARD_INSET, self.facts(l)),
+            Some(Part::ProcessesLabel) => item(CARD_INSET, self.processes_label(l, cx)),
+            Some(Part::Process(at)) => item(0., self.process_row(l, at, parts.processes, cx)),
+            Some(Part::Command) => item(CARD_INSET, self.command(l, cx)),
+            None => div(),
+        }
     }
     fn panel(&self) -> Div {
         div()
             .flex_none()
-            .rounded(px(nested_radius(self.look.group_radius(), 8.)))
-            .p(px(12.))
-            .bg(color(self.look.palette.foreground, denial_look::HOVER_FILL))
+            .rounded(self.panel_radius())
+            .bg(self.panel_fill())
     }
-    fn stat(&self, title: &'static str, value: String, sub: String) -> Div {
+    /// A panel's name, 15 bold, and what stands at its end on the same
+    /// baseline.
+    fn panel_label(&self, title: impl Into<gpui::SharedString>) -> Div {
+        div()
+            .h(px(20.))
+            .flex()
+            .items_start()
+            .justify_between()
+            .gap(px(GAP))
+            .child(
+                self.text(title, 15.)
+                    .min_w_0()
+                    .truncate()
+                    .font_weight(FontWeight::BOLD),
+            )
+    }
+    /// One of the four numbers: what it is, the number at Sensors' 26, and
+    /// one quiet line, whose room is kept so the four share their lines.
+    fn stat(&self, title: &'static str, value: Div, sub: String) -> Div {
         div()
             .flex_1()
             .min_w_0()
-            .p(px(10.))
+            .px(px(PAD))
+            .py(px(10.))
             .child(self.label(title, 12.))
+            .child(value.h(px(32.)).flex().items_start())
             .child(
-                div()
-                    .truncate()
-                    .font_weight(FontWeight::BOLD)
-                    .text_size(px(24.))
-                    .child(value),
+                self.label(if sub.is_empty() { "\u{a0}".into() } else { sub }, 12.)
+                    .truncate(),
             )
-            .child(self.label(sub, 12.))
     }
-    fn detail_stats(&self, l: &Line, cx: &mut Cx) -> Div {
-        let k = &l.key;
+    fn number(&self, text: String) -> Div {
+        div()
+            .min_w_0()
+            .truncate()
+            .text_size(px(26.))
+            .line_height(px(32.))
+            .font_weight(FontWeight::BOLD)
+            .child(text)
+    }
+    /// The four numbers: one panel, a hairline cross.
+    fn stats(&self, l: &Line) -> Div {
         let cores = self.m.sample.as_ref().map_or(0, |s| s.system.cores.len());
-        let stats = self
-            .panel()
-            .p_0()
-            .child(
-                div()
-                    .flex()
-                    .child(self.stat(
-                        "CPU",
-                        l.v.text(Col::Cpu),
-                        format!("{:.1} cores", l.v.cpu * cores as f32),
-                    ))
-                    .child(self.stat("Memory", gb(l.v.mem), String::new())),
+        let plain = |text: String| div().child(self.number(text));
+        // A group's share in cores to a tenth; one process's to a hundredth.
+        let busy = l.v.cpu * cores as f32;
+        let cpu = self.stat(
+            "CPU",
+            plain(l.v.text(Col::Cpu)),
+            if matches!(l.key, Key::Process(_)) {
+                format!("{busy:.2} cores")
+            } else {
+                format!("{busy:.1} cores")
+            },
+        );
+        let memory = self.stat("Memory", plain(gb(l.v.mem)), String::new());
+        let (third, fourth) = if let Some(p) = self
+            .m
+            .proc(l.pid)
+            .filter(|_| matches!(l.key, Key::Process(_)))
+        {
+            (
+                self.stat("Threads", plain(p.threads.to_string()), String::new()),
+                self.stat(
+                    "Priority",
+                    plain(format!("nice {}", p.nice)),
+                    if self.p.mouse {
+                        "F7 / F8".into()
+                    } else {
+                        String::new()
+                    },
+                ),
             )
-            .child(self.hairline(0.))
-            .child(
-                div()
-                    .flex()
-                    .child(self.stat("GPU", l.v.text(Col::Gpu), String::new()))
-                    .child(
-                        self.stat(
-                            "Battery",
-                            l.v.text(Col::Battery),
-                            match self
-                                .m
-                                .sample
-                                .as_ref()
-                                .and_then(|s| s.system.battery.as_ref())
-                                .map(|b| b.estimate_since)
-                            {
-                                Some(EstimateSince::Unplugged) => "about · since unplugged",
-                                Some(EstimateSince::TasksStarted) => "about · since Tasks started",
-                                None => "",
-                            }
-                            .into(),
-                        ),
-                    ),
-            );
-        let mut body = div().flex().flex_col().gap(px(ISLAND_GAP)).child(stats);
-        if let Some(h) = self.m.history.get(k) {
-            let peak = h.iter().copied().reduce(f32::max);
-            body = body.child(
-                self.panel()
-                    .child(
-                        div()
-                            .flex()
-                            .justify_between()
-                            .child("CPU")
-                            .child(self.label(format!("peak {}", percent(peak)), 13.)),
-                    )
-                    .child(self.history_panel(h)),
-            );
-        }
-        let line = |glyph, text: String| {
-            div()
-                .flex()
-                .gap(px(10.))
-                .px(px(10.))
-                .text_size(px(14.))
-                .child(icon(glyph, px(17.), self.dim()))
-                .child(div().flex_1().min_w_0().child(text))
-        };
-        let group = self.m.group(k);
-        if let Some(g) = group
-            && self
+        } else {
+            let since = match self
                 .m
                 .sample
                 .as_ref()
-                .is_some_and(|s| s.denial != DenialState::Unavailable)
-        {
-            if let Some(f) = g.facts.game_floor {
-                let msg = format!(
-                    "Denial keeps thread {} at least {:.0}% of a big core while the game has focus.",
-                    f.tid,
-                    f.util_min as f32 / 10.24
-                );
-                body = body.child(line(Icon::Gamepad, msg));
-            }
-            if let Some(reason) = &g.facts.keeps_awake {
-                body = body.child(line(Icon::Sun, format!("Keeps the screen on: {reason}")));
-            }
-        }
-        body = body.child(line(Icon::Person, format!("Runs as {}", l.user)));
-        if let Some(g) = group {
-            if let Some(unit) = &g.unit {
-                body = body.child(line(Icon::Settings, format!("Unit {}", wrap(unit))));
-            }
-            let count = g.pids.len();
-            body = body.child(
+                .and_then(|s| s.system.battery.as_ref())
+                .map(|b| b.estimate_since)
+            {
+                Some(EstimateSince::Unplugged) => "since unplugged",
+                Some(EstimateSince::TasksStarted) => "since Tasks started",
+                None => "",
+            };
+            // The share is an estimate: the word stays, small, before it.
+            let battery = match l.v.battery.map(|v| 100. * v) {
+                None => plain("–".into()),
+                Some(v) => div()
+                    .child(
+                        div()
+                            .mr(px(6.))
+                            .text_size(px(13.))
+                            .line_height(px(on_baseline(13., 26., 32.)))
+                            .text_color(self.dim())
+                            .child(if v < 1. { "under" } else { "about" }),
+                    )
+                    .child(self.number(format!("{:.0}%", v.max(1.)))),
+            };
+            (
+                self.stat("GPU", plain(l.v.text(Col::Gpu)), String::new()),
+                self.stat("Battery", battery, since.into()),
+            )
+        };
+        let rule = self.separator();
+        self.panel()
+            .child(
                 div()
                     .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(format!("Processes ({count})"))
-                    .when(count > 3, |d| {
-                        d.child(
-                            self.button("all-processes", cx, |v, _, _| {
-                                v.process_all = !v.process_all
-                            })
-                            .h(px(TOUCH))
-                            .text_color(self.accent())
-                            .child(if self.process_all {
-                                "Show less"
-                            } else {
-                                "Show all"
-                            }),
-                        )
-                    }),
-            );
-        } else if let Some(p) = self.m.proc(l.pid) {
-            body = body.child(line(
-                Icon::Info,
-                format!(
-                    "{} · PID {} · parent {} · nice {}",
-                    l.state, p.pid, p.ppid, p.nice
+                    .child(cpu)
+                    .child(memory.border_l_1().border_color(rule)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .border_t_1()
+                    .border_color(rule)
+                    .child(third)
+                    .child(fourth.border_l_1().border_color(rule)),
+            )
+    }
+    /// The row's CPU over time, drawn against its own peak so a small app
+    /// still shows its shape; the peak is said in words.
+    fn cpu_graph(&self, l: &Line) -> Div {
+        let Some(h) = self.m.history.get(&l.key) else {
+            return div();
+        };
+        let peak = h.iter().copied().fold(0., f32::max);
+        self.panel()
+            .child(
+                div().px(px(PAD)).pt(px(12.)).pb(px(2.)).child(
+                    self.panel_label("CPU").child(
+                        div()
+                            .flex_none()
+                            .text_size(px(13.))
+                            .line_height(px(on_baseline(13., 15., 20.)))
+                            .text_color(self.dim())
+                            .child(format!("peak {}", percent(Some(peak)))),
+                    ),
                 ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .px(px(PAD))
+                    .pt(px(6.))
+                    .pb(px(12.))
+                    .child(
+                        div()
+                            .flex()
+                            .child(self.spark(h, 56., peak.max(0.05) * 1.15, true)),
+                    )
+                    .child(self.ends(self.ago(), "Now".into())),
+            )
+    }
+    /// What Denial knows about the row, a line each. A glyph sits in a box
+    /// one line high, so it centres on the first line of a text that wraps.
+    fn facts(&self, l: &Line) -> Div {
+        let fact = |glyph, text: String| {
+            div()
+                .flex()
+                .gap(px(GAP))
+                .child(self.line_icon(glyph, 18., line(14.), self.dim()))
+                .child(self.text(text, 14.).flex_1().min_w_0())
+        };
+        let mut body = div().flex().flex_col().gap(px(8.)).px(px(PAD)).py(px(4.));
+        let group = self.m.group(&l.key);
+        if let Some(g) = group.filter(|_| self.api()) {
+            if let Some(f) = g.facts.game_floor {
+                body = body.child(fact(
+                    Icon::Gamepad,
+                    format!(
+                        "Denial keeps thread {} at least {:.0}% of a big core while the game has focus.",
+                        f.tid,
+                        f.util_min as f32 / 10.24
+                    ),
+                ));
+            }
+            if g.facts.paused {
+                body = body.child(fact(
+                    Icon::Hold,
+                    "Paused by Denial. It does not draw until you open it.".into(),
+                ));
+                if g.cpu > 0.01 {
+                    body = body.child(fact(
+                        Icon::Alert,
+                        format!("It still uses {} CPU while paused.", percent(Some(g.cpu))),
+                    ));
+                }
+            }
+            if let Some(reason) = &g.facts.keeps_awake {
+                body = body.child(fact(
+                    Icon::Display,
+                    match reason.as_str() {
+                        "media" => "Keeps the screen on while media plays.".into(),
+                        "caffeine" => "Keeps the screen on: you asked Denial to.".into(),
+                        _ => "Keeps the screen on.".to_owned(),
+                    },
+                ));
+            }
+        }
+        if self.foreign(l) && !l.user.is_empty() {
+            body = body.child(fact(Icon::Lock, format!("Runs as {}", l.user)));
+        }
+        if let Some(unit) = group.and_then(|g| g.unit.as_ref()) {
+            body = body.child(fact(Icon::Settings, format!("Unit {}", wrap(unit))));
+        }
+        if group.is_none()
+            && let Some(p) = self.m.proc(l.pid)
+        {
+            body = body.child(fact(
+                Icon::Info,
+                format!("{}, parent {}, nice {}", l.state, p.ppid, p.nice),
             ));
         }
         body
     }
-    pub(super) fn confirm_layer(&self, r: &Request, cx: &mut Cx) -> Button {
-        let req = r.clone();
-        let wide = self.p.wide;
-        let danger = palette::DESTRUCTIVE;
-        let title = match r.action {
-            Action::EndGame(_) => format!("End the {} session?", r.name),
-            Action::Nice(t, n) => format!("Set PID {} nice to {n}?", t.pid),
-            _ => format!("{} {}?", r.verb, r.name),
-        };
-        let buttons = div()
-            .flex()
-            .justify_end()
-            .flex_wrap()
-            .gap(px(INSET))
+    fn processes_label(&self, l: &Line, cx: &mut Cx) -> Div {
+        let count = self.m.group(&l.key).map_or(0, |g| g.pids.len());
+        div()
+            .rounded_t(self.panel_radius())
+            .bg(self.panel_fill())
+            .px(px(PAD))
+            .pt(px(12.))
+            .pb(px(2.))
             .child(
-                self.button("cancel", cx, |v, _, _| v.confirm = None)
-                    .h(px(TOUCH))
-                    .px(px(16.))
-                    .bg(control_fill(&self.look))
-                    .child("Cancel"),
-            )
-            .child(
-                self.button("execute", cx, move |v, _, _| v.dispatch(req.clone()))
-                    .h(px(TOUCH))
-                    .px(px(16.))
-                    .bg(solid(danger))
-                    .text_color(solid(denial_look::on(danger)))
-                    .child(r.verb),
-            );
-        ui::modal_layer(motion::DIM_ALPHA)
-            .id("confirmation")
-            .flex()
-            .flex_col()
-            .justify_end()
-            .when(wide, |d| d.pl(px(SIDEBAR)))
-            .on_click(cx.listener(|v, _, _, cx| {
-                v.confirm = None;
-                cx.notify();
-            }))
-            .child(
-                ui::modal_sheet(&self.look)
-                    .cull_offscreen()
-                    .replay_scroll(|_, _, _| false)
-                    .id("dialog")
-                    .max_h(px(self.p.h))
-                    .overflow_y_scroll()
-                    .on_click(|_, _, cx| cx.stop_propagation())
-                    .px(px(INSET + 20.))
-                    .pt(px(21.))
-                    .pb(px(self.p.zone.max(self.keyboard) + 16.))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(10.))
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::BOLD)
-                                    .text_size(px(20.))
-                                    .child(title),
-                            )
-                            .child(r.consequence)
-                            .when(r.action.needs_auth(self.m.uid), |d| {
-                                d.child(self.label(
-                                    format!(
-                                        "User: {}. Denial asks for your password first.",
-                                        r.user
-                                    ),
-                                    14.,
-                                ))
-                            })
-                            .child(buttons),
-                    ),
+                self.panel_label(format!("Processes ({count})"))
+                    .when(count > PROCESSES, |d| {
+                        d.child(self.link(
+                            "all-processes",
+                            if self.process_all {
+                                "Show fewer"
+                            } else {
+                                "Show all"
+                            },
+                            cx,
+                            |v, _, _| v.process_all = !v.process_all,
+                        ))
+                    }),
             )
     }
+    /// One process of the group: a touch high, 14 text, its CPU quiet at the
+    /// end; a hairline over it from where its text starts.
+    fn process_row(&self, l: &Line, at: usize, shown: usize, cx: &mut Cx) -> Div {
+        let last = at + 1 == shown;
+        let radius = self.panel_radius();
+        let ground = div()
+            .bg(self.panel_fill())
+            .when(last, |d| d.rounded_b(radius));
+        let Some(p) = self
+            .m
+            .group(&l.key)
+            .and_then(|g| g.pids.get(at))
+            .and_then(|&pid| self.m.proc(pid))
+        else {
+            return ground.h(px(1.));
+        };
+        let pid = p.pid;
+        ground.when(at > 0, |d| d.child(self.hairline(PAD))).child(
+            self.button(("process", at), cx, move |v, _, cx| {
+                v.open(Key::Process(pid), cx)
+            })
+            .h(px(if self.p.mouse { 40. } else { TOUCH }))
+            .w_full()
+            .px(px(PAD))
+            .gap(px(GAP))
+            .rounded(px(0.))
+            .when(last, |d| d.rounded_b(radius))
+            .child(self.text(p.name.clone(), 14.).flex_1().min_w_0().truncate())
+            .child(self.label(percent(Some(p.cpu)), 13.).flex_none()),
+        )
+    }
+    /// The leader's command line: three lines until "Show all", in the
+    /// fixed-width face where the system has one.
+    fn command(&self, l: &Line, cx: &mut Cx) -> Div {
+        let Some(p) = self.m.proc(l.pid) else {
+            return div();
+        };
+        let command = p.cmdline.join(" ");
+        let copy = command.clone();
+        let long = command.chars().count() > COMMAND;
+        let text = self
+            .text(wrap(&command), 13.)
+            .when_some(self.mono.clone(), |d, mono| d.font_family(mono))
+            .when(long && !self.command_all, |d| d.line_clamp(3));
+        self.panel()
+            .child(
+                div().px(px(PAD)).pt(px(12.)).pb(px(2.)).child(
+                    self.panel_label("Command").child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .gap(px(16.))
+                            .when(long, |d| {
+                                d.child(self.link(
+                                    "show-command",
+                                    if self.command_all {
+                                        "Show less"
+                                    } else {
+                                        "Show all"
+                                    },
+                                    cx,
+                                    |v, _, _| v.command_all = !v.command_all,
+                                ))
+                            })
+                            .child(self.link("copy", "Copy", cx, move |_, _, cx| {
+                                cx.write_to_clipboard(gpui::ClipboardItem::new_string(copy.clone()))
+                            })),
+                    ),
+                ),
+            )
+            .child(div().px(px(PAD)).pt(px(6.)).pb(px(12.)).child(text))
+    }
 }
+/// Lets a long word break after `-` and `.` and every 24 characters.
 fn wrap(text: &str) -> String {
     let mut s = String::new();
     let mut run = 0;

@@ -10,7 +10,9 @@ impl Tasks {
                 let look = Look::load();
                 if this
                     .update(cx, |v, cx| {
-                        v.font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+                        v.font = super::figures(gpui::font(
+                            look.font_family(&cx.text_system().all_font_names()),
+                        ));
                         v.field.update(cx, |f, cx| f.restyle(&look, cx));
                         v.look = look;
                         cx.notify();
@@ -66,15 +68,15 @@ impl Tasks {
                         let changed = match event {
                             Event::Read(Ok(s)) => v.receive(s),
                             Event::Read(Err(e)) => {
-                                v.notice = Some(e.to_string());
+                                v.notice = Some(Notice::error(e.to_string()));
                                 false
                             }
                             Event::Reply(_, Err(e)) => {
-                                v.notice = Some(e.to_string());
+                                v.notice = Some(Notice::error(e.to_string()));
                                 false
                             }
                             Event::Reply(_, Ok(Outcome::NeedsAuth)) => {
-                                v.notice = Some("Authorization required".into());
+                                v.notice = Some(Notice::error("Authorization required"));
                                 false
                             }
                             Event::Reply(req, Ok(Outcome::Done)) => {
@@ -101,7 +103,9 @@ impl Tasks {
         })
         .detach();
     }
-    fn receive(&mut self, s: Sample) -> bool {
+    fn receive(&mut self, mut s: Sample) -> bool {
+        // Fold before comparing: the kept sample is the folded one.
+        fold_android(&mut s);
         // Ignore the timestamp itself. Even a constant value extends a spark
         // until the full history has settled.
         let length = self.m.settings.history();
@@ -120,7 +124,9 @@ impl Tasks {
         }) || ((self.graphs()
             || self.p.inline
             || (self.p.meters && self.m.tab == Tab::Apps && !self.filtering()))
-            && (history_changed(&self.m.cpu) || history_changed(&self.m.gpu)))
+            && (history_changed(&self.m.cpu)
+                || history_changed(&self.m.mem)
+                || history_changed(&self.m.gpu)))
             || self
                 .detail
                 .as_ref()

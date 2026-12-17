@@ -50,8 +50,32 @@ impl Values {
             Col::Cpu => percent(Some(self.cpu)),
             Col::Memory => gb(self.mem),
             Col::Gpu => percent(self.gpu),
-            Col::Battery => percent(self.battery),
+            Col::Battery => estimate(self.battery),
             _ => String::new(),
+        }
+    }
+    /// Zero or unknown: drawn in the secondary colour, as the mock-up's `.zero`.
+    pub fn quiet(&self, c: Col) -> bool {
+        match c {
+            Col::Cpu => self.cpu == 0.,
+            Col::Memory => self.mem == 0,
+            Col::Gpu => self.gpu.is_none_or(|v| v == 0.),
+            Col::Battery => self.battery.is_none_or(|v| v == 0.),
+            _ => false,
+        }
+    }
+    /// A section's total for its label. Nothing where no row has a reading;
+    /// the battery share says once that it is an estimate.
+    pub fn total(&self, c: Col, say_about: bool) -> String {
+        match c {
+            Col::Gpu if self.gpu.is_none() => String::new(),
+            Col::Battery => match self.battery.map(|v| 100. * v) {
+                None => String::new(),
+                Some(v) if !say_about => estimate(Some(v / 100.)),
+                Some(v) if v < 1. => "under 1%".into(),
+                Some(v) => format!("about {v:.0}%"),
+            },
+            _ => self.text(c),
         }
     }
 }
@@ -64,7 +88,19 @@ pub fn percent(v: Option<f32>) -> String {
         Some(x) => format!("{x:.0}%"),
     }
 }
+/// A battery share is an estimate: a whole number, `<1%` under one.
+pub fn estimate(v: Option<f32>) -> String {
+    match v.map(|x| 100. * x) {
+        None => "–".into(),
+        Some(0.) => "0%".into(),
+        Some(x) if x < 1. => "<1%".into(),
+        Some(x) => format!("{x:.0}%"),
+    }
+}
 pub fn gb(v: u64) -> String {
+    if v == 0 {
+        return "0 GB".into();
+    }
     let n = v as f64 / 1e9;
     if n < 1. {
         format!("{n:.2} GB")
@@ -72,10 +108,24 @@ pub fn gb(v: u64) -> String {
         format!("{n:.1} GB")
     }
 }
-pub fn fact(g: &Group, api: bool) -> (&'static str, String) {
+/// The glyph beside a row's Denial fact.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sign {
+    Floor,
+    Paused,
+    Awake,
+}
+/// The state word, the row's second line and its glyph. The line never
+/// repeats its island's name: an Android row says nothing, a service says its
+/// unit, and the process count shows only above one.
+pub fn fact(g: &Group, api: bool) -> (&'static str, String, Option<Sign>) {
     let f = &g.facts;
     if api && f.game_floor.is_some() {
-        return ("CPU floor", "Game, Denial keeps its CPU up".into());
+        return (
+            "CPU floor",
+            "Game, Denial keeps its CPU up".into(),
+            Some(Sign::Floor),
+        );
     }
     if api && f.paused {
         return (
@@ -86,34 +136,84 @@ pub fn fact(g: &Group, api: bool) -> (&'static str, String) {
                 "Paused in background"
             }
             .into(),
+            Some(Sign::Paused),
         );
     }
     if api && f.keeps_awake.is_some() {
-        return ("Screen on", "Keeps the screen on".into());
+        return ("Screen on", "Keeps the screen on".into(), Some(Sign::Awake));
     }
-    let kind = match g.kind {
+    let what = match g.kind {
+        Kind::Game if f.korri => "Korri game",
         Kind::Game => "Game",
-        Kind::Android => "Android",
-        Kind::System => "System",
-        Kind::Background => "Service",
-        Kind::App => "App",
+        Kind::App | Kind::Android => "",
+        Kind::Background | Kind::System => g.unit.as_deref().unwrap_or(""),
     };
     let count = g.pids.len();
-    (
-        "",
-        format!(
-            "{}, {count} process{}",
-            g.unit.as_deref().unwrap_or(kind),
-            if count == 1 { "" } else { "es" }
-        ),
-    )
+    let text = match (what, count) {
+        ("", 0 | 1) => String::new(),
+        ("", n) => format!("{n} processes"),
+        (what, 0 | 1) => what.into(),
+        (what, n) => format!("{what}, {n} processes"),
+    };
+    ("", text, None)
+}
+/// The one row that stands for Android's own processes.
+pub const ANDROID_SYSTEM: &str = "android:system";
+/// Android processes without a launcher entry come from the sampler as groups
+/// named by their raw process name (`.adservices`, `android.process.acore`).
+/// They are not apps: fold them into one "Android system" row, as the
+/// mock-up shows. The row has no action targets, so it offers Details only.
+pub fn fold_android(s: &mut Sample) {
+    let raw = |g: &Group| {
+        g.kind == Kind::Android && g.icon.is_none() && g.app_id.as_deref() == Some(g.name.as_str())
+    };
+    if !s.groups.iter().any(raw) {
+        return;
+    }
+    let (folded, mut kept): (Vec<_>, Vec<_>) =
+        std::mem::take(&mut s.groups).into_iter().partition(raw);
+    let usage = totals(&folded).overall;
+    let cpu: HashMap<Pid, f32> = s.procs.iter().map(|p| (p.pid, p.cpu)).collect();
+    let mut pids: Vec<Pid> = folded.iter().flat_map(|g| g.pids.iter().copied()).collect();
+    pids.sort_by(|a, b| {
+        let of = |p| cpu.get(p).copied().unwrap_or_default();
+        of(b).total_cmp(&of(a)).then(a.cmp(b))
+    });
+    let user = &folded[0].user;
+    kept.push(Group {
+        id: ANDROID_SYSTEM.into(),
+        kind: Kind::Android,
+        name: "Android system".into(),
+        app_id: None,
+        icon: None,
+        shared: false,
+        share_key: folded[0].share_key,
+        pids,
+        targets: vec![],
+        manager: Manager::System,
+        unit: None,
+        user: if folded.iter().all(|g| &g.user == user) {
+            user.clone()
+        } else {
+            String::new()
+        },
+        cpu: usage.cpu,
+        mem: usage.mem,
+        gpu: usage.gpu,
+        battery_est: usage.battery_est,
+        facts: Facts::default(),
+    });
+    s.groups = kept;
 }
 #[derive(Clone, Debug)]
 pub enum Row {
     Summary,
     Header,
     Label(String, Values),
-    Task(Key, usize),
+    /// A filter result island's name and how many rows it found.
+    Found(&'static str, usize),
+    /// The row, its depth in the tree, and whether it is its parent's last child.
+    Task(Key, usize, bool),
     More(usize, usize),
     Empty(&'static str),
     Skeleton,
@@ -126,6 +226,9 @@ pub struct Line {
     pub user: String,
     pub state: String,
     pub fact: String,
+    pub sign: Option<Sign>,
+    /// A resting state (Sleeping, Idle) reads quietly in the State column.
+    pub rest: bool,
     pub pid: Pid,
     pub threads: u32,
     pub v: Values,
@@ -143,13 +246,15 @@ impl Line {
         }
     }
     fn group(i: usize, g: &Group, api: bool) -> Self {
-        let (state, fact) = fact(g, api);
+        let (state, fact, sign) = fact(g, api);
         Self {
             key: Key::Group(g.id.clone()),
             name: g.name.clone(),
             user: g.user.clone(),
             state: state.into(),
             fact,
+            sign,
+            rest: false,
             pid: g.pids.first().copied().unwrap_or_default(),
             threads: 0,
             v: Values {
@@ -182,6 +287,8 @@ impl Line {
             name: p.name.clone(),
             user: p.user.clone(),
             state: state.into(),
+            sign: None,
+            rest: matches!(p.state, 'S' | 'I'),
             fact: format!(
                 "pid {}, {}, {} thread{}",
                 p.pid,
@@ -222,6 +329,7 @@ pub struct Model {
     pub closing: HashMap<Key, Instant>,
     pub history: HashMap<Key, VecDeque<f32>>,
     pub cpu: VecDeque<f32>,
+    pub mem: VecDeque<f32>,
     pub gpu: VecDeque<f32>,
     pub uid: u32,
     pub scope: Option<GroupId>,
@@ -255,6 +363,7 @@ impl Model {
             closing: HashMap::new(),
             history: HashMap::new(),
             cpu: VecDeque::new(),
+            mem: VecDeque::new(),
             gpu: VecDeque::new(),
             uid,
             scope: None,
@@ -302,7 +411,8 @@ impl Model {
                 >= Duration::from_millis(self.settings.grace.into())
         })
     }
-    pub fn update(&mut self, s: Sample) {
+    pub fn update(&mut self, mut s: Sample) {
+        fold_android(&mut s);
         let now = s.at;
         let api = s.denial != DenialState::Unavailable;
         self.lines.clear();
@@ -354,6 +464,11 @@ impl Model {
             );
         }
         push(&mut self.cpu, s.system.cpu, self.settings.history());
+        push(
+            &mut self.mem,
+            self.phone.mem as f32 / s.system.mem_total.max(1) as f32,
+            self.settings.history(),
+        );
         push(
             &mut self.gpu,
             s.system.gpu.unwrap_or_default(),
@@ -451,30 +566,29 @@ impl Model {
                 let group = &sections[i];
                 if group.is_empty() {
                     if i == 0 && !filter {
-                        rows.push(Row::Empty("No apps open"));
+                        rows.push(Row::Empty("No apps are open"));
                     }
                     continue;
                 }
-                // Search labels display the result count only.
-                let total = if filter {
-                    Values::default()
+                // A search label names what was found and counts it.
+                rows.push(if filter {
+                    Row::Found("Apps", group.len())
                 } else {
-                    self.sections[i].into()
-                };
-                rows.push(Row::Label(
-                    if filter {
-                        format!("Apps · {}", group.len())
-                    } else {
-                        label.to_string()
-                    },
-                    total,
-                ));
-                let n = if i >= 2 && !self.expanded[i] {
+                    Row::Label(label.to_string(), self.sections[i].into())
+                });
+                // Closed only above four rows: "Show 1 more" would cost the
+                // row it saves.
+                let n = if i >= 2 && !self.expanded[i] && group.len() > 4 {
                     3
                 } else {
                     group.len()
                 };
-                rows.extend(group.iter().take(n).map(|l| Row::Task(l.key.clone(), 0)));
+                rows.extend(
+                    group
+                        .iter()
+                        .take(n)
+                        .map(|l| Row::Task(l.key.clone(), 0, false)),
+                );
                 if group.len() > n {
                     rows.push(Row::More(i, group.len() - n))
                 }
@@ -483,15 +597,12 @@ impl Model {
         if filter || self.tab == Tab::Processes {
             let list = &sections[4];
             if filter && !list.is_empty() {
-                rows.push(Row::Label(
-                    format!("Processes · {}", list.len()),
-                    Values::default(),
-                ));
+                rows.push(Row::Found("Processes", list.len()));
             }
             if self.tree && !filter {
                 rows.extend(tree(list, s, sort, &self.targets));
             } else {
-                rows.extend(list.iter().map(|l| Row::Task(l.key.clone(), 0)));
+                rows.extend(list.iter().map(|l| Row::Task(l.key.clone(), 0, false)));
             }
         }
         self.top_app = sections[0].first().map(|l| l.key.clone());
@@ -499,7 +610,7 @@ impl Model {
         self.targets = rows
             .iter()
             .filter_map(|r| {
-                if let Row::Task(k, _) = r {
+                if let Row::Task(k, ..) = r {
                     Some(k.clone())
                 } else {
                     None
@@ -577,18 +688,23 @@ fn tree(list: &[&Line], s: &Sample, sort: bool, old: &[Key]) -> Vec<Row> {
             }
         });
     }
-    let mut stack: Vec<_> = roots.into_iter().rev().map(|p| (p, 0)).collect();
+    let mut stack: Vec<_> = roots.into_iter().rev().map(|p| (p, 0, false)).collect();
     let mut rows = vec![];
-    while let Some((p, d)) = stack.pop() {
-        rows.push(Row::Task(Key::Process(p), d));
+    while let Some((p, d, last)) = stack.pop() {
+        rows.push(Row::Task(Key::Process(p), d, last));
         if let Some(k) = kids.get(&p) {
-            stack.extend(k.iter().rev().map(|&c| (c, d + 1)));
+            stack.extend(
+                k.iter()
+                    .enumerate()
+                    .rev()
+                    .map(|(i, &c)| (c, d + 1, i + 1 == k.len())),
+            );
         }
     }
     rows.extend(
         list.iter()
             .filter(|l| !seen.contains(&l.pid))
-            .map(|l| Row::Task(l.key.clone(), 0)),
+            .map(|l| Row::Task(l.key.clone(), 0, false)),
     );
     rows
 }

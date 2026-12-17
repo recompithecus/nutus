@@ -100,12 +100,15 @@ impl Tasks {
         if self.m.settings.tick != s.tick {
             self.m.history.clear();
             self.m.cpu.clear();
+            self.m.mem.clear();
             self.m.gpu.clear();
         }
         self.interval.store(s.tick, Ordering::Relaxed);
         self.m.settings = s;
         self.refresh(false, cx);
     }
+    /// One value: its name, the value in bold, a step down and a step up,
+    /// and where it is in its range.
     fn dial(&self, i: usize, d: &'static Dial, cx: &mut Cx) -> Div {
         let n = *(d.get)(&mut self.m.settings.clone());
         let mut row = div()
@@ -113,7 +116,7 @@ impl Tasks {
             .items_center()
             .flex_wrap()
             .gap(px(INSET))
-            .child(div().flex_1().min_w(px(94.)).child(d.label));
+            .child(self.label(d.label, 15.).flex_1().min_w(px(94.)));
         for plus in [false, true] {
             let next = if plus {
                 (n + d.step).min(d.max)
@@ -128,8 +131,9 @@ impl Tasks {
                 };
             if plus {
                 row = row.child(
-                    self.label(format!("{n}{}", d.unit), 13.)
-                        .min_w(px(68.))
+                    self.text(format!("{n}{}", d.unit), 15.)
+                        .font_weight(FontWeight::BOLD)
+                        .min_w(px(72.))
                         .text_center(),
                 );
             }
@@ -142,7 +146,8 @@ impl Tasks {
                     }
                 })
                 .size(px(TOUCH))
-                .opacity(if enabled { 1. } else { 0.35 })
+                .bg(control_fill(&self.look))
+                .opacity(if enabled { 1. } else { 0.45 })
                 .child(icon(
                     if plus { Icon::Plus } else { Icon::Minus },
                     px(18.),
@@ -150,47 +155,92 @@ impl Tasks {
                 )),
             );
         }
-        div().flex_none().child(row).child(
-            div().h(px(3.)).bg(control_fill(&self.look)).child(
+        div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap(px(INSET))
+            .child(row)
+            .child(
                 div()
-                    .h_full()
-                    .w(relative((n - d.min) as f32 / (d.max - d.min) as f32))
-                    .bg(solid(self.look.accent)),
-            ),
-        )
+                    .h(px(4.))
+                    .rounded_full()
+                    .overflow_hidden()
+                    .bg(control_fill(&self.look))
+                    .child(
+                        div()
+                            .h_full()
+                            .w(relative((n - d.min) as f32 / (d.max - d.min) as f32))
+                            .bg(solid(self.look.accent)),
+                    ),
+            )
     }
+    /// One of a set of options: the picked one on the pressed fill, as
+    /// Settings' segment marker; the others on the control fill.
+    fn choice(
+        &self,
+        id: impl Into<gpui::ElementId>,
+        label: &'static str,
+        picked: bool,
+        cx: &mut Cx,
+        change: impl Fn(Settings) -> Settings + 'static,
+    ) -> Button {
+        self.filled(
+            id,
+            if picked { Fill::Pressed } else { Fill::Control },
+            cx,
+            move |v, _, cx| v.apply(change(v.m.settings), cx),
+        )
+        .font_weight(if picked {
+            FontWeight::BOLD
+        } else {
+            FontWeight::NORMAL
+        })
+        .child(label)
+    }
+    /// Tune rides on the window's edge and leaves the app live above it:
+    /// 0.42 of the height, no dim, so a changed value shows at once.
     pub(super) fn tune_panel(&self, cx: &mut Cx) -> Button {
         let s = self.m.settings;
+        let heading = |text: &'static str| {
+            self.text(text, 15.)
+                .font_weight(FontWeight::BOLD)
+                .pt(px(8.))
+        };
         let header = div()
+            .flex_none()
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(INSET))
-            .child(div().flex_1().font_weight(FontWeight::BOLD).child("Tune"))
+            .gap(px(8.))
+            .px(px(16.))
+            .pb(px(8.))
             .child(
-                self.button("reset", cx, |v, _, cx| v.apply(Settings::default(), cx))
-                    .h(px(TOUCH))
-                    .child("Reset"),
+                self.text("Tune", 20.)
+                    .flex_1()
+                    .font_weight(FontWeight::BOLD),
             )
             .child(
-                self.button("copy-tune", cx, |v, _, cx| {
+                self.filled("reset", Fill::Control, cx, |v, _, cx| {
+                    v.apply(Settings::default(), cx)
+                })
+                .child("Reset"),
+            )
+            .child(
+                self.filled("copy-tune", Fill::Accent, cx, |v, _, cx| {
                     cx.write_to_clipboard(gpui::ClipboardItem::new_string(json(v.m.settings)))
                 })
-                .px(px(12.))
-                .h(px(TOUCH))
-                .bg(solid(self.look.accent))
-                .text_color(solid(self.look.on_accent))
                 .child("Copy"),
             )
             .child(
-                self.button("done", cx, |v, _, _| v.menu = None)
-                    .h(px(TOUCH))
+                self.filled("done", Fill::Control, cx, |v, _, _| v.menu = None)
                     .child("Done"),
             );
-        let mut body = div().flex().flex_col().gap(px(ISLAND_GAP));
+        let mut body = div().flex().flex_col().gap(px(16.));
         for (i, d) in DIALS.iter().enumerate() {
             body = body.child(self.dial(i, d, cx));
         }
+        let mut marks = div().flex().flex_wrap().gap(px(8.));
         for (i, (mark, label)) in [
             (Mark::Meter, "Meter by the value"),
             (Mark::Fill, "Row content fills"),
@@ -199,57 +249,50 @@ impl Tasks {
         .into_iter()
         .enumerate()
         {
-            body = body.child(
-                self.button(("mark", i), cx, move |v, _, cx| {
-                    v.apply(
-                        Settings {
-                            mark,
-                            ..v.m.settings
-                        },
-                        cx,
-                    )
-                })
-                .h(px(TOUCH))
-                .when(mark == s.mark, |d| d.bg(control_fill(&self.look)))
-                .child(label),
+            marks = marks.child(
+                self.choice(("mark", i), label, mark == s.mark, cx, move |s| Settings {
+                    mark,
+                    ..s
+                }),
             );
         }
-        body = body
-            .child(
-                self.button("scale", cx, |v, _, cx| {
-                    v.apply(
-                        Settings {
-                            top: !v.m.settings.top,
-                            ..v.m.settings
-                        },
-                        cx,
-                    )
-                })
-                .h(px(TOUCH))
-                .child(if s.top {
-                    "Share of top row"
-                } else {
-                    "Share of phone"
-                }),
-            )
-            .child(
-                self.button("page", cx, |v, _, cx| {
-                    v.apply(
-                        Settings {
-                            contract: !v.m.settings.contract,
-                            ..v.m.settings
-                        },
-                        cx,
-                    )
-                })
-                .h(px(TOUCH))
-                .child(if s.contract {
-                    "Desk page: 36% down"
-                } else {
-                    "Desk page: at the top"
+        let mut scales = div().flex().flex_wrap().gap(px(8.));
+        for (i, (top, label)) in [
+            (false, "Share of the phone"),
+            (true, "Share of the top row"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            scales = scales.child(
+                self.choice(("scale", i), label, top == s.top, cx, move |s| Settings {
+                    top,
+                    ..s
                 }),
             );
-        ui::modal_layer(motion::DIM_ALPHA)
+        }
+        let mut pages = div().flex().flex_wrap().gap(px(8.));
+        for (i, (contract, label)) in [(false, "At the top"), (true, "36% down")]
+            .into_iter()
+            .enumerate()
+        {
+            pages = pages.child(self.choice(
+                ("page", i),
+                label,
+                contract == s.contract,
+                cx,
+                move |s| Settings { contract, ..s },
+            ));
+        }
+        body = body
+            .child(heading("Share mark"))
+            .child(marks)
+            .child(heading("The meter measures"))
+            .child(scales)
+            .child(heading("Desk: where the page starts"))
+            .child(pages);
+        let height = (self.p.h * 0.42).max(320.).min(self.p.h - self.p.top);
+        ui::modal_layer(0.)
             .id("tune-layer")
             .flex()
             .flex_col()
@@ -261,18 +304,41 @@ impl Tasks {
             }))
             .child(
                 ui::modal_sheet(&self.look)
-                    .cull_offscreen()
-                    .replay_scroll(|_, _, _| false)
                     .id("tune")
                     .w_full()
                     .max_w(px(560.))
-                    .max_h(px(self.p.h * 0.85))
-                    .overflow_y_scroll()
-                    .p(px(12.))
-                    .pb(px(self.p.zone + INSET))
+                    .h(px(height))
+                    .flex()
+                    .flex_col()
                     .on_click(|_, _, cx| cx.stop_propagation())
+                    .child(
+                        div()
+                            .flex_none()
+                            .h(px(24.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(
+                                div()
+                                    .w(px(36.))
+                                    .h(px(4.))
+                                    .rounded_full()
+                                    .bg(color(self.look.palette.foreground, 0.30)),
+                            ),
+                    )
                     .child(header)
-                    .child(body),
+                    .child(
+                        div()
+                            .cull_offscreen()
+                            .replay_scroll(|_, _, _| false)
+                            .id("tune-body")
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .px(px(16.))
+                            .pb(px(self.p.zone + 24.))
+                            .child(body),
+                    ),
             )
     }
 }
