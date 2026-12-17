@@ -181,11 +181,16 @@ pub enum ActionError {
     Skipped(Vec<Pid>),
     #[error("Invalid action")]
     Invalid,
+    /// pkexec could not ask or was refused; the text is for the person.
+    #[error("{0}")]
+    Auth(AuthFailure),
     #[error("{0}")]
     Io(#[from] std::io::Error),
     #[error("{0}")]
     Failed(String),
 }
+mod auth;
+pub use auth::AuthFailure;
 mod desktop;
 mod groups;
 mod linux;

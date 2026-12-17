@@ -51,6 +51,9 @@ accepts a numeric PID for setpriority. Checks immediately before and after
 detect replacement but cannot undo a change during that syscall. Unit stops
 are addressed by name in the owning manager. Systemd does not offer an atomic
 identity check and stop, so a restart during authorization remains a risk.
+When pkexec refuses or cannot ask (not authorized, dismissed, no agent, no
+helper, not setuid, not installed), the error is `ActionError::Auth`, whose
+text is a sentence to show as it is. The helper's own errors stay `Failed`.
 
 Build `cargo build --release -p denial-procs --bin denial-procs-helper`.
 Install the root-owned executable (0755, **not setuid**) at

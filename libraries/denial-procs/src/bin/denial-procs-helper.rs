@@ -3,6 +3,10 @@
 mod helper;
 #[path = "../operation.rs"]
 mod operation;
-fn main() -> std::io::Result<()> {
-    helper::run()
+/// Errors go to stderr as one sentence, which Tasks shows as it is.
+fn main() {
+    if let Err(e) = helper::run() {
+        eprintln!("{e}");
+        std::process::exit(1);
+    }
 }
