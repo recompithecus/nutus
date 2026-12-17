@@ -1,13 +1,11 @@
 //! Keep ordering separate from readings. A tick can replace every value without moving a row.
 use crate::plan::Col;
+use crate::tuning::Settings;
 use denial_procs::*;
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     time::{Duration, Instant},
 };
-const RESORT: Duration = Duration::from_secs(3);
-const HOLD: Duration = Duration::from_secs(2);
-const GRACE: Duration = Duration::from_secs(5);
 pub const HISTORY: usize = 90;
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub enum Tab {
@@ -205,6 +203,8 @@ impl Line {
     }
 }
 pub struct Model {
+    pub settings: Settings,
+    pub peak: f32,
     pub sample: Option<Sample>,
     pub lines: HashMap<Key, Line>,
     pub rows: Vec<Row>,
@@ -226,6 +226,7 @@ pub struct Model {
     pub uid: u32,
     pub scope: Option<GroupId>,
     pub open: usize,
+    pub top_app: Option<Key>,
     order: Vec<Key>,
     last_sort: Option<Instant>,
     pub touched: Option<Instant>,
@@ -233,6 +234,8 @@ pub struct Model {
 impl Model {
     pub fn new(uid: u32) -> Self {
         Self {
+            settings: Settings::default(),
+            peak: 0.,
             sample: None,
             lines: HashMap::new(),
             rows: vec![Row::Skeleton; 6],
@@ -254,6 +257,7 @@ impl Model {
             uid,
             scope: None,
             open: 0,
+            top_app: None,
             order: vec![],
             last_sort: None,
             touched: None,
@@ -269,16 +273,30 @@ impl Model {
             .procs
             .get(self.lines.get(&Key::Process(pid))?.index)
     }
+    /// Capture the exact targets, never a row key that would be resolved later.
+    pub fn action(&self, key: &Key, force: bool) -> Option<Action> {
+        match key {
+            Key::Process(pid) if *pid > 1 => Some(Action::Signal(
+                self.proc(*pid)?.target(),
+                if force { Signal::Kill } else { Signal::Term },
+            )),
+            Key::Process(_) => None,
+            Key::Group(_) => self.group(key)?.action(force),
+        }
+    }
     pub fn needs_auth(&self, key: &Key) -> bool {
-        self.lines
-            .get(key)
-            .and_then(|l| self.proc(l.pid))
-            .is_none_or(|p| p.uid != self.uid)
+        match key {
+            Key::Process(pid) => self.proc(*pid).is_none_or(|p| p.uid != self.uid),
+            Key::Group(_) => self
+                .action(key, true)
+                .is_none_or(|a| a.needs_auth(self.uid)),
+        }
     }
     pub fn force_due(&self, k: &Key, now: Instant) -> bool {
-        self.closing
-            .get(k)
-            .is_some_and(|start| now.saturating_duration_since(*start) >= GRACE)
+        self.closing.get(k).is_some_and(|start| {
+            now.saturating_duration_since(*start)
+                >= Duration::from_millis(self.settings.grace.into())
+        })
     }
     pub fn update(&mut self, s: Sample) {
         let now = s.at;
@@ -298,17 +316,24 @@ impl Model {
         self.marked.retain(|k| self.lines.contains_key(k));
         self.history.retain(|k, _| self.lines.contains_key(k));
         for (k, l) in &self.lines {
-            push(self.history.entry(k.clone()).or_default(), l.v.cpu);
+            push(
+                self.history.entry(k.clone()).or_default(),
+                l.v.cpu,
+                self.settings.history(),
+            );
         }
-        push(&mut self.cpu, s.system.cpu);
-        push(&mut self.gpu, s.system.gpu.unwrap_or_default());
+        push(&mut self.cpu, s.system.cpu, self.settings.history());
+        push(
+            &mut self.gpu,
+            s.system.gpu.unwrap_or_default(),
+            self.settings.history(),
+        );
         self.sample = Some(s);
-        let due = self
-            .last_sort
-            .is_none_or(|a| now.saturating_duration_since(a) >= RESORT)
-            && self
-                .touched
-                .is_none_or(|a| now.saturating_duration_since(a) >= HOLD);
+        let due = self.last_sort.is_none_or(|a| {
+            now.saturating_duration_since(a) >= Duration::from_millis(self.settings.resort.into())
+        }) && self.touched.is_none_or(|a| {
+            now.saturating_duration_since(a) >= Duration::from_millis(self.settings.hold.into())
+        });
         self.rebuild(due);
     }
     fn ordered(&self, sort: bool) -> Vec<&Line> {
@@ -436,6 +461,7 @@ impl Model {
                 rows.extend(list.iter().map(|l| Row::Task(l.key.clone(), 0)));
             }
         }
+        self.top_app = sections[0].first().map(|l| l.key.clone());
         self.order = order;
         self.targets = rows
             .iter()
@@ -464,11 +490,16 @@ impl Model {
         {
             self.selected = self.targets.first().cloned()
         }
+        self.peak = self
+            .targets
+            .iter()
+            .filter_map(|k| self.lines[k].v.share(self.sort, s.system.mem_total))
+            .fold(0., f32::max);
         self.rows = rows;
     }
 }
-fn push(h: &mut VecDeque<f32>, x: f32) {
-    if h.len() == HISTORY {
+fn push(h: &mut VecDeque<f32>, x: f32, limit: usize) {
+    while h.len() >= limit {
         h.pop_front();
     }
     h.push_back(x);

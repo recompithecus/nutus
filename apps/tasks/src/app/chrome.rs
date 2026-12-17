@@ -100,11 +100,7 @@ impl Tasks {
                 self.look.palette.edge_alpha,
             ))
             .flex();
-        for (i, (tab, glyph, name)) in
-            TABS.into_iter()
-                .enumerate()
-                .take(if self.p.inline { 2 } else { 3 })
-        {
+        for (i, (tab, glyph, name)) in TABS.into_iter().enumerate().take(self.p.tabs().len()) {
             let active = self.m.tab == tab;
             let pill = div()
                 .flex()
@@ -212,7 +208,7 @@ impl Tasks {
                 .flex()
                 .items_center()
                 .gap(px(INSET))
-                .text_size(px(12.))
+                .text_size(px(CHIP_TEXT))
                 .child(ui::chip(&self.look).child(format!("{n} processes")))
                 .child(div().flex_1())
                 .child(
