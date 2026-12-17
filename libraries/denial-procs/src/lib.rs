@@ -5,6 +5,7 @@ use std::{
     time::{Duration, Instant},
 };
 pub mod fake;
+pub use operation::Target;
 pub type Pid = u32;
 pub type GroupId = String;
 pub type SourceError = std::io::Error;
@@ -52,6 +53,13 @@ pub struct Battery {
     pub time_left: Option<Duration>,
     pub temp: Option<f32>,
     pub charging: bool,
+    pub estimate_since: EstimateSince,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum EstimateSince {
+    #[default]
+    TasksStarted,
+    Unplugged,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub struct Group {
@@ -62,6 +70,9 @@ pub struct Group {
     pub icon: Option<PathBuf>,
     /// Leader first.
     pub pids: Vec<Pid>,
+    /// Confirmed action candidates, not attribution. Use Group::action.
+    pub targets: Vec<Target>,
+    pub manager: Manager,
     pub unit: Option<String>,
     pub user: String,
     pub cpu: f32,
@@ -86,15 +97,15 @@ pub struct Facts {
     pub korri: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
-#[serde(untagged)]
-pub enum Floor {
-    Frequency { cpu: u32, min_khz: u32 },
-    Utilization { tid: u32, util_min: u32 },
+pub struct Floor {
+    pub tid: u32,
+    pub util_min: u32,
 }
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Proc {
     pub pid: Pid,
     pub ppid: Pid,
+    pub start_time: u64,
     pub user: String,
     pub uid: u32,
     pub nice: i32,
@@ -112,13 +123,24 @@ pub enum DenialState {
     Unavailable,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnitTarget {
+    pub unit: String,
+    pub manager: Manager,
+    pub targets: Vec<Target>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Manager {
+    System,
+    User(u32),
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Action {
-    Close(GroupId),
-    ForceClose(GroupId),
-    EndGame(GroupId),
-    StopUnit(String),
-    Signal(Pid, Signal),
-    Nice(Pid, i32),
+    Close(Target),
+    ForceClose(Vec<Target>),
+    EndGame(UnitTarget),
+    StopUnit(UnitTarget),
+    Signal(Target, Signal),
+    Nice(Target, i32),
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Signal {
@@ -137,6 +159,8 @@ pub enum Outcome {
 pub enum ActionError {
     #[error("Target no longer available")]
     Gone,
+    #[error("Skipped changed or missing processes: {0:?}")]
+    Skipped(Vec<Pid>),
     #[error("Invalid action")]
     Invalid,
     #[error("{0}")]

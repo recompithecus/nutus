@@ -59,7 +59,7 @@ fn phone_tree() {
         "[Desktop Entry]\nName=Chromium\nExec=/bin/chromium %U",
         &[],
     );
-    let windows=serde_json::from_str(r#"{"windows":[{"pid":21172,"id":"1","app_id":"chromium","paused":true},{"pid":902991,"id":"8"}],"idle_inhibitors":[{"pid":826472,"why":"media"}],"game":{"window":"8","floors":[{"cpu":6,"min_khz":2400000}]}}"#).unwrap();
+    let windows=serde_json::from_str(r#"{"windows":[{"pid":21172,"id":"1","app_id":"chromium","paused":true},{"pid":902991,"id":"8"}],"idle_inhibitors":[{"pid":826472,"why":"media"}],"game":{"window":"8","floors":[{"tid":902991,"util_min":615}]}}"#).unwrap();
     let ps = [
         (903941, 903816, "Hades.exe"),
         (902991, 1, "sway"),
@@ -102,9 +102,9 @@ fn phone_tree() {
     let find = |name: &str| gs.iter().find(|g| g.name == name).unwrap();
     assert_eq!(
         find("Hades").facts.game_floor.unwrap(),
-        Floor::Frequency {
-            cpu: 6,
-            min_khz: 2400000
+        Floor {
+            tid: 902991,
+            util_min: 615
         }
     );
     assert_eq!(find("Hades").pids, [903941, 902991]);
@@ -186,28 +186,36 @@ fn actions_require_current_identity() {
     let pid = child.id();
     let mut source = ProcSource::new();
     source.sample().unwrap();
-    let info = source.cache.get_mut(&pid).unwrap();
-    let uid = info.uid;
-    info.uid = uid.wrapping_add(1);
+    let target = source
+        .sample()
+        .unwrap()
+        .procs
+        .iter()
+        .find(|p| p.pid == pid)
+        .unwrap()
+        .target();
+    let other = Target {
+        uid: target.uid.wrapping_add(1),
+        ..target
+    };
     assert_eq!(
-        source.run(Action::Signal(pid, Signal::Term)).unwrap(),
+        source.run(Action::Signal(other, Signal::Term)).unwrap(),
         Outcome::NeedsAuth
     );
-    let info = source.cache.get_mut(&pid).unwrap();
-    info.uid = uid;
-    info.start += 1;
+    let stale = Target {
+        start_time: target.start_time + 1,
+        ..target
+    };
+    assert!(
+        matches!(source.run(Action::Signal(stale,Signal::Term)),Err(ActionError::Skipped(ids)) if ids==[pid])
+    );
     assert!(matches!(
-        source.run(Action::Signal(pid, Signal::Term)),
-        Err(ActionError::Gone)
-    ));
-    source.cache.get_mut(&pid).unwrap().start -= 1;
-    assert!(matches!(
-        source.run(Action::Nice(pid, 20)),
+        source.run(Action::Nice(target, 20)),
         Err(ActionError::Invalid)
     ));
-    assert_eq!(source.run(Action::Nice(pid, 19)).unwrap(), Outcome::Done);
+    assert_eq!(source.run(Action::Nice(target, 19)).unwrap(), Outcome::Done);
     assert_eq!(
-        source.run(Action::Signal(pid, Signal::Term)).unwrap(),
+        source.run(Action::Signal(target, Signal::Term)).unwrap(),
         Outcome::Done
     );
     use std::os::unix::process::ExitStatusExt;

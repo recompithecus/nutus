@@ -26,7 +26,7 @@ fn parse(args: &[String]) -> Option<(Operation, Vec<Target>)> {
             let uid = parts.next()?.parse().ok()?;
             (parts.next().is_none() && (2..=i32::MAX as u32).contains(&pid)).then_some(Target {
                 pid,
-                start,
+                start_time: start,
                 uid,
             })
         })

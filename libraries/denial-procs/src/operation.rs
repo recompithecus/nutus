@@ -4,10 +4,10 @@ use std::{
     fs, io,
     os::fd::{AsRawFd, FromRawFd, OwnedFd},
 };
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Target {
     pub pid: u32,
-    pub start: u64,
+    pub start_time: u64,
     pub uid: u32,
 }
 #[derive(Clone, Copy, Debug)]
@@ -27,7 +27,7 @@ impl Operation {
     }
 }
 impl Target {
-    pub fn verify(self) -> io::Result<OwnedFd> {
+    pub(crate) fn verify(self) -> io::Result<OwnedFd> {
         if !(2..=i32::MAX as u32).contains(&self.pid) {
             return Err(io::ErrorKind::InvalidInput.into());
         }
@@ -47,12 +47,12 @@ impl Target {
             .lines()
             .find_map(|s| s.strip_prefix("Uid:"))
             .and_then(|s| s.split_ascii_whitespace().nth(1)?.parse::<u32>().ok());
-        if start != Some(self.start) || uid != Some(self.uid) {
+        if start != Some(self.start_time) || uid != Some(self.uid) {
             return Err(io::Error::new(io::ErrorKind::NotFound, "Process changed"));
         }
         Ok(fd)
     }
-    pub fn apply(self, op: Operation) -> io::Result<()> {
+    pub(crate) fn apply(self, op: Operation) -> io::Result<()> {
         op.validate()?;
         let fd = self.verify()?;
         // SAFETY: only positive validated PIDs and bounded values; null siginfo
@@ -69,10 +69,20 @@ impl Target {
                 ) as i32,
             }
         };
-        if result == 0 {
-            Ok(())
-        } else {
-            Err(io::Error::last_os_error())
+        let failure = (result != 0).then(io::Error::last_os_error);
+        if matches!(op, Operation::Nice(_)) {
+            self.verify()?;
         }
+        if let Some(e) = failure {
+            Err(e)
+        } else {
+            Ok(())
+        }
+    }
+}
+
+impl std::fmt::Display for Target {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.pid.fmt(f)
     }
 }

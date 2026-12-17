@@ -226,6 +226,7 @@ impl ProcSource {
                 info.refresh(&path, &p)
             }
             info.seen = self.tick;
+            p.start_time = start;
             p.uid = info.uid;
             p.user = self.users.get(&p.uid).cloned().unwrap_or_else(|| {
                 if p.uid == u32::MAX {
