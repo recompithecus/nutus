@@ -65,13 +65,39 @@ impl Tasks {
         if !self.m.lines.contains_key(&k) {
             return;
         }
+        // A detail that opens comes in; one that replaces another is there.
+        let fresh = self.detail.is_none();
         self.detail = Some(k);
         self.menu = None;
         self.command_all = false;
         self.process_all = false;
-        self.sheet.update(cx, |sheet, _| sheet.y = 0.);
+        let (look, still) = (&self.look, self.still());
+        self.sheet.update(cx, |layer, _| {
+            if fresh || layer.motion.leaving() {
+                layer.motion.open(look, still);
+            }
+        });
         self.detail_list.reset(0);
         cx.notify();
+    }
+    /// Sends the detail away: it slides out, then it is closed.
+    pub(super) fn close_detail(&mut self, cx: &mut Cx) {
+        if self.detail.is_none() {
+            return;
+        }
+        if self.look.reduced_motion() || self.still() {
+            self.detail = None;
+            return cx.notify();
+        }
+        let look = &self.look;
+        self.sheet.update(cx, |layer, cx| {
+            layer.motion.close(look, Instant::now());
+            cx.notify();
+        });
+    }
+    /// A window for a capture that holds still: every move is at its end.
+    pub(super) fn still(&self) -> bool {
+        self.preview.as_ref().is_some_and(|p| !p.plays())
     }
     pub(super) fn search(&mut self, w: &mut Window, cx: &mut Cx) {
         self.menu = None;
@@ -92,6 +118,14 @@ impl Tasks {
         self.refresh(true, cx);
     }
     pub(super) fn switch(&mut self, tab: Tab, w: &mut Window, cx: &mut Cx) {
+        // What shows now leaves as the other screen comes. A strip or a
+        // tiny window has no screens to move.
+        let moves = self.m.tab != tab
+            && self.p.shape == Shape::Full
+            && self.m.sample.is_some()
+            && !self.look.reduced_motion()
+            && !self.still();
+        let leaving = moves.then(|| self.screen());
         self.m.scope = None;
         self.menu = None;
         self.detail = None;
@@ -99,8 +133,10 @@ impl Tasks {
         if !self.columns().contains(&self.m.sort) {
             self.m.sort = Col::Cpu;
         }
-        self.arrival = self.look.tween(motion::IN);
         self.clear(w, cx);
+        if let Some(leaving) = leaving {
+            self.moves.turn = Some(moves::Turn::new(&self.look, tab, self.p.wide, leaving));
+        }
     }
     pub(super) fn columns(&self) -> [Col; 6] {
         if self.m.tab == Tab::Processes {
@@ -142,7 +178,13 @@ impl Tasks {
         self.reveal = None;
         self.menu = None;
         let Some(tx) = self.send.as_ref() else {
-            self.notice = Some(Notice::info("Preview only"));
+            // A playing scene shows what a close looks like; a still says
+            // that it does nothing.
+            if self.still() {
+                self.notice = Some(Notice::info("Preview only"));
+            } else {
+                self.m.closing.insert(r.key, Instant::now());
+            }
             return;
         };
         if !self
@@ -174,9 +216,13 @@ impl Tasks {
         if self.confirm.take().is_some()
             || self.menu.take().is_some()
             || self.reveal.take().is_some()
-            || self.detail.take().is_some()
-            || self.notice.take().is_some()
         {
+            return;
+        }
+        if self.detail.is_some() {
+            return self.close_detail(cx);
+        }
+        if self.notice.take().is_some() {
             return;
         }
         if self.keyboard > 0. {

@@ -29,24 +29,65 @@ impl Notice {
     }
 }
 
+/// A notice's chip fading in, and out again when its time is up.
+pub(super) struct Fade {
+    /// Which notice: when it came.
+    at: Instant,
+    shown: denial_look::Tween,
+    leaving: Option<denial_look::Tween>,
+}
+impl Fade {
+    fn opacity(&self, now: Instant) -> f32 {
+        let come = denial_look::ease_out_cubic(self.shown.progress(now));
+        let gone = self.leaving.map_or(0., |leaving| {
+            denial_look::ease_out_cubic(leaving.progress(now))
+        });
+        come * (1. - gone)
+    }
+    fn running(&self, now: Instant) -> bool {
+        self.shown.running(now) || self.leaving.is_some_and(|leaving| leaving.running(now))
+    }
+}
+
 impl Tasks {
-    /// Starts the clock of a notice that leaves by itself: `motion::NOTICE`
-    /// after it came. A newer notice has its own clock.
+    /// Starts the clock of a notice: it fades in over `CHIP_FADE`; one that
+    /// leaves by itself stays `motion::NOTICE`, fades out and goes. A
+    /// newer notice has its own clock.
     pub(super) fn time_notice(&mut self, cx: &mut Cx) {
         let stays = self.p.footer > 0.;
-        let Some(notice) = self.notice.as_mut().filter(|n| !n.timed) else {
+        let still = self.still();
+        let Some(notice) = self.notice.as_mut() else {
+            self.fade = None;
             return;
         };
-        notice.timed = true;
-        // A desk's error stays for Dismiss; a preview holds still for its shot.
-        if (stays && notice.error) || self.preview.is_some() {
+        if notice.timed {
             return;
         }
+        notice.timed = true;
         let at = notice.at;
+        self.fade = Some(Fade {
+            at,
+            shown: self.look.tween(if still { 0 } else { motion::CHIP_FADE }),
+            leaving: None,
+        });
+        // A desk's error stays for Dismiss; a still holds for its shot.
+        if (stays && notice.error) || still {
+            return;
+        }
+        let fade =
+            Duration::from_secs_f32(motion::CHIP_FADE as f32 * self.look.duration_scale / 1000.);
         cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(motion::NOTICE + motion::CHIP_FADE))
-                .await;
+            let wait = fade + Duration::from_millis(motion::NOTICE);
+            cx.background_executor().timer(wait).await;
+            // Only the layer over the page draws the fade.
+            let _ = this.update(cx, |v, cx| {
+                let look = &v.look;
+                if let Some(fade) = v.fade.as_mut().filter(|fade| fade.at == at) {
+                    fade.leaving = Some(look.tween(motion::CHIP_FADE));
+                    v.live.update(cx, |_, cx| cx.notify());
+                }
+            });
+            cx.background_executor().timer(fade).await;
             let _ = this.update(cx, |v, cx| {
                 if v.notice.as_ref().is_some_and(|n| n.at == at) {
                     v.notice = None;
@@ -56,14 +97,19 @@ impl Tasks {
         })
         .detach();
     }
+    pub(super) fn notice_moving(&self, now: Instant) -> bool {
+        self.fade.as_ref().is_some_and(|fade| fade.running(now))
+    }
     /// The notice where the shape puts it. Phone: a chip (denial-look-gpui
     /// `chip`: one short line, never the secondary colour; an error in the
     /// error colour with its glyph), centred, the gutter above the tab bar.
     /// Desk: a glass group across the footer.
-    pub(super) fn notice_layer(&self, cx: &mut Cx) -> Option<Div> {
+    pub(super) fn notice_layer(&self, now: Instant, cx: &mut Cx) -> Option<Div> {
         let notice = self.notice.as_ref()?;
         let p = &self.p;
         let error = solid(self.look.palette.error);
+        // Chips only fade (MOBILE_APP_MATERIALS.md, Motion).
+        let shown = self.fade.as_ref().map_or(1., |fade| fade.opacity(now));
         if p.footer > 0. {
             return Some(
                 ui::glass_group(&self.look)
@@ -72,6 +118,7 @@ impl Tasks {
                     .right(px(CONTENT_EDGE))
                     .bottom(px(INSET))
                     .h(px(p.footer - 2. * INSET))
+                    .opacity(shown)
                     .flex()
                     .items_center()
                     .gap(px(GAP))
@@ -122,6 +169,7 @@ impl Tasks {
                 .bottom(px(p.h - p.bars + INSET))
                 .flex()
                 .justify_center()
+                .opacity(shown)
                 .child(chip),
         )
     }
@@ -129,7 +177,10 @@ impl Tasks {
     /// modal sheet on the window's edge, the whole width (beside Settings'
     /// list on a desk), its dialog a gutter in from the sheet's sides; the
     /// consequence, who it runs as, and a named destructive verb.
-    pub(super) fn confirm_layer(&self, r: &Request, cx: &mut Cx) -> Button {
+    /// It rises from the edge as Messages' and Settings' sheets do: `DIM`,
+    /// decelerating, `BOTTOM_TRAVEL` up, while the screen dims.
+    pub(super) fn confirm_layer(&self, r: &Request, now: Instant, cx: &mut Cx) -> Button {
+        let rise = Moves::sheet(self.moves.confirm.as_ref(), now);
         let req = r.clone();
         let wide = self.p.wide;
         let title = match r.action {
@@ -190,7 +241,7 @@ impl Tasks {
         // What the sheet shows stays above the gesture zone, the keys
         // (`mobile::bottom_inset`) or a desk's footer.
         let under = (self.keyboard + KEYBOARD_GAP).max(self.p.zone).max(INSET);
-        ui::modal_layer(motion::DIM_ALPHA)
+        ui::modal_layer(motion::DIM_ALPHA * rise.opacity)
             .id("confirmation")
             .flex()
             .flex_col()
@@ -202,6 +253,9 @@ impl Tasks {
             }))
             .child(
                 ui::modal_sheet(&self.look)
+                    .relative()
+                    .top(px(rise.offset))
+                    .opacity(rise.opacity)
                     .cull_offscreen()
                     .replay_scroll(|_, _, _| false)
                     .id("dialog")

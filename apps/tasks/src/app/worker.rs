@@ -16,6 +16,7 @@ impl Tasks {
                         v.field.update(cx, |f, cx| f.restyle(&look, cx));
                         v.look = look;
                         // Read here, off the frame: the settings changed.
+                        v.liquid = moves::liquid_animations();
                         v.compositor_scale = denial_look::app_zoom(denial_look::Surface::Layer)
                             / denial_look::APP_ZOOM;
                         v.layout_key = None;
@@ -107,6 +108,18 @@ impl Tasks {
         })
         .detach();
     }
+    /// Takes a sample into the model, and says what moves with it: the row
+    /// of an app that has gone fades and closes up, and rows a new order
+    /// moved start from where they were.
+    pub(super) fn take(&mut self, s: Sample) {
+        let ghosts = self.leavers(&s);
+        let old = std::mem::take(&mut self.m.rows);
+        self.m.update(s);
+        self.moves.ghosts.extend(ghosts);
+        self.prune_leaving();
+        self.fills.borrow_mut().prune();
+        self.rebuilt(old, true);
+    }
     fn receive(&mut self, s: Sample) -> bool {
         // Ignore the timestamp itself. Even a constant value extends a spark
         // until the full history has settled.
@@ -135,7 +148,7 @@ impl Tasks {
                 .and_then(|k| self.m.history.get(k))
                 .is_some_and(history_changed);
         let previous = (!changed).then(|| self.m.targets.clone());
-        self.m.update(s);
+        self.take(s);
         if self
             .detail
             .as_ref()

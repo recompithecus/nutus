@@ -210,6 +210,9 @@ pub enum Row {
     Found(&'static str, usize),
     /// The row, its depth in the tree, and whether it is its parent's last child.
     Task(Key, usize, bool),
+    /// A row whose app has gone, while it still fades and closes up. The
+    /// view puts it in; a rebuild never does.
+    Gone(Key),
     More(usize, usize),
     Empty(&'static str),
     Skeleton,
