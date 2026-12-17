@@ -538,21 +538,23 @@ impl Tasks {
                     }),
             )
     }
-    /// One process of the group: a touch high, 14 text, its CPU quiet at the
-    /// end; a hairline over it from where its text starts.
+    /// One process of the group, busiest first by the list's measure: a
+    /// touch high, 14 text, its value of that measure quiet at the end; a
+    /// hairline over it from where its text starts.
     fn process_row(&self, l: &Line, at: usize, shown: usize, cx: &mut Cx) -> Div {
         let last = at + 1 == shown;
         let radius = self.panel_radius();
         let ground = div()
             .bg(self.panel_fill())
             .when(last, |d| d.rounded_b(radius));
-        let Some(p) = self
-            .m
-            .group(&l.key)
-            .and_then(|g| g.pids.get(at))
-            .and_then(|&pid| self.m.proc(pid))
-        else {
+        let measure = self.measure();
+        let Some(p) = self.m.members(&l.key, measure).get(at).copied() else {
             return ground.h(px(1.));
+        };
+        let value = match measure {
+            Col::Memory => gb(p.rss),
+            Col::Gpu => percent(p.gpu),
+            _ => percent(Some(p.cpu)),
         };
         let pid = p.pid;
         ground.when(at > 0, |d| d.child(self.hairline(PAD))).child(
@@ -566,7 +568,7 @@ impl Tasks {
             .rounded(px(0.))
             .when(last, |d| d.rounded_b(radius))
             .child(self.text(p.name.clone(), 14.).flex_1().min_w_0().truncate())
-            .child(self.label(percent(Some(p.cpu)), 13.).flex_none()),
+            .child(self.label(value, 13.).flex_none()),
         )
     }
     /// The leader's command line: three lines until "Show all", in the
