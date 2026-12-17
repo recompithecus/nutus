@@ -1,0 +1,28 @@
+[package]
+name = "markup"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "denial-markup"
+path = "src/main.rs"
+
+[dependencies]
+denial-look = { path = "../../libraries/denial-look" }
+denial-look-gpui = { path = "../../libraries/denial-look-gpui" }
+# Finds the font the text marks are drawn in, as GPUI's own text system does.
+fontdb = "0.23"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1_smol = "1"
+# Draws the marks into the saved image at its own pixel size.
+tiny-skia = "0.12"
+ttf-parser = "0.25"
+# The local denialwm/gpui checkout, as Messages builds against; see
+# apps/messages/Cargo.toml for what it carries beyond upstream GPUI.
+gpui = { path = "../../../gpui/crates/gpui" }
+gpui_platform = { path = "../../../gpui/crates/gpui_platform", features = ["wayland"] }
