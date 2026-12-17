@@ -312,3 +312,33 @@ fn own_row_says_this_app_and_never_force_closes() {
     m.update(s);
     assert!(!m.force_due(&key, m.sample.as_ref().unwrap().at));
 }
+#[test]
+fn detail_processes_rank_by_the_measure() {
+    let mut s = sample();
+    let g = s
+        .groups
+        .iter()
+        .find(|g| g.name == "Forgerie")
+        .unwrap()
+        .clone();
+    let key = Key::Group(g.id.clone());
+    // The leader comes first in Group::pids but is not the busiest.
+    for (i, p) in s
+        .procs
+        .iter_mut()
+        .filter(|p| g.pids.contains(&p.pid))
+        .enumerate()
+    {
+        p.cpu = if i == 3 { 0.5 } else { 0.01 };
+        p.rss = if i == 5 { 9_000_000_000 } else { 1_000 };
+        p.gpu = (i == 7).then_some(0.3);
+    }
+    let mut m = Model::new(1000);
+    m.update(s);
+    let first = |c| m.members(&key, c)[0].pid;
+    assert_eq!(first(Col::Cpu), g.pids[3]);
+    assert_eq!(first(Col::Memory), g.pids[5]);
+    assert_eq!(first(Col::Gpu), g.pids[7]);
+    assert_eq!(first(Col::Battery), g.pids[3]);
+    assert_eq!(m.members(&key, Col::Cpu).len(), g.pids.len());
+}
