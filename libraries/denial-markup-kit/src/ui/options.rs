@@ -57,7 +57,7 @@ pub struct OptItem {
 
 impl OptItem {
     fn new(opt: Opt, on: bool) -> Self {
-        Self { opt, on, wide: matches!(opt, Opt::Mode(_) | Opt::Aspect(_) | Opt::Reset) }
+        Self { opt, on, wide: matches!(opt, Opt::Mode(_) | Opt::Aspect(_) | Opt::Reset | Opt::Shows) }
     }
 
     pub fn label(&self, v: &Values) -> String {
@@ -140,12 +140,23 @@ pub fn fit(v: &Values, aspect: Aspect, full: bool, cap: usize, row: bool) -> (Ve
     if cost(&list) > cap && full {
         list = items(v, aspect, false, false);
     }
+    // Beside Shows the trash leaves first, to a row of the Shows popover;
+    // then the three widths become one button.
+    let shows = list.iter().any(|item| item.opt == Opt::Shows);
+    let mut trash_hidden = false;
+    if shows && cost(&list) > cap {
+        list.retain(|item| item.opt != Opt::Trash);
+        trash_hidden = true;
+    }
     if cost(&list) > cap {
         list = items(v, aspect, false, true);
+        if trash_hidden {
+            list.retain(|item| item.opt != Opt::Trash);
+        }
     }
-    let trash_hidden = cost(&list) > cap && list.iter().any(|item| item.opt == Opt::Trash);
-    if trash_hidden {
+    if cost(&list) > cap && list.iter().any(|item| item.opt == Opt::Trash) {
         list.retain(|item| item.opt != Opt::Trash);
+        trash_hidden = true;
     }
     (list, trash_hidden)
 }
@@ -200,7 +211,7 @@ pub fn content(look: &Look, item: &OptItem, v: &Values, named: bool) -> AnyEleme
         Opt::Aspect(Aspect::Square) => labelled(Glyph::Square, "Square"),
         Opt::Reset => labelled(Glyph::Shared(Icon::Retry), "Reset"),
         Opt::Trash => ic(Glyph::Shared(Icon::Delete), 24.0),
-        Opt::Shows => ic(if v.shows == Some(Shows::Part) { Glyph::ShowsPart } else { Glyph::ShowsWhole }, 24.0),
+        Opt::Shows => labelled(if v.shows == Some(Shows::Part) { Glyph::ShowsPart } else { Glyph::ShowsWhole }, "Shows"),
     }
 }
 
@@ -235,6 +246,21 @@ mod tests {
         assert!(!hidden && list.last().unwrap().opt == Opt::Trash);
         let (list, hidden) = fit(&arrow, Aspect::Free, false, 2, true);
         assert!(hidden && !list.iter().any(|i| i.opt == Opt::Trash));
+    }
+
+    #[test]
+    fn beside_shows_the_trash_leaves_first_then_the_widths_fold() {
+        let arrow = Values { shows: Some(Shows::Whole), ..values(Tool::Arrow, true) };
+        let opts = |cap: usize| {
+            let (list, hidden) = fit(&arrow, Aspect::Free, true, cap, true);
+            (list.iter().map(|i| i.opt).collect::<Vec<_>>(), hidden)
+        };
+        // Colour, three widths, Shows (1.4 cells) and the trash: 6.4 cells.
+        assert_eq!(opts(10), (vec![Opt::Colour, Opt::Width(0), Opt::Width(1), Opt::Width(2), Opt::Shows, Opt::Trash], false));
+        assert_eq!(opts(6), (vec![Opt::Colour, Opt::Width(0), Opt::Width(1), Opt::Width(2), Opt::Shows], true));
+        assert_eq!(opts(5), (vec![Opt::Colour, Opt::WidthCycle, Opt::Shows], true));
+        // A mark of a screenshot has no Shows.
+        assert!(!fit(&values(Tool::Arrow, true), Aspect::Free, true, 10, true).0.iter().any(|i| i.opt == Opt::Shows));
     }
 
     #[test]

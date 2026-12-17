@@ -200,7 +200,7 @@ impl<H: Host> Editor<H> {
         let own = H::item_look(self, item);
         let on = own.map_or_else(|| self.is_on(item), |(_, on, _)| on);
         let enabled = own.map_or_else(|| self.enabled(item), |(_, _, enabled)| enabled);
-        let ink = solid(if on || matches!(item, Item::Tool) { look.palette.foreground } else { look.palette.secondary });
+        let ink = solid(if on || matches!(item, Item::Tool | Item::Play) { look.palette.foreground } else { look.palette.secondary });
         let pressed = color(look.palette.foreground, PRESSED_FILL);
         let hover = color(look.palette.foreground, HOVER_FILL);
         let content: AnyElement = match item {
@@ -343,13 +343,20 @@ impl<H: Host> Editor<H> {
 
     /// The options group's items, fitted to its slots: cells `pad` from the
     /// group's edge, a labelled one wider in a row.
+    /// The options the group shows, and whether the trash had to leave it.
+    pub fn options_fit(&self, group: &Group) -> (Vec<OptItem>, bool) {
+        let (pad, btn) = (self.k.pad(), self.k.btn);
+        let row = group.axis == Axis::Row;
+        let per_col = (((group.rect.h - 2.0 * pad) / btn).floor() as usize).max(1);
+        let cap = if row { ((group.rect.w - 2.0 * pad) / btn).floor() as usize } else { group.cols.max(1) * per_col };
+        options::fit(&self.values(), self.styles.aspect, group.slots == self.k.opt_full, cap, row)
+    }
+
     fn options_group(&self, group: &Group, r: Rect, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let v = self.values();
         let (pad, btn) = (self.k.pad(), self.k.btn);
         let row = group.axis == Axis::Row;
         let per_col = (((r.h - 2.0 * pad) / btn).floor() as usize).max(1);
-        let cap = if row { ((r.w - 2.0 * pad) / btn).floor() as usize } else { group.cols.max(1) * per_col };
-        let (list, _) = options::fit(&v, self.styles.aspect, group.slots == self.k.opt_full, cap, row);
+        let (list, _) = self.options_fit(group);
         let mut x = r.x + pad;
         let mut out = Vec::new();
         for (index, item) in list.iter().enumerate() {
