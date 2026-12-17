@@ -39,7 +39,7 @@ pub(crate) struct Game {
     pub window: Option<Value>,
     pub floors: Vec<Floor>,
 }
-fn request(method: &str, params: Value) -> Option<Value> {
+fn request() -> Option<Value> {
     let path = env::var_os("DENIAL_SOCKET")
         .map(PathBuf::from)
         .or_else(|| {
@@ -54,16 +54,16 @@ fn request(method: &str, params: Value) -> Option<Value> {
     {
         return None;
     }
-    exchange(UnixStream::connect(path).ok()?, method, params)
+    exchange(UnixStream::connect(path).ok()?)
 }
-fn exchange(mut stream: UnixStream, method: &str, params: Value) -> Option<Value> {
-    let timeout = Some(Duration::from_millis(200));
+fn exchange(mut stream: UnixStream) -> Option<Value> {
+    let timeout = Some(Duration::from_millis(850));
     stream.set_read_timeout(timeout).ok()?;
     stream.set_write_timeout(timeout).ok()?;
     writeln!(
         stream,
         "{}",
-        json!({"version":1,"id":1,"method":method,"params":params})
+        json!({"version":1,"id":1,"method":"windows.get","params":{}})
     )
     .ok()?;
     let mut line = String::new();
@@ -77,7 +77,7 @@ fn exchange(mut stream: UnixStream, method: &str, params: Value) -> Option<Value
     Some(response.get_mut("result")?.take())
 }
 pub(crate) fn read() -> Option<Windows> {
-    serde_json::from_value(request("windows.get", json!({}))?).ok()
+    serde_json::from_value(request()?).ok()
 }
 #[test]
 fn control_round_trip() {
@@ -90,6 +90,8 @@ fn control_round_trip() {
             envelope,
             json!({"version":1,"id":1,"method":"windows.get","params":{}})
         );
+        // Allow the full portal timeout and scheduler response.
+        std::thread::sleep(Duration::from_millis(350));
         let result = json!({"windows":[{"id":"8","pid":902991}],"game":{"window":"8","pid":902991,"floors":[{"tid":902991,"util_min":615}]}});
         writeln!(
             server,
@@ -98,8 +100,7 @@ fn control_round_trip() {
         )
         .unwrap();
     });
-    let reply: Windows =
-        serde_json::from_value(exchange(client, "windows.get", json!({})).unwrap()).unwrap();
+    let reply: Windows = serde_json::from_value(exchange(client).unwrap()).unwrap();
     peer.join().unwrap();
     assert_eq!(
         reply.game.unwrap().floors,
@@ -108,4 +109,20 @@ fn control_round_trip() {
             util_min: 615
         }]
     );
+}
+
+#[test]
+fn floors_are_thread_clamps() {
+    for bad in [
+        json!({"cpu":6,"min_khz":2400000}),
+        json!({"tid":902991,"util_min":1025}),
+    ] {
+        assert!(serde_json::from_value::<Floor>(bad).is_err());
+    }
+}
+pub(crate) fn util_min<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    match u32::deserialize(d)? {
+        v @ 0..=1024 => Ok(v),
+        _ => Err(serde::de::Error::custom("invalid thread utilization floor")),
+    }
 }

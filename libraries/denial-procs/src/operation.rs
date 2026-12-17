@@ -70,6 +70,8 @@ impl Target {
             }
         };
         let failure = (result != 0).then(io::Error::last_os_error);
+        // Recheck immediately. PID reuse inside setpriority itself cannot be
+        // undone, but the post-check prevents reporting it as success.
         if matches!(op, Operation::Nice(_)) {
             self.verify()?;
         }
