@@ -209,7 +209,9 @@ fn nothing_unreachable() {
         (1100., 600., phone()),
     ] {
         let p = plan(w, h, opts);
-        let more = p.more().collect::<Vec<_>>();
+        // The tree's switch shows with the tree and nowhere else.
+        assert!(!p.more(false).any(|cmd| cmd == Tree), "Tree at {w}×{h}");
+        let more = p.more(true).collect::<Vec<_>>();
         for cmd in [Tree, Command::Tune, Sort] {
             assert!(more.contains(&cmd), "{cmd:?} unavailable at {w}×{h}");
         }
