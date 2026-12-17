@@ -101,6 +101,9 @@ pub struct Editor {
     pub(super) view_tween: Option<Tween>,
     /// The view rests at the fit: a resize fits again.
     pub(super) fitted: bool,
+    /// Fingers on the screen pan or pinch the view: it goes where they put
+    /// it, not held inside the canvas, and settles when they lift.
+    pub(super) fingers: bool,
     pub(super) tool: Tool,
     pub(super) styles: Styles,
     pub(super) sel: Option<u64>,
@@ -213,6 +216,7 @@ impl Editor {
             view_from: View::default(),
             view_tween: None,
             fitted: true,
+            fingers: false,
             tool: Tool::Pen,
             styles: Styles::default(),
             sel: None,
@@ -472,25 +476,31 @@ impl Editor {
         s.clamp(min, max.max(min))
     }
 
-    /// A user's pan or zoom: held inside the canvas, no longer fitted.
+    /// A user's pan or zoom, no longer fitted: held inside the canvas, or,
+    /// while fingers on the screen move it, where they put it, so the image
+    /// point under them stays there even at the fit.
     pub fn set_view(&mut self, v: View, chip: bool) {
         self.stop_view_motion();
         let before = self.view.s;
-        self.view = self.clamp(v);
+        self.view = if self.fingers { v } else { self.clamp(v) };
         self.fitted = false;
         if chip || (before - self.view.s).abs() > 1e-6 {
             self.zoom_chip();
         }
     }
 
-    /// After a pinch or pan: back to the fit when zoomed out past it.
+    /// After a pinch or pan: back to the fit when zoomed out past it, else
+    /// back inside the canvas, from where the fingers left it.
     pub fn settle_view(&mut self) {
         let fit = self.fit();
         if self.view.s < fit.s * 1.001 {
             self.animate_view(fit, 240);
             self.fitted = true;
         } else {
-            self.view = self.clamp(self.view);
+            let held = self.clamp(self.view);
+            if held != self.view {
+                self.animate_view(held, 240);
+            }
         }
     }
 
