@@ -49,7 +49,7 @@ const ROWS:&[Row]=&[
 ("Denial",System,1980,2,1000,"deniald","",2.1,274,8),
 ("systemd",System,1,1,0,"systemd","",0.2,21,0),
 ("NetworkManager",System,1075,1,0,"NetworkManager","NetworkManager.service",0.2,31,0),
-("Droidloom",System,824638,80,0,"init","droidloom.service",0.3,3200,0),
+("Android system",Android,824638,80,0,"init","",0.3,3200,0),
 ("Kernel threads",System,2,412,0,"kthreadd","",0.1,0,0)];
 impl Source for FakeSource {
     fn sample(&mut self) -> Result<Sample, SourceError> {
@@ -125,8 +125,9 @@ impl Source for FakeSource {
                     gpu: (gpu > 0).then_some(gpu as f32 * share / 100.),
                 });
             }
+            let system = name == "Android system";
             groups.push(Group {
-                id: name.into(),
+                id: if system { ANDROID_SYSTEM } else { name }.into(),
                 shared: false,
                 share_key: Target {
                     pid: leader,
@@ -135,13 +136,14 @@ impl Source for FakeSource {
                 },
                 kind,
                 name: name.into(),
-                app_id: matches!(kind, Android | App).then(|| comm.into()),
+                app_id: (matches!(kind, Android | App) && !system).then(|| comm.into()),
                 icon: None,
-                window: matches!(kind, App | Game).then(|| OpenWindow {
+                // The mock-up's open apps: every app but Android's own.
+                window: (matches!(kind, App | Game | Android) && !system).then(|| OpenWindow {
                     id: leader.to_string(),
                     title: Some(name.into()),
                 }),
-                targets: if matches!(kind, App | Android | Game)
+                targets: if (matches!(kind, App | Android | Game) && !system)
                     || matches!(name, "Syncthing" | "PipeWire" | "NetworkManager")
                 {
                     pids.iter()

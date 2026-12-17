@@ -23,6 +23,19 @@ kernel's process name is cut to 15 bytes, so it comes last and loses a
 wrapper's dot and cut suffix. `Group::window` is the Denial window the row
 stands for, with its title; rows without one are not open.
 
+Droidloom shows Android windows from its `droidloom-wayland` bridge, with
+the package as app_id. Such a window becomes the row of that package, so an
+open Android app has `Group::window`. A package that neither the launcher
+lists nor Denial shows a window for, and the container's own daemons, form
+one `ANDROID_SYSTEM` group ("Android system") without action targets.
+
+Android rows have no GPU reading (`None`, not 0). Apps run as their own uids
+(10000 and up) in the host's user namespace, and Zygote's children, such as
+`system_server`, are not dumpable. Linux lets only root or the owning uid
+read `/proc/PID/fd` and `fdinfo`, so the session user cannot see their DRM
+engine time. Root can: on asama `system_server` shows msm engine time. Giving
+them a value needs a privileged reader, which this crate does not run.
+
 Capture `group.action(force)` or `proc.target()` when constructing the confirmation.
 Do not reconstruct it from a later sample. `Group::pids` is for display only.
 Use `action.needs_auth(uid)` for the warning. `Close` sends SIGTERM to the

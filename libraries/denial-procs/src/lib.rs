@@ -12,6 +12,9 @@ pub use operation::Target;
 pub use totals::{Totals, Usage, totals};
 pub type Pid = u32;
 pub type GroupId = String;
+/// The one group of Android's own processes and of packages that neither
+/// the launcher lists nor Denial shows a window for. It has no action targets.
+pub const ANDROID_SYSTEM: &str = "android:system";
 pub type SourceError = std::io::Error;
 pub trait Source: Send + 'static {
     fn sample(&mut self) -> Result<Sample, SourceError>;
@@ -191,6 +194,8 @@ mod system;
 mod windows;
 pub use linux::ProcSource;
 mod actions;
+#[cfg(test)]
+mod android_tests;
 #[cfg(test)]
 mod fixture;
 mod operation;

@@ -112,16 +112,23 @@ fn android_packages_are_not_window_children() {
         process(826472, 824969, 10119, "com.microsoft.teams"),
     ];
     let w = serde_json::from_str(r#"{"windows":[{"pid":824638,"id":"1"}]}"#).unwrap();
+    let mut catalog = desktop::Catalog::default();
+    catalog.insert(
+        "droidloom-com.microsoft.teams",
+        "[Desktop Entry]\nName=Teams",
+        &[],
+    );
     let gs = groups::collect(
         &ps,
         |_| "/system.slice/droidloom.service",
         &w,
-        &Default::default(),
+        &catalog,
         false,
     );
-    let g = gs.iter().find(|g| g.kind == Kind::Android).unwrap();
-    assert_eq!(g.name, "com.microsoft.teams");
+    let g = gs.iter().find(|g| g.name == "Teams").unwrap();
     assert_eq!(g.targets, [ps[2].target()]);
+    let system = gs.iter().find(|g| g.name == "Android system").unwrap();
+    assert!(system.action(true).is_none());
 }
 #[test]
 fn service_carries_manager_and_all_owners() {

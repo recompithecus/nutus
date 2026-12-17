@@ -1,5 +1,5 @@
 use super::{
-    Group, Kind, Pid, Proc,
+    ANDROID_SYSTEM, Group, Kind, Pid, Proc,
     desktop::Catalog,
     names,
     windows::{Window, Windows},
@@ -99,15 +99,23 @@ impl<'a> Index<'a> {
                         .any(|a| a.name == "main" || a.name.starts_with("zygote")))
         }) || path.contains("droidloom") && p.uid >= 10000
         {
+            // A package is an app when the launcher lists it or it has a
+            // window. Every other process of the container is Android's own.
             if let Some(id) = self
                 .ancestors(p)
                 .take_while(|a| a.uid == p.uid)
                 .filter_map(package)
                 .last()
+                && (self.catalog.get(id).is_some()
+                    || self
+                        .windows
+                        .windows
+                        .iter()
+                        .any(|w| w.app_id.as_deref() == Some(id)))
             {
                 return format!("android:{}:{id}", p.uid);
             }
-            return "droidloom".into();
+            return ANDROID_SYSTEM.into();
         }
         if service.starts_with("korri-") || service == "korrid.service" {
             return "korri".into();
@@ -143,7 +151,11 @@ impl<'a> Index<'a> {
         path: impl Fn(Pid) -> &'a str + Copy,
         window: Option<&Window>,
     ) -> Group {
-        let key = id.split(':').next().unwrap();
+        let key = if id == ANDROID_SYSTEM {
+            "androidsys"
+        } else {
+            id.split(':').next().unwrap()
+        };
         let leader = match key {
             "window" | "desktop" => ps.iter().position(|p| id.ends_with(&format!(":{}", p.pid))),
             "game" => ps.iter().position(|p| session(path(p.pid)).is_some()),
@@ -170,7 +182,7 @@ impl<'a> Index<'a> {
             ),
             "window" | "desktop" => (Kind::App, names::app(entry, p, window, service)),
             "denial" => (Kind::System, "Denial".into()),
-            "droidloom" => (Kind::System, "Droidloom".into()),
+            "androidsys" => (Kind::Android, "Android system".into()),
             "kernel" => (Kind::System, "Kernel threads".into()),
             "korri" => (Kind::Background, "Korri".into()),
             "unit" if window.is_some() => (Kind::App, names::app(entry, p, window, service)),
@@ -344,17 +356,17 @@ pub(crate) fn collect<'a>(
         games: ps.iter().filter_map(|p| session(path(p.pid))).collect(),
     };
     let mut buckets = HashMap::<String, Vec<&Proc>>::new();
+    let mut owner = HashMap::new();
     for p in ps {
-        buckets.entry(idx.key(p, path(p.pid))).or_default().push(p)
+        let key = idx.key(p, path(p.pid));
+        owner.insert(p.pid, key.clone());
+        buckets.entry(key).or_default().push(p)
     }
+    let mut attached = attach(&windows.windows, &owner, path);
     let mut groups = vec![];
     for (id, ps) in buckets {
-        let mut windows = windows
-            .windows
-            .iter()
-            .filter(|w| w.pid.is_some_and(|pid| ps.iter().any(|p| p.pid == pid)))
-            .peekable();
-        if windows.peek().is_none() {
+        let windows = attached.remove(&id).unwrap_or_default();
+        if windows.is_empty() {
             groups.push(idx.group(&id, ps, path, None));
             continue;
         }
@@ -370,4 +382,32 @@ pub(crate) fn collect<'a>(
     }
     groups.sort_unstable_by(|a, b| (a.pids[0], &a.id).cmp(&(b.pids[0], &b.id)));
     groups
+}
+/// Which bucket each window belongs to: its process's, except that
+/// Droidloom shows every Android window from its own bridge process. Such a
+/// window's app_id names the package whose row it is (contract §7).
+fn attach<'w, 'a>(
+    windows: &'w [Window],
+    owner: &HashMap<Pid, String>,
+    path: impl Fn(Pid) -> &'a str,
+) -> HashMap<String, Vec<&'w Window>> {
+    let packages: HashMap<&str, &str> = owner
+        .values()
+        .filter_map(|k| Some((k.strip_prefix("android:")?.split_once(':')?.1, k.as_str())))
+        .collect();
+    let mut out = HashMap::<String, Vec<&Window>>::new();
+    for w in windows {
+        let Some((pid, bucket)) = w.pid.and_then(|pid| Some((pid, owner.get(&pid)?))) else {
+            continue;
+        };
+        let package = w
+            .app_id
+            .as_deref()
+            .filter(|_| path(pid).contains("droidloom"))
+            .and_then(|id| packages.get(id).copied());
+        out.entry(package.unwrap_or(bucket).to_owned())
+            .or_default()
+            .push(w);
+    }
+    out
 }
