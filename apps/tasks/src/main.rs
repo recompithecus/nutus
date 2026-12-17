@@ -1,3 +1,6 @@
+mod app;
 mod model;
 mod plan;
-fn main() {}
+fn main() {
+    app::run()
+}
