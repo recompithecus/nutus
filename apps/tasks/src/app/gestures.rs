@@ -1,7 +1,6 @@
 use super::*;
 use gpui::{TouchDragEvent, TouchPhase, canvas};
-const REVEAL: f32 = 0.35;
-const COMMIT: f32 = 0.70;
+
 pub(super) struct Drag {
     key: Key,
     at: Instant,
@@ -12,7 +11,7 @@ pub(super) struct Drag {
 impl Tasks {
     pub(super) fn swipe(&self, i: usize, row: Button, k: &Key, force: bool, cx: &mut Cx) -> Div {
         let offset = if self.reveal.as_ref() == Some(k) {
-            (self.p.content_w * REVEAL).max(130.)
+            self.reveal_distance()
         } else {
             self.drag
                 .as_ref()
@@ -20,27 +19,43 @@ impl Tasks {
                 .map_or(0., |d| d.x)
         };
         let key = k.clone();
+        let available = self.m.group(k).is_none_or(|g| {
+            !g.targets.is_empty()
+                && (g.unit.is_some() || matches!(g.kind, Kind::App | Kind::Android))
+        });
         let mut outer = div().relative().overflow_hidden();
         if offset > 0. || force {
             outer = outer.child(
-                self.button(("close", i), cx, move |v, _, _| v.ask(key.clone(), force))
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
-                    .right_0()
-                    .w(px(if force { 128. } else { 116. }))
-                    .bg(solid(palette::DESTRUCTIVE))
-                    .text_color(solid(denial_look::on(palette::DESTRUCTIVE)))
-                    .child(if force { "Force close" } else { "Close" }),
+                self.button(("close", i), cx, move |v, _, cx| {
+                    if available {
+                        v.ask(key.clone(), force)
+                    } else {
+                        v.open(key.clone(), cx)
+                    }
+                })
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .right_0()
+                .w(px(if force { 128. } else { 116. }))
+                .bg(solid(palette::DESTRUCTIVE))
+                .text_color(solid(denial_look::on(palette::DESTRUCTIVE)))
+                .child(if !available {
+                    "Details"
+                } else if force {
+                    "Force close"
+                } else {
+                    "Close"
+                }),
             );
         }
         let row = row.left(px(-offset)).when(force, |d| {
             d.w(px((self.p.content_w - 128.).max(64.)))
                 .overflow_hidden()
         });
-        outer.child(row).when(!self.p.mouse && !force, |d| {
-            d.child(self.sensor(Some(k.clone()), cx))
-        })
+        outer
+            .child(row)
+            .when(!force, |d| d.child(self.sensor(Some(k.clone()), cx)))
     }
     // After claiming a touch its row may scroll out of the virtual list. Keep
     // tracking from the root, independent of where the start hitbox is now.
@@ -77,7 +92,7 @@ impl Tasks {
                         if let Some(k) = &key {
                             if event.phase == TouchPhase::Started {
                                 let start = f32::from(event.start_position.x);
-                                let guard = EDGE_LP / 1.125;
+                                let guard = v.m.settings.edge as f32 / w.zoom();
                                 v.m.touched = Some(Instant::now());
                                 if start < guard || start > v.p.w - guard || v.reveal.is_some() {
                                     return;
@@ -89,14 +104,19 @@ impl Tasks {
                             if event.phase == TouchPhase::Started {
                                 w.prevent_default();
                             }
-                            v.sheet_y = y.max(0.);
-                            if matches!(event.phase, TouchPhase::Ended | TouchPhase::Cancelled) {
-                                if event.phase == TouchPhase::Ended && y > v.p.h * 0.85 / 4. {
-                                    v.detail = None;
-                                }
-                                v.sheet_y = 0.;
+                            let end =
+                                matches!(event.phase, TouchPhase::Ended | TouchPhase::Cancelled);
+                            if event.phase == TouchPhase::Ended && y > v.p.h * 0.85 / 4. {
+                                v.detail = None;
+                                cx.notify();
                             }
-                            cx.notify();
+                            let y = if end { 0. } else { y.max(0.) };
+                            v.sheet.update(cx, |s, cx| {
+                                if s.y != y {
+                                    s.y = y;
+                                    cx.notify();
+                                }
+                            });
                         }
                     });
                 });
@@ -131,28 +151,38 @@ impl Tasks {
         })
         .detach();
     }
+    fn reveal_distance(&self) -> f32 {
+        (self.p.content_w * self.m.settings.reveal())
+            .max(122.)
+            .min(self.p.content_w)
+    }
     fn update_drag(&mut self, x: f32, y: f32, phase: TouchPhase, cx: &mut Cx) {
+        let reveal = self.reveal_distance();
         let Some(d) = &mut self.drag else { return };
         let width = self.p.content_w;
         let k = d.key.clone();
+        let ordinary = self.m.group(&k).is_some_and(|g| {
+            matches!(g.kind, Kind::App | Kind::Android)
+                && !g.facts.korri
+                && g.unit.is_none()
+                && !g.targets.is_empty()
+        });
+        let previous = (d.x, d.y);
         let swipe = x > y.abs() && matches!(k, Key::Group(_));
         d.moved |= x.abs().max(y.abs()) > 6.;
         if swipe {
-            d.x = x.min(width);
+            d.x = x.min(if ordinary { width } else { reveal });
         } else if d.moved {
             self.list.scroll_by(px(d.y - y));
             d.x = 0.;
         }
         d.y = y;
+        let changed = d.x != previous.0 || (d.moved && d.y != previous.1);
         if matches!(phase, TouchPhase::Ended | TouchPhase::Cancelled) {
             self.drag = None;
             self.m.touched = Some(Instant::now());
-            if phase == TouchPhase::Ended && swipe && x >= REVEAL * width {
-                let ordinary = self
-                    .m
-                    .group(&k)
-                    .is_some_and(|g| matches!(g.kind, Kind::App | Kind::Android) && !g.facts.korri);
-                if ordinary && x >= COMMIT * width {
+            if phase == TouchPhase::Ended && swipe && x >= self.m.settings.reveal() * width {
+                if ordinary && x >= self.m.settings.commit() * width {
                     if self.m.needs_auth(&k) {
                         self.ask(k, false);
                     } else if let Some(r) = self.request(&k, false) {
@@ -162,6 +192,8 @@ impl Tasks {
                     self.reveal = Some(k);
                 }
             }
+        } else if !changed {
+            return;
         }
         cx.notify();
     }
