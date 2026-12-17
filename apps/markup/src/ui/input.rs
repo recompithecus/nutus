@@ -193,7 +193,12 @@ impl Editor {
                 }
             }
             Kind::Move { m0, origin, .. } => self.lifted = Some(m0.moved([pi[0] - origin[0], pi[1] - origin[1]])),
-            Kind::Resize { m0, handle, .. } => self.lifted = Some(marks::reshape(m0, *handle, pi, constrain)),
+            Kind::Resize { m0, handle, .. } => {
+                // The handle shows off its point: the finger holds the handle.
+                let [dx, dy] = marks::handle_offset(m0, *handle);
+                let at = [pi[0] - dx / self.view.s, pi[1] - dy / self.view.s];
+                self.lifted = Some(marks::reshape(m0, *handle, at, constrain));
+            }
             Kind::Crop { grab, r0, origin } => {
                 let delta = [pi[0] - origin[0], pi[1] - origin[1]];
                 self.drag_crop(*grab, *r0, pi, delta, modifiers.shift);
@@ -368,8 +373,9 @@ impl Editor {
         marks::handles(mark, self.doc.width as f32, glyphs.as_ref())
             .into_iter()
             .map(|(handle, at)| {
-                let at = self.view.to_u(at);
-                (handle, (at[0] - p[0]).abs().max((at[1] - p[1]).abs()))
+                let [x, y] = self.view.to_u(at);
+                let [dx, dy] = marks::handle_offset(mark, handle);
+                (handle, (x + dx - p[0]).abs().max((y + dy - p[1]).abs()))
             })
             .filter(|(_, d)| *d <= hit / 2.0)
             .min_by(|a, b| a.1.total_cmp(&b.1))
