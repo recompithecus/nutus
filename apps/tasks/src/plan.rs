@@ -13,7 +13,7 @@ const STRIP_WIDTH: f32 = 600.;
 const TINY: f32 = 240.;
 const BAND: f32 = 160.;
 const RESULT: f32 = 280.;
-pub const EDGE_LP: f32 = 32.;
+pub const PREVIEW_SCALE: f32 = 1.25;
 pub const PAD: f32 = 12.;
 pub const GAP: f32 = 12.;
 const NAME: f32 = 200.;
@@ -79,7 +79,7 @@ pub enum Measure {
     Headers,
     More,
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tune<'a> {
     pub desk: bool,
     pub mouse: bool,
@@ -91,6 +91,8 @@ pub struct Tune<'a> {
     pub hidden: &'a [Col],
     pub table_min: f32,
     pub inline_min: f32,
+    pub pointer: f32,
+    pub touch: f32,
     pub contract_gap: bool,
 }
 impl Default for Tune<'_> {
@@ -106,6 +108,8 @@ impl Default for Tune<'_> {
             hidden: &[],
             table_min: 720.,
             inline_min: 1100.,
+            pointer: 30.,
+            touch: 60.,
             contract_gap: false,
         }
     }
@@ -135,10 +139,53 @@ pub struct Plan {
     pub measure: Measure,
     pub grid: Option<(usize, usize)>,
     pub strip: Option<(f32, usize)>,
-    pub apps: Vec<Col>,
-    pub procs: Vec<Col>,
+    pub apps: std::rc::Rc<[Col]>,
+    pub procs: std::rc::Rc<[Col]>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Command {
+    Apps,
+    Processes,
+    Graphs,
+    Filter,
+    CloseTop,
+    Columns,
+    Sort,
+    Idle,
+    Tree,
+    Keys,
+    Tune,
 }
 impl Plan {
+    pub fn more(&self) -> impl Iterator<Item = Command> + use<> {
+        use Command::*;
+        let small = self.shape != Shape::Full;
+        let tiny = self.shape == Shape::Tiny;
+        [
+            Apps, Processes, Graphs, Filter, CloseTop, Columns, Sort, Idle, Tree, Keys, Tune,
+        ]
+        .into_iter()
+        .filter({
+            let table = self.table;
+            move |cmd| match cmd {
+                Apps | Processes | Graphs => small,
+                Filter | CloseTop => tiny,
+                Columns => table,
+                _ => true,
+            }
+        })
+    }
+    pub fn tabs(&self) -> &'static [Command] {
+        use Command::*;
+        if self.shape != Shape::Full {
+            &[]
+        } else if self.inline {
+            &[Apps, Processes]
+        } else {
+            &[Apps, Processes, Graphs]
+        }
+    }
+
     pub fn content_x(&self) -> f32 {
         self.main_x + (self.main_w - self.content_w) / 2.
     }
@@ -198,8 +245,8 @@ pub fn plan(width: f32, height: f32, t: Tune) -> Plan {
         Measure::Chip
     };
     let row = match (t.mouse, table || !full) {
-        (true, true) => 30.,
-        (false, false) => 60.,
+        (true, true) => t.pointer,
+        (false, false) => t.touch,
         _ => TOUCH,
     };
     let tile = if table {
@@ -263,8 +310,8 @@ pub fn plan(width: f32, height: f32, t: Tune) -> Plan {
         measure,
         grid,
         strip,
-        apps: fit_columns(&APPS, inner, t.hidden),
-        procs: fit_columns(&PROCS, inner, t.hidden),
+        apps: fit_columns(&APPS, inner, t.hidden).into(),
+        procs: fit_columns(&PROCS, inner, t.hidden).into(),
     }
 }
 #[cfg(test)]

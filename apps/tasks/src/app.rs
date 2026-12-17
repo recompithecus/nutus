@@ -12,6 +12,15 @@ use gpui::{
 };
 use std::time::{Duration, Instant};
 mod charts;
+mod layers;
+mod tune;
+use crate::tuning::{Mark, Settings};
+use layers::Layer;
+use std::sync::{
+    Arc,
+    atomic::{AtomicU32, Ordering},
+};
+
 mod chrome;
 mod controls;
 mod gestures;
@@ -40,7 +49,7 @@ struct Tasks {
     menu: Option<Menu>,
     confirm: Option<Request>,
     notice: Option<String>,
-    send: Option<std::sync::mpsc::SyncSender<(Instant, Request)>>,
+    send: Option<std::sync::mpsc::SyncSender<Request>>,
     preview: Option<Preview>,
     p: Plan,
     top: f32,
@@ -49,7 +58,10 @@ struct Tasks {
     away: ScrollAway,
     drag: Option<Drag>,
     reveal: Option<Key>,
-    sheet_y: f32,
+    sheet: Entity<Layer>,
+    page_layer: Entity<Layer>,
+    layout_key: Option<(f32, f32, Tune<'static>)>,
+    interval: Arc<AtomicU32>,
     _subscriptions: Vec<gpui::Subscription>,
     arrival: denial_look::Tween,
 }
@@ -142,7 +154,10 @@ impl Tasks {
             away: ScrollAway::shown(0.),
             drag: None,
             reveal: None,
-            sheet_y: 0.,
+            page_layer: Layer::new(false, cx),
+            sheet: Layer::new(true, cx),
+            layout_key: None,
+            interval: Arc::new(AtomicU32::new(Settings::default().tick)),
             _subscriptions: subs,
         };
         if tasks.preview.is_some() {
@@ -178,22 +193,43 @@ impl Tasks {
             |p| p.desk,
         );
         let top = if self.preview.is_some() && !desk {
-            34. / 1.125
+            STATUS_STRIP / PREVIEW_SCALE
         } else {
             self.top
         };
         let tune = Tune {
             desk,
-            mouse: desk,
+            mouse: self
+                .preview
+                .as_ref()
+                .map_or_else(|| !w.last_input_was_touch(), |p| p.desk),
             top,
             bottom: if desk { 0. } else { GESTURE_INSET },
             keyboard: self.keyboard,
             detail: self.detail.is_some(),
-            hidden: &self.hidden,
+            table_min: self.m.settings.table as f32,
+            inline_min: self.m.settings.inline as f32,
+            pointer: self.m.settings.pointer as f32,
+            touch: self.m.settings.touch as f32,
+            contract_gap: self.m.settings.contract,
             footer: if self.notice.is_some() { 52. } else { 0. },
             ..Tune::default()
         };
-        let p = plan(size.width.into(), size.height.into(), tune);
+        let key = (f32::from(size.width), f32::from(size.height), tune);
+        if self.layout_key == Some(key) {
+            return;
+        }
+        self.layout_key = Some(key);
+        let p = plan(
+            key.0,
+            key.1,
+            Tune {
+                hidden: &self.hidden,
+                ..tune
+            },
+        );
+        self.page_layer.update(cx, |_, cx| cx.notify());
+        self.sheet.update(cx, |_, cx| cx.notify());
         if self.p.wide != p.wide {
             self.field.update(cx, |f, cx| {
                 f.set_placeholder(
@@ -244,8 +280,11 @@ impl Tasks {
             .active(move |s| s.bg(pressed))
             .on_click(cx.listener(move |v, _, w, cx| {
                 cx.stop_propagation();
+                let before = v.visible();
                 action(v, w, cx);
-                cx.notify();
+                if before != v.visible() {
+                    cx.notify();
+                }
             }))
     }
 }
@@ -271,6 +310,48 @@ impl Render for Tasks {
                 MouseButton::Left,
                 cx.listener(|v, _, _, _| v.m.touched = Some(Instant::now())),
             );
+        root = root.child(
+            div()
+                .absolute()
+                .inset_0()
+                .top(px(motion::IN_RISE * (1. - progress)))
+                .opacity(progress)
+                .child(Layer::cached(&self.page_layer)),
+        );
+        if let Some(note) = &self.notice {
+            root = root.child(
+                self.button("notice", cx, |v, _, _| v.notice = None)
+                    .absolute()
+                    .left(px(CONTENT_EDGE))
+                    .right(px(CONTENT_EDGE))
+                    .bottom(px(if p.footer > 0. {
+                        INSET
+                    } else {
+                        p.h - p.bars + INSET
+                    }))
+                    .h(px(40.))
+                    .bg(ui::bar_fill(&self.look))
+                    .child(note.clone())
+                    .child(icon(Icon::Close, px(18.), self.ink())),
+            );
+        }
+        if self.detail.is_some() {
+            root = root.child(div().absolute().inset_0().child(Layer::cached(&self.sheet)));
+        }
+        if let Some(menu) = &self.menu {
+            root = root.child(self.menu_layer(menu, cx));
+        }
+        if let Some(req) = &self.confirm {
+            root = root.child(self.confirm_layer(req, cx));
+        }
+        root
+    }
+}
+
+impl Tasks {
+    fn content(&mut self, cx: &mut Cx) -> Div {
+        let p = self.p.clone();
+        let mut root = div().size_full().relative();
         let small = p.shape != Shape::Full;
         let body = if small && !self.filtering() && !self.graphs() {
             self.small(cx).into_any_element()
@@ -284,15 +365,12 @@ impl Render for Tasks {
             .absolute()
             .left(px(p.main_x))
             .w(px(p.main_w))
-            .top(px(top + motion::IN_RISE * (1. - progress)))
+            .top(px(top))
             .bottom(px(p.footer))
             .overflow_hidden()
-            .opacity(progress)
             .child(body);
         root = root.child(page);
-        if !p.mouse {
-            root = root.child(self.drag_tracker(cx));
-        }
+        root = root.child(self.drag_tracker(cx));
         if p.inline && !self.graphs() {
             root = root.child(
                 div()
@@ -311,32 +389,6 @@ impl Render for Tasks {
         }
         if !small || self.search_open || self.filtering() || self.graphs() {
             root = root.child(self.top_bar(cx));
-        }
-        if let Some(note) = &self.notice {
-            root = root.child(
-                self.button("notice", cx, |v, _, _| v.notice = None)
-                    .absolute()
-                    .left(px(CONTENT_EDGE))
-                    .right(px(CONTENT_EDGE))
-                    .bottom(px(if p.footer > 0. {
-                        INSET
-                    } else {
-                        p.h - p.bars + INSET
-                    }))
-                    .h(px(40.))
-                    .bg(ui::bar_fill(&self.look))
-                    .child(note.clone())
-                    .child(icon(Icon::Close, px(18.), self.ink())),
-            );
-        }
-        if let Some(k) = &self.detail {
-            root = root.children(self.sheet(k, cx));
-        }
-        if let Some(menu) = &self.menu {
-            root = root.child(self.menu_layer(menu, cx));
-        }
-        if let Some(req) = &self.confirm {
-            root = root.child(self.confirm_layer(req, cx));
         }
         root
     }

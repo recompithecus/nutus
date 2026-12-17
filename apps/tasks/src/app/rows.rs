@@ -26,7 +26,12 @@ impl Tasks {
                 if let Some(n) = cols {
                     v.grid(i, n, cx)
                 } else {
-                    v.item(i, cx)
+                    let item = v.item(i, cx);
+                    if v.p.wide && i > 0 {
+                        v.desk_gap(item)
+                    } else {
+                        item
+                    }
                 }
             },
         );
@@ -41,6 +46,33 @@ impl Tasks {
             ))
             .child(list)
             .into_any_element()
+    }
+    // island_list inserts ISLAND_GAP before separate items. Settings' wide
+    // page instead keeps INSET. Only first segments consume the adjustment.
+    fn desk_gap(&self, item: Item) -> Item {
+        let adjust = px(INSET - ISLAND_GAP);
+        match item {
+            Item::Apart(child) => Item::apart(div().mt(adjust).child(child)),
+            Item::Row { segment, row, .. } if segment.first => {
+                let r = px(self.look.group_radius());
+                let mut first = div()
+                    .mt(adjust)
+                    .rounded_t(r)
+                    .bg(ui::island_fill(&self.look))
+                    .when(segment.last, |d| d.rounded_b(r));
+                if let Some(edge) = ui::island_edge(&self.look) {
+                    let width = px(floating::EDGE_WIDTH);
+                    first = first
+                        .border_color(edge)
+                        .border_t(width)
+                        .border_l(width)
+                        .border_r(width)
+                        .when(segment.last, |d| d.border_b(width));
+                }
+                Item::apart(first.child(row))
+            }
+            rest => rest,
+        }
     }
     fn grid(&self, i: usize, n: usize, cx: &mut Cx) -> Item {
         let cells = self
@@ -139,7 +171,7 @@ impl Tasks {
                     );
                 if !filter {
                     if table {
-                        for &c in &p.apps {
+                        for &c in p.apps.iter() {
                             row = row.child(self.cell(c, v.text(c), true));
                         }
                     } else {
@@ -312,6 +344,29 @@ impl Tasks {
         }
         tile
     }
+    fn leading(&self, mut row: Button, k: &Key, depth: usize) -> Button {
+        if matches!(k, Key::Group(_)) {
+            row = row.child(
+                div()
+                    .mr(px(GAP))
+                    .child(self.tile(k, if self.filtering() { 40. } else { self.p.tile })),
+            );
+        }
+        for _ in 0..depth.min(5) {
+            row = row.child(
+                div()
+                    .w(px(12.))
+                    .flex_none()
+                    .h_full()
+                    .border_l_1()
+                    .border_color(control_fill(&self.look)),
+            );
+        }
+        if depth > 5 {
+            row = row.child(self.label(format!("+{} ", depth - 5), 11.));
+        }
+        row
+    }
     fn task(&self, i: usize, l: &Line, depth: usize, table: bool, cx: &mut Cx) -> Div {
         let k = &l.key;
         let proc = matches!(k, Key::Process(_));
@@ -350,7 +405,9 @@ impl Tasks {
                 w.focus(&v.focus, cx);
                 v.m.selected = Some(key.clone());
                 v.m.touched = Some(Instant::now());
-                if v.reveal.take().is_none() && (!v.p.mouse || e.click_count() > 1) {
+                if v.reveal.take().is_none()
+                    && (w.last_input_was_touch() || !v.p.mouse || e.click_count() > 1)
+                {
                     v.open(key.clone(), cx);
                 }
                 cx.notify();
@@ -362,26 +419,7 @@ impl Tasks {
                     cx.notify();
                 }),
             );
-        if !proc {
-            row = row.child(
-                div()
-                    .mr(px(GAP))
-                    .child(self.tile(k, if self.filtering() { 40. } else { p.tile })),
-            );
-        }
-        for _ in 0..depth.min(5) {
-            row = row.child(
-                div()
-                    .w(px(12.))
-                    .flex_none()
-                    .h_full()
-                    .border_l_1()
-                    .border_color(control_fill(&self.look)),
-            );
-        }
-        if depth > 5 {
-            row = row.child(self.label(format!("+{} ", depth - 5), 11.));
-        }
+        row = self.leading(row, k, depth);
         let closing = self.m.closing.contains_key(k);
         let force = self.m.force_due(k, Instant::now());
         let name = div()
@@ -396,20 +434,40 @@ impl Tasks {
             if closing {
                 row = row.child(self.label(if force { "Not closing" } else { "Closing…" }, 12.));
             }
-            for &c in if proc { &p.procs } else { &p.apps } {
+            for &c in if proc { &p.procs } else { &p.apps }.iter() {
                 row = row.child(self.cell(c, l.text(c), false));
             }
         } else {
             let measure = self.measure();
             let total = self.m.sample.as_ref().map_or(0, |s| s.system.mem_total);
-            let share = l.v.share(measure, total);
+            let share = l.v.share(measure, total).map(|v| {
+                if self.m.settings.top {
+                    v / self.m.peak.max(0.000001)
+                } else {
+                    v
+                }
+            });
+            if self.m.settings.mark == Mark::Fill
+                && let Some(v) = share
+                && v > 0.
+            {
+                row = row.child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .w(relative(v.min(1.)))
+                        .rounded(control_radius(&self.look))
+                        .bg(color(self.look.accent, self.m.settings.alpha as f32 / 100.)),
+                );
+            }
             let mut title = div()
                 .flex()
                 .items_center()
                 .h(px(20.))
                 .gap(px(8.))
                 .child(name);
-            if p.meter(proc && self.m.tree)
+            if self.m.settings.mark == Mark::Meter
+                && p.meter(proc && self.m.tree)
                 && !force
                 && let Some(x) = share
             {

@@ -26,7 +26,10 @@ impl Preview {
         } else {
             (608., 1344.)
         };
-        (w / 1.125, h / 1.125)
+        (
+            w / (denial_look::APP_ZOOM * PREVIEW_SCALE),
+            h / (denial_look::APP_ZOOM * PREVIEW_SCALE),
+        )
     }
 }
 impl Tasks {
@@ -76,6 +79,9 @@ impl Tasks {
             if matches!(scene.as_str(), "confirm" | "noaccess") {
                 self.ask(k, false);
             }
+        }
+        if scene == "tune" {
+            self.menu = Some(Menu::Tune);
         }
         if scene == "offline" {
             self.menu = Some(Menu::More);

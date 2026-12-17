@@ -1,13 +1,14 @@
 use super::*;
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(super) enum Menu {
     More,
     Sort,
     Columns,
     Actions(Key),
     Keys,
+    Tune,
 }
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(super) struct Request {
     pub key: Key,
     pub action: Action,
@@ -68,7 +69,7 @@ impl Tasks {
         self.menu = None;
         self.command_all = false;
         self.process_all = false;
-        self.sheet_y = 0.;
+        self.sheet.update(cx, |sheet, _| sheet.y = 0.);
         self.detail_list.reset(0);
         cx.notify();
     }
@@ -128,25 +129,7 @@ impl Tasks {
     }
     pub(super) fn request(&self, k: &Key, force: bool) -> Option<Request> {
         let l = self.m.lines.get(k)?;
-        let a = match k {
-            Key::Process(pid) => {
-                Action::Signal(*pid, if force { Signal::Kill } else { Signal::Term })
-            }
-            Key::Group(id) => {
-                let g = self.m.group(k)?;
-                if force {
-                    Action::ForceClose(id.clone())
-                } else if g.kind == Kind::Game && g.facts.korri {
-                    Action::EndGame(id.clone())
-                } else if let Some(unit) = g.unit.as_ref().filter(|u| {
-                    u.ends_with(".service") && matches!(g.kind, Kind::System | Kind::Background)
-                }) {
-                    Action::StopUnit(unit.clone())
-                } else {
-                    Action::Close(id.clone())
-                }
-            }
-        };
+        let a = self.m.action(k, force)?;
         Some(Request::new(l, a))
     }
     pub(super) fn ask(&mut self, k: Key, force: bool) {
@@ -171,18 +154,18 @@ impl Tasks {
             self.notice = Some("Target changed. Check the process again.".into());
             return;
         }
-        let Some(s) = &self.m.sample else { return };
-        if tx.try_send((s.at, r)).is_err() {
+        if tx.try_send(r).is_err() {
             self.notice = Some("An action is already in progress".into());
         }
     }
     fn adjust(&mut self, k: &Key, delta: i32) {
         if let Some(l) = self.m.lines.get(k)
+            && l.pid > 1
             && let Some(p) = self.m.proc(l.pid)
         {
             self.confirm = Some(Request::new(
                 l,
-                Action::Nice(p.pid, (p.nice + delta).clamp(-20, 19)),
+                Action::Nice(p.target(), (p.nice + delta).clamp(-20, 19)),
             ));
         }
         self.menu = None;
@@ -259,6 +242,7 @@ impl Tasks {
         if self.graphs() && !matches!(key, "tab" | "?" | "/" | "f3" | "f" | "f4") {
             return;
         }
+        let before = self.visible();
         let selected = self.detail.clone().or_else(|| self.m.selected.clone());
         match key {
             "up" | "down" | "j" | "pageup" | "pagedown" | "home" | "end" => self.navigate(key),
@@ -286,7 +270,11 @@ impl Tasks {
                 let cols = self.columns();
                 let i = cols.iter().position(|c| *c == self.m.sort).unwrap_or(0);
                 self.sort(
-                    cols[(i + if matches!(key, "<" | ",") { 5 } else { 1 }) % 6],
+                    cols[(i + if matches!(key, "<" | ",") {
+                        cols.len() - 1
+                    } else {
+                        1
+                    }) % cols.len()],
                     false,
                     cx,
                 );
@@ -308,7 +296,9 @@ impl Tasks {
             }
         }
         cx.stop_propagation();
-        cx.notify();
+        if before != self.visible() {
+            cx.notify();
+        }
     }
     fn option(
         &self,
@@ -324,38 +314,48 @@ impl Tasks {
             .child(label.into())
     }
     fn more(&self, mut panel: Div, cx: &mut Cx) -> Div {
-        if self.p.shape != Shape::Full {
-            for (i, (tab, label)) in [
-                (Tab::Apps, "Apps"),
-                (Tab::Processes, "Processes"),
-                (Tab::Graphs, "Graphs"),
-            ]
-            .into_iter()
-            .enumerate()
-            {
-                panel =
-                    panel.child(self.option(i, label, cx, move |v, w, cx| v.switch(tab, w, cx)));
+        for (i, cmd) in self.p.more().enumerate() {
+            use Command::*;
+            let label = match cmd {
+                Apps => "Apps".into(),
+                Processes => "Processes".into(),
+                Graphs => "Graphs".into(),
+                Filter => "Filter".into(),
+                CloseTop => "Close top app".into(),
+                Columns => "Columns".into(),
+                Sort => "Sort by".into(),
+                Idle => checked("Show idle processes", self.m.idle),
+                Tree => checked("Tree", self.m.tree),
+                Keys => "Keys".into(),
+                Tune => "Tune".into(),
+            };
+            let top = self.m.top_app.clone();
+            if cmd == CloseTop && top.is_none() {
+                panel = panel.child(self.label(label, 15.).p(px(14.)).opacity(0.55));
+                continue;
             }
-            panel = panel.child(self.option(3, "Filter", cx, |v, w, cx| v.search(w, cx)));
-        }
-        if self.p.table {
-            panel =
-                panel.child(self.option(4, "Columns", cx, |v, _, _| v.menu = Some(Menu::Columns)));
-        }
-        panel = panel
-            .child(self.option(5, "Sort by", cx, |v, _, _| v.menu = Some(Menu::Sort)))
-            .child(self.option(
-                6,
-                checked("Show idle processes", self.m.idle),
-                cx,
-                |v, _, cx| {
+            panel = panel.child(self.option(i, label, cx, move |v, w, cx| match cmd {
+                Apps => v.switch(Tab::Apps, w, cx),
+                Processes => v.switch(Tab::Processes, w, cx),
+                Graphs => v.switch(Tab::Graphs, w, cx),
+                Filter => v.search(w, cx),
+                CloseTop => {
+                    if let Some(k) = top.clone() {
+                        v.ask(k, false)
+                    }
+                }
+                Columns => v.menu = Some(Menu::Columns),
+                Sort => v.menu = Some(Menu::Sort),
+                Idle => {
                     v.m.idle = !v.m.idle;
                     v.menu = None;
                     v.refresh(true, cx);
-                },
-            ))
-            .child(self.option(7, checked("Tree", self.m.tree), cx, |v, _, cx| v.tree(cx)))
-            .child(self.option(8, "Keys", cx, |v, _, _| v.menu = Some(Menu::Keys)));
+                }
+                Tree => v.tree(cx),
+                Keys => v.menu = Some(Menu::Keys),
+                Tune => v.menu = Some(Menu::Tune),
+            }));
+        }
         if self
             .m
             .sample
@@ -383,7 +383,9 @@ impl Tasks {
                 v.m.scope = Some(id.clone());
                 v.refresh(true, cx);
             }));
-        } else {
+        } else if l.pid > 1
+            && let Some(proc) = self.m.proc(l.pid)
+        {
             for (i, (sig, name)) in [
                 (Signal::Stop, "Pause · STOP"),
                 (Signal::Cont, "Continue · CONT"),
@@ -392,7 +394,7 @@ impl Tasks {
             .into_iter()
             .enumerate()
             {
-                let req = Request::new(l, Action::Signal(l.pid, sig));
+                let req = Request::new(l, Action::Signal(proc.target(), sig));
                 panel = panel.child(self.option(2 + i, name, cx, move |v, _, _| {
                     v.menu = None;
                     v.confirm = Some(req.clone());
@@ -413,7 +415,13 @@ impl Tasks {
             }
         }
         for (i, force) in [false, true].into_iter().enumerate() {
-            if let Some(req) = self.request(k, force) {
+            if let Some(req) = self.request(k, force)
+                && (!force
+                    || matches!(
+                        req.action,
+                        Action::ForceClose(_) | Action::Signal(_, Signal::Kill)
+                    ))
+            {
                 panel = panel.child(self.option(8 + i, req.verb, cx, move |v, _, _| {
                     v.menu = None;
                     v.confirm = Some(req.clone());
@@ -424,18 +432,49 @@ impl Tasks {
     }
     pub(super) fn menu_layer(&self, menu: &Menu, cx: &mut Cx) -> Button {
         let mut panel = div().flex().flex_col();
-        match menu{Menu::More=>panel=self.more(panel,cx),Menu::Actions(k)=>panel=self.actions(panel,k,cx),Menu::Keys=>panel=panel.child(div().p(px(14.)).child("↑ ↓ j k · Move\nPgUp PgDn Home End · Jump\nEnter · Details\n/ F3 Ctrl+F · Filter\n< > F6 · Sort\nt F5 · Tree\nTab · Apps / Processes\nDelete · Close\nShift+Delete K F9 · Force close\nF7 F8 · Priority\nSpace · Mark\nH · Other users\nEscape · Back")),Menu::Columns|Menu::Sort=>{for(i,c)in self.columns().into_iter().enumerate(){if matches!(menu,Menu::Columns){if c!=Col::Cpu{panel=panel.child(self.option(i,checked(c.title(),!self.hidden.contains(&c)),cx,move|v,_,_|{if v.hidden.contains(&c){v.hidden.retain(|x|*x!=c);}else{v.hidden.push(c);}}));}}else{panel=panel.child(self.option(i,checked(c.title(),c==self.m.sort),cx,move|v,_,cx|v.sort(c,true,cx)));}}}}
+        match menu {
+            Menu::Tune => return self.tune_panel(cx),
+            Menu::More => panel = self.more(panel, cx),
+            Menu::Actions(k) => panel = self.actions(panel, k, cx),
+            Menu::Keys => panel = panel.child(div().p(px(14.)).child(KEYS)),
+            Menu::Columns | Menu::Sort => {
+                for (i, c) in self.columns().into_iter().enumerate() {
+                    if matches!(menu, Menu::Columns) {
+                        if c != Col::Cpu {
+                            panel = panel.child(self.option(
+                                i,
+                                checked(c.title(), !self.hidden.contains(&c)),
+                                cx,
+                                move |v, _, _| {
+                                    if v.hidden.contains(&c) {
+                                        v.hidden.retain(|x| *x != c);
+                                    } else {
+                                        v.hidden.push(c);
+                                    }
+                                    v.layout_key = None;
+                                },
+                            ));
+                        }
+                    } else {
+                        panel = panel.child(self.option(
+                            i,
+                            checked(c.title(), c == self.m.sort),
+                            cx,
+                            move |v, _, cx| v.sort(c, true, cx),
+                        ));
+                    }
+                }
+            }
+        }
         let top = if self.p.shape == Shape::Full {
             self.p.top + GROUP_HEIGHT + INSET
         } else {
             INSET
         };
-        let bg = if self.p.wide {
-            ui::modal_island(&self.look)
-        } else {
-            ui::glass_group(&self.look)
-        };
-        ui::modal_layer(0.)
+        let bg = ui::modal_island(&self.look)
+            .cull_offscreen()
+            .replay_scroll(|_, _, _| false);
+        ui::modal_layer(motion::DIM_ALPHA)
             .id("menu-layer")
             .on_click(cx.listener(|v, _, _, cx| {
                 v.menu = None;
@@ -461,4 +500,54 @@ impl Tasks {
 }
 fn checked(s: &str, on: bool) -> String {
     if on { format!("{s}   ✓") } else { s.into() }
+}
+
+const KEYS: &str = "↑ ↓ j k · Move
+PgUp PgDn Home End · Jump
+Enter · Details
+/ F3 Ctrl+F · Filter
+< > F6 · Sort
+t F5 · Tree
+Tab · Apps / Processes
+Delete · Close
+Shift+Delete K F9 · Force close
+F7 F8 · Priority
+Space · Mark
+H · Other users
+Escape · Back";
+
+// Cheap input comparison, not a clone of the sample or rows. Data changes
+// notify through the worker; sorting, switching and searching via refresh().
+#[derive(PartialEq)]
+struct Visible {
+    menu: Option<Menu>,
+    detail: Option<Key>,
+    confirm: Option<Request>,
+    reveal: Option<Key>,
+    notice: Option<String>,
+    selected: Option<Key>,
+    marks: usize,
+    command_all: bool,
+    process_all: bool,
+    layout_dirty: bool,
+    search_open: bool,
+    settings: Settings,
+}
+impl Tasks {
+    pub(super) fn visible(&self) -> impl PartialEq + use<> {
+        Visible {
+            menu: self.menu.clone(),
+            detail: self.detail.clone(),
+            confirm: self.confirm.clone(),
+            reveal: self.reveal.clone(),
+            notice: self.notice.clone(),
+            selected: self.m.selected.clone(),
+            marks: self.m.marked.len(),
+            command_all: self.command_all,
+            process_all: self.process_all,
+            layout_dirty: self.layout_key.is_none(),
+            search_open: self.search_open,
+            settings: self.m.settings,
+        }
+    }
 }
