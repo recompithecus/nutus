@@ -95,9 +95,12 @@ impl Tasks {
                     ),
             );
         }
+        // Never wider than the content: a long message ends in "…" rather
+        // than past both edges.
         let chip = ui::chip(&self.look)
             .id("notice")
             .min_w_0()
+            .max_w_full()
             .px(px(12.))
             .py(px(6.))
             .line_height(px(line(CHIP_TEXT)))
