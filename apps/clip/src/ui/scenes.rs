@@ -7,7 +7,8 @@
 
 use denial_markup_kit::doc::{Mark, RedactMode, Shape};
 use denial_markup_kit::geom::Rect;
-use denial_markup_kit::plan::Item;
+use denial_markup_kit::plan::{GroupId, Item};
+use denial_markup_kit::ui::options::Opt;
 use denial_markup_kit::style::Tool;
 use denial_markup_kit::ui::sheets::Sheet;
 use gpui::Context;
@@ -63,7 +64,14 @@ pub fn apply(editor: &mut Editor, cx: &mut Context<Editor>) {
             "at4" => editor.host.playhead = 4.0,
             "at8" => editor.host.playhead = 8.0,
             "crop" => editor.set_tool(Tool::Crop, cx),
-            "shows" => editor.act(Item::Style, cx),
+            // Shows, from the options group or, where they are behind it, Style.
+            "shows" => match editor.plan.group(GroupId::Options).map(|group| group.rect) {
+                Some(r) if !editor.plan.has(Item::Style) => {
+                    let at = Rect::new(r.x + 3.0 * 48.0 + 16.0, r.y + editor.status_top + 4.0, 64.0, 48.0);
+                    editor.pick(Opt::Shows, Some(at), cx);
+                }
+                _ => editor.act(Item::Style, cx),
+            },
             "share" => editor.open_sheet(Sheet::Share, cx),
             "share-gif" => {
                 editor.host.share_kind = ShareKind::Gif;

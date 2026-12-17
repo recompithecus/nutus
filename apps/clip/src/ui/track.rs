@@ -275,7 +275,8 @@ pub fn readout(editor: &Editor, r: Rect) -> AnyElement {
         .line_height(px(14.))
         .whitespace_nowrap()
         .text_color(solid(look.palette.secondary))
-        .child(div().font_weight(FontWeight::MEDIUM).text_color(solid(look.palette.foreground)).child(strong))
+        // A time is read against the clip's length; a range is the whole word.
+        .child(div().when(range.is_none(), |time| time.font_weight(FontWeight::MEDIUM).text_color(solid(look.palette.foreground))).child(strong))
         .child(rest)
         .into_any_element()
 }
