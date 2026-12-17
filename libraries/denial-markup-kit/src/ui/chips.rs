@@ -7,6 +7,7 @@ use denial_look::{Look, motion};
 use denial_look_gpui::{Icon, chip, solid};
 use gpui::{AnyElement, IntoElement, div, prelude::*, px};
 
+use super::host::Host;
 use super::editor::{Chip, Editor};
 use super::icons::{Glyph, glyph};
 use crate::plan::{GroupId, Mode};
@@ -32,7 +33,7 @@ fn opacity(chip: &Chip, now: Instant, look: &Look) -> f32 {
     (t / f).min((total - t) / f).clamp(0.0, 1.0)
 }
 
-impl Editor {
+impl<H: Host> Editor<H> {
     fn chip_element(&self, c: &Chip, now: Instant) -> AnyElement {
         let look = &self.look;
         let ink = if c.error { look.palette.error } else { look.palette.foreground };

@@ -4,12 +4,13 @@
 
 use gpui::{Context, KeyDownEvent, KeyUpEvent, Window, actions};
 
+use super::host::Host;
 use super::editor::Editor;
 use crate::style::Tool;
 
 actions!(markup, [Back]);
 
-impl Editor {
+impl<H: Host> Editor<H> {
     pub fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = &event.keystroke;
         if self.text.is_some() {

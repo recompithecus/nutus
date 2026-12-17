@@ -9,6 +9,7 @@ use std::time::Instant;
 use denial_look_gpui::motion::Blink;
 use gpui::{Bounds, Context, EntityInputHandler, Keystroke, Pixels, UTF16Selection, Window, point, px, size};
 
+use super::host::Host;
 use super::editor::Editor;
 use crate::doc::{Mark, Shape, Snapshot};
 use crate::geom::Pt;
@@ -79,7 +80,7 @@ fn next_boundary(text: &str, at: usize) -> usize {
     text[at..].chars().next().map_or(text.len(), |c| at + c.len_utf8())
 }
 
-impl Editor {
+impl<H: Host> Editor<H> {
     /// A tap with Text on empty canvas: a box there, and typing starts.
     pub fn start_text(&mut self, at: Pt, cx: &mut Context<Self>) {
         let (color, step, label) = self.styles.text;
@@ -319,7 +320,7 @@ impl Editor {
         let (caret, selection) = (session.caret, session.selection());
         let m = &key.modifiers;
         let ctrl = m.control || m.platform;
-        let moved = |editor: &mut Editor, to: usize, extend: bool| {
+        let moved = |editor: &mut Editor<H>, to: usize, extend: bool| {
             if let Some(session) = &mut editor.text {
                 session.caret = to;
                 if !extend {
@@ -393,7 +394,7 @@ impl Editor {
     }
 }
 
-impl EntityInputHandler for Editor {
+impl<H: Host> EntityInputHandler for Editor<H> {
     fn text_for_range(&mut self, range: Range<usize>, adjusted: &mut Option<Range<usize>>, _: &mut Window, _: &mut Context<Self>) -> Option<String> {
         let (text, _) = self.session_text()?;
         let (start, end) = (from_utf16(&text, range.start), from_utf16(&text, range.end));

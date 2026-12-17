@@ -8,6 +8,7 @@ use denial_look::{INSET, PRESSED_FILL, Tween, decelerate, ease_in, motion, neste
 use denial_look_gpui::{Icon, color, control_fill, modal_layer, modal_sheet, solid};
 use gpui::{AnyElement, AppContext, Context, FontWeight, IntoElement, Window, div, list, prelude::*, px};
 
+use super::host::Host;
 use super::editor::Editor;
 use super::icons::{Glyph, glyph};
 
@@ -39,7 +40,7 @@ pub struct SheetState {
     pub leaving: bool,
 }
 
-impl Editor {
+impl<H: Host> Editor<H> {
     pub fn open_sheet(&mut self, kind: Sheet, cx: &mut Context<Self>) {
         self.close_pop();
         if self.text.is_some() {
@@ -86,7 +87,7 @@ impl Editor {
         }
     }
 
-    pub fn sheet_layer(&self, window: &Window, now: Instant, cx: &mut Context<Self>) -> Option<impl IntoElement + use<>> {
+    pub fn sheet_layer(&self, window: &Window, now: Instant, cx: &mut Context<Self>) -> Option<impl IntoElement + use<H>> {
         let sheet = self.sheet.as_ref()?;
         let t = sheet.tween.progress(now);
         let (shown, travel) = if sheet.leaving {
@@ -127,13 +128,13 @@ impl Editor {
         )
     }
 
-    fn sheet_title(&self, text: &'static str) -> impl IntoElement {
+    pub fn sheet_title(&self, text: &'static str) -> impl IntoElement {
         div().text_size(px(17.)).font_weight(FontWeight::SEMIBOLD).mb(px(4.)).child(text)
     }
 
     /// A row of the sheet, as a row of an island: its press runs from one
     /// side of the sheet to the other, and its text keeps the sheet's side.
-    fn sheet_row(&self, id: impl Into<gpui::ElementId>) -> gpui::Stateful<gpui::Div> {
+    pub fn sheet_row(&self, id: impl Into<gpui::ElementId>) -> gpui::Stateful<gpui::Div> {
         let pressed = color(self.look.palette.foreground, PRESSED_FILL);
         div()
             .id(id)
@@ -228,7 +229,7 @@ impl Editor {
     }
 
     /// Cancel, and Discard beside it on the Discard sheet.
-    fn sheet_buttons(&self, discard: bool, cx: &mut Context<Self>) -> impl IntoElement {
+    pub fn sheet_buttons(&self, discard: bool, cx: &mut Context<Self>) -> impl IntoElement {
         let look = &self.look;
         let button = |id: &'static str, label: &'static str| {
             div()

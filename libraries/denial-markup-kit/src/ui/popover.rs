@@ -10,6 +10,7 @@ use denial_look_gpui::{Icon, color, control_radius, modal_island, solid};
 use gpui::{AnyElement, Context, IntoElement, div, prelude::*, px};
 
 use super::chrome::{WIDE_OPTION, item_glyph, item_name, tool_of_item, tool_glyph};
+use super::host::Host;
 use super::editor::{Editor, Pop};
 use super::icons::{Glyph, glyph};
 use super::options::{self, Opt, OptItem, pill_fill};
@@ -40,7 +41,7 @@ enum Row {
     Delete,
 }
 
-impl Editor {
+impl<H: Host> Editor<H> {
     fn menu_rows(&self, kind: Pop) -> Vec<Row> {
         let selected = self.sel.is_some() && self.crop.is_none();
         match kind {

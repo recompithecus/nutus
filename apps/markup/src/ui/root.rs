@@ -4,9 +4,9 @@
 
 use gpui::{AnyElement, Context, Entity, Focusable, FocusHandle, IntoElement, Render, Subscription, Window, div, prelude::*};
 
-use super::editor::Editor;
+use super::output::{Editor, Markup};
 use super::grid::{Pick, Shots};
-use super::render::Leave;
+use denial_markup_kit::ui::Leave;
 use crate::cli::Args;
 
 enum Screen {
@@ -48,7 +48,7 @@ impl Root {
 
     fn open_editor(&mut self, args: Args, path: std::path::PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let (top, full) = (self.status_top, self.full_screen);
-        let editor = cx.new(|cx| Editor::new(args, path, top, full, window, cx));
+        let editor = cx.new(|cx| Editor::new(Markup, args, path, top, full, window, cx));
         self._screen = Some(cx.subscribe_in(&editor, window, |root, _, leave: &Leave, window, cx| match leave {
             Leave::Back if root.from_grid => root.open_grid(window, cx),
             _ => cx.quit(),
@@ -84,11 +84,6 @@ impl Focusable for Root {
     }
 }
 
-impl Focusable for Editor {
-    fn focus_handle(&self, _: &gpui::App) -> FocusHandle {
-        self.focus.clone()
-    }
-}
 
 impl Render for Root {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {

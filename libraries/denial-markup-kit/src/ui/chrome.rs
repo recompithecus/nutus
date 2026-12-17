@@ -8,6 +8,7 @@ use denial_look::{HOVER_FILL, Look, PRESSED_FILL, motion};
 use denial_look_gpui::{Icon, chip, color, control_radius, glass_group, solid};
 use gpui::{AnyElement, AnyView, App, Context, IntoElement, Render, SharedString, Stateful, Window, div, prelude::*, px};
 
+use super::host::Host;
 use super::editor::{Editor, Pop};
 use super::icons::{Glyph, glyph};
 use super::options::{self, Opt, OptItem, pill_fill};
@@ -127,8 +128,8 @@ fn place<E: Styled>(element: E, r: Rect) -> E {
     element.absolute().left(px(r.x)).top(px(r.y)).w(px(r.w)).h(px(r.h))
 }
 
-impl Editor {
-    fn hinted(&self, element: Stateful<gpui::Div>, text: String, key: Option<&'static str>) -> Stateful<gpui::Div> {
+impl<H: Host> Editor<H> {
+    pub fn hinted(&self, element: Stateful<gpui::Div>, text: String, key: Option<&'static str>) -> Stateful<gpui::Div> {
         let look = self.look.clone();
         let text = SharedString::from(text);
         // No hints over a sheet: the pointer that opened it still hovers.

@@ -9,6 +9,7 @@ use gpui::{Context, EventEmitter, IntoElement, Render, RenderImage, Window, div,
 
 use image::Frame;
 
+use super::host::Host;
 use super::editor::{Editor, Load};
 use super::keys::Back;
 use super::paint::canvas_element;
@@ -24,12 +25,12 @@ pub enum Leave {
     Back,
 }
 
-impl EventEmitter<Leave> for Editor {}
+impl<H: Host> EventEmitter<Leave> for Editor<H> {}
 
 /// Above this many pixels a redaction's live preview waits for the tiles.
 const PREVIEW_MAX: u32 = 2_500_000;
 
-impl Editor {
+impl<H: Host> Editor<H> {
     pub fn leave(&mut self, how: Leave, cx: &mut Context<Self>) {
         self.left = true;
         cx.emit(how);
@@ -80,7 +81,7 @@ impl Editor {
     }
 }
 
-impl Render for Editor {
+impl<H: Host> Render for Editor<H> {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = Instant::now();
         self.sync_layout(window);
@@ -91,8 +92,8 @@ impl Render for Editor {
         }
         let look = &self.look;
         let mut root = div()
-            .id("markup")
-            .key_context("Markup")
+            .id(H::NAME)
+            .key_context(H::NAME)
             .track_focus(&self.focus)
             .size_full()
             .relative()
@@ -119,5 +120,11 @@ impl Render for Editor {
         }
         drive(window, self.animating(now));
         root
+    }
+}
+
+impl<H: Host> gpui::Focusable for Editor<H> {
+    fn focus_handle(&self, _: &gpui::App) -> gpui::FocusHandle {
+        self.focus.clone()
     }
 }

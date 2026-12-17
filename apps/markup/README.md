@@ -12,7 +12,7 @@ Only ✓ Done is filled with the accent.
 
 ## Layout
 
-One function, `plan(w, h)` in `src/plan.rs`, decides every layout from the
+One function, `plan(w, h)` in `plan.rs` of `libraries/denial-markup-kit`, decides every layout from the
 window's width and height in the app's units, and nothing else: not the
 device, the orientation or the input. Below a 1:1 window the chrome is bars:
 a top bar (Close, Crop, Undo and Redo, Copy and Share, Done), an options row
@@ -24,7 +24,7 @@ Text, Arrow; Pen never), and the options fold into a colour button and then
 a Style popover. Below the floor one bar remains: Close, the tool, Style,
 Undo and Redo, More, Done. Nothing is ever more than one tap away. While a
 text is typed, the text group (Colour, Size, Label, End) takes the tool
-bar's place and rides on the keyboard. `src/plan_tests.rs` holds the
+bar's place and rides on the keyboard. Its `plan_tests.rs` holds the
 mock-up's boundary tests, one unit either side of every threshold.
 
 The image fits the canvas whole, a tall capture fits its width from the top,
@@ -35,7 +35,7 @@ canvas differ (a handle 44 units by touch, 16 by pointer).
 
 ## Marks
 
-Marks are kept in image pixels (`src/doc.rs`), sized in the capture's lp, so
+Marks are kept in image pixels (the kit's `doc.rs`), sized in the capture's lp, so
 a 4 lp pen looks 4 lp wide when the image is shown at its captured size. Pen,
 Arrow, Box and plain Text have a halo so red reads on red; the marker is one
 path at 40%, so it never darkens where it crosses itself. A tap never draws:
@@ -47,9 +47,9 @@ straight lines at 15° steps, square boxes and aspect-held crops.
 Undo and Redo keep 500 steps, one per add, move, resize, style change,
 delete, crop session or text session.
 
-The canvas shows the document as `src/raster.rs` draws it at the image's own
+The canvas shows the document as the kit's `raster.rs` draws it at the image's own
 pixel size, in tiles redrawn off the main thread where marks changed
-(`src/ui/tiles.rs`). The saved file is drawn by the same code, so what is on
+(`ui/tiles.rs`). The saved file is drawn by the same code, so what is on
 screen is what is saved. A redaction replaces the capture's real pixels,
 cell averages or a Gaussian blur, before any mark is drawn: neither the
 saved PNG nor the clipboard keeps the pixels under it.
@@ -97,7 +97,7 @@ GPUI cannot put an image on the Wayland clipboard at the revision Denial
 pins: its client offers only text MIME types and sends only text. And Markup
 closes on Done, while a Wayland selection lives only as long as the client
 offering it. So the image goes to `wl-copy --type image/png`
-(`src/clipboard.rs`), which keeps offering it after Markup exits; without
+(the kit's `clipboard.rs`), which keeps offering it after Markup exits; without
 `wl-copy` on `PATH`, Copy says "Copy failed". Markup replaces the clipboard's
 contents; removing the unedited capture from the shell's clipboard history
 is the shell's to do.
@@ -139,7 +139,7 @@ viewBox cropped to the drawing, rendered at 512 px with `rsvg-convert`.
 
 ## Dependencies
 
-- `libraries/denial-look` and `libraries/denial-look-gpui`.
+- `libraries/denial-look`, `libraries/denial-look-gpui` and `libraries/denial-markup-kit`: the editor itself, which Clip shares.
 - The local `../gpui` checkout, as in Messages (see its README).
 - At run time, `wl-copy` from wl-clipboard for the clipboard, and a font for
   text marks: the user's, else Noto Sans, Adwaita Sans, Inter, Cantarell or
@@ -153,6 +153,6 @@ For the phones, Phonewave's `denial-apps` recipe packages the apps; Markup
 is not in it yet. It would install `denial-markup`, its `.desktop` file and
 icon as the recipe does for the others, and depend on `wl-clipboard`.
 
-Both write to `target/` at the denial-apps root. `cargo test -p markup`
+Both write to `target/` at the denial-apps root. `cargo test -p markup -p denial-markup-kit`
 runs the plan's boundaries and the pure parts: marks, redaction, crop, text
 layout, saving, drafts, the Share list and the command line.

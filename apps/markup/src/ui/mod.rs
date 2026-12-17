@@ -1,25 +1,9 @@
-//! Markup's window: the editor and its parts, and the recent screenshots.
+//! Markup's window: the editor, shared with Clip, as Markup hosts it, and
+//! the recent screenshots.
 
-mod chips;
-mod chrome;
-mod crop_mode;
-mod editor;
 mod grid;
-mod icons;
-mod input;
-mod keys;
-mod live;
-mod ops;
-mod options;
 mod output;
-mod paint;
-mod popover;
-mod render;
 mod root;
-mod sheets;
-mod text_edit;
-mod tiles;
 
-pub use icons::MarkupAssets;
-pub use keys::Back;
+pub use denial_markup_kit::ui::{Back, MarkupAssets};
 pub use root::Root;
