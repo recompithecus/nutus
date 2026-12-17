@@ -164,34 +164,7 @@ impl Source for FakeSource {
                 },
             });
         }
-        let system = super::System {
-            cpu: groups.iter().map(|g| g.cpu).sum(),
-            cores: (0..8)
-                .map(|cpu| CoreLoad {
-                    cpu,
-                    load: if cpu < 6 { 0.22 } else { 0.86 },
-                    khz: Some(if cpu < 6 { 2227200 } else { 2438400 }),
-                    max_khz: Some(if cpu < 6 { 3628800 } else { 4608000 }),
-                })
-                .collect(),
-            mem_total: 23201964 * 1024,
-            mem_used: 11541468 * 1024,
-            mem_cache: 10000000 * 1024,
-            swap_total: 11600892 * 1024,
-            swap_used: 192 * 1024,
-            gpu: Some(0.74),
-            battery: Some(Battery {
-                percent: 67.,
-                watts: Some(5.4),
-                time_left: Some(Duration::from_secs(9000)),
-                temp: Some(37.),
-                charging: false,
-                estimate_since: EstimateSince::Unplugged,
-            }),
-            temp_cpu: Some(54.),
-            load: [2.93, 2.85, 1.86],
-            threads: 2789,
-        };
+        let system = phone(&groups);
         Ok(Sample {
             at,
             system,
@@ -199,6 +172,36 @@ impl Source for FakeSource {
             procs,
             denial: DenialState::Available { windows: 4 },
         })
+    }
+}
+fn phone(groups: &[Group]) -> super::System {
+    super::System {
+        cpu: groups.iter().map(|g| g.cpu).sum(),
+        cores: (0..8)
+            .map(|cpu| CoreLoad {
+                cpu,
+                load: if cpu < 6 { 0.22 } else { 0.86 },
+                khz: Some(if cpu < 6 { 2227200 } else { 2438400 }),
+                max_khz: Some(if cpu < 6 { 3628800 } else { 4608000 }),
+            })
+            .collect(),
+        mem_total: 23201964 * 1024,
+        mem_used: 11541468 * 1024,
+        mem_cache: 10000000 * 1024,
+        swap_total: 11600892 * 1024,
+        swap_used: 192 * 1024,
+        gpu: Some(0.74),
+        battery: Some(Battery {
+            percent: 67.,
+            watts: Some(5.4),
+            time_left: Some(Duration::from_secs(9000)),
+            temp: Some(37.),
+            charging: false,
+            estimate_since: EstimateSince::Unplugged,
+        }),
+        temp_cpu: Some(54.),
+        load: [2.93, 2.85, 1.86],
+        threads: 2789,
     }
 }
 #[test]
