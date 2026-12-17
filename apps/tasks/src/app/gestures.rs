@@ -9,7 +9,10 @@ pub(super) struct Drag {
     moved: bool,
 }
 impl Tasks {
-    pub(super) fn swipe(&self, i: usize, row: Button, k: &Key, force: bool, cx: &mut Cx) -> Div {
+    /// The row over its swipe action. The action is the accent's: red is
+    /// only for the confirm button of what cannot be undone (denial-look
+    /// `palette::DESTRUCTIVE`), and the confirm follows where it is needed.
+    pub(super) fn swipe(&self, i: usize, row: Button, k: &Key, cx: &mut Cx) -> Div {
         let offset = if self.reveal.as_ref() == Some(k) {
             self.reveal_distance()
         } else {
@@ -24,38 +27,32 @@ impl Tasks {
                 && (g.unit.is_some() || matches!(g.kind, Kind::App | Kind::Android))
         });
         let mut outer = div().relative().overflow_hidden();
-        if offset > 0. || force {
+        if offset > 0. {
             outer = outer.child(
-                self.button(("close", i), cx, move |v, _, cx| {
+                self.filled(("close", i), Fill::Accent, cx, move |v, _, cx| {
                     if available {
-                        v.ask(key.clone(), force)
+                        v.ask(key.clone(), false)
                     } else {
                         v.open(key.clone(), cx)
                     }
                 })
                 .absolute()
-                .top_0()
-                .bottom_0()
-                .right_0()
-                .w(px(if force { 128. } else { 116. }))
-                .bg(solid(palette::DESTRUCTIVE))
-                .text_color(solid(denial_look::on(palette::DESTRUCTIVE)))
-                .child(if !available {
-                    "Details"
-                } else if force {
-                    "Force close"
-                } else {
-                    "Close"
-                }),
+                .top(px(INSET))
+                .bottom(px(INSET))
+                .right(px(INSET))
+                .h_auto()
+                .min_w(px(96.))
+                .child(if available { "Close" } else { "Details" }),
             );
         }
-        let row = row.left(px(-offset)).when(force, |d| {
-            d.w(px((self.p.row_width() - 128.).max(64.)))
-                .overflow_hidden()
-        });
+        // The row slides as one opaque piece: its action shows only where
+        // the row has left.
         outer
-            .child(row)
-            .when(!force, |d| d.child(self.sensor(Some(k.clone()), cx)))
+            .child(
+                row.left(px(-offset))
+                    .when(offset > 0., |row| row.bg(ui::island_fill(&self.look))),
+            )
+            .child(self.sensor(Some(k.clone()), cx))
     }
     // After claiming a touch its row may scroll out of the virtual list. Keep
     // tracking from the root, independent of where the start hitbox is now.
