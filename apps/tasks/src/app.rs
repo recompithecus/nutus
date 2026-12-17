@@ -55,12 +55,14 @@ struct Tasks {
     top: f32,
     keyboard: f32,
     hidden: Vec<Col>,
+    columns: Columns,
+    compositor_scale: f32,
     away: ScrollAway,
     drag: Option<Drag>,
     reveal: Option<Key>,
     sheet: Entity<Layer>,
     page_layer: Entity<Layer>,
-    layout_key: Option<(f32, f32, Tune<'static>)>,
+    layout_key: Option<(f32, f32, Tune)>,
     interval: Arc<AtomicU32>,
     _subscriptions: Vec<gpui::Subscription>,
     arrival: denial_look::Tween,
@@ -129,6 +131,11 @@ impl Tasks {
                 }
             }),
         );
+        let columns = Columns::new(&[]);
+        // A layer supplies both factors; ordinary windows receive the second
+        // from the compositor. Cache it rather than reading settings on touch.
+        let compositor_scale =
+            denial_look::app_zoom(denial_look::Surface::Layer) / denial_look::APP_ZOOM;
         let mut tasks = Self {
             m: Model::new(unsafe { libc::getuid() }),
             arrival: look.tween(motion::IN),
@@ -147,7 +154,9 @@ impl Tasks {
             notice: None,
             send: None,
             preview,
-            p: plan(540., 1100., Tune::default()),
+            p: plan(540., 1100., Tune::default(), &columns),
+            columns,
+            compositor_scale,
             top,
             keyboard: 0.,
             hidden: vec![],
@@ -213,21 +222,13 @@ impl Tasks {
             touch: self.m.settings.touch as f32,
             contract_gap: self.m.settings.contract,
             footer: if self.notice.is_some() { 52. } else { 0. },
-            ..Tune::default()
         };
         let key = (f32::from(size.width), f32::from(size.height), tune);
         if self.layout_key == Some(key) {
             return;
         }
         self.layout_key = Some(key);
-        let p = plan(
-            key.0,
-            key.1,
-            Tune {
-                hidden: &self.hidden,
-                ..tune
-            },
-        );
+        let p = plan(key.0, key.1, tune, &self.columns);
         self.page_layer.update(cx, |_, cx| cx.notify());
         self.sheet.update(cx, |_, cx| cx.notify());
         if self.p.wide != p.wide {

@@ -55,16 +55,41 @@ impl Col {
         }
     }
 }
-pub fn fit_columns(order: &[Col], avail: f32, hidden: &[Col]) -> Vec<Col> {
-    let mut cols: Vec<_> = order
-        .iter()
-        .copied()
-        .filter(|c| !hidden.contains(c) || *c == Cpu)
-        .collect();
-    while cols.len() > 1 && NAME + cols.iter().map(|c| c.width()).sum::<f32>() > avail {
-        cols.pop();
+// Build every width variant when visibility changes. Resize, input and side
+// sheet changes only look up an existing slice, even on a layout cache miss.
+use std::rc::Rc;
+struct Widths(Vec<(f32, Rc<[Col]>)>);
+impl Widths {
+    fn new(order: &[Col], hidden: &[Col]) -> Self {
+        let mut variants = Vec::new();
+        let mut cols = Vec::new();
+        let mut width = NAME;
+        for &c in order {
+            if c != Cpu && hidden.contains(&c) {
+                continue;
+            }
+            cols.push(c);
+            width += c.width();
+            variants.push((width, Rc::from(cols.as_slice())));
+        }
+        Self(variants)
     }
-    cols
+    fn at(&self, width: f32) -> Rc<[Col]> {
+        let count = self.0.partition_point(|(min, _)| *min <= width);
+        self.0[count.saturating_sub(1)].1.clone()
+    }
+}
+pub struct Columns {
+    apps: Widths,
+    procs: Widths,
+}
+impl Columns {
+    pub fn new(hidden: &[Col]) -> Self {
+        Self {
+            apps: Widths::new(&APPS, hidden),
+            procs: Widths::new(&PROCS, hidden),
+        }
+    }
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Shape {
@@ -80,7 +105,7 @@ pub enum Measure {
     More,
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Tune<'a> {
+pub struct Tune {
     pub desk: bool,
     pub mouse: bool,
     pub top: f32,
@@ -88,14 +113,13 @@ pub struct Tune<'a> {
     pub keyboard: f32,
     pub footer: f32,
     pub detail: bool,
-    pub hidden: &'a [Col],
     pub table_min: f32,
     pub inline_min: f32,
     pub pointer: f32,
     pub touch: f32,
     pub contract_gap: bool,
 }
-impl Default for Tune<'_> {
+impl Default for Tune {
     fn default() -> Self {
         Self {
             desk: false,
@@ -105,7 +129,6 @@ impl Default for Tune<'_> {
             keyboard: 0.,
             footer: 0.,
             detail: false,
-            hidden: &[],
             table_min: 720.,
             inline_min: 1100.,
             pointer: 30.,
@@ -186,6 +209,9 @@ impl Plan {
         }
     }
 
+    pub fn row_width(&self) -> f32 {
+        self.content_w.min(PAGE_MAX)
+    }
     pub fn content_x(&self) -> f32 {
         self.main_x + (self.main_w - self.content_w) / 2.
     }
@@ -196,7 +222,7 @@ impl Plan {
 fn reveal_gap(h: f32, top: f32) -> f32 {
     ((h * 0.36).clamp(160., 280.) - top).max(56.)
 }
-pub fn plan(width: f32, height: f32, t: Tune) -> Plan {
+pub fn plan(width: f32, height: f32, t: Tune, columns: &Columns) -> Plan {
     let (w, h) = (width.round(), height.round());
     let shape = if h <= STRIP_HEIGHT && w >= STRIP_WIDTH {
         Shape::Strip
@@ -254,7 +280,7 @@ pub fn plan(width: f32, height: f32, t: Tune) -> Plan {
     } else {
         40.
     };
-    let inner = content_w - 2. * PAD - tile - GAP;
+    let inner = content_w.min(PAGE_MAX) - 2. * PAD - tile - GAP;
     let top = if wide { 0. } else { t.top + INSET };
     let content_top = if wide {
         INSET
@@ -310,8 +336,8 @@ pub fn plan(width: f32, height: f32, t: Tune) -> Plan {
         measure,
         grid,
         strip,
-        apps: fit_columns(&APPS, inner, t.hidden).into(),
-        procs: fit_columns(&PROCS, inner, t.hidden).into(),
+        apps: columns.apps.at(inner),
+        procs: columns.procs.at(inner),
     }
 }
 #[cfg(test)]

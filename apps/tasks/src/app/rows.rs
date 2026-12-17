@@ -35,14 +35,14 @@ impl Tasks {
                 }
             },
         );
-        let width = p.content_w.min(960.) + 2. * CONTENT_EDGE;
+        let width = p.row_width() + 2. * CONTENT_EDGE;
         div()
             .absolute()
             .top_0()
             .bottom_0()
             .w(px(width))
             .left(px(
-                p.content_x() - p.main_x - CONTENT_EDGE + (p.content_w - 960.).max(0.) / 2.
+                p.content_x() - p.main_x - CONTENT_EDGE + (p.content_w - p.row_width()) / 2.
             ))
             .child(list)
             .into_any_element()
@@ -403,14 +403,15 @@ impl Tasks {
             })
             .on_click(cx.listener(move |v, e: &gpui::ClickEvent, w, cx| {
                 w.focus(&v.focus, cx);
+                let changed = v.m.selected.as_ref() != Some(&key);
                 v.m.selected = Some(key.clone());
                 v.m.touched = Some(Instant::now());
-                if v.reveal.take().is_none()
-                    && (w.last_input_was_touch() || !v.p.mouse || e.click_count() > 1)
-                {
+                let dismissed = v.reveal.take().is_some();
+                if !dismissed && (w.last_input_was_touch() || !v.p.mouse || e.click_count() > 1) {
                     v.open(key.clone(), cx);
+                } else if dismissed || (v.p.mouse && changed) {
+                    cx.notify();
                 }
-                cx.notify();
             }))
             .on_mouse_down(
                 MouseButton::Right,
