@@ -4,6 +4,7 @@ fn phone() -> Tune {
     Tune {
         top: STATUS,
         bottom: GESTURE_INSET,
+        gesture: GESTURE_INSET / PREVIEW_SCALE,
         ..Tune::default()
     }
 }
@@ -277,4 +278,34 @@ fn capped_rows_reuse_columns_across_resizes() {
     assert_eq!(a.row_width(), 960.);
     assert!(!a.apps.contains(&Gpu));
     assert!(Rc::ptr_eq(&a.apps, &b.apps));
+}
+#[test]
+fn tabs_stand_on_the_shells_gesture_zone() {
+    // At apps scale 1 the bar is Packages': nothing moves.
+    let same = Tune {
+        gesture: GESTURE_INSET,
+        ..phone()
+    };
+    near(plan(540., 1195., same).tab_lift, 0.);
+    // At 1.25 Denial draws the window a quarter larger, so 37 lp of the
+    // screen are GESTURE_INSET / 1.25 of the window: the tabs come down by
+    // the rest, and the bar keeps Packages' height and top edge.
+    let p = plan(540., 1195., phone());
+    near(p.tab_lift, GESTURE_INSET - GESTURE_INSET / PREVIEW_SCALE);
+    near(p.bars, 1195. - GESTURE_INSET - TAB_BAR);
+    near(p.bars, plan(540., 1195., same).bars);
+    // A zone reported larger than the token never lifts the tabs.
+    let more = Tune {
+        gesture: 2. * GESTURE_INSET,
+        ..phone()
+    };
+    near(plan(540., 1195., more).tab_lift, 0.);
+    // No tab bar, no lift: a desk, a strip, a tiny window.
+    for (w, h, t) in [
+        (1280., 800., desk()),
+        (1280., 192., phone()),
+        (178., 178., phone()),
+    ] {
+        near(plan(w, h, t).tab_lift, 0.);
+    }
 }
