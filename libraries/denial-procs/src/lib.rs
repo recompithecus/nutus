@@ -1,0 +1,145 @@
+//! Blocking, worker-thread interface. Memory in bytes, CPU/GPU/battery shares in
+//! 0..=1 (one busy core out of eight = 0.125), temperatures in °C.
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
+pub mod fake;
+pub type Pid = u32;
+pub type GroupId = String;
+pub type SourceError = std::io::Error;
+pub trait Source: Send + 'static {
+    fn sample(&mut self) -> Result<Sample, SourceError>;
+}
+pub trait Actions {
+    fn run(&mut self, a: Action) -> Result<Outcome, ActionError>;
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct Sample {
+    pub at: Instant,
+    pub system: System,
+    pub groups: Vec<Group>,
+    pub procs: Vec<Proc>,
+    pub denial: DenialState,
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct System {
+    pub cpu: f32,
+    pub cores: Vec<CoreLoad>,
+    pub mem_used: u64,
+    pub mem_cache: u64,
+    pub mem_total: u64,
+    pub swap_used: u64,
+    pub swap_total: u64,
+    pub gpu: Option<f32>,
+    pub battery: Option<Battery>,
+    pub temp_cpu: Option<f32>,
+    pub load: [f32; 3],
+    pub threads: u32,
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct CoreLoad {
+    pub cpu: u32,
+    pub load: f32,
+    pub khz: Option<u32>,
+    pub max_khz: Option<u32>,
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Battery {
+    /// 0..=100
+    pub percent: f32,
+    pub watts: Option<f32>,
+    pub time_left: Option<Duration>,
+    pub temp: Option<f32>,
+    pub charging: bool,
+}
+#[derive(Clone, Debug, PartialEq)]
+pub struct Group {
+    pub id: GroupId,
+    pub kind: Kind,
+    pub name: String,
+    pub app_id: Option<String>,
+    pub icon: Option<PathBuf>,
+    /// Leader first.
+    pub pids: Vec<Pid>,
+    pub unit: Option<String>,
+    pub user: String,
+    pub cpu: f32,
+    pub mem: u64,
+    pub gpu: Option<f32>,
+    pub battery_est: Option<f32>,
+    pub facts: Facts,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Kind {
+    App,
+    Game,
+    Android,
+    Background,
+    System,
+}
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Facts {
+    pub paused: bool,
+    pub keeps_awake: Option<String>,
+    pub game_floor: Option<Floor>,
+    pub korri: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+pub struct Floor {
+    pub cpu: u32,
+    pub min_khz: u32,
+}
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Proc {
+    pub pid: Pid,
+    pub ppid: Pid,
+    pub user: String,
+    pub uid: u32,
+    pub nice: i32,
+    pub state: char,
+    pub cpu: f32,
+    pub rss: u64,
+    pub threads: u32,
+    pub name: String,
+    pub cmdline: Vec<String>,
+    pub gpu: Option<f32>,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum DenialState {
+    Available { windows: usize },
+    Unavailable,
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Action {
+    Close(GroupId),
+    ForceClose(GroupId),
+    EndGame(GroupId),
+    StopUnit(String),
+    Signal(Pid, Signal),
+    Nice(Pid, i32),
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Signal {
+    Term,
+    Kill,
+    Stop,
+    Cont,
+    Hup,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Outcome {
+    Done,
+    NeedsAuth,
+}
+#[derive(Debug, thiserror::Error)]
+pub enum ActionError {
+    #[error("Target no longer available")]
+    Gone,
+    #[error("Invalid action")]
+    Invalid,
+    #[error("{0}")]
+    Io(#[from] std::io::Error),
+    #[error("{0}")]
+    Failed(String),
+}
