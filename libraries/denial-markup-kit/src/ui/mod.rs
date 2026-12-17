@@ -4,6 +4,7 @@ pub mod chips;
 pub mod chrome;
 pub mod crop_mode;
 pub mod editor;
+pub mod grid;
 pub mod host;
 pub mod icons;
 pub mod input;
