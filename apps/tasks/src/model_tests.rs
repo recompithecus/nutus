@@ -240,3 +240,54 @@ fn estimates_and_totals_read_as_the_mock_up() {
     assert_eq!(v.total(Col::Battery, false), "35%");
     assert!(v.quiet(Col::Cpu) && v.quiet(Col::Gpu) && !v.quiet(Col::Battery));
 }
+#[test]
+fn rows_that_share_a_name_say_which_window() {
+    let mut s = sample();
+    let forgerie = s
+        .groups
+        .iter()
+        .find(|g| g.name == "Forgerie")
+        .unwrap()
+        .clone();
+    // asama: two Chromium web apps of pid 8406, two Markup processes whose
+    // windows are both titled "Markup" (windows.get, 2026-12-17).
+    let window = |id: &str, title: &str| OpenWindow {
+        id: id.into(),
+        title: Some(title.into()),
+    };
+    let mut rows = vec![];
+    for (id, name, title, paused) in [
+        ("11", "Chromium", "Forgerie", true),
+        (
+            "31",
+            "Chromium",
+            "My New Favorite Skill Is Effortless - YouTube",
+            true,
+        ),
+        ("30", "Markup", "Markup", false),
+        ("25", "Markup", "Markup", true),
+    ] {
+        let mut g = forgerie.clone();
+        g.id = format!("window:{id}");
+        g.name = name.into();
+        g.window = Some(window(id, title));
+        g.facts.paused = paused;
+        g.cpu = 0.;
+        rows.push(g);
+    }
+    s.groups = rows;
+    let mut m = Model::new(1000);
+    m.update(s);
+    let fact = |id: &str| m.lines[&Key::Group(format!("window:{id}"))].fact.clone();
+    assert_eq!(fact("11"), "Forgerie, paused in background");
+    assert_eq!(
+        fact("31"),
+        "My New Favorite Skill Is Effortless - YouTube, paused in background"
+    );
+    assert_eq!(fact("25"), "Window 1, paused in background");
+    assert_eq!(fact("30"), "Window 2");
+    // A name that only one row has keeps its usual line.
+    let one = sample();
+    let tellers = tellers(&one.groups);
+    assert!(tellers.is_empty());
+}
