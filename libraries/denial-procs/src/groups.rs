@@ -82,9 +82,6 @@ impl<'a> Index<'a> {
         if self.games.len() == 1 && service == "korri-compositor.service" {
             return format!("game:{}", self.games.iter().next().unwrap());
         }
-        if let Some(root) = self.ancestors(p).find(|a| self.window(a.pid).is_some()) {
-            return format!("window:{}", root.pid);
-        }
         if p.pid == 2 || p.ppid == 2 {
             return "kernel".into();
         }
@@ -114,7 +111,14 @@ impl<'a> Index<'a> {
         if service.starts_with("korri-") || service == "korrid.service" {
             return "korri".into();
         }
+        // A service's child process is not part of an ancestor app's kill tree.
+        if !service.ends_with(".service")
+            && let Some(root) = self.ancestors(p).find(|a| self.window(a.pid).is_some())
+        {
+            return format!("window:{}", root.pid);
+        }
         if self.fallback
+            && !service.ends_with(".service")
             && let Some(a) = self
                 .ancestors(p)
                 .take_while(|a| a.uid == p.uid && a.name != "deniald")
@@ -131,7 +135,13 @@ impl<'a> Index<'a> {
         }
         format!("pid:{}", p.pid)
     }
-    fn group(&self, id: String, mut ps: Vec<&Proc>, path: impl Fn(Pid) -> &'a str) -> Group {
+    fn group(
+        &self,
+        id: &str,
+        mut ps: Vec<&'a Proc>,
+        path: impl Fn(Pid) -> &'a str + Copy,
+        window: Option<&Window>,
+    ) -> Group {
         let key = id.split(':').next().unwrap();
         let leader = match key {
             "window" | "desktop" => ps.iter().position(|p| id.ends_with(&format!(":{}", p.pid))),
@@ -142,7 +152,7 @@ impl<'a> Index<'a> {
         ps.swap(0, leader);
         let p = ps[0];
         let service = unit(path(p.pid));
-        let window = self.window(p.pid);
+
         let app_id = match key {
             "android" => id.rsplit(':').next().map(str::to_owned),
             "desktop" => self.catalog.get(&p.name).map(|e| e.id.clone()),
@@ -178,6 +188,10 @@ impl<'a> Index<'a> {
             "droidloom" => (Kind::System, "Droidloom".into()),
             "kernel" => (Kind::System, "Kernel threads".into()),
             "korri" => (Kind::Background, "Korri".into()),
+            "unit" if window.is_some() => (
+                Kind::App,
+                entry.map_or_else(|| p.name.clone(), |e| e.name.clone()),
+            ),
             "unit" if service.is_some_and(|s| s.starts_with("syncthing")) => {
                 (Kind::Background, "Syncthing".into())
             }
@@ -197,53 +211,18 @@ impl<'a> Index<'a> {
             _ => (Kind::System, p.name.clone()),
         };
         let pids: Vec<_> = ps.iter().map(|p| p.pid).collect();
-        let mut facts = super::Facts {
-            korri: kind == Kind::Game,
-            ..Default::default()
-        };
-        let belongs = |pid: Option<Pid>, win: &Option<serde_json::Value>| {
-            pid.is_some_and(|pid| pids.contains(&pid))
-                || self.windows.windows.iter().any(|w| {
-                    Some(&w.id) == win.as_ref() && w.pid.is_some_and(|pid| pids.contains(&pid))
-                })
-        };
-        let mut own = self
-            .windows
-            .windows
-            .iter()
-            .filter(|w| w.pid.is_some_and(|pid| pids.contains(&pid)))
-            .peekable();
-        facts.paused = own.peek().is_some() && own.all(|w| w.paused);
-        facts.keeps_awake = self
-            .windows
-            .idle_inhibitors
-            .iter()
-            .find(|i| belongs(i.pid, &i.window))
-            .map(|i| i.why.clone());
-        facts.game_floor = self
-            .windows
-            .game
-            .as_ref()
-            .filter(|g| belongs(g.pid, &g.window))
-            .and_then(|g| g.floors.iter().max_by_key(|f| f.util_min))
-            .copied();
+        let (manager, unit, targets) = self.action_scope(key, &ps, path);
+        let facts = self.facts(kind, &pids, window);
+        let id = window.map_or_else(|| id.to_string(), |w| format!("window:{}", w.id));
         Group {
             kind,
             name,
             app_id,
             icon: entry.and_then(|e| e.icon.clone()),
-            targets: vec![],
-            manager: super::Manager::System,
+            targets,
+            manager,
             pids,
-            unit: service
-                .filter(|s| {
-                    s.ends_with(".service")
-                        && !matches!(
-                            key,
-                            "korri" | "android" | "droidloom" | "window" | "desktop" | "denial"
-                        )
-                })
-                .map(str::to_owned),
+            unit,
             user: p.user.clone(),
             cpu: ps.iter().map(|p| p.cpu).sum::<f32>().min(1.),
             mem: ps.iter().map(|p| p.rss).sum(),
@@ -256,6 +235,113 @@ impl<'a> Index<'a> {
             id,
         }
     }
+    fn facts(&self, kind: Kind, pids: &[Pid], window: Option<&Window>) -> super::Facts {
+        // A window-specific fact takes precedence over shared process identity.
+        let belongs = |pid: Option<Pid>, id: &Option<serde_json::Value>| match id {
+            Some(id) => window.is_some_and(|w| w.id == *id),
+            None => pid.is_some_and(|pid| pids.contains(&pid)),
+        };
+        super::Facts {
+            korri: kind == Kind::Game,
+            paused: window.is_some_and(|w| w.paused),
+            keeps_awake: self
+                .windows
+                .idle_inhibitors
+                .iter()
+                .find(|i| belongs(i.pid, &i.window))
+                .map(|i| i.why.clone()),
+            game_floor: self
+                .windows
+                .game
+                .as_ref()
+                .filter(|g| belongs(g.pid, &g.window))
+                .and_then(|g| g.floors.iter().max_by_key(|f| f.util_min))
+                .copied(),
+        }
+    }
+    fn action_scope(
+        &self,
+        key: &str,
+        ps: &[&'a Proc],
+        path: impl Fn(Pid) -> &'a str,
+    ) -> (super::Manager, Option<String>, Vec<super::Target>) {
+        let root = ps[0];
+        let cgroup = path(root.pid);
+        let manager = manager(cgroup);
+        let none = (manager, None, vec![]);
+        if protected(root) || root.uid == u32::MAX || cgroup.is_empty() {
+            return none;
+        }
+        match key {
+            "game" | "unit" => {
+                let Some(service) =
+                    unit(cgroup).filter(|s| s.ends_with(".service") && !s.starts_with("user@"))
+                else {
+                    return none;
+                };
+                if matches!(
+                    service,
+                    "deniald.service" | "korri-compositor.service" | "droidloom.service"
+                ) {
+                    return none;
+                }
+                let members: Vec<_> = ps
+                    .iter()
+                    .filter(|p| {
+                        unit(path(p.pid)) == Some(service) && self::manager(path(p.pid)) == manager
+                    })
+                    .collect();
+                if members.iter().any(|p| protected(p) || p.uid == u32::MAX) {
+                    return none;
+                }
+                (
+                    manager,
+                    Some(service.to_owned()),
+                    members.iter().map(|p| p.target()).collect(),
+                )
+            }
+            "android" | "desktop" | "window" => {
+                let targets = ps
+                    .iter()
+                    .filter(|p| {
+                        self.ancestors(p)
+                            .take_while(|a| {
+                                a.uid == root.uid && !protected(a) && path(a.pid) == cgroup
+                            })
+                            .any(|a| a.pid == root.pid)
+                    })
+                    .map(|p| p.target())
+                    .collect();
+                (manager, None, targets)
+            }
+            _ => none,
+        }
+    }
+}
+fn protected(p: &Proc) -> bool {
+    p.pid <= 2
+        || matches!(
+            p.name.as_str(),
+            "deniald"
+                | "sway"
+                | "weston"
+                | "kwin_wayland"
+                | "gnome-shell"
+                | "gamescope"
+                | "Xwayland"
+                | "korri-compositor"
+                | "systemd"
+        )
+}
+pub(crate) fn manager(path: &str) -> super::Manager {
+    path.split('/')
+        .find_map(|s| {
+            s.strip_prefix("user@")?
+                .strip_suffix(".service")?
+                .parse()
+                .ok()
+        })
+        .map_or(super::Manager::System, super::Manager::User)
 }
 pub(crate) fn collect<'a>(
     ps: &'a [Proc],
@@ -275,10 +361,21 @@ pub(crate) fn collect<'a>(
     for p in ps {
         buckets.entry(idx.key(p, path(p.pid))).or_default().push(p)
     }
-    let mut groups: Vec<_> = buckets
-        .into_iter()
-        .map(|(id, ps)| idx.group(id, ps, path))
-        .collect();
-    groups.sort_unstable_by_key(|g| g.pids[0]);
+    let mut groups = vec![];
+    for (id, ps) in buckets {
+        let mut windows = windows
+            .windows
+            .iter()
+            .filter(|w| w.pid.is_some_and(|pid| ps.iter().any(|p| p.pid == pid)))
+            .peekable();
+        if windows.peek().is_none() {
+            groups.push(idx.group(&id, ps, path, None));
+            continue;
+        }
+        for w in windows {
+            groups.push(idx.group(&id, ps.clone(), path, Some(w)));
+        }
+    }
+    groups.sort_unstable_by(|a, b| (a.pids[0], &a.id).cmp(&(b.pids[0], &b.id)));
     groups
 }
