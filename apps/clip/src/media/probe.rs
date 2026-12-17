@@ -19,6 +19,10 @@ pub struct Info {
     /// Where the last frame ends.
     pub length: f64,
     pub sound: bool,
+    /// The file does not say how its colours are coded. A screen recording
+    /// is then read as BT.709, as players read an HD picture, and as Clip
+    /// writes it.
+    pub untagged: bool,
     /// The file's size, for the Share sheet's estimate.
     pub bytes: u64,
 }
@@ -27,16 +31,6 @@ impl Info {
     /// The frame on screen at `t`: the last one at or before it.
     pub fn frame_at(&self, t: f64) -> usize {
         self.frames.partition_point(|at| *at <= t + 1e-9).saturating_sub(1)
-    }
-
-    /// The first frame at or after `t`.
-    pub fn frame_from(&self, t: f64) -> usize {
-        self.frames.partition_point(|at| *at < t - 1e-9).min(self.frames.len().saturating_sub(1))
-    }
-
-    /// When frame `index` ends: the next frame's time, or the length.
-    pub fn frame_end(&self, index: usize) -> f64 {
-        self.frames.get(index + 1).copied().unwrap_or(self.length)
     }
 
     /// A time between frame `index` and the one before it: seeking there
@@ -59,6 +53,7 @@ struct Stream {
     width: Option<u32>,
     height: Option<u32>,
     duration: Option<String>,
+    color_space: Option<String>,
     #[serde(default)]
     side_data_list: Vec<SideData>,
 }
@@ -71,7 +66,6 @@ struct SideData {
 #[derive(Deserialize)]
 struct Format {
     start_time: Option<String>,
-    duration: Option<String>,
     size: Option<String>,
 }
 
@@ -132,6 +126,7 @@ pub fn info(streams: &str, packets: &str) -> Result<Info, String> {
         frames,
         length,
         sound: probe.streams.iter().any(|stream| is(&stream, "audio")),
+        untagged: video.color_space.as_deref().is_none_or(|space| space == "unknown"),
         bytes: format.and_then(|format| number(&format.size)).unwrap_or(0.0) as u64,
     })
 }
@@ -179,9 +174,6 @@ mod tests {
         assert_eq!(info.frame_at(0.5), 2);
         assert_eq!(info.frame_at(0.8), 3);
         assert_eq!(info.frame_at(0.79), 2);
-        assert_eq!(info.frame_from(0.5), 3);
-        assert_eq!(info.frame_end(2), 0.8);
-        assert_eq!(info.frame_end(4), 1.0);
         assert_eq!(info.seek_before(3), Some(0.45));
         assert_eq!(info.seek_before(0), None);
         assert!(info.sound);

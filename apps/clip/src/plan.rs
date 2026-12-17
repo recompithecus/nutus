@@ -87,6 +87,7 @@ pub struct ClipPlan {
     pub readout: bool,
 }
 
+#[cfg(test)]
 impl ClipPlan {
     /// The track's lane: the drawn strip, `TL_EAR` inside the track's ends.
     pub fn lane(&self) -> Option<Rect> {

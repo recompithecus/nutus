@@ -34,8 +34,9 @@ pub fn arguments(path: &Path, info: &Info, from: usize, count: Option<usize>, si
     if let Some(count) = count {
         args.extend(["-frames:v".into(), count.to_string()]);
     }
-    if size != (info.width, info.height) {
-        args.extend(["-vf".into(), format!("scale={}:{}:flags=bilinear", size.0, size.1)]);
+    let matrix = if info.untagged { ":in_color_matrix=bt709" } else { "" };
+    {
+        args.extend(["-vf".into(), format!("scale={}:{}:flags=bilinear+accurate_rnd+full_chroma_int{matrix}", size.0, size.1)]);
     }
     args.extend(["-fps_mode", "passthrough", "-f", "rawvideo", "-pix_fmt", "rgba", "-"].map(String::from));
     args
@@ -73,6 +74,7 @@ impl Frames {
     }
 
     /// Reads past the next frame without keeping it.
+    #[cfg(test)]
     pub fn skip(&mut self) -> bool {
         self.next().is_some()
     }
@@ -95,7 +97,7 @@ mod tests {
     use super::*;
 
     fn info() -> Info {
-        Info { width: 1216, height: 2688, frames: vec![0.0, 0.1, 0.8], length: 0.9, sound: true, bytes: 0 }
+        Info { width: 1216, height: 2688, frames: vec![0.0, 0.1, 0.8], length: 0.9, sound: true, untagged: false, bytes: 0 }
     }
 
     #[test]
@@ -104,8 +106,7 @@ mod tests {
         let at = args.iter().position(|arg| arg == "-ss").expect("a seek");
         assert_eq!(args[at + 1], "0.450000");
         assert!(at < args.iter().position(|arg| arg == "-i").unwrap(), "the seek is the input's");
-        assert!(!args.iter().any(|arg| arg == "-vf"));
-        // The first frame needs no seek.
+                // The first frame needs no seek.
         assert!(!arguments(Path::new("a.mp4"), &info(), 0, None, (1216, 2688)).iter().any(|arg| arg == "-ss"));
     }
 
@@ -116,6 +117,9 @@ mod tests {
         assert_eq!(scaled_size(&info(), 1.0), (1216, 2688));
         let args = arguments(Path::new("a.mp4"), &info(), 0, None, size);
         assert!(args.windows(2).any(|pair| pair == ["-fps_mode", "passthrough"]));
-        assert!(args.contains(&"scale=404:894:flags=bilinear".to_owned()));
+        assert!(args.contains(&"scale=404:894:flags=bilinear+accurate_rnd+full_chroma_int".to_owned()));
+        // A file that does not name its colours is read as BT.709.
+        let untagged = Info { untagged: true, ..info() };
+        assert!(arguments(Path::new("a.mp4"), &untagged, 0, None, (1216, 2688)).contains(&"scale=1216:2688:flags=bilinear+accurate_rnd+full_chroma_int:in_color_matrix=bt709".to_owned()));
     }
 }
