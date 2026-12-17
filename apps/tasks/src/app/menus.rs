@@ -168,6 +168,8 @@ impl Tasks {
             ]
             .into_iter()
             .enumerate()
+            // Tasks cannot continue itself once paused.
+            .filter(|(_, (sig, ..))| !(*sig == Signal::Stop && self.m.is_me(k)))
             {
                 let req = Request::new(l, Action::Signal(proc.target(), sig));
                 let face = Face {

@@ -291,3 +291,24 @@ fn rows_that_share_a_name_say_which_window() {
     let tellers = tellers(&one.groups);
     assert!(tellers.is_empty());
 }
+#[test]
+fn own_row_says_this_app_and_never_force_closes() {
+    let mut s = sample();
+    let mut m = Model::new(1000);
+    let g = s.groups.iter_mut().find(|g| g.name == "Forgerie").unwrap();
+    m.me = g.pids[0];
+    g.facts.paused = true;
+    let key = Key::Group(g.id.clone());
+    m.update(s.clone());
+    assert_eq!(m.lines[&key].fact, "This app");
+    assert!(m.is_me(&key) && m.is_me(&Key::Process(m.me)));
+    assert!(matches!(m.action(&key, false), Some(Action::Close(_))));
+    assert_eq!(m.action(&key, true), None);
+    assert_eq!(m.action(&Key::Process(m.me), true), None);
+    assert!(!m.needs_auth(&key));
+    // A close that has not ended it in time never turns into Force close.
+    m.closing.insert(key.clone(), s.at);
+    s.at += Duration::from_secs(60);
+    m.update(s);
+    assert!(!m.force_due(&key, m.sample.as_ref().unwrap().at));
+}
