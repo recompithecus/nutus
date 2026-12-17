@@ -66,29 +66,11 @@ impl Tasks {
                         }
                     }
                 }
-                // What the phone's sampler gives: Android processes without
-                // a launcher entry, named by their process, with no GPU share.
+                // What the phone's sampler gives: no GPU share for Android,
+                // whose processes the session user cannot read.
                 "android" => {
-                    let template = s.groups.iter().find(|g| g.name == "Maps").cloned();
                     for g in s.groups.iter_mut().filter(|g| g.kind == Kind::Android) {
                         g.gpu = None;
-                    }
-                    for (i, raw) in [
-                        ".adservices",
-                        "android.ext.services",
-                        "android.process.acore",
-                    ]
-                    .into_iter()
-                    .enumerate()
-                    {
-                        let mut g = template.clone().unwrap();
-                        g.id = format!("android:10000:{raw}");
-                        g.name = raw.into();
-                        g.app_id = Some(raw.into());
-                        g.share_key.pid = 70_000 + i as u32;
-                        g.gpu = None;
-                        g.cpu = 0.0004;
-                        s.groups.push(g);
                     }
                 }
                 "stress" => {
@@ -136,7 +118,9 @@ impl Tasks {
             self.reveal = self.m.targets.get(1).cloned();
         }
         if scene == "notice" {
-            self.notice = Some(Notice::error("pkexec must be setuid root"));
+            self.notice = Some(Notice::error(
+                denial_procs::ActionError::Auth(denial_procs::AuthFailure::NotSetuid).to_string(),
+            ));
         }
     }
 }

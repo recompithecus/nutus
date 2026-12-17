@@ -157,53 +157,17 @@ pub fn fact(g: &Group, api: bool) -> (&'static str, String, Option<Sign>) {
     };
     ("", text, None)
 }
-/// The one row that stands for Android's own processes.
-pub const ANDROID_SYSTEM: &str = "android:system";
-/// Android processes without a launcher entry come from the sampler as groups
-/// named by their raw process name (`.adservices`, `android.process.acore`).
-/// They are not apps: fold them into one "Android system" row, as the
-/// mock-up shows. The row has no action targets, so it offers Details only.
-pub fn fold_android(s: &mut Sample) {
-    let raw = |g: &Group| {
-        g.kind == Kind::Android && g.icon.is_none() && g.app_id.as_deref() == Some(g.name.as_str())
-    };
-    if !s.groups.iter().any(raw) {
-        return;
+pub use denial_procs::ANDROID_SYSTEM;
+/// The island a group's row sits in: an app with a window is open, whether
+/// Denial, Korri or Droidloom shows it.
+pub fn section(g: &Group) -> usize {
+    match g.kind {
+        Kind::App | Kind::Game => 0,
+        Kind::Android if g.window.is_some() => 0,
+        Kind::Android => 1,
+        Kind::Background => 2,
+        Kind::System => 3,
     }
-    let (folded, mut kept): (Vec<_>, Vec<_>) =
-        std::mem::take(&mut s.groups).into_iter().partition(raw);
-    let usage = totals(&folded).overall;
-    let cpu: HashMap<Pid, f32> = s.procs.iter().map(|p| (p.pid, p.cpu)).collect();
-    let mut pids: Vec<Pid> = folded.iter().flat_map(|g| g.pids.iter().copied()).collect();
-    pids.sort_by(|a, b| {
-        let of = |p| cpu.get(p).copied().unwrap_or_default();
-        of(b).total_cmp(&of(a)).then(a.cmp(b))
-    });
-    let user = &folded[0].user;
-    kept.push(Group {
-        id: ANDROID_SYSTEM.into(),
-        kind: Kind::Android,
-        name: "Android system".into(),
-        app_id: None,
-        icon: None,
-        shared: false,
-        share_key: folded[0].share_key,
-        pids,
-        targets: vec![],
-        manager: Manager::System,
-        unit: None,
-        user: if folded.iter().all(|g| &g.user == user) {
-            user.clone()
-        } else {
-            String::new()
-        },
-        cpu: usage.cpu,
-        mem: usage.mem,
-        gpu: usage.gpu,
-        battery_est: usage.battery_est,
-        facts: Facts::default(),
-    });
-    s.groups = kept;
 }
 #[derive(Clone, Debug)]
 pub enum Row {
@@ -263,12 +227,7 @@ impl Line {
                 gpu: g.gpu,
                 battery: g.battery_est,
             },
-            section: match g.kind {
-                Kind::App | Kind::Game => 0,
-                Kind::Android => 1,
-                Kind::Background => 2,
-                Kind::System => 3,
-            },
+            section: section(g),
             index: i,
         }
     }
@@ -411,39 +370,24 @@ impl Model {
                 >= Duration::from_millis(self.settings.grace.into())
         })
     }
-    pub fn update(&mut self, mut s: Sample) {
-        fold_android(&mut s);
+    pub fn update(&mut self, s: Sample) {
         let now = s.at;
         let api = s.denial != DenialState::Unavailable;
         self.lines.clear();
         self.open = 0;
         let usage = denial_procs::totals(&s.groups);
         self.phone = usage.overall;
-        let kind = |k| usage.by_kind.get(&k).copied().unwrap_or_default();
-        // Games and ordinary apps share one header. A shared process must
-        // count once even if its windows are classified differently.
-        let open = match (
-            usage.by_kind.get(&Kind::Game),
-            usage.by_kind.get(&Kind::App),
-        ) {
-            (Some(_), Some(_)) => {
-                let apps: Vec<_> = s
-                    .groups
-                    .iter()
-                    .filter(|g| matches!(g.kind, Kind::Game | Kind::App))
-                    .cloned()
-                    .collect();
-                denial_procs::totals(&apps).overall
-            }
-            (Some(g), _) => *g,
-            _ => kind(Kind::App),
-        };
-        self.sections = [
-            open,
-            kind(Kind::Android),
-            kind(Kind::Background),
-            kind(Kind::System),
-        ];
+        // A shared process counts once per island even if its windows are
+        // of different kinds.
+        self.sections = std::array::from_fn(|i| {
+            let rows: Vec<_> = s
+                .groups
+                .iter()
+                .filter(|g| section(g) == i)
+                .cloned()
+                .collect();
+            denial_procs::totals(&rows).overall
+        });
         for (i, g) in s.groups.iter().enumerate() {
             let l = Line::group(i, g, api);
             self.open += usize::from(l.section == 0);
