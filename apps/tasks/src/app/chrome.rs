@@ -120,9 +120,12 @@ impl Tasks {
     /// Packages' `tab_bar`: anchored, the window's full width from the
     /// bottom edge up, the gesture zone under its tabs, the shown tab's
     /// glyph on the accent pill. Its top edge cuts the list; nothing fades.
+    /// The tabs stand `tab_lift` lower than Packages': on the shell's own
+    /// gesture zone at any apps scale.
     pub(super) fn tabs(&self, cx: &mut Cx) -> Div {
         let palette = &self.look.palette;
-        let mut tabs = div().h(px(TAB_BAR)).flex();
+        let lift = self.p.tab_lift;
+        let mut tabs = div().h(px(TAB_BAR + lift)).flex();
         for (tab, glyph, name) in TABS.into_iter().take(self.p.tabs().len()) {
             let active = self.m.tab == tab;
             let pill = div()
@@ -150,10 +153,11 @@ impl Tasks {
                     .flex()
                     .flex_col()
                     .items_center()
-                    .pt(px(PILL_TOP))
+                    .pt(px(PILL_TOP + lift))
                     .gap(px(2.))
                     .text_size(px(11.))
-                    .line_height(px(line(11.)))
+                    // Packages' label box: GPUI's own line height.
+                    .line_height(gpui::phi())
                     .font_weight(if active {
                         FontWeight::BOLD
                     } else {

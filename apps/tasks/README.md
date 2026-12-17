@@ -12,6 +12,12 @@ submits those identities and retries `NeedsAuth` with the same list. Readings pa
 while the system agent prompts. The battery estimate starts at unplug or
 sampler start, whichever was later. It does not measure power directly.
 
+The tab bar is Packages': anchored, `TAB_BAR` of tabs over the gesture zone.
+Its tabs stand on the shell's own zone, 37 lp of the screen: denial-look's
+`GESTURE_INSET` is 37 lp of the window, and Denial draws the window larger by
+`apps.scale`, so at 1.25 the tabs come down by the difference and the bar
+keeps its height.
+
 Tap a row, or double-click or press Enter on a desk, for details. Hold or
 right-click for actions. More → Keys lists shortcuts. Per-process signals and
 priority changes are also in the process detail menu.
