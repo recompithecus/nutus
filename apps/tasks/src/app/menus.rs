@@ -13,7 +13,7 @@ const KEYS: [(&str, &str); 13] = [
     ("Enter", "Details"),
     ("/  F3  Ctrl+F", "Filter"),
     (">  <  F6", "Sort column"),
-    ("t  F5", "Tree on or off"),
+    ("t  F5", TREE_KEY),
     ("Tab", "Apps or Processes"),
     ("Delete", "Close"),
     ("Shift+Delete  K  F9", "Force close"),
@@ -22,6 +22,8 @@ const KEYS: [(&str, &str); 13] = [
     ("H", "Other users' processes"),
     ("Escape", "Back"),
 ];
+
+const TREE_KEY: &str = "Tree on or off";
 
 /// What an item shows beside its words.
 #[derive(Default)]
@@ -69,7 +71,9 @@ impl Tasks {
             .truncate()
     }
     fn more(&self, mut panel: Div, cx: &mut Cx) -> Div {
-        for (i, cmd) in self.p.more().enumerate() {
+        // The tree's switch shows where the tree does: on Processes.
+        let tree = self.m.tab == Tab::Processes && !self.filtering();
+        for (i, cmd) in self.p.more(tree).enumerate() {
             use Command::*;
             let (label, glyph, ticked) = match cmd {
                 Apps => ("Apps", Icon::Apps, false),
@@ -228,7 +232,12 @@ impl Tasks {
     fn keys(&self, mut panel: Div) -> Div {
         panel = panel.child(self.heading("Keys"));
         let mut list = div().flex().flex_col().gap(px(6.)).px(px(PAD)).py(px(4.));
-        for (keys, does) in KEYS {
+        // The tree's key works on Processes, and is listed there.
+        let tree = self.m.tab == Tab::Processes;
+        for (keys, does) in KEYS
+            .into_iter()
+            .filter(|(_, does)| tree || *does != TREE_KEY)
+        {
             list = list.child(
                 div()
                     .flex()

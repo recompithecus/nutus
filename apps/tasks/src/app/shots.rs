@@ -40,8 +40,10 @@ impl Tasks {
         }
         self.m.uid = 1000;
         self.m.tab = match scene.as_str() {
-            "processes" | "process" | "sorted" => Tab::Processes,
-            "graphs" => Tab::Graphs,
+            "processes" | "process" | "sorted" | "more-processes" | "keys-processes" => {
+                Tab::Processes
+            }
+            "graphs" | "more-graphs" => Tab::Graphs,
             _ => Tab::Apps,
         };
         self.m.sort = match scene.as_str() {
@@ -109,8 +111,8 @@ impl Tasks {
         }
         self.menu = match scene.as_str() {
             "tune" => Some(Menu::Tune),
-            "offline" | "more" => Some(Menu::More),
-            "keys" => Some(Menu::Keys),
+            "offline" | "more" | "more-processes" | "more-graphs" => Some(Menu::More),
+            "keys" | "keys-processes" => Some(Menu::Keys),
             "sort" => Some(Menu::Sort),
             "actions" => first.map(Menu::Actions),
             _ => None,
