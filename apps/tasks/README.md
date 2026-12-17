@@ -19,11 +19,26 @@ priority changes are also in the process detail menu.
 `cargo test -p tasks` covers the pure layout and sample-to-row model. For
 visual checks `denial-tasks --shot portrait apps` opens a read-only window
 with 90 samples from FakeSource. The compositor or a Wayland capture tool
-saves the image. Use `portrait`, `landscape` or `desk`, then `apps`,
-`processes`, `graphs`, `detail`, `confirm`, `filter`, `loading`, `empty`,
-`one`, `noaccess`, `offline`, `tune` or `stress`. For the approved 1.25 apps scale,
-use headless Sway outputs of 486×1075, 1075×486 and 1152×720 respectively,
-then `grim -s 1.2511` for the phone (rounding to whole pixels) or `grim -s 1.25` for desk. The status and keyboard belong to the shell, not Tasks.
+saves the image. Use `portrait`, `landscape` or `desk`, then a scene:
+
+| Scene | Shows |
+|---|---|
+| `apps`, `memory`, `gpu`, `battery` | the Apps view ranked by that measure |
+| `processes`, `sorted` | the process tree, or the sorted list |
+| `graphs` | the Graphs view |
+| `detail`, `process` | the detail of the first app, or of the first process |
+| `confirm`, `noaccess` | the confirmation; over the detail, with other users' command lines unreadable |
+| `filter` | results for "telegram" |
+| `more`, `sort`, `actions`, `keys`, `tune` | each menu and Tune |
+| `closing`, `swipe`, `notice` | a close under way and one not closing; a revealed Close; an error notice |
+| `android` | Android processes without a launcher entry and without a GPU share, as a phone's sampler gives them |
+| `loading`, `empty`, `one`, `offline`, `stress` | no sample yet; no groups; one group; no Denial API; a 160-letter name and a value past the phone's total |
+
+For the approved 1.25 apps scale, use a headless Sway output at scale 2.5:
+`mode 1216x2688` for the phone (608×1344 lp), `2688x1216` for landscape and
+`2880x1800` for a desk (1440×900 lp). One app unit is then 2.25 px, as in the
+mock-up's 2x shots, and `grim` saves the output as it is. The status strip
+and the keyboard belong to the shell, not Tasks.
 
 More → Tune adjusts sampling and sorting intervals, gesture thresholds, the
 force-close delay, row height, meter style, graph duration, table width,

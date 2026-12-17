@@ -23,13 +23,19 @@ use std::sync::{
 
 mod chrome;
 mod controls;
+mod dialogs;
 mod gestures;
+mod menus;
+mod parts;
 mod rows;
 mod sheets;
 mod shots;
+mod table;
 mod worker;
 use controls::{Menu, Request};
+use dialogs::Notice;
 use gestures::Drag;
+use parts::{CARD_INSET, Fill, ICON, line, on_baseline};
 use shots::Preview;
 
 type Cx<'a> = gpui::Context<'a, Tasks>;
@@ -38,6 +44,8 @@ struct Tasks {
     m: Model,
     look: Look,
     font: gpui::Font,
+    /// The fixed-width family for a command line, where one is installed.
+    mono: Option<gpui::SharedString>,
     focus: FocusHandle,
     field: Entity<TextInput>,
     search_open: bool,
@@ -48,7 +56,7 @@ struct Tasks {
     process_all: bool,
     menu: Option<Menu>,
     confirm: Option<Request>,
-    notice: Option<String>,
+    notice: Option<Notice>,
     send: Option<std::sync::mpsc::SyncSender<Request>>,
     preview: Option<Preview>,
     p: Plan,
@@ -101,7 +109,12 @@ pub fn run() {
 impl Tasks {
     fn new(preview: Option<Preview>, window: &mut Window, cx: &mut Cx) -> Self {
         let look = Look::load();
-        let font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+        let installed = cx.text_system().all_font_names();
+        let font = figures(gpui::font(look.font_family(&installed)));
+        let mono = ["DejaVu Sans Mono", "Noto Sans Mono", "Adwaita Mono"]
+            .into_iter()
+            .find(|family| installed.iter().any(|name| name == family))
+            .map(Into::into);
         let field = cx.new(|cx| TextInput::new("Filter apps and processes", &look, 1, cx));
         let (top, status) = ui::under_status_bar(window, cx, |v| &mut v.top);
         let mut subs: Vec<_> = status.into_iter().collect();
@@ -141,6 +154,7 @@ impl Tasks {
             arrival: look.tween(motion::IN),
             look,
             font,
+            mono,
             focus: cx.focus_handle(),
             field,
             search_open: false,
@@ -254,21 +268,18 @@ impl Tasks {
     fn accent(&self) -> gpui::Hsla {
         solid(self.look.accent_text)
     }
+    /// Text of `size` in its line box, in the secondary colour.
     fn label(&self, text: impl Into<gpui::SharedString>, size: f32) -> Div {
-        div()
-            .text_size(px(size))
-            .line_height(relative(1.3))
-            .text_color(self.dim())
-            .child(text.into())
+        self.text(text, size).text_color(self.dim())
     }
-    fn button(
+    /// Something to press: centred contents, the control radius, and a
+    /// redraw when what it did shows. Its fills are the caller's.
+    fn pressable(
         &self,
         id: impl Into<gpui::ElementId>,
         cx: &mut Cx,
         action: impl Fn(&mut Self, &mut Window, &mut Cx) + 'static,
     ) -> Button {
-        let pressed = color(self.look.palette.foreground, denial_look::PRESSED_FILL);
-        let hover = control_fill(&self.look);
         div()
             .id(id)
             .flex_none()
@@ -277,8 +288,6 @@ impl Tasks {
             .justify_center()
             .cursor_pointer()
             .rounded(control_radius(&self.look))
-            .hover(move |s| s.bg(hover))
-            .active(move |s| s.bg(pressed))
             .on_click(cx.listener(move |v, _, w, cx| {
                 cx.stop_propagation();
                 let before = v.visible();
@@ -288,11 +297,30 @@ impl Tasks {
                 }
             }))
     }
+    /// A clear button: the hover fill under the pointer, the pressed fill
+    /// while it is pressed.
+    fn button(
+        &self,
+        id: impl Into<gpui::ElementId>,
+        cx: &mut Cx,
+        action: impl Fn(&mut Self, &mut Window, &mut Cx) + 'static,
+    ) -> Button {
+        let pressed = color(self.look.palette.foreground, denial_look::PRESSED_FILL);
+        let hover = color(self.look.palette.foreground, denial_look::HOVER_FILL);
+        self.pressable(id, cx, action)
+            .hover(move |s| s.bg(hover))
+            .active(move |s| s.bg(pressed))
+    }
+}
+/// Figures of one width, so a value that changes does not move its row.
+pub(super) fn figures(mut font: gpui::Font) -> gpui::Font {
+    font.features = gpui::FontFeatures(Arc::new(vec![("tnum".into(), 1)]));
+    font
 }
 impl Render for Tasks {
     fn render(&mut self, w: &mut Window, cx: &mut Cx) -> impl IntoElement {
         self.layout(w, cx);
-        let p = self.p.clone();
+        self.time_notice(cx);
         let now = Instant::now();
         let progress = denial_look::decelerate(self.arrival.progress(now));
         ui::motion::drive(w, self.arrival.running(now));
@@ -303,8 +331,9 @@ impl Render for Tasks {
             .bg(ui::backing(&self.look))
             .font(self.font.clone())
             .text_color(self.ink())
-            .text_size(px(15.))
-            .line_height(relative(1.3))
+            // Packages sets no size: GPUI's 16, as the mock-up's `.app`.
+            .text_size(px(16.))
+            .line_height(px(line(16.)))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(Self::key))
             .on_mouse_down(
@@ -319,23 +348,6 @@ impl Render for Tasks {
                 .opacity(progress)
                 .child(Layer::cached(&self.page_layer)),
         );
-        if let Some(note) = &self.notice {
-            root = root.child(
-                self.button("notice", cx, |v, _, _| v.notice = None)
-                    .absolute()
-                    .left(px(CONTENT_EDGE))
-                    .right(px(CONTENT_EDGE))
-                    .bottom(px(if p.footer > 0. {
-                        INSET
-                    } else {
-                        p.h - p.bars + INSET
-                    }))
-                    .h(px(40.))
-                    .bg(ui::bar_fill(&self.look))
-                    .child(note.clone())
-                    .child(icon(Icon::Close, px(18.), self.ink())),
-            );
-        }
         if self.detail.is_some() {
             root = root.child(div().absolute().inset_0().child(Layer::cached(&self.sheet)));
         }
@@ -345,7 +357,7 @@ impl Render for Tasks {
         if let Some(req) = &self.confirm {
             root = root.child(self.confirm_layer(req, cx));
         }
-        root
+        root.children(self.notice_layer(cx))
     }
 }
 

@@ -40,10 +40,17 @@ impl Tasks {
         }
         self.m.uid = 1000;
         self.m.tab = match scene.as_str() {
-            "processes" => Tab::Processes,
+            "processes" | "process" | "sorted" => Tab::Processes,
             "graphs" => Tab::Graphs,
             _ => Tab::Apps,
         };
+        self.m.sort = match scene.as_str() {
+            "memory" => Col::Memory,
+            "gpu" | "android" => Col::Gpu,
+            "battery" => Col::Battery,
+            _ => Col::Cpu,
+        };
+        self.m.tree = scene != "sorted";
         let mut src = denial_procs::fake::FakeSource::new(7);
         for _ in 0..HISTORY {
             let mut s = src.sample().unwrap();
@@ -57,6 +64,31 @@ impl Tasks {
                             p.cmdline.clear();
                             p.gpu = None;
                         }
+                    }
+                }
+                // What the phone's sampler gives: Android processes without
+                // a launcher entry, named by their process, with no GPU share.
+                "android" => {
+                    let template = s.groups.iter().find(|g| g.name == "Maps").cloned();
+                    for g in s.groups.iter_mut().filter(|g| g.kind == Kind::Android) {
+                        g.gpu = None;
+                    }
+                    for (i, raw) in [
+                        ".adservices",
+                        "android.ext.services",
+                        "android.process.acore",
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    {
+                        let mut g = template.clone().unwrap();
+                        g.id = format!("android:10000:{raw}");
+                        g.name = raw.into();
+                        g.app_id = Some(raw.into());
+                        g.share_key.pid = 70_000 + i as u32;
+                        g.gpu = None;
+                        g.cpu = 0.0004;
+                        s.groups.push(g);
                     }
                 }
                 "stress" => {
@@ -73,18 +105,38 @@ impl Tasks {
             self.field
                 .update(cx, |f, cx| f.set_text("telegram".into(), cx));
         }
-        if matches!(scene.as_str(), "detail" | "confirm" | "noaccess") {
-            let k = self.m.targets[0].clone();
-            self.open(k.clone(), cx);
-            if matches!(scene.as_str(), "confirm" | "noaccess") {
-                self.ask(k, false);
+        let first = self.m.targets.first().cloned();
+        if matches!(scene.as_str(), "detail" | "process" | "noaccess")
+            && let Some(k) = first.clone()
+        {
+            self.open(k, cx);
+        }
+        if matches!(scene.as_str(), "confirm" | "noaccess")
+            && let Some(k) = first.clone()
+        {
+            self.ask(k, false);
+        }
+        if scene == "closing" {
+            // One close under way, one past its grace time.
+            let now = Instant::now();
+            let late = Duration::from_millis(u64::from(self.m.settings.grace) + 1000);
+            for (k, since) in self.m.targets.iter().skip(1).zip([now - late, now]) {
+                self.m.closing.insert(k.clone(), since);
             }
         }
-        if scene == "tune" {
-            self.menu = Some(Menu::Tune);
+        self.menu = match scene.as_str() {
+            "tune" => Some(Menu::Tune),
+            "offline" | "more" => Some(Menu::More),
+            "keys" => Some(Menu::Keys),
+            "sort" => Some(Menu::Sort),
+            "actions" => first.map(Menu::Actions),
+            _ => None,
+        };
+        if scene == "swipe" {
+            self.reveal = self.m.targets.get(1).cloned();
         }
-        if scene == "offline" {
-            self.menu = Some(Menu::More);
+        if scene == "notice" {
+            self.notice = Some(Notice::error("pkexec must be setuid root"));
         }
     }
 }
