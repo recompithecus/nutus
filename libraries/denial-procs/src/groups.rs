@@ -225,7 +225,12 @@ impl<'a> Index<'a> {
             .game
             .as_ref()
             .filter(|g| belongs(g.pid, &g.window))
-            .and_then(|g| g.floors.iter().max_by_key(|f| f.min_khz))
+            .and_then(|g| {
+                g.floors.iter().max_by_key(|f| match f {
+                    super::Floor::Frequency { min_khz, .. } => *min_khz,
+                    super::Floor::Utilization { util_min, .. } => *util_min,
+                })
+            })
             .copied();
         Group {
             kind,

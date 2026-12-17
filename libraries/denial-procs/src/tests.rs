@@ -100,7 +100,13 @@ fn phone_tree() {
     };
     let gs = groups::collect(&ps, path, &windows, &catalog, false);
     let find = |name: &str| gs.iter().find(|g| g.name == name).unwrap();
-    assert_eq!(find("Hades").facts.game_floor.unwrap().cpu, 6);
+    assert_eq!(
+        find("Hades").facts.game_floor.unwrap(),
+        Floor::Frequency {
+            cpu: 6,
+            min_khz: 2400000
+        }
+    );
     assert_eq!(find("Hades").pids, [903941, 902991]);
     assert_eq!(find("Teams").facts.keeps_awake.as_deref(), Some("media"));
     assert!(find("Chromium").facts.paused);
@@ -149,4 +155,61 @@ fn sampling_cost() {
         warm - start,
         (cpu_time() - warm) / 90
     );
+}
+
+#[test]
+fn battery_from_current_and_charge() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    for (name, value) in [
+        ("current_now", "-1000000"),
+        ("voltage_now", "4200000"),
+        ("charge_now", "1750000"),
+        ("capacity", "45"),
+        ("temp", "351"),
+        ("status", "Discharging"),
+    ] {
+        std::fs::write(path.join(name), value).unwrap();
+    }
+    let b = system::battery(path).unwrap();
+    assert_eq!(b.watts, Some(4.2));
+    assert_eq!(b.time_left, Some(Duration::from_secs(6300)));
+    assert_eq!(b.temp, Some(35.1));
+    std::fs::write(path.join("status"), "Charging").unwrap();
+    assert_eq!(system::battery(path).unwrap().time_left, None);
+}
+
+#[test]
+fn actions_require_current_identity() {
+    use std::process::Command;
+    let mut child = Command::new("sleep").arg("10").spawn().unwrap();
+    let pid = child.id();
+    let mut source = ProcSource::new();
+    source.sample().unwrap();
+    let info = source.cache.get_mut(&pid).unwrap();
+    let uid = info.uid;
+    info.uid = uid.wrapping_add(1);
+    assert_eq!(
+        source.run(Action::Signal(pid, Signal::Term)).unwrap(),
+        Outcome::NeedsAuth
+    );
+    let info = source.cache.get_mut(&pid).unwrap();
+    info.uid = uid;
+    info.start += 1;
+    assert!(matches!(
+        source.run(Action::Signal(pid, Signal::Term)),
+        Err(ActionError::Gone)
+    ));
+    source.cache.get_mut(&pid).unwrap().start -= 1;
+    assert!(matches!(
+        source.run(Action::Nice(pid, 20)),
+        Err(ActionError::Invalid)
+    ));
+    assert_eq!(source.run(Action::Nice(pid, 19)).unwrap(), Outcome::Done);
+    assert_eq!(
+        source.run(Action::Signal(pid, Signal::Term)).unwrap(),
+        Outcome::Done
+    );
+    use std::os::unix::process::ExitStatusExt;
+    assert_eq!(child.wait().unwrap().signal(), Some(libc::SIGTERM));
 }

@@ -86,9 +86,10 @@ pub struct Facts {
     pub korri: bool,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
-pub struct Floor {
-    pub cpu: u32,
-    pub min_khz: u32,
+#[serde(untagged)]
+pub enum Floor {
+    Frequency { cpu: u32, min_khz: u32 },
+    Utilization { tid: u32, util_min: u32 },
 }
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Proc {
@@ -149,5 +150,7 @@ mod linux;
 mod system;
 mod windows;
 pub use linux::ProcSource;
+mod actions;
+mod operation;
 #[cfg(test)]
 mod tests;

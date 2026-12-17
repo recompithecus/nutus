@@ -54,7 +54,9 @@ fn request(method: &str, params: Value) -> Option<Value> {
     {
         return None;
     }
-    let mut stream = UnixStream::connect(path).ok()?;
+    exchange(UnixStream::connect(path).ok()?, method, params)
+}
+fn exchange(mut stream: UnixStream, method: &str, params: Value) -> Option<Value> {
     let timeout = Some(Duration::from_millis(200));
     stream.set_read_timeout(timeout).ok()?;
     stream.set_write_timeout(timeout).ok()?;
@@ -75,8 +77,39 @@ fn request(method: &str, params: Value) -> Option<Value> {
     Some(response.get_mut("result")?.take())
 }
 pub(crate) fn read() -> Option<Windows> {
-    serde_json::from_value(request("windows", json!({}))?).ok()
+    serde_json::from_value(request("windows.get", json!({}))?).ok()
 }
 pub(crate) fn close(id: &Value) -> bool {
     request("close", json!({"id":id})).is_some()
+}
+
+#[test]
+fn control_round_trip() {
+    let (client, mut server) = UnixStream::pair().unwrap();
+    let peer = std::thread::spawn(move || {
+        let mut line = String::new();
+        BufReader::new(&server).read_line(&mut line).unwrap();
+        let envelope: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(
+            envelope,
+            json!({"version":1,"id":1,"method":"windows.get","params":{}})
+        );
+        let result = json!({"windows":[{"id":"8","pid":902991}],"game":{"window":"8","pid":902991,"floors":[{"tid":902991,"util_min":615}]}});
+        writeln!(
+            server,
+            "{}",
+            json!({"version":1,"id":1,"ok":true,"result":result})
+        )
+        .unwrap();
+    });
+    let reply: Windows =
+        serde_json::from_value(exchange(client, "windows.get", json!({})).unwrap()).unwrap();
+    peer.join().unwrap();
+    assert_eq!(
+        reply.game.unwrap().floors,
+        [Floor::Utilization {
+            tid: 902991,
+            util_min: 615
+        }]
+    );
 }
