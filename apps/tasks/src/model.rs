@@ -241,14 +241,17 @@ impl Line {
             _ => self.v.text(c),
         }
     }
-    fn group(i: usize, g: &Group, api: bool, teller: Option<&str>) -> Self {
-        let (state, mut fact, sign) = fact(g, api);
+    fn group(i: usize, g: &Group, api: bool, teller: Option<&str>, me: bool) -> Self {
+        let (state, mut fact, mut sign) = fact(g, api);
         // The teller leads; a Denial fact follows it, its glyph still beside.
         if let Some(t) = teller {
             fact = match (sign, fact.chars().next()) {
                 (Some(_), Some(c)) => format!("{t}, {}{}", c.to_lowercase(), &fact[c.len_utf8()..]),
                 _ => t.to_owned(),
             };
+        }
+        if me {
+            (fact, sign) = ("This app".into(), None);
         }
         Self {
             key: Key::Group(g.id.clone()),
@@ -330,6 +333,8 @@ pub struct Model {
     pub mem: VecDeque<f32>,
     pub gpu: VecDeque<f32>,
     pub uid: u32,
+    /// This process: its row says "This app" and never offers Force close.
+    pub me: Pid,
     pub scope: Option<GroupId>,
     pub open: usize,
     pub phone: Usage,
@@ -364,6 +369,7 @@ impl Model {
             mem: VecDeque::new(),
             gpu: VecDeque::new(),
             uid,
+            me: std::process::id(),
             scope: None,
             open: 0,
             phone: Usage::default(),
@@ -385,7 +391,19 @@ impl Model {
             .get(self.lines.get(&Key::Process(pid))?.index)
     }
     /// Capture the exact targets, never a row key that would be resolved later.
+    /// Whether the row is Tasks itself: its own process, or the group it leads.
+    pub fn is_me(&self, key: &Key) -> bool {
+        match key {
+            Key::Process(pid) => *pid == self.me,
+            Key::Group(_) => self
+                .group(key)
+                .is_some_and(|g| g.pids.first() == Some(&self.me)),
+        }
+    }
     pub fn action(&self, key: &Key, force: bool) -> Option<Action> {
+        if force && self.is_me(key) {
+            return None;
+        }
         match key {
             Key::Process(pid) if *pid > 1 => Some(Action::Signal(
                 self.proc(*pid)?.target(),
@@ -399,15 +417,17 @@ impl Model {
         match key {
             Key::Process(pid) => self.proc(*pid).is_none_or(|p| p.uid != self.uid),
             Key::Group(_) => self
-                .action(key, true)
+                .group(key)
+                .and_then(|g| g.action(true))
                 .is_none_or(|a| a.needs_auth(self.uid)),
         }
     }
     pub fn force_due(&self, k: &Key, now: Instant) -> bool {
-        self.closing.get(k).is_some_and(|start| {
-            now.saturating_duration_since(*start)
-                >= Duration::from_millis(self.settings.grace.into())
-        })
+        !self.is_me(k)
+            && self.closing.get(k).is_some_and(|start| {
+                now.saturating_duration_since(*start)
+                    >= Duration::from_millis(self.settings.grace.into())
+            })
     }
     pub fn update(&mut self, s: Sample) {
         let now = s.at;
@@ -429,7 +449,8 @@ impl Model {
         });
         let tellers = tellers(&s.groups);
         for (i, g) in s.groups.iter().enumerate() {
-            let l = Line::group(i, g, api, tellers.get(&i).map(String::as_str));
+            let me = g.pids.first() == Some(&self.me);
+            let l = Line::group(i, g, api, tellers.get(&i).map(String::as_str), me);
             self.open += usize::from(l.section == 0);
             self.lines.insert(l.key.clone(), l);
         }
