@@ -391,6 +391,23 @@ impl Model {
             .get(self.lines.get(&Key::Process(pid))?.index)
     }
     /// Capture the exact targets, never a row key that would be resolved later.
+    /// A group's processes, busiest first by `measure` (CPU where a process
+    /// has no reading of its own, as for the battery estimate).
+    pub fn members(&self, key: &Key, measure: Col) -> Vec<&Proc> {
+        let Some(g) = self.group(key) else {
+            return vec![];
+        };
+        let mut ps: Vec<_> = g.pids.iter().filter_map(|&pid| self.proc(pid)).collect();
+        ps.sort_by(|a, b| {
+            let order = match measure {
+                Col::Memory => b.rss.cmp(&a.rss),
+                Col::Gpu => b.gpu.unwrap_or(-1.).total_cmp(&a.gpu.unwrap_or(-1.)),
+                _ => b.cpu.total_cmp(&a.cpu),
+            };
+            order.then(a.pid.cmp(&b.pid))
+        });
+        ps
+    }
     /// Whether the row is Tasks itself: its own process, or the group it leads.
     pub fn is_me(&self, key: &Key) -> bool {
         match key {
