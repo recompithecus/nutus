@@ -366,6 +366,8 @@ impl Settings {
                     ("power.idleLockEnabled", true),
                     ("power.idleDpmsEnabled", true),
                     ("power.idleSuspendEnabled", false),
+                    ("power.inhibitWhileMediaPlays", false),
+                    ("power.inhibitWhileFullscreen", false),
                 ] {
                     denial::put(document, path, json!(default));
                 }
