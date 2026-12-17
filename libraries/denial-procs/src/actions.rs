@@ -151,11 +151,56 @@ fn stop(s: &UnitTarget, uid: u32) -> Result<Outcome, ActionError> {
     {
         return Err(ActionError::Invalid);
     }
+    for target in &s.targets {
+        let path = std::fs::read_to_string(format!("/proc/{}/cgroup", target.pid))
+            .map_err(|_| ActionError::Skipped(vec![target.pid]))?;
+        let Some(group) = crate::linux::cgroup(&path) else {
+            return Err(ActionError::Gone);
+        };
+        if crate::groups::unit(group) != Some(s.unit.as_str())
+            || crate::groups::manager(group) != s.manager
+        {
+            return Err(ActionError::Skipped(vec![target.pid]));
+        }
+    }
+    checked(&mut stop_command(s, uid))
+}
+fn stop_command(s: &UnitTarget, uid: u32) -> Command {
     let mut cmd = Command::new("systemctl");
     match s.manager {
         Manager::System => cmd.arg("--system"),
         Manager::User(owner) if owner == uid => cmd.arg("--user"),
         Manager::User(owner) => cmd.arg("--user").arg(format!("--machine={owner}@.host")),
     };
-    checked(cmd.args(["stop", "--", &s.unit]))
+    cmd.args(["stop", "--", &s.unit]);
+    cmd
+}
+
+#[test]
+fn stop_uses_the_owning_manager() {
+    let mut unit = UnitTarget {
+        unit: "syncthing.service".into(),
+        manager: Manager::User(1001),
+        targets: vec![],
+    };
+    let args = |u: &UnitTarget| {
+        stop_command(u, 1000)
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        args(&unit),
+        [
+            "--user",
+            "--machine=1001@.host",
+            "stop",
+            "--",
+            "syncthing.service"
+        ]
+    );
+    unit.manager = Manager::User(1000);
+    assert_eq!(args(&unit), ["--user", "stop", "--", "syncthing.service"]);
+    unit.manager = Manager::System;
+    assert_eq!(args(&unit), ["--system", "stop", "--", "syncthing.service"]);
 }

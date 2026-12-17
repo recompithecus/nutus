@@ -99,6 +99,7 @@ pub struct Facts {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 pub struct Floor {
     pub tid: u32,
+    #[serde(deserialize_with = "windows::util_min")]
     pub util_min: u32,
 }
 #[derive(Clone, Debug, Default, PartialEq)]
