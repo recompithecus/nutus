@@ -15,6 +15,7 @@ use gpui::{
 };
 
 use super::editor::{Editor, Source};
+use super::input::Scroll;
 use super::live::{Scene, bounds, caret_ink, hsla, paint_mark, pt};
 use crate::doc::Mark;
 use crate::font::Font;
@@ -266,7 +267,8 @@ fn at(position: gpui::Point<Pixels>) -> [f32; 2] {
 }
 
 /// The canvas's gestures: the pointer, a claimed one-finger touch drag,
-/// the wheel and a touchpad pinch.
+/// the wheel and a pinch; with a GPUI that recognises them, two fingers'
+/// pan and pinch.
 fn listen(editor: Entity<Editor>, hitbox: Hitbox, window: &mut Window) {
     let weak = editor.downgrade();
     let (down, moved, up, touch, wheel, pinch) = (weak.clone(), weak.clone(), weak.clone(), weak.clone(), weak.clone(), weak);
@@ -333,7 +335,8 @@ fn listen(editor: Entity<Editor>, hitbox: Hitbox, window: &mut Window) {
         }
         let delta = e.delta.pixel_delta(px(16.));
         let _ = wheel.update(cx, |editor, cx| {
-            editor.wheel(at(e.position), [f32::from(delta.x), f32::from(delta.y)], e.modifiers, cx)
+            let scroll = Scroll::of(e.source, e.touch_phase, editor.fingers);
+            editor.wheel(at(e.position), [f32::from(delta.x), f32::from(delta.y)], e.modifiers, scroll, cx)
         });
     });
     window.on_mouse_event(move |e: &PinchEvent, phase, _, cx| {
