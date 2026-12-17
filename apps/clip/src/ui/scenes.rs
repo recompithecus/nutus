@@ -80,6 +80,7 @@ pub fn apply(editor: &mut Editor, cx: &mut Context<Editor>) {
             }
             "play" => super::playback::play(editor, cx),
             "done" => editor.done(cx),
+            "back" => editor.back(cx),
             "gif" => {
                 editor.host.share_kind = ShareKind::Gif;
                 super::output::share_copy(editor, cx);

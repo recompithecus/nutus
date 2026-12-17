@@ -16,6 +16,16 @@ pub fn spawn_error(tool: &str, error: &std::io::Error) -> String {
     if error.kind() == std::io::ErrorKind::NotFound { format!("{tool} is not installed") } else { format!("{tool}: {error}") }
 }
 
+/// Asks for a 1 MiB pipe in place of the usual 64 KiB: a frame is many
+/// megabytes, and fewer, larger writes move it faster. A refusal changes
+/// nothing.
+pub fn widen_pipe(pipe: &impl std::os::fd::AsRawFd) {
+    // SAFETY: fcntl on a descriptor this process owns; the result is not needed.
+    unsafe {
+        libc::fcntl(pipe.as_raw_fd(), libc::F_SETPIPE_SZ, 1 << 20);
+    }
+}
+
 /// The size frames are decoded at when shown `scale` of their own size:
 /// whole, even pixels.
 pub fn scaled_size(info: &Info, scale: f32) -> (u32, u32) {
@@ -62,6 +72,7 @@ impl Frames {
             .spawn()
             .map_err(|error| spawn_error("ffmpeg", &error))?;
         let out = child.stdout.take().ok_or("ffmpeg gave no output")?;
+        widen_pipe(&out);
         Ok(Self { child, out, size, at: from })
     }
 
