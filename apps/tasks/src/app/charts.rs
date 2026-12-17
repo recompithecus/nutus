@@ -264,7 +264,10 @@ impl Tasks {
         self.reading("Battery", format!("{:.0}%", b.percent), watts)
             .child(self.ends(left, temp(b.temp)))
     }
-    pub(super) fn graphs_page(&self, inline: bool) -> Div {
+    /// The four readings. Where the page `arrives`, its islands rise in
+    /// one after another: at launch, and beside a desk's list after a tab
+    /// change; the screen a tab change leaves holds still.
+    pub(super) fn graphs_page(&self, inline: bool, arrives: bool) -> Div {
         let Some(s) = self.m.sample.as_ref().map(|s| &s.system) else {
             return div();
         };
@@ -275,6 +278,23 @@ impl Tasks {
         let gpu = self
             .reading("GPU", percent(s.gpu.map(|v| v.min(1.))), String::new())
             .when(s.gpu.is_some(), |d| d.child(self.history(&self.m.gpu)));
+        let place = |island: usize, reading: Div| {
+            let rise = if arrives {
+                self.rise_at(island)
+            } else {
+                moves::STILL
+            };
+            div()
+                .w_full()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .items_center()
+                .relative()
+                .top(px(rise.offset))
+                .opacity(rise.opacity)
+                .child(reading)
+        };
         div().size_full().child(
             div()
                 .cull_offscreen()
@@ -289,10 +309,10 @@ impl Tasks {
                 .px(px(edge))
                 .pt(px(p.content_top - p.top))
                 .pb(px(p.pad_bottom))
-                .child(self.cpu(s))
-                .child(self.memory(s, inner))
-                .child(gpu)
-                .child(self.battery(s)),
+                .child(place(0, self.cpu(s)))
+                .child(place(1, self.memory(s, inner)))
+                .child(place(2, gpu))
+                .child(place(3, self.battery(s))),
         )
     }
 }

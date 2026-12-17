@@ -200,7 +200,10 @@ impl Tasks {
     }
     /// Tune rides on the window's edge and leaves the app live above it:
     /// 0.42 of the height, no dim, so a changed value shows at once.
-    pub(super) fn tune_panel(&self, cx: &mut Cx) -> Button {
+    /// It rises from the edge as a sheet does (`Moves::sheet`).
+    pub(super) fn tune_panel(&self, now: Instant, cx: &mut Cx) -> Button {
+        let shown = self.moves.menu.as_ref().map(|(_, shown)| shown);
+        let rise = Moves::sheet(shown, now);
         let s = self.m.settings;
         let heading = |text: &'static str| {
             self.text(text, 15.)
@@ -304,6 +307,9 @@ impl Tasks {
             }))
             .child(
                 ui::modal_sheet(&self.look)
+                    .relative()
+                    .top(px(rise.offset))
+                    .opacity(rise.opacity)
                     .id("tune")
                     .w_full()
                     .max_w(px(560.))

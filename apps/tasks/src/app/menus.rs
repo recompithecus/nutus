@@ -1,7 +1,9 @@
 //! Menus open at window level, a gutter under the top group at its right
 //! (Calls' `menu`). On a phone a menu is a glass group, as Calls' menu and
 //! its `action_group` are; under a pointer it is an opaque raised island.
-//! Its layer takes the touches around it and does not dim the screen.
+//! Its layer takes the touches around it and does not dim the screen. A
+//! menu fades in, as chips do. A long press is Messages': the row lifts
+//! where it is, the rest dims, and its actions come up beside it.
 use super::*;
 
 /// A menu is at least this wide, and as wide as its longest item.
@@ -138,7 +140,10 @@ impl Tasks {
         let Some(l) = self.m.lines.get(k) else {
             return panel;
         };
-        panel = panel.child(self.heading(l.name.clone()));
+        // A lifted row is its own name; a menu from a pointer says whose it is.
+        if self.moves.lift.is_none() {
+            panel = panel.child(self.heading(l.name.clone()));
+        }
         let glyph = |glyph| Face {
             glyph: Some(glyph),
             ..Face::default()
@@ -258,89 +263,132 @@ impl Tasks {
         }
         panel.child(list)
     }
-    pub(super) fn menu_layer(&self, menu: &Menu, cx: &mut Cx) -> Button {
+    pub(super) fn menu_layer(&self, menu: &Menu, now: Instant, cx: &mut Cx) -> Button {
         let mut panel = div().flex().flex_col().gap(px(2.));
         match menu {
-            Menu::Tune => return self.tune_panel(cx),
+            Menu::Tune => return self.tune_panel(now, cx),
             Menu::More => panel = self.more(panel, cx),
             Menu::Actions(k) => panel = self.actions(panel, k, cx),
             Menu::Keys => panel = self.keys(panel),
-            Menu::Columns | Menu::Sort => {
-                let columns = matches!(menu, Menu::Columns);
-                panel = panel.child(self.heading(if columns { "Columns" } else { "Sort by" }));
-                // A list ranks by its four measures; a table by any column.
-                let measures = !columns && !self.p.table && self.m.tab == Tab::Apps;
-                let shown = if measures { 4 } else { 6 };
-                for (i, c) in self.columns().into_iter().take(shown).enumerate() {
-                    let name = if c == Col::Battery && !self.p.table {
-                        "Battery"
-                    } else {
-                        c.title()
-                    };
-                    if !columns {
-                        let face = Face {
-                            ticked: c == self.m.sort,
-                            ..Face::default()
-                        };
-                        panel = panel.child(
-                            self.option(i, name, face, cx, move |v, _, cx| v.sort(c, true, cx)),
-                        );
-                    } else if c != Col::Cpu {
-                        let face = Face {
-                            ticked: !self.hidden.contains(&c),
-                            ..Face::default()
-                        };
-                        panel = panel.child(self.option(i, name, face, cx, move |v, _, _| {
-                            if v.hidden.contains(&c) {
-                                v.hidden.retain(|x| *x != c);
-                            } else {
-                                v.hidden.push(c);
-                            }
-                            v.columns = crate::plan::Columns::new(&v.hidden);
-                            v.layout_key = None;
-                        }));
-                    }
-                }
-            }
+            Menu::Columns | Menu::Sort => panel = self.columns_menu(panel, menu, cx),
         }
-        let top = if self.p.shape == Shape::Full {
-            self.p.top + GROUP_HEIGHT + INSET
+        let p = &self.p;
+        let top = if p.shape == Shape::Full {
+            p.top + GROUP_HEIGHT + INSET
         } else {
             INSET
         };
         // Glass on a phone, as Calls' menu; opaque raised under a pointer.
-        let ground = if self.p.mouse {
+        let ground = if p.mouse {
             ui::modal_island(&self.look)
         } else {
             ui::glass_group(&self.look)
         };
         let keys = matches!(menu, Menu::Keys);
-        ui::modal_layer(0.)
+        let lift = self.moves.lift.as_ref();
+        let ground = ground
+            .cull_offscreen()
+            .replay_scroll(|_, _, _| false)
+            .id("menu")
+            .min_w(px(MENU_MIN.min(p.w - 2. * INSET)))
+            .max_w(px(p.w - 2. * INSET))
+            .overflow_y_scroll()
+            .p(px(4.))
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .child(panel);
+        let ground = match lift {
+            // Beside the lifted row, on the side with more room, its end on
+            // the row's; it comes up once the row is up.
+            Some(lift) => {
+                let row = lift.bounds;
+                let (above, under) = (f32::from(row.top()), f32::from(row.bottom()));
+                let ground = ground
+                    .absolute()
+                    .right(px((p.w - f32::from(row.right())).max(INSET)))
+                    .opacity(lift.actions(now));
+                if (above + under) / 2. < (p.top + p.bars) / 2. {
+                    ground
+                        .top(px(under + INSET))
+                        .max_h(px((p.h - p.zone - under - 2. * INSET).max(TOUCH)))
+                } else {
+                    ground
+                        .bottom(px(p.h - above + INSET))
+                        .max_h(px((above - p.top - 2. * INSET).max(TOUCH)))
+                }
+            }
+            None => ground
+                .when(!keys, |d| {
+                    d.absolute().top(px(top)).right(px(if p.wide {
+                        p.w - SIDEBAR + INSET
+                    } else {
+                        INSET
+                    }))
+                })
+                .max_h(px(p.h - if keys { 2. * INSET } else { top + INSET }))
+                .opacity(self.moves.menu(now)),
+        };
+        ui::modal_layer(lift.map_or(0., |lift| motion::DIM_ALPHA * lift.dim(now)))
             .id("menu-layer")
             .when(keys, |d| d.flex().items_center().justify_center())
             .on_click(cx.listener(|v, _, _, cx| {
                 v.menu = None;
                 cx.notify();
             }))
-            .child(
-                ground
-                    .cull_offscreen()
-                    .replay_scroll(|_, _, _| false)
-                    .id("menu")
-                    .when(!keys, |d| {
-                        d.absolute().top(px(top)).right(px(if self.p.wide {
-                            self.p.w - SIDEBAR + INSET
-                        } else {
-                            INSET
-                        }))
-                    })
-                    .min_w(px(MENU_MIN.min(self.p.w - 2. * INSET)))
-                    .max_w(px(self.p.w - 2. * INSET))
-                    .max_h(px(self.p.h - if keys { 2. * INSET } else { top + INSET }))
-                    .overflow_y_scroll()
-                    .p(px(4.))
-                    .on_click(|_, _, cx| cx.stop_propagation())
-                    .child(panel),
-            )
+            .children(lift.and_then(|lift| self.lifted(lift, now)))
+            .child(ground)
+    }
+    /// The row a long press lifted, where it was: an island of its own
+    /// over the dimmed screen, its shadow deepening as it comes up
+    /// (Messages' `lifted`; GPUI scales no element, so it does not grow).
+    fn lifted(&self, lift: &moves::Lift, now: Instant) -> Option<Div> {
+        let row = lift.bounds;
+        Some(
+            ui::modal_island(&self.look)
+                .absolute()
+                .left(row.left())
+                .top(row.top())
+                .w(row.size.width)
+                .h(row.size.height)
+                .shadow(ui::lifted(lift.up(now)))
+                .child(self.lifted_row(&lift.key)?),
+        )
+    }
+    /// What a list is ranked by, or which columns a table shows.
+    fn columns_menu(&self, mut panel: Div, menu: &Menu, cx: &mut Cx) -> Div {
+        let columns = matches!(menu, Menu::Columns);
+        panel = panel.child(self.heading(if columns { "Columns" } else { "Sort by" }));
+        // A list ranks by its four measures; a table by any column.
+        let measures = !columns && !self.p.table && self.m.tab == Tab::Apps;
+        let shown = if measures { 4 } else { 6 };
+        for (i, c) in self.columns().into_iter().take(shown).enumerate() {
+            let name = if c == Col::Battery && !self.p.table {
+                "Battery"
+            } else {
+                c.title()
+            };
+            if !columns {
+                let face = Face {
+                    ticked: c == self.m.sort,
+                    ..Face::default()
+                };
+                panel = panel
+                    .child(self.option(i, name, face, cx, move |v, _, cx| v.sort(c, true, cx)));
+            } else if c != Col::Cpu {
+                let face = Face {
+                    ticked: !self.hidden.contains(&c),
+                    ..Face::default()
+                };
+                panel = panel.child(self.option(i, name, face, cx, move |v, _, _| {
+                    if v.hidden.contains(&c) {
+                        v.hidden.retain(|x| *x != c);
+                    } else {
+                        v.hidden.push(c);
+                    }
+                    v.columns = crate::plan::Columns::new(&v.hidden);
+                    v.layout_key = None;
+                }));
+            }
+        }
+        panel
     }
 }

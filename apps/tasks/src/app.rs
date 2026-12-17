@@ -13,13 +13,18 @@ use gpui::{
 use std::time::{Duration, Instant};
 mod charts;
 mod layers;
+mod live;
+mod moves;
 mod tune;
 use crate::tuning::{Mark, Settings};
 use layers::Layer;
+use live::{Fills, Live};
+use moves::Moves;
 use std::sync::{
     Arc,
     atomic::{AtomicU32, Ordering},
 };
+use std::{cell::RefCell, rc::Rc};
 
 mod chrome;
 mod controls;
@@ -73,7 +78,22 @@ struct Tasks {
     layout_key: Option<(f32, f32, Tune)>,
     interval: Arc<AtomicU32>,
     _subscriptions: Vec<gpui::Subscription>,
-    arrival: denial_look::Tween,
+    /// What moves (`moves.rs`), and the frame's time for all of it.
+    moves: Moves,
+    now: Instant,
+    /// Whether the page draws the next frame too, by itself.
+    page_moving: bool,
+    /// Which island each row is in, counted from the top.
+    islands: Vec<u16>,
+    /// While the rows of the screen a tab change leaves are built.
+    drawing_leaving: bool,
+    /// The meters' fills, and the layer that pours them (`live.rs`).
+    fills: Rc<RefCell<Fills>>,
+    live: Entity<Live>,
+    /// Denial's "Liquid animations".
+    liquid: bool,
+    /// The notice's chip fading in and out.
+    fade: Option<dialogs::Fade>,
 }
 pub fn run() {
     let preview = Preview::parse();
@@ -133,7 +153,12 @@ impl Tasks {
             if q != v.m.query {
                 v.m.query = q.to_owned();
                 v.m.scope = None;
+                let found = std::mem::take(&mut v.m.targets);
                 v.refresh(true, cx);
+                // What a key changed fades in; what it left alone stays.
+                if found != v.m.targets {
+                    v.moves.results = Some(v.look.tween(motion::GROUP_IN));
+                }
             }
         }));
         subs.push(
@@ -149,9 +174,19 @@ impl Tasks {
         // from the compositor. Cache it rather than reading settings on touch.
         let compositor_scale =
             denial_look::app_zoom(denial_look::Surface::Layer) / denial_look::APP_ZOOM;
+        let fills = Rc::new(RefCell::new(Fills::default()));
+        let live = cx.new(|_| Live::new(fills.clone()));
         let mut tasks = Self {
             m: Model::new(unsafe { libc::getuid() }),
-            arrival: look.tween(motion::IN),
+            moves: Moves::default(),
+            now: Instant::now(),
+            page_moving: false,
+            islands: vec![],
+            drawing_leaving: false,
+            fills,
+            live,
+            liquid: moves::liquid_animations(),
+            fade: None,
             look,
             font,
             mono,
@@ -184,18 +219,21 @@ impl Tasks {
             _subscriptions: subs,
         };
         if tasks.preview.is_some() {
-            tasks.fixture(cx);
+            tasks.fixture(window, cx);
         } else {
             tasks.start(cx)
         }
         tasks
     }
     fn refresh(&mut self, reset: bool, cx: &mut Cx) {
+        let old = std::mem::take(&mut self.m.rows);
         self.m.rebuild(true);
         if reset {
             self.list.reset(self.m.rows.len());
             self.away = ScrollAway::shown(0.);
         }
+        // Rows a new order moved start from where they were.
+        self.rebuilt(old, true);
         cx.notify();
     }
     fn filtering(&self) -> bool {
@@ -251,6 +289,9 @@ impl Tasks {
             return;
         }
         self.layout_key = Some(key);
+        // A window takes its size after its first frame: a launch still
+        // under way starts over at the size it is seen at.
+        self.moves.relaunch(&self.look);
         let p = plan(key.0, key.1, tune, &self.columns);
         self.page_layer.update(cx, |_, cx| cx.notify());
         self.sheet.update(cx, |_, cx| cx.notify());
@@ -331,8 +372,12 @@ impl Render for Tasks {
         self.layout(w, cx);
         self.time_notice(cx);
         let now = Instant::now();
-        let progress = denial_look::decelerate(self.arrival.progress(now));
-        ui::motion::drive(w, self.arrival.running(now));
+        // What floats over the page moves on frames of the layer over it:
+        // the page under it keeps its last frame (AGENTS.md, rule 4).
+        if self.overlays(now) | self.notice_moving(now) {
+            let live = self.live.entity_id();
+            w.on_next_frame(move |_, cx| cx.notify(live));
+        }
         let mut root = div()
             .relative()
             .size_full()
@@ -349,48 +394,99 @@ impl Render for Tasks {
                 MouseButton::Left,
                 cx.listener(|v, _, _, _| v.m.touched = Some(Instant::now())),
             );
-        root = root.child(
-            div()
-                .absolute()
-                .inset_0()
-                .top(px(motion::IN_RISE * (1. - progress)))
-                .opacity(progress)
-                .child(Layer::cached(&self.page_layer)),
-        );
+        root = root
+            .child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .child(Layer::cached(&self.page_layer)),
+            )
+            .child(self.live.clone());
         if self.detail.is_some() {
             root = root.child(div().absolute().inset_0().child(Layer::cached(&self.sheet)));
         }
         if let Some(menu) = &self.menu {
-            root = root.child(self.menu_layer(menu, cx));
+            root = root.child(self.menu_layer(menu, now, cx));
         }
         if let Some(req) = &self.confirm {
-            root = root.child(self.confirm_layer(req, cx));
+            root = root.child(self.confirm_layer(req, now, cx));
         }
-        root.children(self.notice_layer(cx))
+        root.children(self.notice_layer(now, cx))
     }
 }
 
 impl Tasks {
-    fn content(&mut self, cx: &mut Cx) -> Div {
-        let p = self.p.clone();
-        let mut root = div().size_full().relative();
-        let small = p.shape != Shape::Full;
-        let body = if small && !self.filtering() && !self.graphs() {
+    /// What the page shows under the bars: the strip of a short window,
+    /// the graphs, or the list.
+    fn body(&self, small: bool, cx: &mut Cx) -> AnyElement {
+        if small && !self.filtering() && !self.graphs() {
             self.small(cx).into_any_element()
         } else if self.graphs() {
-            self.graphs_page(false).into_any_element()
+            self.graphs_page(false, true).into_any_element()
         } else {
-            self.page(cx)
-        };
+            self.page(false, cx)
+        }
+    }
+    /// The screen a tab change leaves.
+    fn leaving_body(&self, cx: &mut Cx) -> Option<AnyElement> {
+        let turn = self.moves.turn.as_ref()?;
+        Some(if turn.leaving.graphs() {
+            self.graphs_page(false, false).into_any_element()
+        } else {
+            self.page(true, cx)
+        })
+    }
+    fn content(&mut self, cx: &mut Cx) -> Div {
+        self.settle();
+        let p = self.p.clone();
+        let now = self.now;
+        let mut root = div().size_full().relative();
+        let small = p.shape != Shape::Full;
         let top = if p.wide || small { 0. } else { p.top };
+        // Between the bars nothing of the page is over a row: there a
+        // moving fill is left to the layer over the page.
+        let free = if small {
+            (0., 0.)
+        } else if p.wide {
+            (0., p.h - p.footer)
+        } else {
+            (p.top + (GROUP_HEIGHT - self.top_away()).max(0.), p.bars)
+        };
+        self.fills.borrow_mut().begin(free);
+        let body = self.body(small, cx);
+        let screen = |x: f32, opacity: f32, body: AnyElement| {
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(px(x * p.main_w))
+                .w(px(p.main_w))
+                .opacity(opacity)
+                .child(body)
+        };
         let page = div()
             .absolute()
             .left(px(p.main_x))
             .w(px(p.main_w))
             .top(px(top))
             .bottom(px(p.footer))
-            .overflow_hidden()
-            .child(body);
+            .overflow_hidden();
+        let turn = self
+            .moves
+            .turn
+            .as_ref()
+            .map(|turn| (turn.places(now), turn.fading(now)));
+        let page = match turn {
+            // A phone's screens slide side by side, nothing fading.
+            Some((Some((gone, come)), _)) => page
+                .children(self.leaving_body(cx).map(|body| screen(gone, 1., body)))
+                .child(screen(come, 1., body)),
+            // Beside a desk's list the page that leaves fades out first.
+            Some((None, Some(left))) => page
+                .child(screen(0., 1., body))
+                .children(self.leaving_body(cx).map(|body| screen(0., left, body))),
+            _ => page.child(screen(0., self.moves.results(now), body)),
+        };
         root = root.child(page);
         root = root.child(self.drag_tracker(cx));
         if p.inline && !self.graphs() {
@@ -401,7 +497,7 @@ impl Tasks {
                     .top(px(top))
                     .bottom_0()
                     .w(px(p.main_x))
-                    .child(self.graphs_page(true)),
+                    .child(self.graphs_page(true, true)),
             );
         }
         if p.wide {

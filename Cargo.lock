@@ -4983,6 +4983,7 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "libc",
+ "serde_json",
 ]
 
 [[package]]

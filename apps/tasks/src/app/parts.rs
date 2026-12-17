@@ -1,7 +1,7 @@
 //! Pieces every screen draws with, each from its upstream source: Calls' and
 //! Packages' buttons, Packages' tile, Settings' panel, the mock-up's meter.
 use super::*;
-use gpui::{Svg, Transformation, radians};
+use gpui::{AnimationExt, Svg, Transformation, radians};
 
 /// An icon in a button: Calls' and Packages' `ICON`.
 pub(super) const ICON: f32 = 22.;
@@ -10,9 +10,6 @@ pub(super) const ICON: f32 = 22.;
 pub(super) const CARD_INSET: f32 = 8.;
 /// Settings' `PANEL_FILL`: a panel inside a card, over the card's fill.
 const PANEL_FILL: f32 = 0.05;
-/// The meter by a row's value: a 48 by 4 track.
-pub(super) const TRACK: f32 = 48.;
-const TRACK_HEIGHT: f32 = 4.;
 /// A text's distance from its line box's middle to its baseline, per unit of
 /// size, in the phone's fonts (ascent less descent, halved).
 const BASELINE: f32 = 0.346;
@@ -181,6 +178,29 @@ impl Tasks {
                 }
             }))
     }
+    /// What `draw` makes of `target`, moving there when `target` changes,
+    /// on the spring Settings' controls move on (`sprung`): it settles in
+    /// about 200 ms without passing its end, on Denial's duration scale.
+    /// Where it first shows it is already there; reduced motion steps.
+    pub(super) fn sprung(
+        &self,
+        id: impl Into<gpui::ElementId>,
+        target: f32,
+        draw: impl FnOnce(f32) -> Div + 'static,
+    ) -> AnyElement {
+        let scale = self.look.duration_scale;
+        if scale <= 0. {
+            return draw(target).into_any_element();
+        }
+        let spring = gpui::SpringConfig::new(900. / (scale * scale), 60. / scale, 1.);
+        div()
+            .with_spring(
+                id,
+                gpui::SpringAnimation::new(spring).to(target),
+                move |_, at: f32| draw(at),
+            )
+            .into_any_element()
+    }
     pub(super) fn hairline(&self, indent: f32) -> Div {
         div().ml(px(indent)).h(px(1.)).bg(self.separator())
     }
@@ -191,33 +211,14 @@ impl Tasks {
     pub(super) fn panel_radius(&self) -> gpui::Pixels {
         px(nested_radius(self.look.group_radius(), CARD_INSET))
     }
-    /// The meter by a value: the share of the phone on a 48 track. A share
-    /// above nothing shows at least a dot, so it reads apart from zero.
-    pub(super) fn meter(&self, share: Option<f32>) -> Div {
-        let level = share.unwrap_or_default().clamp(0., 1.);
-        let width = if level > 0. {
-            (level * TRACK).max(TRACK_HEIGHT)
-        } else {
-            0.
-        };
-        div()
-            .flex_none()
-            .w(px(TRACK))
-            .h(px(TRACK_HEIGHT))
-            .rounded_full()
-            .bg(control_fill(&self.look))
-            .child(
-                div()
-                    .h_full()
-                    .w(px(width))
-                    .rounded_full()
-                    .bg(solid(self.look.accent)),
-            )
-    }
     /// What stands for a row, as Packages' `tile`: the app's icon; an app
     /// without one, its initial on its own colour; anything that is not an
     /// app, a glyph on the control fill.
     pub(super) fn tile(&self, k: &Key, side: f32) -> Div {
+        self.tile_of(self.m.group(k), side)
+    }
+    /// The tile of `group`, which the model may no longer hold.
+    pub(super) fn tile_of(&self, group: Option<&denial_procs::Group>, side: f32) -> Div {
         let radius = px(side * 0.24);
         let tile = div()
             .flex_none()
@@ -226,7 +227,7 @@ impl Tasks {
             .items_center()
             .justify_center()
             .rounded(radius);
-        let Some(g) = self.m.group(k) else {
+        let Some(g) = group else {
             return tile;
         };
         if let Some(path) = &g.icon {
