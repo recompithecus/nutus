@@ -180,7 +180,9 @@ pub enum Command {
     Tune,
 }
 impl Plan {
-    pub fn more(&self) -> impl Iterator<Item = Command> + use<> {
+    /// What More holds. `tree` says whether the process tree shows: its
+    /// switch belongs to that view alone.
+    pub fn more(&self, tree: bool) -> impl Iterator<Item = Command> + use<> {
         use Command::*;
         let small = self.shape != Shape::Full;
         let tiny = self.shape == Shape::Tiny;
@@ -194,6 +196,7 @@ impl Plan {
                 Apps | Processes | Graphs => small,
                 Filter | CloseTop => tiny,
                 Columns => table,
+                Tree => tree,
                 _ => true,
             }
         })

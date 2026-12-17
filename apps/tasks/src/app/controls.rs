@@ -261,7 +261,8 @@ impl Tasks {
                 cx,
             ),
             "f6" => self.menu = Some(Menu::Sort),
-            "t" | "f5" => self.tree(cx),
+            // The tree is the Processes view's: its key does nothing elsewhere.
+            "t" | "f5" if self.m.tab == Tab::Processes && !self.filtering() => self.tree(cx),
             "h" => {
                 self.m.others = !self.m.others;
                 self.refresh(true, cx);

@@ -30,6 +30,7 @@ saves the image. Use `portrait`, `landscape` or `desk`, then a scene:
 | `confirm`, `noaccess` | the confirmation; over the detail, with other users' command lines unreadable |
 | `filter` | results for "telegram" |
 | `more`, `sort`, `actions`, `keys`, `tune` | each menu and Tune |
+| `more-processes`, `more-graphs`, `keys-processes` | More and Keys on the other views: the tree's switch and key show on Processes alone |
 | `closing`, `swipe`, `notice` | a close under way and one not closing; a revealed Close; an error notice |
 | `android` | Android rows without a GPU share, as a phone's sampler gives them (see denial-procs) |
 | `twins` | open rows as asama showed them: two windows of one process, two Markup windows titled alike, Tasks itself |
