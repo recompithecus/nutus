@@ -78,3 +78,50 @@ fn query_and_states() {
             .any(|r| matches!(r, Row::Empty("No apps open")))
     );
 }
+#[test]
+fn confirmation_keeps_identities_and_warns_for_nonleader() {
+    let mut s = sample();
+    let mut m = Model::new(1000);
+    let g = s.groups.iter_mut().find(|g| g.kind == Kind::App).unwrap();
+    let key = Key::Group(g.id.clone());
+    let leader = Target {
+        pid: 900,
+        start_time: 10,
+        uid: 1000,
+    };
+    let other = Target {
+        pid: 901,
+        start_time: 11,
+        uid: 1001,
+    };
+    g.unit = None;
+    g.targets = vec![leader, other];
+    m.update(s.clone());
+    let confirmed = m.action(&key, true).unwrap();
+    assert!(confirmed.needs_auth(m.uid));
+    assert!(m.needs_auth(&key));
+    let g = s.groups.iter_mut().find(|g| g.kind == Kind::App).unwrap();
+    g.targets[0].start_time += 1;
+    g.targets.pop();
+    m.update(s);
+    assert_eq!(confirmed.targets(), &[leader, other]);
+    assert_ne!(m.action(&key, true), Some(confirmed));
+    assert!(!m.needs_auth(&key));
+}
+#[test]
+fn signal_captures_start_even_if_pid_is_reused() {
+    let mut s = sample();
+    let mut m = Model::new(1000);
+    let t = s.procs.iter().find(|p| p.pid > 1).unwrap().target();
+    let k = Key::Process(t.pid);
+    m.update(s.clone());
+    let a = m.action(&k, false).unwrap();
+    s.procs
+        .iter_mut()
+        .find(|p| p.pid == t.pid)
+        .unwrap()
+        .start_time += 1;
+    m.update(s);
+    assert_eq!(a, Action::Signal(t, Signal::Term));
+    assert_ne!(m.action(&k, false), Some(a));
+}

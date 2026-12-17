@@ -8,6 +8,7 @@ fn temp(v: Option<f32>) -> String {
 impl Tasks {
     pub(super) fn spark(&self, h: &VecDeque<f32>, height: f32) -> Div {
         let history = h.clone();
+        let length = self.m.settings.history();
         let ink = solid(self.look.accent);
         div().flex_1().min_w_0().h(px(height)).child(
             canvas(
@@ -21,7 +22,7 @@ impl Tasks {
                     for (i, &v) in history.iter().enumerate() {
                         let x = b.origin.x
                             + b.size.width
-                                * (1. - (history.len() - 1 - i) as f32 / (HISTORY - 1) as f32);
+                                * (1. - (history.len() - 1 - i) as f32 / (length - 1) as f32);
                         let y =
                             b.origin.y + px(1.) + (b.size.height - px(2.)) * (1. - v.clamp(0., 1.));
                         let p = point(x, y);
@@ -62,7 +63,7 @@ impl Tasks {
                 div()
                     .flex()
                     .justify_between()
-                    .child(self.label("90 s ago", 12.))
+                    .child(self.label(format!("{} s ago", self.m.settings.seconds), 12.))
                     .child(self.label("Now", 12.)),
             )
     }
@@ -73,7 +74,11 @@ impl Tasks {
             .rounded_full()
             .overflow_hidden()
             .bg(control_fill(&self.look))
-            .child(div().w(relative(a.clamp(0., 1.))).bg(self.ink()))
+            .child(
+                div()
+                    .w(relative(a.clamp(0., 1.)))
+                    .bg(solid(self.look.accent)),
+            )
             .child(div().w(relative(b.clamp(0., 1.))).bg(self.dim()))
     }
     pub(super) fn meters(&self, width: f32) -> Div {

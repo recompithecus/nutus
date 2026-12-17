@@ -1,5 +1,5 @@
 use super::*;
-const STATUS: f32 = 34. / 1.125;
+const STATUS: f32 = STATUS_STRIP / PREVIEW_SCALE;
 fn phone() -> Tune<'static> {
     Tune {
         top: STATUS,
@@ -97,7 +97,7 @@ fn phone_zones() {
     assert_eq!(p.row, 60.);
     assert_eq!(p.measure, Measure::Chip);
     assert!(p.meters);
-    assert_eq!(EDGE_LP, 32.);
+    assert_eq!(crate::tuning::Settings::default().edge, 32);
     assert_eq!(plan(796., 360., phone()).row, 48.);
 }
 #[test]
@@ -191,4 +191,75 @@ fn keys() {
         .grid,
         Some((2, 1))
     );
+}
+#[test]
+fn nothing_unreachable() {
+    use Command::{Apps, CloseTop, Filter, Graphs, Processes, Sort, Tree};
+    for (w, h, opts) in [
+        (360., 796., phone()),
+        (796., 360., phone()),
+        (288., 800., phone()),
+        (1280., 800., desk()),
+        (676., 622., desk()),
+        (373., 622., desk()),
+        (1280., 192., phone()),
+        (178., 178., phone()),
+        (540., 1195., phone()),
+        (1195., 540., phone()),
+        (1100., 600., phone()),
+    ] {
+        let p = plan(w, h, opts);
+        let more = p.more().collect::<Vec<_>>();
+        for cmd in [Tree, Command::Tune, Sort] {
+            assert!(more.contains(&cmd), "{cmd:?} unavailable at {w}×{h}");
+        }
+        for view in [Apps, Processes, Graphs] {
+            assert!(
+                p.tabs().contains(&view) || more.contains(&view) || (view == Graphs && p.inline),
+                "{view:?} at {w}×{h}"
+            );
+        }
+        if p.shape == Shape::Tiny {
+            assert!(more.contains(&Filter) && more.contains(&CloseTop));
+        }
+        if p.shape != Shape::Full {
+            for cmd in [Apps, Processes, Graphs, Sort] {
+                assert!(more.contains(&cmd));
+            }
+        }
+    }
+}
+#[test]
+fn strip_cells_and_key_grid_boundaries() {
+    for d in [-1., 0., 1.] {
+        for (width, cells) in [(826., 2), (1140., 3), (1438., 4), (1658., 5)] {
+            assert_eq!(
+                plan(width + d, 200., phone()).strip.unwrap().1 >= cells,
+                d >= 0.,
+                "{width} {d}"
+            );
+        }
+        for (avail, rows) in [(102., 2), (156., 3)] {
+            let p = plan(
+                900.,
+                500.,
+                Tune {
+                    keyboard: 500. - 72. - 6. - avail - d,
+                    ..Tune::default()
+                },
+            );
+            assert_eq!(p.grid.unwrap().1 >= rows, d >= 0.);
+        }
+        for (width, n) in [(594., 2), (884., 3), (1174., 4)] {
+            let p = plan(
+                width + d,
+                360.,
+                Tune {
+                    keyboard: 169.,
+                    ..phone()
+                },
+            );
+            assert_eq!(p.grid.unwrap().0 >= n, d >= 0.);
+        }
+    }
 }

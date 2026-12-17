@@ -1,7 +1,7 @@
 use super::*;
-use denial_procs::Floor;
+use denial_procs::EstimateSince;
 impl Tasks {
-    pub(super) fn sheet(&self, k: &Key, cx: &mut Cx) -> Option<AnyElement> {
+    pub(super) fn sheet(&self, k: &Key, y: f32, cx: &mut Cx) -> Option<AnyElement> {
         let l = self.m.lines.get(k)?;
         let p = &self.p;
         let side = p.side;
@@ -84,22 +84,27 @@ impl Tasks {
                 .child(self.sensor(None, cx));
         }
         let force = self.m.force_due(k, Instant::now());
-        let request = self.request(k, force)?;
+        let request = self.request(k, force);
         let key = k.clone();
-        let foot = div().flex_none().flex().justify_end().p(px(8.)).child(
-            self.button("action", cx, move |v, _, _| v.ask(key.clone(), force))
-                .h(px(if p.mouse { 36. } else { TOUCH }))
-                .px(px(16.))
-                .when(!p.mouse, |d| d.w_full())
-                .bg(solid(self.look.accent))
-                .text_color(solid(self.look.on_accent))
-                .font_weight(FontWeight::BOLD)
-                .gap(px(INSET))
-                .when(self.m.needs_auth(k), |d| {
-                    d.child(icon(Icon::Lock, px(16.), solid(self.look.on_accent)))
-                })
-                .child(request.verb),
-        );
+        let foot = div()
+            .flex_none()
+            .flex()
+            .justify_end()
+            .p(px(8.))
+            .children(request.map(|request| {
+                self.button("action", cx, move |v, _, _| v.ask(key.clone(), force))
+                    .h(px(if p.mouse { 36. } else { TOUCH }))
+                    .px(px(16.))
+                    .when(!p.mouse, |d| d.w_full())
+                    .bg(solid(self.look.accent))
+                    .text_color(solid(self.look.on_accent))
+                    .font_weight(FontWeight::BOLD)
+                    .gap(px(INSET))
+                    .when(request.action.needs_auth(self.m.uid), |d| {
+                        d.child(icon(Icon::Lock, px(16.), solid(self.look.on_accent)))
+                    })
+                    .child(request.verb)
+            }));
         let sheet = if side {
             island(&self.look)
                 .absolute()
@@ -110,7 +115,7 @@ impl Tasks {
         } else {
             ui::modal_sheet(&self.look)
                 .relative()
-                .top(px(self.sheet_y))
+                .top(px(y))
                 .w_full()
                 .h(px(p.h * 0.85))
                 .pb(px(zone))
@@ -266,11 +271,24 @@ impl Tasks {
                 div()
                     .flex()
                     .child(self.stat("GPU", l.v.text(Col::Gpu), String::new()))
-                    .child(self.stat(
-                        "Battery",
-                        l.v.text(Col::Battery),
-                        "about · since unplugged".into(),
-                    )),
+                    .child(
+                        self.stat(
+                            "Battery",
+                            l.v.text(Col::Battery),
+                            match self
+                                .m
+                                .sample
+                                .as_ref()
+                                .and_then(|s| s.system.battery.as_ref())
+                                .map(|b| b.estimate_since)
+                            {
+                                Some(EstimateSince::Unplugged) => "about · since unplugged",
+                                Some(EstimateSince::TasksStarted) => "about · since Tasks started",
+                                None => "",
+                            }
+                            .into(),
+                        ),
+                    ),
             );
         let mut body = div().flex().flex_col().gap(px(ISLAND_GAP)).child(stats);
         if let Some(h) = self.m.history.get(k) {
@@ -305,16 +323,11 @@ impl Tasks {
                 .is_some_and(|s| s.denial != DenialState::Unavailable)
         {
             if let Some(f) = g.facts.game_floor {
-                let msg = match f {
-                    Floor::Frequency { cpu, min_khz } => format!(
-                        "Denial keeps CPU {cpu} at least at {:.1} GHz while the game has focus.",
-                        min_khz as f32 / 1e6
-                    ),
-                    Floor::Utilization { util_min, .. } => format!(
-                        "Denial keeps its frame threads at least {:.0}% of a big core while it has focus.",
-                        util_min as f32 / 10.24
-                    ),
-                };
+                let msg = format!(
+                    "Denial keeps thread {} at least {:.0}% of a big core while the game has focus.",
+                    f.tid,
+                    f.util_min as f32 / 10.24
+                );
                 body = body.child(line(Icon::Gamepad, msg));
             }
             if let Some(reason) = &g.facts.keeps_awake {
@@ -365,7 +378,7 @@ impl Tasks {
         let danger = palette::DESTRUCTIVE;
         let title = match r.action {
             Action::EndGame(_) => format!("End the {} session?", r.name),
-            Action::Nice(pid, n) => format!("Set PID {pid} nice to {n}?"),
+            Action::Nice(t, n) => format!("Set PID {} nice to {n}?", t.pid),
             _ => format!("{} {}?", r.verb, r.name),
         };
         let buttons = div()
@@ -400,6 +413,8 @@ impl Tasks {
             }))
             .child(
                 ui::modal_sheet(&self.look)
+                    .cull_offscreen()
+                    .replay_scroll(|_, _, _| false)
                     .id("dialog")
                     .max_h(px(self.p.h))
                     .overflow_y_scroll()
@@ -419,10 +434,10 @@ impl Tasks {
                                     .child(title),
                             )
                             .child(r.consequence)
-                            .when(self.m.needs_auth(&r.key), |d| {
+                            .when(r.action.needs_auth(self.m.uid), |d| {
                                 d.child(self.label(
                                     format!(
-                                        "It runs as {}. Denial asks for your password first.",
+                                        "User: {}. Denial asks for your password first.",
                                         r.user
                                     ),
                                     14.,

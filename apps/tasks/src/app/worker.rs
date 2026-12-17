@@ -24,33 +24,29 @@ impl Tasks {
         .detach();
     }
     fn monitor(&mut self, cx: &mut Cx) {
-        let (send, commands) = std::sync::mpsc::sync_channel::<(Instant, Request)>(1);
+        let (send, commands) = std::sync::mpsc::sync_channel::<Request>(1);
         self.send = Some(send);
         let (tx, rx) = async_channel::bounded(2);
         // Run and retry against the same identity cache. Never run pkexec on GPUI's thread.
+        let interval = self.interval.clone();
         std::thread::spawn(move || {
             let mut source = denial_procs::ProcSource::new();
             loop {
-                let deadline = Instant::now() + Duration::from_secs(1);
+                let deadline =
+                    Instant::now() + Duration::from_millis(interval.load(Ordering::Relaxed).into());
                 let sample = source.sample();
-                let at = sample.as_ref().ok().map(|s| s.at);
+
                 if tx.send_blocking(Event::Read(sample)).is_err() {
                     break;
                 }
                 loop {
                     match commands.recv_timeout(deadline.saturating_duration_since(Instant::now()))
                     {
-                        Ok((shown, req)) => {
-                            // A request crossing a sample boundary cannot use a newer PID cache.
-                            let result = if at != Some(shown) {
-                                Err(denial_procs::ActionError::Gone)
-                            } else {
-                                match source.run(req.action.clone()) {
-                                    Ok(Outcome::NeedsAuth) => {
-                                        source.run_authorized(req.action.clone())
-                                    }
-                                    r => r,
-                                }
+                        Ok(req) => {
+                            // Both attempts carry the frozen target list from the dialog.
+                            let result = match source.run(req.action.clone()) {
+                                Ok(Outcome::NeedsAuth) => source.run_authorized(req.action.clone()),
+                                other => other,
                             };
                             if tx.send_blocking(Event::Reply(req, result)).is_err() {
                                 return;
@@ -66,24 +62,36 @@ impl Tasks {
             while let Ok(event) = rx.recv().await {
                 if this
                     .update(cx, |v, cx| {
-                        match event {
+                        let before = v.notice.clone();
+                        let changed = match event {
                             Event::Read(Ok(s)) => v.receive(s),
-                            Event::Read(Err(e)) => v.notice = Some(e.to_string()),
-                            Event::Reply(_, Err(e)) => v.notice = Some(e.to_string()),
+                            Event::Read(Err(e)) => {
+                                v.notice = Some(e.to_string());
+                                false
+                            }
+                            Event::Reply(_, Err(e)) => {
+                                v.notice = Some(e.to_string());
+                                false
+                            }
                             Event::Reply(_, Ok(Outcome::NeedsAuth)) => {
-                                v.notice = Some("Authorization required".into())
+                                v.notice = Some("Authorization required".into());
+                                false
                             }
                             Event::Reply(req, Ok(Outcome::Done)) => {
                                 v.notice = None;
-                                if matches!(
+                                let closing = matches!(
                                     req.action,
                                     Action::Close(_) | Action::Signal(_, Signal::Term)
-                                ) {
+                                );
+                                if closing {
                                     v.m.closing.insert(req.key, Instant::now());
                                 }
+                                closing
                             }
+                        };
+                        if changed || before != v.notice {
+                            cx.notify();
                         }
-                        cx.notify();
                     })
                     .is_err()
                 {
@@ -93,7 +101,32 @@ impl Tasks {
         })
         .detach();
     }
-    fn receive(&mut self, s: Sample) {
+    fn receive(&mut self, s: Sample) -> bool {
+        // Ignore the timestamp itself. Even a constant value extends a spark
+        // until the full history has settled.
+        let length = self.m.settings.history();
+        let history_changed = |h: &std::collections::VecDeque<f32>| {
+            h.len() != length || h.iter().any(|x| Some(x) != h.back())
+        };
+        let changed = self.m.sample.as_ref().is_none_or(|old| {
+            old.system != s.system
+                || old.groups != s.groups
+                || ((self.filtering() || self.detail.is_some() || self.m.tab == Tab::Processes)
+                    && old.procs != s.procs)
+                || old.procs.len() != s.procs.len()
+                || old.denial != s.denial
+        }) || self.m.closing.keys().any(|key| {
+            self.m.force_due(key, s.at) != self.m.force_due(key, self.m.sample.as_ref().unwrap().at)
+        }) || ((self.graphs()
+            || self.p.inline
+            || (self.p.meters && self.m.tab == Tab::Apps && !self.filtering()))
+            && (history_changed(&self.m.cpu) || history_changed(&self.m.gpu)))
+            || self
+                .detail
+                .as_ref()
+                .and_then(|k| self.m.history.get(k))
+                .is_some_and(history_changed);
+        let previous = (!changed).then(|| self.m.targets.clone());
         self.m.update(s);
         if self
             .detail
@@ -110,6 +143,7 @@ impl Tasks {
         {
             self.confirm = None;
         }
+        changed || previous.as_ref() != Some(&self.m.targets)
     }
 }
 enum Event {
