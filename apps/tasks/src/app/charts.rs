@@ -91,11 +91,12 @@ impl Tasks {
         let Some(s) = self.m.sample.as_ref().map(|s| &s.system) else {
             return row;
         };
-        let mem = s.mem_used as f32 / s.mem_total.max(1) as f32;
+        let phone = self.m.phone;
+        let mem = phone.mem as f32 / s.mem_total.max(1) as f32;
         for (name, value, h) in [
-            ("CPU", Some(s.cpu), Some(&self.m.cpu)),
+            ("CPU", Some(phone.cpu), Some(&self.m.cpu)),
             ("Memory", Some(mem), None),
-            ("GPU", s.gpu, Some(&self.m.gpu)),
+            ("GPU", phone.gpu, Some(&self.m.gpu)),
         ] {
             row = row.child(
                 div()
@@ -203,7 +204,7 @@ impl Tasks {
                 div()
                     .flex()
                     .justify_between()
-                    .child(self.label(format!("Apps {}", gb(s.mem_used)), 13.))
+                    .child(self.label(format!("Apps {}", gb(self.m.phone.mem)), 13.))
                     .child(self.label(format!("Cache {}", gb(s.mem_cache)), 13.)),
             )
             .child(self.hairline(0.))
