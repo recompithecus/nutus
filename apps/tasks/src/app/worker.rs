@@ -15,6 +15,10 @@ impl Tasks {
                         ));
                         v.field.update(cx, |f, cx| f.restyle(&look, cx));
                         v.look = look;
+                        // Read here, off the frame: the settings changed.
+                        v.compositor_scale = denial_look::app_zoom(denial_look::Surface::Layer)
+                            / denial_look::APP_ZOOM;
+                        v.layout_key = None;
                         cx.notify();
                     })
                     .is_err()

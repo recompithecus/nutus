@@ -110,6 +110,9 @@ pub struct Tune {
     pub mouse: bool,
     pub top: f32,
     pub bottom: f32,
+    /// The shell's gesture zone as this window shows it. `bottom` is
+    /// denial-look's `GESTURE_INSET`, which is the zone only at apps scale 1.
+    pub gesture: f32,
     pub keyboard: f32,
     pub footer: f32,
     pub detail: bool,
@@ -126,6 +129,7 @@ impl Default for Tune {
             mouse: false,
             top: 0.,
             bottom: 0.,
+            gesture: 0.,
             keyboard: 0.,
             footer: 0.,
             detail: false,
@@ -151,6 +155,9 @@ pub struct Plan {
     pub top: f32,
     pub content_top: f32,
     pub bars: f32,
+    /// How much lower than Packages' the tabs sit in their bar, so they
+    /// stand on the shell's gesture zone at any apps scale.
+    pub tab_lift: f32,
     pub pad_bottom: f32,
     pub zone: f32,
     pub footer: f32,
@@ -299,6 +306,11 @@ pub fn plan(width: f32, height: f32, t: Tune, columns: &Columns) -> Plan {
     };
     let zone = footer + if wide { 0. } else { t.bottom };
     let bars = h - zone - if full && !wide { TAB_BAR } else { 0. };
+    let tab_lift = if full && !wide {
+        (t.bottom - t.gesture.min(t.bottom)).max(0.)
+    } else {
+        0.
+    };
     let pad_bottom = INSET + t.keyboard.max(if wide || !full { 0. } else { h - bars });
     let avail = h - t.keyboard - content_top - KEYBOARD_GAP;
     let grid = (full && !wide && t.keyboard > 0. && avail < BAND).then(|| {
@@ -328,6 +340,7 @@ pub fn plan(width: f32, height: f32, t: Tune, columns: &Columns) -> Plan {
         top,
         content_top,
         bars,
+        tab_lift,
         pad_bottom,
         zone,
         footer,

@@ -228,6 +228,15 @@ impl Tasks {
                 .map_or_else(|| !w.last_input_was_touch(), |p| p.desk),
             top,
             bottom: if desk { 0. } else { GESTURE_INSET },
+            // Denial draws the window larger by the apps scale, so the
+            // shell's zone is that much less of it than the token says.
+            gesture: if desk {
+                0.
+            } else if self.preview.is_some() {
+                GESTURE_INSET / PREVIEW_SCALE
+            } else {
+                GESTURE_INSET / self.compositor_scale.max(1.)
+            },
             keyboard: self.keyboard,
             detail: self.detail.is_some(),
             table_min: self.m.settings.table as f32,
