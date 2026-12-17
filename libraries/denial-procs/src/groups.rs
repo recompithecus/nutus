@@ -1,6 +1,7 @@
 use super::{
     Group, Kind, Pid, Proc,
     desktop::Catalog,
+    names,
     windows::{Window, Windows},
 };
 use std::{
@@ -122,7 +123,7 @@ impl<'a> Index<'a> {
             && let Some(a) = self
                 .ancestors(p)
                 .take_while(|a| a.uid == p.uid && a.name != "deniald")
-                .filter(|a| self.catalog.get(&a.name).is_some())
+                .filter(|a| names::entry(self.catalog, a, None, None).is_some())
                 .last()
         {
             return format!("desktop:{}", a.pid);
@@ -155,43 +156,24 @@ impl<'a> Index<'a> {
 
         let app_id = match key {
             "android" => id.rsplit(':').next().map(str::to_owned),
-            "desktop" => self.catalog.get(&p.name).map(|e| e.id.clone()),
+            "desktop" => names::entry(self.catalog, p, None, None).map(|e| e.id.clone()),
             _ => window
                 .and_then(|w| w.app_id.clone())
                 .filter(|s| !s.is_empty()),
         };
-        let entry = app_id
-            .as_deref()
-            .and_then(|s| self.catalog.get(s))
-            .or_else(|| self.catalog.get(&p.name));
+        let entry = names::entry(self.catalog, p, app_id.as_deref(), service);
         let (kind, name) = match key {
             "game" => (Kind::Game, title(&ps)),
             "android" => (
                 Kind::Android,
-                entry
-                    .map(|e| e.name.clone())
-                    .unwrap_or_else(|| app_id.clone().unwrap()),
+                names::label(entry, window).unwrap_or_else(|| app_id.clone().unwrap()),
             ),
-            "window" | "desktop" => (
-                Kind::App,
-                entry
-                    .map(|e| e.name.clone())
-                    .or_else(|| {
-                        window
-                            .and_then(|w| w.title.clone())
-                            .filter(|s| !s.is_empty())
-                    })
-                    .or_else(|| app_id.clone())
-                    .unwrap_or_else(|| p.name.clone()),
-            ),
+            "window" | "desktop" => (Kind::App, names::app(entry, p, window, service)),
             "denial" => (Kind::System, "Denial".into()),
             "droidloom" => (Kind::System, "Droidloom".into()),
             "kernel" => (Kind::System, "Kernel threads".into()),
             "korri" => (Kind::Background, "Korri".into()),
-            "unit" if window.is_some() => (
-                Kind::App,
-                entry.map_or_else(|| p.name.clone(), |e| e.name.clone()),
-            ),
+            "unit" if window.is_some() => (Kind::App, names::app(entry, p, window, service)),
             "unit" if service.is_some_and(|s| s.starts_with("syncthing")) => {
                 (Kind::Background, "Syncthing".into())
             }
@@ -202,23 +184,25 @@ impl<'a> Index<'a> {
                     if name.starts_with("user@") || name.starts_with("session-") {
                         "Your session".into()
                     } else {
-                        name.trim_end_matches(".service")
-                            .trim_end_matches(".scope")
-                            .into()
+                        names::service(p, service)
                     },
                 )
             }
-            _ => (Kind::System, p.name.clone()),
+            _ => (Kind::System, names::service(p, service)),
         };
         let pids: Vec<_> = ps.iter().map(|p| p.pid).collect();
         let (manager, unit, targets) = self.action_scope(key, &ps, path);
         let facts = self.facts(kind, &pids, window);
-        let id = window.map_or_else(|| id.to_string(), |w| format!("window:{}", w.id));
+        let id = window.map_or_else(|| id.to_string(), |w| format!("window:{}", w.key()));
         Group {
             kind,
             name,
             app_id,
             icon: entry.and_then(|e| e.icon.clone()),
+            window: window.map(|w| super::OpenWindow {
+                id: w.key(),
+                title: w.title.clone().filter(|t| !t.trim().is_empty()),
+            }),
             shared: false,
             share_key: p.target(),
             targets,

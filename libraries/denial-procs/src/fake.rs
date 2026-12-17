@@ -121,6 +121,7 @@ impl Source for FakeSource {
                     threads: if leader == 2 { 1 } else { 16 },
                     name: command.into(),
                     cmdline,
+                    exe: None,
                     gpu: (gpu > 0).then_some(gpu as f32 * share / 100.),
                 });
             }
@@ -136,6 +137,10 @@ impl Source for FakeSource {
                 name: name.into(),
                 app_id: matches!(kind, Android | App).then(|| comm.into()),
                 icon: None,
+                window: matches!(kind, App | Game).then(|| OpenWindow {
+                    id: leader.to_string(),
+                    title: Some(name.into()),
+                }),
                 targets: if matches!(kind, App | Android | Game)
                     || matches!(name, "Syncthing" | "PipeWire" | "NetworkManager")
                 {

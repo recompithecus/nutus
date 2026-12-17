@@ -62,10 +62,7 @@ impl Catalog {
             icon,
         };
         self.0.insert(id.to_lowercase(), entry.clone());
-        let exec = fields
-            .get("Exec")
-            .and_then(|e| e.split_whitespace().next())
-            .and_then(|p| Path::new(p).file_name()?.to_str());
+        let exec = fields.get("Exec").and_then(|e| exec_program(e));
         for key in [
             exec,
             fields.get("StartupWMClass").copied(),
@@ -77,7 +74,7 @@ impl Catalog {
         {
             if !matches!(
                 key,
-                "env" | "sh" | "bash" | "flatpak" | "droidloom" | "python3"
+                "env" | "sh" | "bash" | "flatpak" | "droidloom" | "droidloomctl" | "python3"
             ) {
                 self.0
                     .entry(key.to_lowercase())
@@ -85,6 +82,20 @@ impl Catalog {
             }
         }
     }
+}
+/// The program an `Exec` line runs, past `env` and its settings:
+/// `env A=1 /nix/store/…/bin/reader-native` runs `reader-native`.
+fn exec_program(exec: &str) -> Option<&str> {
+    let mut words = exec.split_whitespace().peekable();
+    if words.peek() == Some(&"env") {
+        words.next();
+        while words
+            .next_if(|w| w.contains('=') || w.starts_with('-'))
+            .is_some()
+        {}
+    }
+    let name = Path::new(words.next()?).file_name()?.to_str()?;
+    Some(crate::names::unwrap(name))
 }
 fn find_icon(dirs: &[PathBuf], key: &str) -> Option<PathBuf> {
     let path = Path::new(key);

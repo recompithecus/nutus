@@ -27,6 +27,15 @@ pub(crate) struct Window {
     #[serde(default)]
     pub paused: bool,
 }
+impl Window {
+    /// Denial's id as text: `"19"` and `19` are the same window.
+    pub fn key(&self) -> String {
+        match &self.id {
+            Value::String(s) => s.clone(),
+            other => other.to_string(),
+        }
+    }
+}
 #[derive(Deserialize)]
 pub(crate) struct Inhibitor {
     pub pid: Option<Pid>,

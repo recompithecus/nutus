@@ -15,6 +15,14 @@ Sysfs status alone gives no per-process history before sampling. A timestamp
 alone cannot reconstruct that work. Two windows sharing a process tree split
 its battery estimate. This does not estimate display, radio or idle power.
 
+A row's name comes from the first of: its desktop entry (by the window's
+or package's id, then by the entry's `Exec` program or the executable), its
+window's title, its systemd unit (`reader-native.service`,
+`app-<id>-<pid>.scope`), the executable without Nix's `.foo-wrapped`. The
+kernel's process name is cut to 15 bytes, so it comes last and loses a
+wrapper's dot and cut suffix. `Group::window` is the Denial window the row
+stands for, with its title; rows without one are not open.
+
 Capture `group.action(force)` or `proc.target()` when constructing the confirmation.
 Do not reconstruct it from a later sample. `Group::pids` is for display only.
 Use `action.needs_auth(uid)` for the warning. `Close` sends SIGTERM to the

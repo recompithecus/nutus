@@ -31,6 +31,7 @@ pub(crate) struct Info {
     pub uid: u32,
     pub cgroup: String,
     cmdline: Vec<String>,
+    exe: Option<std::path::PathBuf>,
     name: String,
     ticks: u64,
     drm: Vec<u32>,
@@ -106,6 +107,7 @@ impl Info {
             let _ = f.take(65536).read_to_end(&mut data);
         }
         self.cmdline = args(&data);
+        self.exe = fs::read_link(path.join("exe")).ok();
         self.drm = fs::read_dir(path.join("fd"))
             .into_iter()
             .flatten()
@@ -238,6 +240,7 @@ impl ProcSource {
                 }
             });
             p.cmdline = info.cmdline.clone();
+            p.exe = info.exe.clone();
             p.gpu = info.gpu(&path, elapsed, &mut clients);
             if total > 0 {
                 p.cpu = (ticks.saturating_sub(info.ticks) as f32 / total as f32).min(1.)

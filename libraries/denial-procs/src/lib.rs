@@ -72,6 +72,8 @@ pub struct Group {
     pub name: String,
     pub app_id: Option<String>,
     pub icon: Option<PathBuf>,
+    /// The Denial window this row stands for. A row without one is not open.
+    pub window: Option<OpenWindow>,
     /// Other windows in this sample report the same process counters.
     pub shared: bool,
     /// Display bucket identity only. Never use this as an action target.
@@ -88,6 +90,13 @@ pub struct Group {
     pub gpu: Option<f32>,
     pub battery_est: Option<f32>,
     pub facts: Facts,
+}
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OpenWindow {
+    /// Denial's window id, stable while the window lives.
+    pub id: String,
+    /// None when the window has no title.
+    pub title: Option<String>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Kind {
@@ -116,8 +125,11 @@ pub struct Proc {
     pub cpu: f32,
     pub rss: u64,
     pub threads: u32,
+    /// The kernel's name, truncated to 15 bytes.
     pub name: String,
     pub cmdline: Vec<String>,
+    /// The executable, where /proc lets this user read it.
+    pub exe: Option<PathBuf>,
     pub gpu: Option<f32>,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -174,10 +186,13 @@ pub enum ActionError {
 mod desktop;
 mod groups;
 mod linux;
+mod names;
 mod system;
 mod windows;
 pub use linux::ProcSource;
 mod actions;
+#[cfg(test)]
+mod fixture;
 mod operation;
 #[cfg(test)]
 mod review_tests;
