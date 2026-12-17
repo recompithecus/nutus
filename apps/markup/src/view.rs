@@ -115,6 +115,55 @@ pub fn fit_view(canvas: Rect, rect: &Rect, o: &FitOptions, k: &K) -> View {
     View { s: fit.s, x: fit.x - rect.x * fit.s, y: fit.y - rect.y * fit.s }
 }
 
+/// What the view does when the canvas changes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Follow {
+    /// The canvas did not change.
+    Stay,
+    /// The view is there at once.
+    Jump(View),
+    /// The view moves there from where it is now.
+    Glide(View),
+}
+
+/// The view's state that a change of canvas acts on.
+#[derive(Clone, Copy, Debug)]
+pub struct Following<'a> {
+    /// Where the view rests, or where its motion ends.
+    pub target: View,
+    /// The target is the fit.
+    pub fitted: bool,
+    /// A motion is under way, such as the return to the fit after a text
+    /// edit.
+    pub moving: bool,
+    pub before: Rect,
+    pub after: Rect,
+    /// What a fit shows, image px.
+    pub fit_area: &'a Rect,
+    /// What the view keeps in sight, image px.
+    pub area: &'a Rect,
+}
+
+/// How the view follows the canvas from `before` to `after`. A fitted view
+/// fits the new canvas; a view the user zoomed keeps the image point at the
+/// canvas's centre. A view in motion glides to its new place, so a motion
+/// toward the fit of a canvas that has since grown (the keyboard going down
+/// after a text edit) does not end at that stale fit.
+pub fn follow_canvas(f: &Following, o: &FitOptions, k: &K) -> Follow {
+    if f.before == f.after {
+        return Follow::Stay;
+    }
+    let to = if f.fitted {
+        fit_view(f.after, f.fit_area, o, k)
+    } else {
+        let v = f.target;
+        let [ix, iy] = v.to_img(f.before.centre());
+        let [cx, cy] = f.after.centre();
+        clamp_view(View { s: v.s, x: cx - ix * v.s, y: cy - iy * v.s }, f.after, f.area)
+    };
+    if f.moving { Follow::Glide(to) } else { Follow::Jump(to) }
+}
+
 /// Zoom as the readout shows it: screen lp per capture lp, in percent.
 pub fn zoom_percent(s: f32, capture_scale: f32, app_unit: f32) -> u32 {
     (s * capture_scale * app_unit * 100.0).round().max(0.0) as u32
@@ -191,5 +240,39 @@ mod tests {
         assert!((shown.x - 29.0).abs() < 0.01);
         assert!((shown.centre()[1] - (68.0 + 271.0)).abs() < 0.01);
         assert_eq!(zoom_percent(v.s, 3.0, 1.125), 170);
+    }
+
+    /// A 1080 × 2400 capture on a phone: the canvas with the keyboard up
+    /// and with it down.
+    fn keyboard_canvases() -> (Rect, Rect, Rect) {
+        (Rect::new(0.0, 0.0, 1080.0, 2400.0), Rect::new(6.0, 68.0, 348.0, 236.0), Rect::new(6.0, 68.0, 348.0, 600.0))
+    }
+
+    #[test]
+    fn the_keyboard_going_down_mid_motion_refits_to_the_whole_canvas() {
+        let k = K::default();
+        let (img, keys_up, keys_down) = keyboard_canvases();
+        // A text edit ended with the keyboard still up: the view set off
+        // for the fit of the small canvas. The keyboard goes down meanwhile.
+        let stale = fit_view(keys_up, &img, &O, &k);
+        let f = Following { target: stale, fitted: true, moving: true, before: keys_up, after: keys_down, fit_area: &img, area: &img };
+        let whole = fit_view(keys_down, &img, &O, &k);
+        assert_eq!(follow_canvas(&f, &O, &k), Follow::Glide(whole));
+        assert!(whole.s > stale.s * 2.0, "the whole canvas shows the image larger");
+        // At rest it fits at once; a canvas that did not change leaves it.
+        assert_eq!(follow_canvas(&Following { moving: false, ..f }, &O, &k), Follow::Jump(whole));
+        assert_eq!(follow_canvas(&Following { after: keys_up, ..f }, &O, &k), Follow::Stay);
+    }
+
+    #[test]
+    fn a_zoomed_view_keeps_its_centre_point_and_scale() {
+        let k = K::default();
+        let (img, keys_up, keys_down) = keyboard_canvases();
+        let zoomed = View { s: 0.6, x: -200.0, y: -500.0 };
+        let f = Following { target: zoomed, fitted: false, moving: true, before: keys_up, after: keys_down, fit_area: &img, area: &img };
+        let Follow::Glide(to) = follow_canvas(&f, &O, &k) else { panic!("a moving view glides") };
+        assert_eq!(to.s, zoomed.s);
+        let (was, now) = (zoomed.to_img(keys_up.centre()), to.to_img(keys_down.centre()));
+        assert!((was[0] - now[0]).abs() < 1e-3 && (was[1] - now[1]).abs() < 1e-3);
     }
 }
