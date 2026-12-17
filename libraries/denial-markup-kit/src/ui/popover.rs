@@ -113,16 +113,19 @@ impl<H: Host> Editor<H> {
             .flex_col()
             .opacity(decelerate(pop.tween.progress(now)))
             .on_click(|_, _, cx| cx.stop_propagation());
-        if header {
+        // Where marks have a time, Style ends with Shows' three rows and,
+        // under a line, Delete mark; else Delete mark is its header.
+        let timed = header && H::shows(self).is_some();
+        let edge = color(self.look.palette.foreground, self.look.palette.edge_alpha);
+        let line = px(denial_look::floating::EDGE_WIDTH);
+        if header && !timed {
             body = body.child(
                 div()
                     .mx(px(PAD - pad))
                     .pb(px(self.k.pad()))
                     .mb(px(self.k.pad()))
-                    .border_b(px(denial_look::floating::EDGE_WIDTH))
-                    .border_color(color(self.look.palette.foreground, self.look.palette.edge_alpha))
-                    // Behind Style, Shows is three rows above Delete mark.
-                    .children(H::shows(self).map(|_| div().flex().flex_col().children((0..super::host::SHOWS_ROWS.len()).map(|index| self.menu_row(Row::Shows(index), index, cx)))))
+                    .border_b(line)
+                    .border_color(edge)
                     .child(self.menu_row(Row::Delete, 0, cx)),
             );
         }
@@ -130,14 +133,20 @@ impl<H: Host> Editor<H> {
             body = body.child(self.menu_row(*row, index, cx));
         }
         for (index, row) in option_rows.iter().enumerate() {
-            let mut line = div().relative().h(px(ROW)).w(px(row_w(row)));
+            let mut cells = div().relative().h(px(ROW)).w(px(row_w(row)));
             let mut x = 0.0;
             for (column, item) in row.iter().enumerate() {
                 let item_w = if item.wide { WIDE_OPTION } else { ROW };
-                line = line.child(self.option_button(*item, Rect::new(x, 0.0, item_w, ROW), ("pop-opt", index * 16 + column), cx));
+                cells = cells.child(self.option_button(*item, Rect::new(x, 0.0, item_w, ROW), ("pop-opt", index * 16 + column), cx));
                 x += item_w;
             }
-            body = body.child(line);
+            body = body.child(cells);
+        }
+        if timed {
+            let shows = (0..super::host::SHOWS_ROWS.len()).map(|index| self.menu_row(Row::Shows(index), index, cx));
+            body = body
+                .child(div().mx(px(PAD - pad)).mt(px(self.k.pad())).border_t(line).border_color(edge).flex().flex_col().children(shows))
+                .child(div().mx(px(PAD - pad)).border_t(line).border_color(edge).child(self.menu_row(Row::Delete, 0, cx)));
         }
         Some(body.into_any_element())
     }
