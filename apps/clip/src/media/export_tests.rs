@@ -15,7 +15,7 @@ use crate::media::decode::frame;
 use crate::media::probe::probe;
 
 fn info(frames: Vec<f64>, length: f64) -> Info {
-    Info { width: 320, height: 241, frames, length, sound: true, bytes: 400_000 }
+    Info { width: 320, height: 241, frames, length, sound: true, untagged: false, bytes: 400_000 }
 }
 
 fn job(info: Info, kept: Span) -> Job {

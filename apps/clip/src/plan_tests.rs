@@ -380,12 +380,15 @@ fn ladder_rows_keep_their_structure_and_canvas_sizes() {
     assert_eq!(p(320.0, 771.0).plan.more, [Sound, Share]);
 }
 
-/// The phone as Denial runs it today: a 1216×2688 output at scale 2 with
-/// `apps.scale` 1.25, so an app window is 486×1075 lp and 432×956 u; less
-/// the status strip and the gesture zone, about 432×893 u. Inferred from
-/// `denial_look::app_zoom`, not measured on the phone.
+/// The phone today: a 1216×2688 output at scale 2 with `apps.scale` 1.25.
+/// Denial scales a window by the apps scale, so the window is 486×1075 lp,
+/// and an app's unit is 0.9 of those (`denial_look::APP_ZOOM`): 540×1194 u,
+/// the brief's 540×1123 u once the status strip and the gesture zone are
+/// off. Inferred from `denial_look::app_zoom`, not measured on the phone.
+/// Should the apps scale ever not reach a window, the same screen would be
+/// 432 u wide: that size holds too.
 #[test]
-fn the_phone_at_apps_scale_1_25_keeps_four_rows() {
+fn a_phone_whose_apps_scale_did_not_reach_the_window_keeps_four_rows() {
     let c = p(432.0, 893.0);
     assert_eq!(c.rows, Some(Rows::Four));
     assert_eq!(c.timeline, TimelineAt::Row);
@@ -393,7 +396,7 @@ fn the_phone_at_apps_scale_1_25_keeps_four_rows() {
     assert!(c.plan.more.is_empty() && c.plan.more_tools.is_empty());
     assert_eq!(lane(&c), 232.0);
     assert_eq!((c.plan.canvas.w, c.plan.canvas.h.round()), (420.0, 639.0));
-    // Landscape there: 956×(486 lp / 1.125 − strip) is about 956×402 u.
+    // Landscape there.
     let wide = p(956.0, 402.0);
     assert_eq!((wide.plan.mode, wide.timeline), (Mode::Rails, TimelineAt::Under));
     assert!(wide.plan.has(Sound) && wide.plan.has(Crop));

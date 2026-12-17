@@ -163,7 +163,7 @@ impl Job {
         // track states its true length even where a frame is held long.
         args.extend(text(&[
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-bf", "0", "-pix_fmt", "yuv420p",
-            "-vf", "scale=out_color_matrix=bt709:out_range=tv",
+            "-vf", "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int",
             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
             "-fps_mode", "passthrough", "-video_track_timescale", "90000", "-movflags", "+faststart", "-f", "mp4",
         ]));
