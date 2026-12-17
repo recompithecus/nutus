@@ -5,6 +5,8 @@ use std::{
     time::{Duration, Instant},
 };
 pub mod fake;
+mod floor;
+pub use floor::Floor;
 mod totals;
 pub use operation::Target;
 pub use totals::{Totals, Usage, totals};
@@ -101,12 +103,6 @@ pub struct Facts {
     pub keeps_awake: Option<String>,
     pub game_floor: Option<Floor>,
     pub korri: bool,
-}
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
-pub struct Floor {
-    pub tid: u32,
-    #[serde(deserialize_with = "windows::util_min")]
-    pub util_min: u32,
 }
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Proc {
