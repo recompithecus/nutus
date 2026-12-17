@@ -388,14 +388,8 @@ impl Editor {
             return;
         }
         let v = self.view_at(Instant::now());
-        if modifiers.control {
-            // GPUI's wheel down is negative: it zooms out.
-            let s = self.clamp_scale(v.s * (delta[1] * 0.0022).exp());
-            self.set_view(v.zoom_about(s, p), true);
-        } else {
-            let (dx, dy) = if modifiers.shift { (delta[1], 0.0) } else { (delta[0], delta[1]) };
-            self.set_view(v.panned(dx, dy), true);
-        }
+        let (to, chip) = wheel_step(v, p, delta, modifiers, |s| self.clamp_scale(s));
+        self.set_view(to, chip);
         cx.notify();
     }
 
@@ -443,6 +437,20 @@ impl Editor {
     }
 }
 
+/// The view after a wheel step from `v`, and whether it shows the zoom
+/// chip. Ctrl zooms about `p`, to the scale `bound` allows; otherwise the
+/// step pans, sideways with Shift. Only a zoom shows the chip: a pan, as
+/// each step of a two-finger touch pan arrives, moves the image alone.
+fn wheel_step(v: View, p: Pt, delta: Pt, modifiers: Modifiers, bound: impl Fn(f32) -> f32) -> (View, bool) {
+    if modifiers.control {
+        // GPUI's wheel down is negative: it zooms out.
+        (v.zoom_about(bound(v.s * (delta[1] * 0.0022).exp()), p), true)
+    } else {
+        let (dx, dy) = if modifiers.shift { (delta[1], 0.0) } else { (delta[0], delta[1]) };
+        (v.panned(dx, dy), false)
+    }
+}
+
 /// A box or redaction drawn from `origin` to `p`: Shift square, Alt from
 /// the centre.
 fn drawn_rect(origin: Pt, p: Pt, constrain: Constrain) -> Rect {
@@ -471,6 +479,26 @@ mod tests {
         assert_eq!(square.norm(), Rect::new(10.0, -20.0, 30.0, 30.0));
         let centred = drawn_rect([10.0, 10.0], [15.0, 12.0], Constrain { centre: true, ..Default::default() });
         assert_eq!(centred.norm(), Rect::new(5.0, 8.0, 10.0, 4.0));
+    }
+
+    #[test]
+    fn a_wheel_pan_moves_the_image_without_the_zoom_chip() {
+        let v = View { s: 0.5, x: 10.0, y: 20.0 };
+        let keep = |s: f32| s;
+        let (to, chip) = wheel_step(v, [100.0, 100.0], [3.0, -40.0], Modifiers::default(), keep);
+        assert_eq!((to, chip), (View { s: 0.5, x: 13.0, y: -20.0 }, false));
+        let shift = Modifiers { shift: true, ..Default::default() };
+        let (to, chip) = wheel_step(v, [100.0, 100.0], [0.0, -40.0], shift, keep);
+        assert_eq!((to, chip), (View { s: 0.5, x: -30.0, y: 20.0 }, false));
+    }
+
+    #[test]
+    fn a_ctrl_wheel_zooms_about_the_pointer_with_the_zoom_chip() {
+        let v = View { s: 0.5, x: 10.0, y: 20.0 };
+        let ctrl = Modifiers { control: true, ..Default::default() };
+        let (to, chip) = wheel_step(v, [110.0, 70.0], [0.0, 120.0], ctrl, |s: f32| s.min(0.6));
+        assert!(chip);
+        assert_eq!(to, v.zoom_about(0.6, [110.0, 70.0]));
     }
 
     #[test]
