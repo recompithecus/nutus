@@ -1,23 +1,10 @@
 //! Markup: a screenshot markup editor for Denial.
 
-mod apps;
-mod cli;
-mod clipboard;
-mod crop;
-mod doc;
-mod drafts;
-mod font;
-mod geom;
-mod marks;
-mod plan;
-mod raster;
-mod redact;
-mod save;
 mod shots;
-mod style;
-mod text;
 mod ui;
-mod view;
+
+// The editor's model and stores, shared with Clip.
+use denial_markup_kit::{apps, cli, clipboard, crop, doc, drafts, font, geom, marks, plan, raster, save, style, text, view};
 
 use gpui::{App, Bounds, KeyBinding, TitlebarOptions, WindowBackgroundAppearance, WindowBounds, WindowOptions, prelude::*, px, size};
 use gpui_platform::application;
