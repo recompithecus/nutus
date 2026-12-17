@@ -311,11 +311,7 @@ impl Model {
                 .is_none_or(|a| now.saturating_duration_since(a) >= HOLD);
         self.rebuild(due);
     }
-    pub fn rebuild(&mut self, sort: bool) {
-        let Some(s) = &self.sample else { return };
-        if sort {
-            self.last_sort = Some(s.at);
-        }
+    fn ordered(&self, sort: bool) -> Vec<&Line> {
         let mut items: Vec<_> = self.lines.values().collect();
         let rank: HashMap<_, _> = self.order.iter().enumerate().map(|(i, k)| (k, i)).collect();
         items.sort_by(|a, b| {
@@ -328,8 +324,16 @@ impl Model {
             let cmp = match self.sort {
                 Col::Cpu => a.v.cpu.total_cmp(&b.v.cpu),
                 Col::Memory => a.v.mem.cmp(&b.v.mem),
-                Col::Gpu => a.v.gpu.partial_cmp(&b.v.gpu).unwrap_or(std::cmp::Ordering::Equal),
-                Col::Battery => a.v.battery.partial_cmp(&b.v.battery).unwrap_or(std::cmp::Ordering::Equal),
+                Col::Gpu => {
+                    a.v.gpu
+                        .partial_cmp(&b.v.gpu)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                }
+                Col::Battery => {
+                    a.v.battery
+                        .partial_cmp(&b.v.battery)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                }
                 Col::Pid => a.pid.cmp(&b.pid),
                 Col::Threads => a.threads.cmp(&b.threads),
                 Col::User => b.user.cmp(&a.user),
@@ -339,7 +343,15 @@ impl Model {
                 .then_with(|| a.name.cmp(&b.name))
                 .then(a.pid.cmp(&b.pid))
         });
-        self.order = items.iter().map(|l| l.key.clone()).collect();
+        items
+    }
+    pub fn rebuild(&mut self, sort: bool) {
+        let Some(s) = &self.sample else { return };
+        if sort {
+            self.last_sort = Some(s.at);
+        }
+        let items = self.ordered(sort);
+        let order = items.iter().map(|l| l.key.clone()).collect();
         let q = self.query.trim().to_lowercase();
         let filter = !q.is_empty();
         let mut sections: [Vec<&Line>; 5] = Default::default();
@@ -424,6 +436,7 @@ impl Model {
                 rows.extend(list.iter().map(|l| Row::Task(l.key.clone(), 0)));
             }
         }
+        self.order = order;
         self.targets = rows
             .iter()
             .filter_map(|r| {

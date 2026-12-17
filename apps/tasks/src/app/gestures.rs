@@ -1,0 +1,168 @@
+use super::*;
+use gpui::{TouchDragEvent, TouchPhase, canvas};
+const REVEAL: f32 = 0.35;
+const COMMIT: f32 = 0.70;
+pub(super) struct Drag {
+    key: Key,
+    at: Instant,
+    x: f32,
+    y: f32,
+    moved: bool,
+}
+impl Tasks {
+    pub(super) fn swipe(&self, i: usize, row: Button, k: &Key, force: bool, cx: &mut Cx) -> Div {
+        let offset = if self.reveal.as_ref() == Some(k) {
+            (self.p.content_w * REVEAL).max(130.)
+        } else {
+            self.drag
+                .as_ref()
+                .filter(|d| &d.key == k)
+                .map_or(0., |d| d.x)
+        };
+        let key = k.clone();
+        let mut outer = div().relative().overflow_hidden();
+        if offset > 0. || force {
+            outer = outer.child(
+                self.button(("close", i), cx, move |v, _, _| v.ask(key.clone(), force))
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .right_0()
+                    .w(px(if force { 128. } else { 116. }))
+                    .bg(solid(palette::DESTRUCTIVE))
+                    .text_color(solid(denial_look::on(palette::DESTRUCTIVE)))
+                    .child(if force { "Force close" } else { "Close" }),
+            );
+        }
+        let row = row.left(px(-offset)).when(force, |d| {
+            d.w(px((self.p.content_w - 128.).max(64.)))
+                .overflow_hidden()
+        });
+        outer.child(row).when(!self.p.mouse && !force, |d| {
+            d.child(self.sensor(Some(k.clone()), cx))
+        })
+    }
+    // After claiming a touch its row may scroll out of the virtual list. Keep
+    // tracking from the root, independent of where the start hitbox is now.
+    pub(super) fn drag_tracker(&self, cx: &Cx) -> impl IntoElement + use<> {
+        let view = cx.weak_entity();
+        canvas(
+            |_, _, _| {},
+            move |_, _, w, _| {
+                w.on_mouse_event(move |event: &TouchDragEvent, phase, _, cx| {
+                    if phase.bubble() && event.phase != TouchPhase::Started {
+                        let _ = view.update(cx, |v, cx| {
+                            let x = f32::from(event.start_position.x - event.position.x);
+                            let y = f32::from(event.position.y - event.start_position.y);
+                            v.update_drag(x, y, event.phase, cx);
+                        });
+                    }
+                });
+            },
+        )
+        .absolute()
+        .inset_0()
+    }
+    pub(super) fn sensor(&self, key: Option<Key>, cx: &Cx) -> impl IntoElement + use<> {
+        let view = cx.weak_entity();
+        canvas(
+            |bounds, w, _| w.insert_hitbox(bounds, gpui::HitboxBehavior::Normal),
+            move |_, hit, w, _| {
+                w.on_mouse_event(move |event: &TouchDragEvent, phase, w, cx| {
+                    if !phase.bubble() || !hit.is_hovered(w) {
+                        return;
+                    }
+                    let _ = view.update(cx, |v, cx| {
+                        let y = f32::from(event.position.y - event.start_position.y);
+                        if let Some(k) = &key {
+                            if event.phase == TouchPhase::Started {
+                                let start = f32::from(event.start_position.x);
+                                let guard = EDGE_LP / 1.125;
+                                v.m.touched = Some(Instant::now());
+                                if start < guard || start > v.p.w - guard || v.reveal.is_some() {
+                                    return;
+                                }
+                                w.prevent_default();
+                                v.begin(k.clone(), cx);
+                            }
+                        } else {
+                            if event.phase == TouchPhase::Started {
+                                w.prevent_default();
+                            }
+                            v.sheet_y = y.max(0.);
+                            if matches!(event.phase, TouchPhase::Ended | TouchPhase::Cancelled) {
+                                if event.phase == TouchPhase::Ended && y > v.p.h * 0.85 / 4. {
+                                    v.detail = None;
+                                }
+                                v.sheet_y = 0.;
+                            }
+                            cx.notify();
+                        }
+                    });
+                });
+            },
+        )
+        .absolute()
+        .inset_0()
+    }
+    fn begin(&mut self, key: Key, cx: &mut Cx) {
+        let at = Instant::now();
+        self.drag = Some(Drag {
+            key,
+            at,
+            x: 0.,
+            y: 0.,
+            moved: false,
+        });
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(400))
+                .await;
+            let _ = this.update(cx, |v, cx| {
+                if let Some(d) = &v.drag
+                    && d.at == at
+                    && !d.moved
+                {
+                    v.menu = Some(Menu::Actions(d.key.clone()));
+                    v.drag = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+    fn update_drag(&mut self, x: f32, y: f32, phase: TouchPhase, cx: &mut Cx) {
+        let Some(d) = &mut self.drag else { return };
+        let width = self.p.content_w;
+        let k = d.key.clone();
+        let swipe = x > y.abs() && matches!(k, Key::Group(_));
+        d.moved |= x.abs().max(y.abs()) > 6.;
+        if swipe {
+            d.x = x.min(width);
+        } else if d.moved {
+            self.list.scroll_by(px(d.y - y));
+            d.x = 0.;
+        }
+        d.y = y;
+        if matches!(phase, TouchPhase::Ended | TouchPhase::Cancelled) {
+            self.drag = None;
+            self.m.touched = Some(Instant::now());
+            if phase == TouchPhase::Ended && swipe && x >= REVEAL * width {
+                let ordinary = self
+                    .m
+                    .group(&k)
+                    .is_some_and(|g| matches!(g.kind, Kind::App | Kind::Android) && !g.facts.korri);
+                if ordinary && x >= COMMIT * width {
+                    if self.m.needs_auth(&k) {
+                        self.ask(k, false);
+                    } else if let Some(r) = self.request(&k, false) {
+                        self.dispatch(r);
+                    }
+                } else {
+                    self.reveal = Some(k);
+                }
+            }
+        }
+        cx.notify();
+    }
+}
