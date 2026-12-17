@@ -233,6 +233,7 @@ impl Job {
         let mut source = Frames::open(&self.source, &self.info, *frames.start(), Some(frames.clone().count()), size)?;
         let mut encoder = spawn(&self.encode_arguments(to), Stdio::piped())?;
         let mut pipe = encoder.stdin.take().ok_or_else(|| "ffmpeg took no input".to_owned())?;
+        super::decode::widen_pipe(&pipe);
         let written = (|| -> Result<(), Failure> {
             pipe.write_all(&mkv::head(region.2, region.3)).map_err(broken)?;
             let mut held: Option<(usize, image::RgbaImage)> = None;
@@ -266,6 +267,7 @@ impl Job {
         let mut source = Frames::open(&self.source, &self.info, first, None, size)?;
         let mut encoder = spawn(&self.gif_arguments((part.2, part.3), to), Stdio::piped())?;
         let mut pipe = encoder.stdin.take().ok_or_else(|| "ffmpeg took no input".to_owned())?;
+        super::decode::widen_pipe(&pipe);
         let written = (|| -> Result<(), Failure> {
             let mut held: Option<(usize, Arc<image::RgbaImage>)> = None;
             for (index, t) in picks {

@@ -102,8 +102,9 @@ pipes (`src/media`). It links no media library.
 A file is written as `<name>.partial` and renamed.
 
 Measured on a desk (Ryzen 5 7600X) for the 14 s, 1216 × 2688 sample: the
-copy 0.03 s, the encode about 4.6 s, the GIF 0.6 s, a seek to one frame
-0.10 to 0.16 s. The phone's speed is not measured. A hardware encoder
+copy 0.03 s, a save with marks 9 to 12 s at low priority beside other
+builds (`ffmpeg` alone decodes and encodes it in about 6 s), the GIF 1.3 s,
+a seek to one frame 0.10 to 0.16 s. The phone's speed is not measured. A hardware encoder
 (`h264_v4l2m2m`) would be one argument; Clip does not depend on one.
 
 ## Done, Share, Back

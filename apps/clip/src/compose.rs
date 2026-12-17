@@ -13,7 +13,7 @@ use denial_markup_kit::geom::{Pt, Rect};
 use denial_markup_kit::raster::{self, Canvas};
 use image::RgbaImage;
 
-use crate::model::{Span, alpha_at};
+use crate::model::{Span, alpha_at, shows_at};
 
 /// What is drawn over the frames: the marks in the recording's own pixels,
 /// and when each shows.
@@ -50,11 +50,50 @@ fn pixels(pixmap: tiny_skia::Pixmap) -> RgbaImage {
     RgbaImage::from_raw(w, h, pixmap.take()).expect("a pixmap's own size")
 }
 
-fn mix(under: &mut RgbaImage, over: &RgbaImage, alpha: f32) {
-    let a = (alpha.clamp(0.0, 1.0) * 256.0) as u32;
-    for (u, o) in under.as_mut().iter_mut().zip(over.as_raw()) {
-        *u = ((*u as u32 * (256 - a) + *o as u32 * a) >> 8) as u8;
+/// The pixels `marks` can change in `canvas`'s picture: x, y, width, height.
+fn reach_of(canvas: &Canvas, marks: &[Mark]) -> Option<(u32, u32, u32, u32)> {
+    let (w, h) = canvas.base.dimensions();
+    let mut all: Option<Rect> = None;
+    for mark in marks {
+        let r = denial_markup_kit::marks::reach(mark, canvas.img_w(), canvas.glyphs(), canvas.px_per_lp);
+        all = Some(match all {
+            None => r,
+            Some(a) => {
+                let (x, y) = (a.x.min(r.x), a.y.min(r.y));
+                Rect::new(x, y, a.right().max(r.right()) - x, a.bottom().max(r.bottom()) - y)
+            }
+        });
     }
+    all?.pixels(w, h)
+}
+
+/// Draws `marks` over `frame`, mixed in by `alpha`. Only the pixels the
+/// marks reach are drawn and written, so a frame costs what its marks
+/// cover, not its size.
+fn draw_over(frame: Arc<RgbaImage>, marks: &[Mark], font: Option<Arc<Font>>, px_per_lp: f32, alpha: f32) -> Arc<RgbaImage> {
+    let canvas = Canvas { base: frame, font, px_per_lp };
+    let Some(part) = reach_of(&canvas, marks) else {
+        return canvas.base;
+    };
+    let patch = pixels(raster::render(&canvas, marks, part));
+    let mut picture = Arc::unwrap_or_clone(canvas.base);
+    let a = (alpha.clamp(0.0, 1.0) * 256.0) as u32;
+    let (x0, y0, pw, ph) = part;
+    let stride = picture.width() as usize * 4;
+    let (under, over) = (picture.as_mut(), patch.as_raw());
+    for row in 0..ph as usize {
+        let from = &over[row * pw as usize * 4..(row + 1) * pw as usize * 4];
+        let at = (y0 as usize + row) * stride + x0 as usize * 4;
+        let to = &mut under[at..at + from.len()];
+        if a >= 256 {
+            to.copy_from_slice(from);
+        } else {
+            for (u, o) in to.iter_mut().zip(from) {
+                *u = ((*u as u32 * (256 - a) + *o as u32 * a) >> 8) as u8;
+            }
+        }
+    }
+    Arc::new(picture)
 }
 
 /// The clip's picture at `t`.
@@ -65,15 +104,14 @@ fn mix(under: &mut RgbaImage, over: &RgbaImage, alpha: f32) {
 /// playing and the saved clip; without, it shows whole, as while paused.
 pub fn compose(frame: Arc<RgbaImage>, scene: &Scene, t: f64, scale: f32, region: (u32, u32, u32, u32), ramps: bool) -> RgbaImage {
     let (w, h) = frame.dimensions();
-    let whole = (0, 0, w, h);
     let mut solid = Vec::new();
     let mut fading = Vec::new();
     for mark in &scene.marks {
-        let alpha = alpha_at(mark, scene.spans.get(&mark.id).copied(), t);
-        let showing = crate::model::shows_at(scene.spans.get(&mark.id).copied(), t);
-        if !showing {
+        let span = scene.spans.get(&mark.id).copied();
+        if !shows_at(span, t) {
             continue;
         }
+        let alpha = alpha_at(mark, span, t);
         let drawn = if scale == 1.0 { mark.clone() } else { scaled(mark, scale) };
         if !ramps || alpha >= 1.0 {
             solid.push(drawn);
@@ -81,32 +119,17 @@ pub fn compose(frame: Arc<RgbaImage>, scene: &Scene, t: f64, scale: f32, region:
             fading.push((drawn, alpha));
         }
     }
-    let cut = |image: RgbaImage| {
-        if region == whole { image } else { image::imageops::crop_imm(&image, region.0, region.1, region.2, region.3).to_image() }
-    };
-    if solid.is_empty() && fading.is_empty() {
-        return cut(Arc::unwrap_or_clone(frame));
-    }
     let px_per_lp = scene.px_per_lp * scale;
-    let font = scene.font.clone();
-    if fading.is_empty() {
-        // Nothing fades: draw the wanted part alone.
-        let canvas = Canvas { base: frame, font, px_per_lp };
-        return pixels(raster::render(&canvas, &solid, region));
+    let mut picture = frame;
+    if !solid.is_empty() {
+        picture = draw_over(picture, &solid, scene.font.clone(), px_per_lp, 1.0);
     }
-    let mut picture = if solid.is_empty() {
-        Arc::unwrap_or_clone(frame)
-    } else {
-        pixels(raster::render(&Canvas { base: frame, font: font.clone(), px_per_lp }, &solid, whole))
-    };
     // A fading mark is drawn over what is there and mixed in by its share.
     for (mark, alpha) in fading {
-        let under = Arc::new(picture);
-        let over = pixels(raster::render(&Canvas { base: under.clone(), font: font.clone(), px_per_lp }, std::slice::from_ref(&mark), whole));
-        picture = Arc::unwrap_or_clone(under);
-        mix(&mut picture, &over, alpha);
+        picture = draw_over(picture, std::slice::from_ref(&mark), scene.font.clone(), px_per_lp, alpha);
     }
-    cut(picture)
+    let picture = Arc::unwrap_or_clone(picture);
+    if region == (0, 0, w, h) { picture } else { image::imageops::crop_imm(&picture, region.0, region.1, region.2, region.3).to_image() }
 }
 
 #[cfg(test)]

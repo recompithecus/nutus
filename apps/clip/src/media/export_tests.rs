@@ -405,3 +405,38 @@ fn upstream_s_recorder_file_with_no_sound_and_its_own_name_opens_and_saves() {
     open_scrub_trim_export(&recorder_file(&dir, "Screen recording 2026-12-17 12-00-00.mp4", "+faststart", false), false);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// Not a check: how long the saves of a real recording take here. Run it
+/// in a release build with `CLIP_BENCH_SAMPLE=<mp4> cargo test --release
+/// -p clip -- --ignored --nocapture times`.
+#[test]
+#[ignore = "a measurement; needs CLIP_BENCH_SAMPLE"]
+fn times_of_the_saves_of_a_real_recording() {
+    let Some(sample) = std::env::var_os("CLIP_BENCH_SAMPLE").map(PathBuf::from) else {
+        return;
+    };
+    let dir = scratch("bench");
+    let mut j = real_job(&sample, dir.join("out.mp4"));
+    let (w, h) = (j.info.width as f32, j.info.height as f32);
+    let timed = |j: &Job, what: &str| {
+        let start = std::time::Instant::now();
+        j.run(&Progress::default()).unwrap();
+        let bytes = std::fs::metadata(&j.target).map_or(0, |meta| meta.len());
+        println!("{what}: {:.2} s, {bytes} bytes", start.elapsed().as_secs_f64());
+    };
+    println!("{}x{}, {:.1} s, {} frames", j.info.width, j.info.height, j.info.length, j.info.frames.len());
+    j.kept = [2.0, 9.0];
+    timed(&j, "trim alone (copy), 7 s kept");
+    j.kept = [0.0, j.info.length];
+    j.scene.px_per_lp = 2.0;
+    j.scene.marks = vec![
+        Mark { id: 1, color: 0, shape: Shape::Arrow { a: [0.27 * w, 0.58 * h], b: [0.58 * w, 0.44 * h], width: 8.0 } },
+        Mark { id: 2, color: 0, shape: Shape::Redact { rect: Rect::new(0.06 * w, 0.23 * h, 0.46 * w, 0.05 * h), mode: RedactMode::Pixelate, strength: 1 } },
+    ];
+    j.scene.spans.insert(1, [3.0, 6.0]);
+    timed(&j, "video with a timed arrow and a redaction, whole clip");
+    j.kind = Kind::Gif;
+    j.target = dir.join("out.gif");
+    timed(&j, "GIF with the same marks, whole clip");
+    let _ = std::fs::remove_dir_all(dir);
+}

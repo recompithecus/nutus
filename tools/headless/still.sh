@@ -13,7 +13,8 @@
 # grim and Mesa's lavapipe: LVP_ICD names its ICD file.
 #
 # Environment: SETTLE (seconds to wait before the still, default 3),
-# STILL_KEEP=1 keeps the session's log beside OUT. STILL_STDOUT=FILE takes
+# STILL_KEEP=1 keeps the session's log beside OUT. STILL_STATE=DIR is the
+# app's XDG state home, kept between runs. STILL_STDOUT=FILE takes
 # the app's standard output. STILL_LEAVES=1: the app is expected to end by
 # itself within SETTLE seconds (a scene that saves and closes); no still is
 # taken and the app's exit status is this script's.
@@ -33,7 +34,7 @@ focus_follows_mouse no
 for_window [app_id=".*"] fullscreen enable
 EOF
 export XDG_RUNTIME_DIR="$dir" WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
-export XDG_CONFIG_HOME="$dir/config-home" XDG_STATE_HOME="$dir/state" XDG_CACHE_HOME="$dir/cache"
+export XDG_CONFIG_HOME="$dir/config-home" XDG_STATE_HOME="${STILL_STATE:-$dir/state}" XDG_CACHE_HOME="$dir/cache"
 unset WAYLAND_DISPLAY DISPLAY
 sway -c "$dir/config" >"$dir/log" 2>&1 &
 sway=$!
