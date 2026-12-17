@@ -103,9 +103,7 @@ impl Tasks {
         })
         .detach();
     }
-    fn receive(&mut self, mut s: Sample) -> bool {
-        // Fold before comparing: the kept sample is the folded one.
-        fold_android(&mut s);
+    fn receive(&mut self, s: Sample) -> bool {
         // Ignore the timestamp itself. Even a constant value extends a spark
         // until the full history has settled.
         let length = self.m.settings.history();

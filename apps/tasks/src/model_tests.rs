@@ -168,51 +168,52 @@ fn second_line_never_repeats_the_island() {
     assert_eq!(line("systemd"), "");
 }
 #[test]
-fn unnamed_android_processes_fold_into_one_row() {
+fn open_android_apps_sit_with_open_apps() {
     let mut s = sample();
-    let before = totals(&s.groups).overall;
-    let named = s.groups.len();
-    let template = s.groups.iter().find(|g| g.name == "Maps").unwrap().clone();
-    for (i, raw) in [
-        ".adservices",
-        "android.ext.services",
-        "android.process.acore",
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let mut g = template.clone();
-        g.id = format!("android:1000:{raw}");
-        g.name = raw.into();
-        g.app_id = Some(raw.into());
-        g.share_key.pid = 70_000 + i as u32;
-        g.pids = vec![70_000 + i as u32];
-        g.cpu = 0.01;
-        g.mem = 1_000;
-        s.groups.push(g);
-    }
+    let telegram = s.groups.iter_mut().find(|g| g.name == "Telegram").unwrap();
+    telegram.window = None;
     let mut m = Model::new(1000);
-    m.update(s.clone());
-    let groups = &m.sample.as_ref().unwrap().groups;
-    assert_eq!(groups.len(), named + 1);
-    let system = groups.iter().find(|g| g.id == ANDROID_SYSTEM).unwrap();
-    assert_eq!(system.name, "Android system");
-    assert_eq!(system.pids.len(), 3);
-    assert_eq!(system.mem, 3_000);
-    assert!(system.action(true).is_none());
-    assert!((m.phone.cpu - before.cpu - 0.03).abs() < 1e-6);
-    // Folding again changes nothing, so a folded sample compares equal.
-    let mut once = s.clone();
-    fold_android(&mut once);
-    let mut twice = once.clone();
-    fold_android(&mut twice);
-    assert_eq!(once, twice);
+    m.update(s);
+    let section = |name: &str| {
+        m.lines
+            .values()
+            .find(|l| l.name == name && matches!(l.key, Key::Group(_)))
+            .unwrap()
+            .section
+    };
+    assert_eq!(section("Teams"), 0);
+    assert_eq!(section("Telegram"), 1);
+    assert_eq!(section("Android system"), 1);
+    let label = |name: &str| {
+        m.rows.iter().find_map(|r| match r {
+            Row::Label(l, v) if l == name => Some(v.mem),
+            _ => None,
+        })
+    };
+    // Android's island counts Telegram and Android system only.
+    let android = m.sample.as_ref().unwrap().groups.iter();
+    let expected: u64 = android
+        .filter(|g| matches!(g.name.as_str(), "Telegram" | "Android system"))
+        .map(|g| g.mem)
+        .sum();
+    assert_eq!(label("Android"), Some(expected));
 }
 #[test]
 fn sections_close_only_above_four_rows() {
     let mut m = Model::new(1000);
-    m.update(sample());
-    // The fake has four Background and five System groups.
+    let mut s = sample();
+    let mut fifth = s
+        .groups
+        .iter()
+        .find(|g| g.name == "systemd")
+        .unwrap()
+        .clone();
+    fifth.id = "unit:/system.slice/fifth.service".into();
+    fifth.name = "Fifth".into();
+    fifth.share_key.pid = 7;
+    s.groups.push(fifth);
+    m.update(s);
+    // The fake has four Background groups; with this one five System.
     let more: Vec<_> = m
         .rows
         .iter()
