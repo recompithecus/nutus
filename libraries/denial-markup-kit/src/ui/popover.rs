@@ -55,7 +55,11 @@ impl<H: Host> Editor<H> {
             }
             Pop::MoreTools => self.plan.more_tools.iter().map(|&item| Row::Item(item)).collect(),
             Pop::ToolMenu => TOOLS.iter().map(|&item| Row::Item(item)).collect(),
-            Pop::Shows => (0..super::host::SHOWS_ROWS.len()).map(Row::Shows).collect(),
+            Pop::Shows => {
+                // Where the options group had no room for the trash, it is a row here.
+                let trash_left = self.plan.group(crate::plan::GroupId::Options).is_some_and(|group| self.options_fit(group).1);
+                (0..super::host::SHOWS_ROWS.len()).map(Row::Shows).chain(trash_left.then_some(Row::Delete)).collect()
+            }
             _ => Vec::new(),
         }
     }
@@ -93,7 +97,8 @@ impl<H: Host> Editor<H> {
             (MENU_W, rows.len() as f32 * ROW + 2.0 * pad)
         } else {
             let widest = option_rows.iter().map(row_w).fold(0.0, f32::max);
-            let header_h = if header { ROW + 2.0 * self.k.pad() } else { 0.0 };
+            let header_rows = if H::shows(self).is_some() { 1 + super::host::SHOWS_ROWS.len() } else { 1 };
+            let header_h = if header { header_rows as f32 * ROW + 2.0 * self.k.pad() } else { 0.0 };
             (widest.max(if header { MENU_W - 2.0 * pad } else { 0.0 }) + 2.0 * pad, option_rows.len() as f32 * ROW + header_h + 2.0 * pad)
         };
         let r = self.pop_place(anchor, w, h);
@@ -116,6 +121,8 @@ impl<H: Host> Editor<H> {
                     .mb(px(self.k.pad()))
                     .border_b(px(denial_look::floating::EDGE_WIDTH))
                     .border_color(color(self.look.palette.foreground, self.look.palette.edge_alpha))
+                    // Behind Style, Shows is three rows above Delete mark.
+                    .children(H::shows(self).map(|_| div().flex().flex_col().children((0..super::host::SHOWS_ROWS.len()).map(|index| self.menu_row(Row::Shows(index), index, cx)))))
                     .child(self.menu_row(Row::Delete, 0, cx)),
             );
         }
