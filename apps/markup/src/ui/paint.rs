@@ -184,16 +184,17 @@ fn dashed(width: f32) -> PathBuilder {
 fn paint_selection(window: &mut Window, f: &Frame, mark: &Mark, scale: f32) {
     use crate::doc::Shape;
     if matches!(mark.shape, Shape::Pen { .. } | Shape::Marker { .. } | Shape::Text { .. }) {
-        let r = f.view.rect_to_u(&marks::bounds(mark, f.img_w, f.glyphs.as_ref())).outset(3.0);
+        let r = f.view.rect_to_u(&marks::bounds(mark, f.img_w, f.glyphs.as_ref())).outset(marks::outline_gap(mark));
         let mut path = dashed(1.0);
         path.add_polygon(&[pt([r.x, r.y]), pt([r.right(), r.y]), pt([r.right(), r.bottom()]), pt([r.x, r.bottom()])], true);
         if let Ok(path) = path.build() {
             window.paint_path(path, hsla(0xFFFFFF, 0.7));
         }
     }
-    for (_, at) in marks::handles(mark, f.img_w, f.glyphs.as_ref()) {
-        let c = f.view.to_u(at);
-        dot(window, c, 5.0 * scale);
+    for (handle, at) in marks::handles(mark, f.img_w, f.glyphs.as_ref()) {
+        let [x, y] = f.view.to_u(at);
+        let [dx, dy] = marks::handle_offset(mark, handle);
+        dot(window, [x + dx, y + dy], marks::HANDLE_RADIUS * scale);
     }
 }
 

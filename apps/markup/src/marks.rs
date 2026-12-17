@@ -111,6 +111,22 @@ pub enum MarkHandle {
     TextWidth,
 }
 
+/// A handle's dot: its radius, u, inside a 1 u ring.
+pub const HANDLE_RADIUS: f32 = 5.0;
+
+/// How far a selection outline stands off the mark, u. A text mark's
+/// stands off as far as a handle's dot and ring reach, so the width handle
+/// on its edge never covers the text.
+pub fn outline_gap(mark: &Mark) -> f32 {
+    if matches!(mark.shape, Shape::Text { .. }) { HANDLE_RADIUS + 1.0 } else { 3.0 }
+}
+
+/// Where `handle` shows and is grabbed, in u off its point: the text width
+/// handle on the outline, right of the box.
+pub fn handle_offset(mark: &Mark, handle: MarkHandle) -> Pt {
+    if handle == MarkHandle::TextWidth { [outline_gap(mark), 0.0] } else { [0.0, 0.0] }
+}
+
 pub fn handles(mark: &Mark, img_w: f32, glyphs: &dyn Glyphs) -> Vec<(MarkHandle, Pt)> {
     match &mark.shape {
         Shape::Arrow { a, b, .. } => vec![(MarkHandle::ArrowTail, *a), (MarkHandle::ArrowHead, *b)],
@@ -210,6 +226,22 @@ mod tests {
         let fixed = reshape(&text, MarkHandle::TextWidth, [15.0, 0.0], Constrain::default());
         let Shape::Text { fixed_w, .. } = fixed.shape else { panic!() };
         assert_eq!(fixed_w, Some(40.0));
+    }
+
+    #[test]
+    fn the_width_handle_never_covers_the_text() {
+        // "Too bright at night" as a label, shown at 0.38 u per image px.
+        let label = mark(4, Shape::Text { x: 543.0, y: 2200.0, text: "Too bright at night".into(), size: 54.0, label: true, fixed_w: None });
+        let b = text_of(&label, 1216.0, &Mono).expect("a text box");
+        let v = crate::view::View { s: 0.38, x: -10.0, y: -400.0 };
+        let [(handle, at)] = handles(&label, 1216.0, &Mono)[..] else { panic!("one handle") };
+        let dot = v.to_u(at)[0] + handle_offset(&label, handle)[0];
+        let text_right = v.to_u([b.x + b.w, 0.0])[0];
+        assert!(dot - (HANDLE_RADIUS + 1.0) >= text_right - 1e-3, "the dot's ring starts right of the box");
+        // It sits on the outline, which encloses the box.
+        let outline = v.rect_to_u(&bounds(&label, 1216.0, &Mono)).outset(outline_gap(&label));
+        assert!((outline.right() - dot).abs() < 1e-3);
+        assert_eq!(handle_offset(&mark(5, Shape::Arrow { a: [0.0, 0.0], b: [9.0, 9.0], width: 2.0 }), MarkHandle::ArrowHead), [0.0, 0.0]);
     }
 
     #[test]

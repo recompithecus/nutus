@@ -126,3 +126,24 @@ fn nearest_upscaling_keeps_pixels_square() {
     assert_eq!(big.get_pixel(8, 4).0, [b, g, r, 255]);
     assert_eq!(big.get_pixel(11, 7).0, [b, g, r, 255]);
 }
+
+#[test]
+fn a_label_box_holds_the_text_drawn_in_it() {
+    // The system's font, as the app finds it; a machine without one skips.
+    let Some(font) = crate::font::Font::load(None) else {
+        eprintln!("no font installed: skipped");
+        return;
+    };
+    let white = RgbaImage::from_pixel(1216, 160, image::Rgba([255, 255, 255, 255]));
+    let c = Canvas { base: Arc::new(white), font: Some(font), px_per_lp: 3.0 };
+    for text in ["Too bright at night", "WWWW mmmm", "jiffy fjord"] {
+        let label = mark(1, 0, Shape::Text { x: 40.0, y: 40.0, text: text.into(), size: 72.0, label: true, fixed_w: None });
+        let b = text_of(&label, 1216.0, c.glyphs()).expect("a text box");
+        let out = to_rgba(&render(&c, std::slice::from_ref(&label), (0, 0, 1216, 160)));
+        // The glyphs are the dark ink on the red label.
+        let ink: Vec<u32> = (0..1216).filter(|&x| (0..160).any(|y| out.get_pixel(x, y).0[0] < 128)).collect();
+        let (first, last) = (*ink.first().expect("ink") as f32, *ink.last().expect("ink") as f32 + 1.0);
+        assert!(first >= b.x + b.pad_x / 2.0, "{text}: ink from {first}, box from {}", b.x);
+        assert!(last <= b.x + b.w - b.pad_x / 2.0, "{text}: ink to {last}, box to {}", b.x + b.w);
+    }
+}
