@@ -286,6 +286,10 @@ fn rows_that_share_a_name_say_which_window() {
     );
     assert_eq!(fact("25"), "Window 1, paused in background");
     assert_eq!(fact("30"), "Window 2");
+    // A table without second lines shows the teller beside the name.
+    let teller = |id: &str| m.lines[&Key::Group(format!("window:{id}"))].teller.clone();
+    assert_eq!(teller("11").as_deref(), Some("Forgerie"));
+    assert_eq!(teller("25").as_deref(), Some("Window 1"));
     // A name that only one row has keeps its usual line.
     let one = sample();
     let tellers = tellers(&one.groups);
@@ -301,6 +305,7 @@ fn own_row_says_this_app_and_never_force_closes() {
     let key = Key::Group(g.id.clone());
     m.update(s.clone());
     assert_eq!(m.lines[&key].fact, "This app");
+    assert_eq!(m.lines[&key].teller.as_deref(), Some("This app"));
     assert!(m.is_me(&key) && m.is_me(&Key::Process(m.me)));
     assert!(matches!(m.action(&key, false), Some(Action::Close(_))));
     assert_eq!(m.action(&key, true), None);

@@ -222,6 +222,8 @@ pub struct Line {
     pub user: String,
     pub state: String,
     pub fact: String,
+    /// What tells this row apart from others of its name, or "This app".
+    pub teller: Option<String>,
     pub sign: Option<Sign>,
     /// A resting state (Sleeping, Idle) reads quietly in the State column.
     pub rest: bool,
@@ -250,15 +252,19 @@ impl Line {
                 _ => t.to_owned(),
             };
         }
-        if me {
+        let teller = if me {
             (fact, sign) = ("This app".into(), None);
-        }
+            Some(fact.clone())
+        } else {
+            teller.map(str::to_owned)
+        };
         Self {
             key: Key::Group(g.id.clone()),
             name: g.name.clone(),
             user: g.user.clone(),
             state: state.into(),
             fact,
+            teller,
             sign,
             rest: false,
             pid: g.pids.first().copied().unwrap_or_default(),
@@ -289,6 +295,7 @@ impl Line {
             user: p.user.clone(),
             state: state.into(),
             sign: None,
+            teller: None,
             rest: matches!(p.state, 'S' | 'I'),
             fact: format!(
                 "pid {}, {}, {} thread{}",

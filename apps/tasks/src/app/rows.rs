@@ -685,6 +685,7 @@ impl Tasks {
     /// how a close is going and the meter after it; under it the second line.
     fn row_names(&self, l: &Line, shape: &Draw) -> Div {
         let table = shape.table;
+        let shown_teller = table && !shape.two && !shape.closing && l.teller.is_some();
         let mut title = div()
             .h(px(NAME_LINE))
             .flex()
@@ -701,10 +702,17 @@ impl Tasks {
             })
             .child(
                 div()
-                    .flex_1()
                     .min_w_0()
                     .truncate()
                     .line_height(px(NAME_LINE))
+                    // Beside a teller the name keeps its own width.
+                    .map(|d| {
+                        if shown_teller {
+                            d.flex_initial()
+                        } else {
+                            d.flex_1()
+                        }
+                    })
                     // Under a pointer names are 14 and regular, as Settings'
                     // wide list; on a touch screen 16 and bold.
                     .when(self.p.mouse, |d| d.text_size(px(14.)))
@@ -712,6 +720,11 @@ impl Tasks {
                     .child(l.name.clone()),
             );
         if table {
+            // A table without the second line keeps what tells the row apart
+            // beside its name, as "Closing…".
+            if let Some(teller) = l.teller.clone().filter(|_| shown_teller) {
+                title = title.child(self.label(teller, 12.).flex_1().min_w_0().truncate());
+            }
             if shape.closing && !shape.two {
                 title = title.child(self.label(
                     if shape.force {
