@@ -219,6 +219,8 @@ impl<'a> Index<'a> {
             name,
             app_id,
             icon: entry.and_then(|e| e.icon.clone()),
+            shared: false,
+            share_key: p.target(),
             targets,
             manager,
             pids,
@@ -372,8 +374,14 @@ pub(crate) fn collect<'a>(
             groups.push(idx.group(&id, ps, path, None));
             continue;
         }
+        let first = groups.len();
         for w in windows {
             groups.push(idx.group(&id, ps.clone(), path, Some(w)));
+        }
+        if groups.len() - first > 1 {
+            for group in &mut groups[first..] {
+                group.shared = true;
+            }
         }
     }
     groups.sort_unstable_by(|a, b| (a.pids[0], &a.id).cmp(&(b.pids[0], &b.id)));

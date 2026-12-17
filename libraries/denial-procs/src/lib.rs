@@ -5,7 +5,9 @@ use std::{
     time::{Duration, Instant},
 };
 pub mod fake;
+mod totals;
 pub use operation::Target;
+pub use totals::{Totals, Usage, totals};
 pub type Pid = u32;
 pub type GroupId = String;
 pub type SourceError = std::io::Error;
@@ -68,6 +70,10 @@ pub struct Group {
     pub name: String,
     pub app_id: Option<String>,
     pub icon: Option<PathBuf>,
+    /// Other windows in this sample report the same process counters.
+    pub shared: bool,
+    /// Display bucket identity only. Never use this as an action target.
+    pub share_key: Target,
     /// Leader first.
     pub pids: Vec<Pid>,
     /// Confirmed action candidates, not attribution. Use Group::action.

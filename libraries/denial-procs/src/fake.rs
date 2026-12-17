@@ -126,6 +126,12 @@ impl Source for FakeSource {
             }
             groups.push(Group {
                 id: name.into(),
+                shared: false,
+                share_key: Target {
+                    pid: leader,
+                    start_time: leader.into(),
+                    uid,
+                },
                 kind,
                 name: name.into(),
                 app_id: matches!(kind, Android | App).then(|| comm.into()),

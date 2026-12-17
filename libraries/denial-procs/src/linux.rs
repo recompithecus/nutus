@@ -274,11 +274,11 @@ impl ProcSource {
         // Split the estimated work between them rather than counting it twice.
         let mut rows = HashMap::new();
         for g in &self.groups {
-            *rows.entry(g.pids[0]).or_insert(0u32) += 1;
+            *rows.entry(g.share_key).or_insert(0u32) += 1;
         }
         for g in &self.groups {
             let work = (g.cpu * cores as f32 + g.gpu.unwrap_or_default()) as f64 * seconds as f64
-                / f64::from(rows[&g.pids[0]]);
+                / f64::from(rows[&g.share_key]);
             if work > 0. {
                 *self.energy.entry(g.id.clone()).or_default() += work;
                 self.total_energy += work;

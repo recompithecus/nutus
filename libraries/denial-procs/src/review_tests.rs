@@ -4,11 +4,35 @@ fn two_windows_one_pid() {
     let windows=serde_json::from_str(r#"{"windows":[{"pid":21172,"id":"1","app_id":"chromium","paused":true},{"pid":21172,"id":"2","app_id":"chromium"}]}"#).unwrap();
     let ps = [Proc {
         pid: 21172,
+        cpu: 0.125,
+        rss: 368028 * 1024,
+        gpu: Some(0.25),
+        uid: 1000,
+        start_time: 42,
         name: "chromium".into(),
         ..Default::default()
     }];
     let groups = groups::collect(&ps, |_| "/", &windows, &Default::default(), false);
     assert_eq!(groups.len(), 2);
+    assert!(
+        groups
+            .iter()
+            .all(|g| g.shared && g.share_key == ps[0].target())
+    );
+    let counted = totals(&groups);
+    assert_eq!(
+        counted.overall,
+        Usage {
+            cpu: ps[0].cpu,
+            mem: ps[0].rss,
+            gpu: ps[0].gpu,
+            battery_est: None
+        }
+    );
+    assert_eq!(counted.by_kind[&Kind::App], counted.overall);
+    let mut reused = groups.clone();
+    reused[1].share_key.start_time += 1;
+    assert_eq!(totals(&reused).overall.mem, 2 * ps[0].rss);
     assert_ne!(groups[0].id, groups[1].id);
     assert_ne!(groups[0].facts.paused, groups[1].facts.paused);
 }
@@ -137,6 +161,7 @@ fn battery_history_labels_only_an_observed_unplug() {
     source.battery_shares(&mut battery, 1., 8);
     assert_eq!(battery.estimate_since, EstimateSince::TasksStarted);
     assert_eq!(source.groups[0].battery_est, Some(0.5));
+    assert_eq!(totals(&source.groups).overall.battery_est, Some(1.0));
     battery.charging = true;
     source.battery_shares(&mut battery, 1., 8);
     battery.charging = false;
