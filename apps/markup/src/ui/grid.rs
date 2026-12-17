@@ -15,7 +15,7 @@ use gpui::{
 };
 use image::Frame;
 
-use super::keys::Back;
+use denial_markup_kit::ui::Back;
 use crate::shots::{self, Row};
 
 const TILE_GAP: f32 = 1.5;

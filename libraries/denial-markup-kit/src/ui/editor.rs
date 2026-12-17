@@ -13,6 +13,7 @@ use denial_look_gpui::motion::Shake;
 use gpui::{AppContext, Context, FocusHandle, ListState, Subscription, Task, Window};
 use image::RgbaImage;
 
+use super::host::Host;
 use super::sheets::SheetState;
 use super::text_edit::TextSession;
 use super::tiles::Layer;
@@ -22,7 +23,7 @@ use crate::clipboard::ImageClipboard;
 use crate::doc::{Doc, Mark, Snapshot};
 use crate::font::Font;
 use crate::geom::{Pt, Rect};
-use crate::plan::{Item, K, Plan, plan};
+use crate::plan::{Item, K, Plan};
 use crate::raster::Canvas;
 use crate::style::{Styles, Tool};
 use crate::view::{self, FitOptions, Follow, View};
@@ -74,82 +75,84 @@ pub enum Source {
     Pointer,
 }
 
-pub struct Editor {
+pub struct Editor<H: Host> {
+    /// The app the editor works for, and what it keeps beside it.
+    pub host: H,
     /// Shared with the hints, which are views of their own.
-    pub(super) look: Rc<Look>,
-    pub(super) args: Args,
-    pub(super) path: PathBuf,
-    pub(super) focus: FocusHandle,
-    pub(super) k: K,
-    pub(super) plan: Plan,
+    pub look: Rc<Look>,
+    pub args: Args,
+    pub path: PathBuf,
+    pub focus: FocusHandle,
+    pub k: K,
+    pub plan: Plan,
     /// The layout's inputs when last planned: window, top, bottom reserve,
     /// editing text.
     planned_for: (f32, f32, f32, f32, bool),
-    pub(super) status_top: f32,
-    pub(super) keyboard: f32,
-    pub(super) keyboard_motion: Duration,
-    pub(super) window_size: (f32, f32),
+    pub status_top: f32,
+    pub keyboard: f32,
+    pub keyboard_motion: Duration,
+    pub window_size: (f32, f32),
     /// Screen lp per u.
-    pub(super) app_unit: f32,
-    pub(super) font: Option<Arc<Font>>,
-    pub(super) base: Option<Arc<RgbaImage>>,
-    pub(super) layer: Option<Layer>,
-    pub(super) doc: Doc,
-    pub(super) load: Load,
-    pub(super) view: View,
-    pub(super) view_from: View,
-    pub(super) view_tween: Option<Tween>,
+    pub app_unit: f32,
+    pub font: Option<Arc<Font>>,
+    pub base: Option<Arc<RgbaImage>>,
+    pub layer: Option<Layer>,
+    pub doc: Doc,
+    pub load: Load,
+    pub view: View,
+    pub view_from: View,
+    pub view_tween: Option<Tween>,
     /// The view rests at the fit: a resize fits again.
-    pub(super) fitted: bool,
+    pub fitted: bool,
     /// Fingers on the screen pan or pinch the view: it goes where they put
     /// it, not held inside the canvas, and settles when they lift.
-    pub(super) fingers: bool,
-    pub(super) tool: Tool,
-    pub(super) styles: Styles,
-    pub(super) sel: Option<u64>,
-    pub(super) gesture: Option<super::input::Active>,
+    pub fingers: bool,
+    pub tool: Tool,
+    pub styles: Styles,
+    pub sel: Option<u64>,
+    pub gesture: Option<super::input::Active>,
     /// A mark being drawn.
-    pub(super) live: Option<Mark>,
+    pub live: Option<Mark>,
     /// A mark being moved or resized: the tiles leave it out meanwhile.
-    pub(super) lifted: Option<Mark>,
-    pub(super) text: Option<TextSession>,
-    pub(super) crop: Option<CropSession>,
-    pub(super) pop: Option<PopState>,
-    pub(super) sheet: Option<SheetState>,
-    pub(super) chip: Option<Chip>,
-    pub(super) zoom_chip: Option<Chip>,
-    pub(super) shake: Shake,
-    pub(super) appear: Option<Tween>,
-    pub(super) vanish: Option<(Mark, Tween)>,
-    pub(super) chrome_in: Option<Tween>,
-    pub(super) straighten: Option<Tween>,
+    pub lifted: Option<Mark>,
+    pub text: Option<TextSession>,
+    pub crop: Option<CropSession>,
+    pub pop: Option<PopState>,
+    pub sheet: Option<SheetState>,
+    pub chip: Option<Chip>,
+    pub zoom_chip: Option<Chip>,
+    pub shake: Shake,
+    pub appear: Option<Tween>,
+    pub vanish: Option<(Mark, Tween)>,
+    pub chrome_in: Option<Tween>,
+    pub straighten: Option<Tween>,
     /// The selected-tool pill travelling from the tool chosen before.
-    pub(super) pill: Option<(Tool, Tween)>,
-    pub(super) hover: Option<u64>,
-    pub(super) space: bool,
-    pub(super) last_tap: Option<(Instant, Pt)>,
-    pub(super) apps: Option<Vec<App>>,
+    pub pill: Option<(Tool, Tween)>,
+    pub hover: Option<u64>,
+    pub space: bool,
+    pub last_tap: Option<(Instant, Pt)>,
+    pub apps: Option<Vec<App>>,
     /// The Share sheet's app rows, a virtual list.
-    pub(super) share_list: ListState,
-    pub(super) saved_to: Option<PathBuf>,
+    pub share_list: ListState,
+    pub saved_to: Option<PathBuf>,
     /// A save or copy is out: Done waits for it.
-    pub(super) busy: bool,
-    pub(super) clipboard: Arc<dyn ImageClipboard>,
-    pub(super) hold: Option<Task<()>>,
-    pub(super) work: Option<Task<()>>,
+    pub busy: bool,
+    pub clipboard: Arc<dyn ImageClipboard>,
+    pub hold: Option<Task<()>>,
+    pub work: Option<Task<()>>,
     /// The thumbnail's rect in u, for the opening motion.
-    pub(super) open_from: Option<Rect>,
+    pub open_from: Option<Rect>,
     /// A text edit ended: once the layout leaves field mode, the view goes
     /// back to the fit (none) or to this.
-    pub(super) after_text: Option<Option<View>>,
+    pub after_text: Option<Option<View>>,
     /// Left by Done, Back or Discard, which settled the draft themselves.
-    pub(super) left: bool,
+    pub left: bool,
     /// A redaction's live pixels while it is drawn or moved.
-    pub(super) preview: Option<(Rect, Arc<gpui::RenderImage>)>,
+    pub preview: Option<(Rect, Arc<gpui::RenderImage>)>,
     /// Images replaced, for the window to let go of.
-    pub(super) retired: Vec<Arc<gpui::RenderImage>>,
+    pub retired: Vec<Arc<gpui::RenderImage>>,
     /// The interface's font: the user's, else Denial's fallbacks.
-    pub(super) ui_font: gpui::Font,
+    pub ui_font: gpui::Font,
     _blink: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
@@ -170,10 +173,10 @@ fn constants() -> K {
     k
 }
 
-impl Editor {
+impl<H: Host> Editor<H> {
     /// The editor on `path`, under a status bar `status_top` u tall; the
     /// window covers the screen when `full_screen`.
-    pub fn new(args: Args, path: PathBuf, status_top: f32, window_full_screen: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(host: H, args: Args, path: PathBuf, status_top: f32, window_full_screen: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let look = Look::load();
         let mut subscriptions = Vec::new();
         // Denial stops lifting the window for the keyboard and reports it.
@@ -194,13 +197,14 @@ impl Editor {
             .map(|[x, y, w, h]| Rect::new(x / app_unit, y / app_unit, w / app_unit, h / app_unit));
         let user_font = look.font.clone();
         let ui_font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
-        let blink = denial_look_gpui::motion::keep_blinking(cx, |editor: &Editor| editor.text.as_ref().map(|session| session.blink));
+        let blink = denial_look_gpui::motion::keep_blinking(cx, |editor: &Editor<H>| editor.text.as_ref().map(|session| session.blink));
         let mut editor = Self {
+            host,
             look: Rc::new(look),
             path: path.clone(),
             focus: cx.focus_handle(),
             k: constants(),
-            plan: plan(360.0, 726.0, false, &constants()),
+            plan: H::plan(360.0, 726.0, false, &constants()),
             planned_for: (0.0, 0.0, 0.0, 0.0, false),
             status_top,
             keyboard: 0.0,
@@ -281,7 +285,7 @@ impl Editor {
         }));
     }
 
-    fn loaded(&mut self, decoded: Result<RgbaImage, String>, cx: &mut Context<Self>) {
+    pub fn loaded(&mut self, decoded: Result<RgbaImage, String>, cx: &mut Context<Self>) {
         let base = match decoded {
             Ok(base) => Arc::new(base),
             Err(error) => {
@@ -371,7 +375,7 @@ impl Editor {
         self.planned_for = key;
         self.window_size = (w, h);
         let before = self.canvas_rect();
-        self.plan = plan(w, (h - self.status_top - reserve).max(1.0), self.text.is_some(), &self.k);
+        self.plan = H::plan(w, (h - self.status_top - reserve).max(1.0), self.text.is_some(), &self.k);
         let after = self.canvas_rect();
         if let Some(back) = self.after_text.take().filter(|_| self.text.is_none() && self.ready()) {
             let to = back.map_or_else(|| self.fit(), |v| self.clamp(v));
@@ -544,7 +548,7 @@ impl Editor {
         self.zoom_chip_at(self.view.s);
     }
 
-    fn zoom_chip_at(&mut self, s: f32) {
+    pub fn zoom_chip_at(&mut self, s: f32) {
         let percent = view::zoom_percent(s, self.px_per_lp(), self.app_unit);
         self.zoom_chip = Some(Chip { text: format!("{percent}%"), error: false, since: Instant::now() });
     }
@@ -565,7 +569,7 @@ impl Editor {
     pub fn sync_layer(&mut self, cx: &mut Context<Self>) {
         let marks = self.tile_marks();
         if let Some(layer) = &mut self.layer {
-            layer.show(marks, cx, |editor: &mut Editor| editor.layer.as_mut().expect("the layer that asked"));
+            layer.show(marks, cx, |editor: &mut Editor<H>| editor.layer.as_mut().expect("the layer that asked"));
         }
     }
 

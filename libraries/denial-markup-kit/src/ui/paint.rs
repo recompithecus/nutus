@@ -14,6 +14,7 @@ use gpui::{
     Window, canvas, fill, outline, prelude::*, px, quad,
 };
 
+use super::host::Host;
 use super::editor::{Editor, Source};
 use super::input::Scroll;
 use super::live::{Scene, bounds, caret_ink, hsla, paint_mark, pt};
@@ -51,7 +52,7 @@ pub struct Frame {
     edge_alpha: f32,
 }
 
-impl Editor {
+impl<H: Host> Editor<H> {
     /// The canvas's frame; `device` is device pixels per u.
     pub fn frame(&self, now: Instant, device: f32) -> Frame {
         let view = self.view_at(now);
@@ -110,7 +111,7 @@ impl Editor {
 }
 
 /// The canvas: paints `frame` and sends its gestures to `editor`.
-pub fn canvas_element(frame: Frame, editor: Entity<Editor>, focus: FocusHandle) -> impl IntoElement {
+pub fn canvas_element<H: Host>(frame: Frame, editor: Entity<Editor<H>>, focus: FocusHandle) -> impl IntoElement {
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
         move |_, hitbox, window, cx| {
@@ -269,7 +270,7 @@ fn at(position: gpui::Point<Pixels>) -> [f32; 2] {
 /// The canvas's gestures: the pointer, a claimed one-finger touch drag,
 /// the wheel and a pinch; with a GPUI that recognises them, two fingers'
 /// pan and pinch.
-fn listen(editor: Entity<Editor>, hitbox: Hitbox, window: &mut Window) {
+fn listen<H: Host>(editor: Entity<Editor<H>>, hitbox: Hitbox, window: &mut Window) {
     let weak = editor.downgrade();
     let (down, moved, up, touch, wheel, pinch) = (weak.clone(), weak.clone(), weak.clone(), weak.clone(), weak.clone(), weak);
     let (h1, h2, h3, h4) = (hitbox.clone(), hitbox.clone(), hitbox.clone(), hitbox);

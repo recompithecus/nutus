@@ -6,6 +6,7 @@ use std::sync::Arc;
 use denial_look::motion;
 use gpui::Context;
 
+use super::host::Host;
 use super::editor::Editor;
 use crate::doc::{Mark, RedactMode, Shape};
 use crate::raster::NoFont;
@@ -61,7 +62,7 @@ fn widths(kind: Tool) -> &'static [f32; 3] {
     }
 }
 
-impl Editor {
+impl<H: Host> Editor<H> {
     pub fn glyphs(&self) -> Arc<dyn Glyphs + Send + Sync> {
         match &self.font {
             Some(font) => font.clone(),

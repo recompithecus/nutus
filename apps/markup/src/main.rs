@@ -4,7 +4,7 @@ mod shots;
 mod ui;
 
 // The editor's model and stores, shared with Clip.
-use denial_markup_kit::{apps, cli, clipboard, crop, doc, drafts, font, geom, marks, plan, raster, save, style, text, view};
+use denial_markup_kit::{apps, cli, drafts, plan, raster, save};
 
 use gpui::{App, Bounds, KeyBinding, TitlebarOptions, WindowBackgroundAppearance, WindowBounds, WindowOptions, prelude::*, px, size};
 use gpui_platform::application;

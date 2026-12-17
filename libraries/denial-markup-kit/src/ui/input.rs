@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 
 use gpui::{Context, Modifiers, MouseButton, ScrollSource, TouchPhase};
 
+use super::host::Host;
 use super::editor::{Editor, Source};
 use crate::doc::{Mark, Shape, Snapshot};
 use crate::geom::{Constrain, Handle, Pt, Rect, dist, snap15};
@@ -94,7 +95,7 @@ pub struct Active {
     pub travel: f32,
 }
 
-impl Editor {
+impl<H: Host> Editor<H> {
     /// A press on the canvas at `p` (window u).
     pub fn press(&mut self, p: Pt, button: MouseButton, source: Source, cx: &mut Context<Self>) {
         if !self.ready() || self.sheet.is_some() || self.busy {

@@ -18,4 +18,5 @@ pub mod redact;
 pub mod save;
 pub mod style;
 pub mod text;
+pub mod ui;
 pub mod view;

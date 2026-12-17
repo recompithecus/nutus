@@ -5,13 +5,14 @@
 use denial_look::motion;
 use gpui::Context;
 
+use super::host::Host;
 use super::editor::{CropSession, Editor};
 use super::input::CropGrab;
 use crate::crop;
 use crate::geom::{Handle, Pt, Rect};
 use crate::style::{Aspect, Tool};
 
-impl Editor {
+impl<H: Host> Editor<H> {
     pub fn enter_crop(&mut self, cx: &mut Context<Self>) {
         if self.text.is_some() {
             self.end_text(cx);
