@@ -32,6 +32,7 @@ saves the image. Use `portrait`, `landscape` or `desk`, then a scene:
 | `more`, `sort`, `actions`, `keys`, `tune` | each menu and Tune |
 | `closing`, `swipe`, `notice` | a close under way and one not closing; a revealed Close; an error notice |
 | `android` | Android rows without a GPU share, as a phone's sampler gives them (see denial-procs) |
+| `twins` | open rows as asama showed them: two windows of one process, two Markup windows titled alike, Tasks itself |
 | `loading`, `empty`, `one`, `offline`, `stress` | no sample yet; no groups; one group; no Denial API; a 160-letter name and a value past the phone's total |
 
 For the approved 1.25 apps scale, use a headless Sway output at scale 2.5:
