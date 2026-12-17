@@ -169,6 +169,38 @@ pub fn section(g: &Group) -> usize {
         Kind::System => 3,
     }
 }
+/// What tells apart open rows that share a name (two Markup windows, two
+/// Chromium web apps): a window's title where it differs from the name and
+/// from the others', else "Window N" in the order Denial opened them.
+pub fn tellers(groups: &[Group]) -> HashMap<usize, String> {
+    let mut by_name: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (i, g) in groups.iter().enumerate() {
+        if g.window.is_some() {
+            by_name.entry(&g.name).or_default().push(i);
+        }
+    }
+    let mut out = HashMap::new();
+    for (name, mut rows) in by_name {
+        if rows.len() < 2 {
+            continue;
+        }
+        let window = |i: usize| groups[i].window.as_ref().unwrap();
+        rows.sort_by_key(|&i| {
+            let id = &window(i).id;
+            (id.parse::<u64>().unwrap_or(u64::MAX), id.clone())
+        });
+        let title = |i: usize| window(i).title.as_deref().filter(|t| *t != name);
+        for (n, &i) in rows.iter().enumerate() {
+            let unique =
+                title(i).filter(|t| rows.iter().filter(|&&j| title(j) == Some(t)).count() == 1);
+            out.insert(
+                i,
+                unique.map_or_else(|| format!("Window {}", n + 1), str::to_owned),
+            );
+        }
+    }
+    out
+}
 #[derive(Clone, Debug)]
 pub enum Row {
     Summary,
@@ -209,8 +241,15 @@ impl Line {
             _ => self.v.text(c),
         }
     }
-    fn group(i: usize, g: &Group, api: bool) -> Self {
-        let (state, fact, sign) = fact(g, api);
+    fn group(i: usize, g: &Group, api: bool, teller: Option<&str>) -> Self {
+        let (state, mut fact, sign) = fact(g, api);
+        // The teller leads; a Denial fact follows it, its glyph still beside.
+        if let Some(t) = teller {
+            fact = match (sign, fact.chars().next()) {
+                (Some(_), Some(c)) => format!("{t}, {}{}", c.to_lowercase(), &fact[c.len_utf8()..]),
+                _ => t.to_owned(),
+            };
+        }
         Self {
             key: Key::Group(g.id.clone()),
             name: g.name.clone(),
@@ -388,8 +427,9 @@ impl Model {
                 .collect();
             denial_procs::totals(&rows).overall
         });
+        let tellers = tellers(&s.groups);
         for (i, g) in s.groups.iter().enumerate() {
-            let l = Line::group(i, g, api);
+            let l = Line::group(i, g, api, tellers.get(&i).map(String::as_str));
             self.open += usize::from(l.section == 0);
             self.lines.insert(l.key.clone(), l);
         }
