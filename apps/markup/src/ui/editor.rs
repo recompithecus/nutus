@@ -25,7 +25,7 @@ use crate::geom::{Pt, Rect};
 use crate::plan::{Item, K, Plan, plan};
 use crate::raster::Canvas;
 use crate::style::{Styles, Tool};
-use crate::view::{self, FitOptions, View};
+use crate::view::{self, FitOptions, Follow, View};
 
 /// Where the image stands.
 pub enum Load {
@@ -381,17 +381,17 @@ impl Editor {
             self.caret_view(false);
             return;
         }
-        if !self.ready() || self.text.is_some() || moving || before == after {
+        if !self.ready() || self.text.is_some() {
             return;
         }
-        if self.fitted {
-            self.view = if self.crop.is_some() { self.fit_for(&self.doc.full()) } else { self.fit() };
-        } else {
-            // The image point at the canvas's centre stays at its centre.
-            let [ix, iy] = self.view.to_img(before.centre());
-            let [cx, cy] = after.centre();
-            let moved = View { s: self.view.s, x: cx - ix * self.view.s, y: cy - iy * self.view.s };
-            self.view = self.clamp(moved);
+        // While cropping, the fit is the whole image's.
+        let fit_area = if self.crop.is_some() { self.doc.full() } else { self.doc.out_rect() };
+        let area = self.view_area();
+        let following = view::Following { target: self.view, fitted: self.fitted, moving, before, after, fit_area: &fit_area, area: &area };
+        match view::follow_canvas(&following, &self.fit_options(), &self.k) {
+            Follow::Stay => {}
+            Follow::Jump(to) => self.view = to,
+            Follow::Glide(to) => self.animate_view(to, self.keyboard_motion.as_millis().max(200) as u64),
         }
     }
 
