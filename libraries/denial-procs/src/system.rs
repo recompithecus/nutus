@@ -161,7 +161,7 @@ pub(crate) fn battery(path: &Path) -> Option<Battery> {
         watts: power.map(|p| p / 1e6),
         time_left: seconds
             .filter(|s| !charging && *s > 0.)
-            .and_then(|s| Duration::try_from_secs_f32(s).ok()),
+            .and_then(|s| Duration::try_from_secs_f32(s.round()).ok()),
         temp: read("temp").map(|t| t / 10.),
         charging,
     })

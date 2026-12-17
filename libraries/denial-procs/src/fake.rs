@@ -139,7 +139,7 @@ impl Source for FakeSource {
                 facts: Facts {
                     paused: name == "Telegram",
                     keeps_awake: (name == "Teams").then(|| "media".into()),
-                    game_floor: (kind == Game).then_some(Floor {
+                    game_floor: (kind == Game).then_some(Floor::Frequency {
                         cpu: 6,
                         min_khz: 2400000,
                     }),
