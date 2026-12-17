@@ -12,6 +12,7 @@ path = "src/main.rs"
 [dependencies]
 denial-look = { path = "../../libraries/denial-look" }
 denial-look-gpui = { path = "../../libraries/denial-look-gpui" }
+denial-markup-kit = { path = "../../libraries/denial-markup-kit" }
 # Finds the font the text marks are drawn in, as GPUI's own text system does.
 fontdb = "0.23"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }

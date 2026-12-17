@@ -1067,6 +1067,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "denial-markup-kit"
+version = "0.1.0"
+dependencies = [
+ "denial-look",
+ "denial-look-gpui",
+ "fontdb 0.23.0",
+ "gpui",
+ "image",
+ "libc",
+ "serde",
+ "serde_json",
+ "sha1_smol",
+ "tiny-skia",
+ "ttf-parser",
+]
+
+[[package]]
 name = "denial-packages"
 version = "0.1.0"
 dependencies = [
@@ -3031,6 +3048,7 @@ version = "0.1.0"
 dependencies = [
  "denial-look",
  "denial-look-gpui",
+ "denial-markup-kit",
  "fontdb 0.23.0",
  "gpui",
  "gpui_platform",
