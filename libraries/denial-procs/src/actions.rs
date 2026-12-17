@@ -1,6 +1,6 @@
 use super::{
-    Action, ActionError, Actions, Group, Kind, Manager, Outcome, Pid, Proc, ProcSource, Signal,
-    Target, UnitTarget, operation::Operation,
+    Action, ActionError, Actions, AuthFailure, Group, Kind, Manager, Outcome, Pid, Proc,
+    ProcSource, Signal, Target, UnitTarget, operation::Operation,
 };
 use std::{io, process::Command};
 const HELPER: &str = match option_env!("DENIAL_PROCS_HELPER") {
@@ -78,7 +78,23 @@ fn privileged(op: Operation, targets: &[Target]) -> Result<Outcome, ActionError>
     for t in targets {
         cmd.arg(format!("{}:{}:{}", t.pid, t.start_time, t.uid));
     }
-    checked(&mut cmd)
+    let output = match cmd.output() {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            return Err(ActionError::Auth(AuthFailure::NoPkexec));
+        }
+        other => other?,
+    };
+    if output.status.success() {
+        return Ok(Outcome::Done);
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    Err(match crate::auth::classify(output.status.code(), &stderr) {
+        Some(failure) => ActionError::Auth(failure),
+        None if stderr.trim().is_empty() => {
+            ActionError::Failed(format!("Action failed: {}", output.status))
+        }
+        None => ActionError::Failed(stderr.trim().into()),
+    })
 }
 impl Actions for ProcSource {
     fn run(&mut self, a: Action) -> Result<Outcome, ActionError> {
