@@ -1,0 +1,258 @@
+/* PROTOTYPE — sheets, the confirm, menus, notices, the keyboard stand-in,
+   Tune, the ladder and the tile preview. */
+.layer { position: absolute; inset: 0; z-index: 40; pointer-events: none; }
+.dim { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+.dim.on { pointer-events: auto; }
+
+/* The detail on a phone is denial-look-gpui `modal_sheet` on `modal_layer`
+   (denial-apps AGENTS.md, Dialogs and sheets; Packages' sheet): the window's
+   full width from its bottom edge, island fill (raised), the top corners at the
+   group radius, the floating shadow, an edge on top only where islands have one
+   (none in the dark appearance); it runs under the gesture zone (app.js pads it
+   GESTURE_INSET). Inside it the second tier is Settings' `panel`: the foreground
+   at 0.05, CARD_INSET 8 from the sheet's edges and from each other, corner
+   nested(18, 8) = 10. */
+.bsheet { position: absolute; left: 0; right: 0; background: var(--raised); border-radius: var(--r-float) var(--r-float) 0 0;
+  box-shadow: var(--shadow); pointer-events: auto; display: flex; flex-direction: column; touch-action: none; overflow: hidden; }
+.bsheet .grab { height: 20px; flex: none; display: grid; place-items: center; cursor: grab; }
+.bsheet .grab i { width: 36px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--fg) 30%, transparent); }
+.bsheet .sheet-head { touch-action: none; }
+.sheet-body { overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 8px; touch-action: pan-y; }
+.side { position: absolute; z-index: 30; background: var(--raised); border-radius: var(--r-float); box-shadow: var(--shadow); display: flex; flex-direction: column; overflow: hidden; }
+.side .sheet-body { padding-top: 8px; flex: 1; }
+/* The one action stays at the sheet's foot. At pointer density it is a desk
+   button: 36 high, as wide as its words, at the trailing edge. */
+/* The action stays on the surface when the body scrolls (intrinsic: a primary action is never only below the fold). */
+.side .actions { margin-top: auto; position: sticky; bottom: 0; z-index: 2; background: var(--raised); padding-top: 8px; }
+/* Pinned to the foot over the body's 8 of padding, so nothing shows under the action while the body scrolls. */
+.bsheet .actions { position: sticky; bottom: -8px; z-index: 2; background: var(--raised); padding: 8px 0; margin: -8px 0 -8px; }
+.side .actions { bottom: -8px; padding-bottom: 8px; margin-bottom: -8px; }
+.app.pointer .side .actions { flex-direction: row-reverse; flex-wrap: wrap; justify-content: flex-start; padding: 8px 4px 12px; }
+.app.pointer .side .actions .btn-row { flex-direction: row-reverse; }
+.app.pointer .side .btn { height: 36px; font-size: 14px; flex: none; padding: 0 16px; }
+.sheet-head { display: flex; align-items: center; gap: 12px; padding: 4px 0 4px 4px; }
+.sheet-head .tt { flex: 1; min-width: 0; }
+.sheet-head .t1 { font-size: 20px; font-weight: 700; overflow-wrap: anywhere; line-height: 24px; }
+.sheet-head .t2 { font-size: 13px; color: var(--fg2); overflow-wrap: anywhere; line-height: 18px; }
+/* The four numbers: one panel, a hairline cross. Reading 26 as Sensors. */
+.stats { display: grid; grid-template-columns: 1fr 1fr; background: var(--panel); border-radius: var(--r-panel); }
+.stat { padding: 10px 12px; min-width: 0; }
+.stat:nth-child(even) { border-left: 1px solid var(--sep); }
+.stat:nth-child(n+3) { border-top: 1px solid var(--sep); }
+.stat .k, .stat .s { font-size: 12px; color: var(--fg2); line-height: 16px; }
+.stat .v { font-size: 26px; font-weight: 700; line-height: 32px; white-space: nowrap; }
+.stat .v .q { font-size: 13px; font-weight: 400; color: var(--fg2); margin-right: 6px; }
+.sub-island { background: var(--panel); border-radius: var(--r-panel); }
+.sub-island:empty, .facts:empty, [data-part]:empty { display: none; }
+.sub-island .lab { font-size: 15px; font-weight: 700; padding: 12px 12px 2px; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.sub-island .lab .note { font-size: 13px; line-height: 18px; font-weight: 400; color: var(--fg2); }
+.sub-island .lab .links { display: flex; gap: 16px; }
+/* A text action (Settings `Kind::Action`): accent text, bold. */
+.chip-link { font-size: 13px; line-height: 18px; font-weight: 700; color: var(--accent); position: relative; }
+.chip-link::after { content: ''; position: absolute; inset: -16px -8px; }
+.sub-island .plot { padding: 6px 12px 12px; display: flex; flex-direction: column; gap: 6px; }
+.sub-island .plot .spark { width: 100%; }
+.sub-island .plot .ends { display: flex; justify-content: space-between; font-size: 12px; line-height: 16px; color: var(--fg2); }
+/* The facts' icons start on the panels' text edge: CARD_INSET 8 + ROW_PAD 12 = 20 from the sheet. */
+.facts { display: flex; flex-direction: column; gap: 8px; padding: 4px 12px; }
+.fact { display: flex; gap: 12px; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.fact .ic { color: var(--fg2); }
+.prow { position: relative; display: flex; align-items: center; gap: 12px; padding: 0 12px; min-height: 40px; font-size: 14px; cursor: pointer; }
+/* The hairline starts where the text starts and runs to the panel's edge (island_list). */
+.prow + .prow::before { content: ''; position: absolute; left: 12px; right: 0; top: 0; height: 1px; background: var(--sep); }
+.prow .pn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prow .pv { color: var(--fg2); white-space: nowrap; font-size: 13px; line-height: 18px; }
+.prow:hover { background: var(--hover); }
+.app:not(.pointer) .prow { min-height: 48px; }
+.cmd { font-size: 13px; line-height: 18px; padding: 6px 12px 12px; overflow-wrap: anywhere; color: var(--fg); user-select: text; }
+.cmd.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; padding-bottom: 0; margin-bottom: 12px; }
+.actions { display: flex; flex-direction: column; gap: 8px; }
+.btn { height: 48px; border-radius: var(--r-control); font-weight: 700; line-height: 20px; white-space: nowrap; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 18px; }
+.btn.primary { background: var(--accent); color: var(--on-accent); }
+/* A chosen option in Tune: the pressed fill, as Settings' segment marker (only Copy is filled with the accent). */
+.btn.sel, .btn.plain.sel { background: var(--pressed); }
+.btn.plain { background: var(--control); color: var(--fg); }
+.btn.danger { background: var(--destructive); color: var(--on-destructive); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn .ic { width: 18px; height: 18px; }
+.btn-row { display: flex; gap: 8px; }
+.btn-row .btn { flex: 1; min-width: 0; }
+
+/* Messages' dialog(): px 20, pt 21, pb 16, gap 7; the buttons as wide as
+   their words at the trailing edge, 9 more above them, INSET between. */
+/* Messages `confirm_sheet`: a modal_sheet on the window's edge, the whole width,
+   px INSET; its dialog() inside at px 20, pt 21, pb 16 (overlay.js adds the
+   bottom inset under it). */
+.confirm { position: absolute; background: var(--raised); border-radius: var(--r-float) var(--r-float) 0 0; box-shadow: var(--shadow);
+  padding: 21px calc(var(--inset) + 20px) 16px; pointer-events: auto; display: flex; flex-direction: column; gap: 7px; }
+.confirm h2 { margin: 0; font-size: 20px; font-weight: 700; line-height: 24px; overflow-wrap: anywhere; }
+.confirm p { margin: 0; font-size: 14px; line-height: 20px; color: var(--fg); }
+.confirm .who { display: flex; gap: 8px; color: var(--fg2); align-items: flex-start; }
+.confirm .btn-row { padding-top: 9px; justify-content: flex-end; gap: 6px; }
+.confirm .btn-row .btn { flex: none; }
+.pw { height: 48px; border-radius: var(--r-control); background: var(--control); display: flex; align-items: center; padding: 0 11px; gap: 8px; font-size: 16px; letter-spacing: 3px; cursor: text; }
+.pw .ic { color: var(--fg2); }
+.pw.wrong { box-shadow: inset 0 0 0 1.5px var(--error); }
+.hint { font-size: 12px; line-height: 16px; color: var(--fg2); }
+
+/* Action menus and the long-press action group are glass groups on the phone
+   (Calls `menu` and `action_group`): opaque black here, the floating edge and
+   shadow, the group radius, p 4; items are Calls' buttons, a touch high, the
+   control radius. */
+.lift-group { position: absolute; background: var(--glass); border-radius: var(--r-float); box-shadow: var(--float); padding: 4px;
+  display: flex; flex-direction: column; gap: 2px; pointer-events: auto; min-width: 220px; }
+.lift-group button, .menu button { height: 48px; padding: 0 12px; border-radius: var(--r-ctl4); text-align: left; display: flex; align-items: center; gap: 12px; white-space: nowrap; }
+/* The label takes the room, so a note or a tick ends ROW_PAD from the item's edge. */
+.lift-group button > span:not(.lock):not(.hint):not(.tick), .menu button > span:not(.hint):not(.tick) { flex: 1; min-width: 0; }
+.app.pointer .menu button { height: 36px; font-size: 14px; }
+.lift-group button:hover, .menu button:hover, .menu button.sel { background: var(--hover); }
+.lift-group button:active, .menu button:active { background: var(--pressed); }
+.lift-group .ic, .menu .ic { color: var(--fg2); }
+.lift-group button .lock { margin-left: auto; }
+.lifted { position: absolute; z-index: 2; pointer-events: none; border-radius: var(--r-card); box-shadow: var(--lift); overflow: hidden; }
+.lifted .row .fg { border-radius: var(--r-card) !important; }
+
+.menu { position: absolute; background: var(--glass); border-radius: var(--r-float); box-shadow: var(--float); padding: 4px; pointer-events: auto;
+  display: flex; flex-direction: column; gap: 2px; min-width: 220px; max-height: calc(100% - 16px); overflow: auto; }
+.menu .mh { font-size: 12px; line-height: 16px; color: var(--fg2); padding: 6px 12px 2px; }
+.menu .tick { display: grid; place-items: center; height: 1lh; }
+.menu .tick .ic { color: var(--fg); }
+.keys-list { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font-size: 14px; line-height: 20px; padding: 4px 12px; }
+.keys-list kbd { font: inherit; font-size: 13px; line-height: 20px; color: var(--fg); background: var(--control); border-radius: 999px; padding: 0 9px; white-space: nowrap; justify-self: start; }
+
+.notices { position: absolute; left: 0; right: 0; z-index: 90; display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+/* A notice is a chip: 12 text in the foreground colour, one short line (mobile::CHIP_TEXT). */
+.notices .chip { padding: 6px 12px; }
+
+/* filter results */
+.results-grid { display: grid; grid-auto-flow: column; gap: var(--inset) var(--gap); overflow-x: auto; overflow-y: hidden; scrollbar-width: none; padding: 0 var(--edge-x); --tile: 32px; --row-pad: 12px; }
+.results-grid .row { border-radius: var(--r-control); height: 48px; }
+.results-grid .row .fg, .results-grid .row .under { border-radius: var(--r-control) !important; }
+.results-grid .row::before { display: none; }
+/* A state that has the island to itself: Packages `notice` (46 tile, title 20, body secondary). */
+.empty { display: flex; flex-direction: column; align-items: flex-start; gap: 9px; padding: 24px 21px 20px; }
+.empty .t1 { font-size: 20px; font-weight: 700; line-height: 24px; overflow-wrap: anywhere; }
+.empty .t2 { color: var(--fg2); line-height: 22px; }
+.empty .btn { margin-top: 7px; }
+
+/* keyboard stand-in (split in landscape) */
+.osk { position: absolute; left: 0; right: 0; bottom: 0; z-index: 35; pointer-events: none; }
+/* The keyboard is the shell's: its colours are ShellColorScheme.dark (panel, surfaceContainerHighest, surfaceContainer, panelText, textSecondary). */
+.osk .half { position: absolute; bottom: 0; background: rgba(20, 23, 29, .96); border-radius: 22px 22px 0 0; padding: 8px; display: flex; flex-direction: column; gap: 6px; pointer-events: auto; touch-action: none; }
+.osk .krow { display: flex; gap: 5px; flex: 1; }
+.osk .k { flex: 1; border-radius: 9px; background: #343a45; color: #f4eff4; display: grid; place-items: center; font-size: 20px; font-weight: 500; }
+.osk .k.fn { background: #22262d; color: #cac4d0; font-size: 15px; }
+.osk .k.wide { flex: 2.2; }
+.osk .k.down { background: #6c6788; }
+.osk .label { position: absolute; top: -18px; right: 8px; font-size: 11px; color: var(--fg2); }
+
+/* strip and tiny */
+.strip { position: absolute; inset: 0; display: flex; align-items: center; gap: 12px; padding: 0 var(--edge-x); }
+.strip .meters { display: flex; flex-direction: column; gap: 6px; flex: none; }
+.strip .cells { flex: 1; min-width: 0; display: flex; gap: 8px; }
+.strip .cell { flex: 1 1 0; min-width: 0; height: 56px; position: relative; border-radius: var(--r-card); background: var(--raised); overflow: hidden; display: flex; align-items: center; gap: 12px; padding: 0 12px; cursor: pointer; box-shadow: var(--shadow); }
+/* Islands in a run of three or more drop the shadow (MOBILE_APP_MATERIALS, Composition contract). */
+.strip .cells:has(.cell:nth-child(3)) .cell { box-shadow: none; }
+.strip .cell .nm { flex: 1; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 1; }
+.strip .cell .vv { font-weight: 700; z-index: 1; }
+.strip .cell .fill { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, var(--data) calc(var(--fill-alpha) * 100%), transparent); }
+.tiny { position: absolute; inset: var(--inset); border-radius: var(--r-card); background: var(--raised); display: flex; flex-direction: column; justify-content: center; padding: 12px; gap: 6px; cursor: pointer; overflow: hidden; }
+.tiny .nm { font-size: 17px; line-height: 22px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tiny .vv { font-size: 26px; line-height: 32px; font-weight: 700; }
+.tiny .ibtn { position: absolute; right: 4px; top: 4px; }
+
+/* Tune */
+/* Tune: PAD 16 from every edge of the panel; parts 8 apart, headings 16 above. */
+.tune { position: absolute; z-index: 80; background: var(--raised); box-shadow: var(--shadow);
+  display: flex; flex-direction: column; font-size: 15px; --tune-frac: .42; }
+.tune[data-dock="bottom"] { left: 0; right: 0; bottom: 0; height: calc(var(--tune-frac) * 100%); border-radius: var(--r-float) var(--r-float) 0 0; }
+.tune[data-dock="side"] { top: 0; right: 0; bottom: 0; width: max(320px, calc(var(--tune-frac) * 100%)); max-width: 80%; border-radius: var(--r-float) 0 0 var(--r-float); padding-top: 16px; }
+.tune.folded[data-dock="bottom"] { height: auto; }
+.tune.folded[data-dock="side"] { width: auto; }
+.tune.folded .body { display: none; }
+.tune .grip { flex: none; display: grid; place-items: center; touch-action: none; cursor: ns-resize; height: 24px; }
+.tune .grip span { width: 36px; height: 4px; border-radius: 2px; background: var(--fg2); opacity: .6; }
+.tune[data-dock="side"] .grip { position: absolute; left: 0; top: 0; bottom: 0; width: 20px; height: auto; cursor: ew-resize; }
+.tune[data-dock="side"] .grip span { width: 4px; height: 36px; }
+.tune .body { flex: 1; min-height: 0; overflow: auto; padding: 0 16px 24px; overscroll-behavior: contain; }
+.tune .head { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 16px 8px; }
+.tune .head h1 { flex: 1; margin: 0; font-size: 20px; line-height: 24px; font-weight: 700; }
+.tune h2 { font-size: 15px; line-height: 20px; font-weight: 700; margin: 16px 0 8px; }
+.tune .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px 16px; }
+.tune label.sl { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; align-items: center; padding: 4px 0; color: var(--fg2); }
+.tune label.sl output { color: var(--fg); font-weight: 700; }
+.tune label.sl input { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); height: 30px; }
+.tune .rowb { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.tune .rowb .btn { height: 36px; font-size: 14px; padding: 0 16px; }
+.app:not(.pointer) .tune .rowb .btn, .app:not(.pointer) .tune .head .btn { height: 48px; }
+.app.pointer .tune .head .btn { height: 36px; font-size: 14px; padding: 0 16px; }
+.tune .note { color: var(--fg2); font-size: 13px; line-height: 18px; margin: 8px 0; }
+.tune .why { font-size: 13px; color: var(--fg2); line-height: 18px; margin: 0; }
+textarea.copybuf { position: fixed; left: -9999px; top: 0; }
+
+/* ladder and tile preview */
+body.scrolls, body.scrolls html { overflow: auto; height: auto; }
+.ladder { padding: 16px; background: #121211; color: var(--fg); min-height: 100vh; }
+.ladder h1 { font-size: 18px; margin: 0 0 4px; font-weight: 700; }
+.ladder p { color: var(--fg2); margin: 0 0 14px; font-size: 14px; max-width: 80ch; line-height: 1.45; }
+.ladder .cells { display: flex; flex-wrap: wrap; gap: 24px 20px; align-items: flex-start; }
+.ladder .cell .cap { font-size: 13px; color: var(--fg2); margin-bottom: 6px; max-width: 900px; }
+.ladder .cell .cap b { color: var(--fg); font-weight: 700; }
+.ladder .frame { position: relative; overflow: hidden; border-radius: 10px; outline: 1px solid #333; }
+.ladder .frame iframe { border: 0; transform-origin: 0 0; position: absolute; left: 0; top: 0; }
+.ladder a { color: var(--accent); }
+/* ---- the shell's own surfaces, in the shell's theme (look.js resolveShell:
+   ShellColorScheme.dark, the accent palette from Simon's accent, his card
+   opacity with transparency off). ---- */
+.shade { padding: 20px; display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; color: var(--sh-text); }
+/* A wide quick tile (quick_settings_tiles.dart): radius scaledRadius(cardRadius 20) = 24;
+   off: tileOff at the card opacity, hairlineSoft border, panelText over textTertiary;
+   on: the accent, its border the accent, ink onPrimary (black on this accent) over 0.78 of it. */
+.qtile { width: 340px; height: 62px; border-radius: var(--sh-tile-r); background: var(--sh-tile-off); box-shadow: inset 0 0 0 1px var(--sh-hairline-soft);
+  display: flex; align-items: center; padding: 0 6px 0 8px; gap: 2px; position: relative; overflow: hidden; cursor: pointer; color: var(--sh-text); }
+.qtile.active { background: var(--sh-accent); box-shadow: inset 0 0 0 1px var(--sh-accent); color: var(--sh-on-accent); }
+.qtile .ico { width: 38px; height: 38px; display: grid; place-items: center; z-index: 1; }
+.qtile .ico .ic { width: 24px; height: 24px; }
+.qtile .tt { z-index: 1; min-width: 0; }
+.qtile .t1 { font-size: 18px; font-weight: 700; line-height: 1.08; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.qtile .t2 { font-size: 14px; color: var(--sh-text3); margin-top: 3px; white-space: nowrap; }
+.qtile.active .t2 { color: var(--sh-on-accent2); }
+.qtile .liquid { position: absolute; left: 0; right: 0; bottom: 0; background: color-mix(in srgb, var(--sh-accent) 35%, transparent); }
+/* The dashboard draws a plugin's card (desktop_dashboard_controls.dart DashboardCard):
+   surfaceContainerLow at the card opacity, radius scaledRadius(20) = 24, a hairlineSoft
+   border, padding 16. What is inside is the plugin's, in the shell's ink. */
+.dcard { --raised: transparent; --fg: var(--sh-text); --fg2: var(--sh-text2); --sep: var(--sh-hairline-soft); --accent: var(--sh-accent); --data: var(--sh-accent);
+  --control: color-mix(in srgb, var(--sh-text) 8%, transparent); --hover: color-mix(in srgb, var(--sh-text) 5%, transparent); --caption: var(--sh-text2);
+  --row-pad: 0px; width: 380px; background: var(--sh-card); border-radius: var(--sh-card-r); box-shadow: inset 0 0 0 1px var(--sh-hairline-soft); padding: 16px;
+  display: flex; flex-direction: column; gap: 12px; color: var(--sh-text); --tile: 28px; --vcol-w: calc(48px + 8px + var(--vw)); }
+.dcard .h { font-size: 15px; line-height: 20px; font-weight: 700; }
+.dcard .row .track { display: block; position: relative; width: 48px; height: 4px; border-radius: 2px; background: var(--control); overflow: hidden; }
+.dcard .row .track .fill { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--w, 0) * 100%); border-radius: 2px; background: var(--accent); }
+.dcard .meters { display: flex; justify-content: space-between; gap: 12px; }
+.dcard .meter { flex: 1 1 0; min-width: 0; }
+.dcard .meter .spark { flex: 1; min-width: 12px; }
+.dcard .meter .val { min-width: 0; }
+.dcard .row { --row-h: 44px; }
+.dcard .row::before { display: none; }
+.dcard .btn.plain { background: var(--control); color: var(--sh-text); }
+.strip .cell::before { display: none; }
+.tiny { height: auto; }
+.tune[hidden] { display: none; }
+
+/* ?guides=1 (guides.js): the geometry over the live app. */
+.guides-layer { position: absolute; left: 0; top: 0; z-index: 99; pointer-events: none; overflow: visible; }
+.guides-layer line, .guides-layer rect { fill: none; vector-effect: non-scaling-stroke; stroke-width: 1px; }
+.guides-layer .g4 { stroke: rgba(255, 255, 255, .04); }
+.guides-layer .g8 { stroke: rgba(255, 255, 255, .09); }
+.guides-layer .gl { stroke: rgba(255, 160, 60, .9); }
+.guides-layer text { font: 9px/1 "DejaVu Sans Mono", monospace; }
+.guides-layer .gt { fill: rgba(255, 170, 80, .95); }
+.guides-layer .rt { fill: rgba(80, 220, 255, .95); }
+.guides-layer .sf { stroke: rgba(80, 220, 255, .9); }
+.guides-layer .cb { stroke: rgba(80, 220, 255, .55); }
+.guides-layer .al { stroke: rgba(255, 80, 200, .75); }
+.guides-layer .lb { fill: rgba(255, 220, 60, .10); stroke: rgba(255, 220, 60, .45); }
+.guides-layer .tb { stroke: rgba(255, 220, 60, .6); }
+/* The strip's meter column: each line takes the room its words leave. */
+.strip .meters .meter { display: flex; }
+.strip .meters .meter .spark { flex: 1; min-width: 40px; }

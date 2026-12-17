@@ -1,0 +1,329 @@
+/* PROTOTYPE — asama process manager. Round 6 follows Simon's Denial design
+   skill: where Denial's docs and code differ, what upstream's apps do, which
+   today is denial-look (libraries/denial-look/src/lib.rs) and the apps built on
+   it (Calls, Camera, Messages, Packages, Settings, Sensors). SKILL-ALIGN.md
+   names the source of each value. Sizes are app units: .app is zoomed to one
+   unit = APP_ZOOM 0.9 × the theme's apps scale 1.25 of the screen's lp (app.js).
+   Colours and corners are not written here: look.js resolves them from Simon's
+   settings through denial-look's rules and sets them on :root. Transparency is
+   off in his theme, so every material takes its opaque form (Look::backing,
+   island_fill, bar_fill): the window is canvas, islands and the tab bar are
+   raised, glass groups and chips are opaque black.
+   This file and sheets.css draw the phone; desk.css holds what a desk changes. */
+
+/* asama has only DejaVu fonts, so denial-look's FALLBACK_FONTS end at DejaVu
+   Sans there: Book and Bold. The files are the phone's own, for machines that
+   lack one of them (zao's headless browser has Book only). */
+@font-face { font-family: "DejaVu Sans"; font-weight: 400; src: local("DejaVu Sans"), local("DejaVuSans"), url(fonts/DejaVuSans.ttf); }
+@font-face { font-family: "DejaVu Sans"; font-weight: 700; src: local("DejaVu Sans Bold"), local("DejaVuSans-Bold"), url(fonts/DejaVuSans-Bold.ttf); }
+@font-face { font-family: "DejaVu Sans Mono"; src: local("DejaVu Sans Mono"), local("DejaVuSansMono"), url(fonts/DejaVuSansMono.ttf); }
+
+:root {
+  /* Colours, alphas and corners: look.js (applyLook). Geometry: denial-look constants. */
+  --edge-w: .5px; /* floating::EDGE_WIDTH */
+  --float: inset 0 0 0 var(--edge-w) var(--edge), var(--shadow); /* glass_group: edge and shadow */
+  --backdrop-blur: 14px; /* floating::BACKDROP_BLUR 28 = two standard deviations; opaque glass skips it */
+  --r-float: var(--r-island); /* groups, menus, sheets: group_radius */
+  --r-card: var(--r-island); /* islands */
+  --r-ctl4: var(--r-control); /* a control in a group or menu: control_radius, whatever its inset */
+  --inset: 6px; /* INSET: around floating groups, from the window edge and between them */
+  --edge-x: 12px; /* mobile::CONTENT_EDGE: islands from the window's sides */
+  --gap: 10px; /* mobile::ISLAND_GAP: between islands */
+  --row-pad: 12px; /* Packages ROW_PAD */
+  --fill-alpha: .2; --row-h: 60px;
+  --tile: 40px; /* Packages ROW_TILE */
+  --data: var(--accent); /* graph lines and share levels: Sensors draws its readings in the accent */
+  --decel: cubic-bezier(.2, .8, .2, 1);
+  font-family: "Noto Sans", "Adwaita Sans", Inter, Cantarell, "DejaVu Sans", sans-serif;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+  color: var(--fg);
+  -webkit-tap-highlight-color: transparent;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; background: #111; overflow: hidden; overscroll-behavior: none; }
+body { user-select: none; -webkit-user-select: none; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+b { font-weight: 700; }
+.ic { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; flex: none; display: block; }
+/* An icon beside text sits in a box one line high, so it centres on the first line. */
+.ib { display: inline-grid; place-items: center; height: 1lh; flex: none; }
+.mono { font-family: "DejaVu Sans Mono", ui-monospace, "Noto Sans Mono", monospace; }
+
+#root { position: fixed; inset: 0; overflow: hidden; background: var(--canvas); }
+#root.previewing { background: #121211; }
+.app { position: absolute; left: 0; top: 0; overflow: hidden; background: var(--canvas); transform-origin: 0 0; font-size: 16px; }
+.preview-label { position: absolute; left: 12px; top: 8px; font-size: 13px; color: var(--fg2); z-index: 5; }
+.preview-label b { color: var(--fg); }
+
+/* ---- the phone's top (Calls `top_area`): on a tab, the tab's search bar (a
+   glass group) and the round menu button, INSET apart; the search bar is the
+   field while it is in use. Each group is opaque black here (transparency off),
+   with the floating edge and shadow. ---- */
+.top { position: absolute; z-index: 20; display: flex; align-items: center; gap: var(--inset); }
+.tgroup { height: 56px; flex: none; min-width: 0; display: flex; align-items: center; gap: 4px; padding: 0 4px;
+  background: var(--glass); border-radius: var(--r-float); box-shadow: var(--float); }
+/* The group stays and fades what it holds (chrome.js crossFade, lib.rs GROUP_OUT / GROUP_IN). */
+.tgroup > * { opacity: var(--co, 1); }
+.top .grow { flex: 1; min-width: 0; }
+/* Calls' search_bar: the glyph at 16, gap 10, the field, and Close at the end (4 from the edge). */
+.tgroup.search { flex: 1 1 auto; gap: 10px; padding: 0 16px; color: var(--fg2); cursor: text; }
+.tgroup.search.using { padding-right: 4px; }
+.tgroup.search .txt { flex: 1; min-width: 0; color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tgroup.search .ph { color: var(--fg2); }
+.tgroup.search .count { font-size: 12px; line-height: 16px; color: var(--fg2); white-space: nowrap; flex: none; }
+/* Calls' round group: 56 across, its button 48 and round. */
+.tgroup.round { width: 56px; padding: 4px; border-radius: 50%; justify-content: center; }
+.tgroup.round .ibtn { border-radius: 50%; }
+.ibtn { width: 48px; height: 48px; display: grid; place-items: center; border-radius: var(--r-ctl4); color: var(--fg); flex: none; position: relative; }
+.ibtn:hover { background: var(--hover); }
+.ibtn:active, .ibtn.on { background: var(--pressed); }
+.field { flex: 1; min-width: 0; height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 11px; border-radius: var(--r-control);
+  background: var(--control); color: var(--fg2); cursor: text; }
+.field .txt { flex: 1; min-width: 0; color: var(--fg); white-space: nowrap; overflow: hidden; }
+.field .ph { color: var(--fg2); }
+/* The `/` hint is Packages' `trailing` note: a chip without its glass (px 9, py 3, 12 text, round). */
+.kbd { font-size: 12px; line-height: 16px; color: var(--fg2); background: var(--control); border-radius: 999px; padding: 3px 9px; flex: none; }
+.field .count { font-size: 12px; line-height: 16px; color: var(--fg2); white-space: nowrap; }
+.caret { display: inline-block; width: 2px; height: 1.15em; vertical-align: -0.2em; background: var(--accent); }
+
+/* ---- segments: Settings' `segmented` track (control fill, control radius,
+   gap 3, options 36 high); the marker nested 3 inside it, the foreground at
+   PRESSED_FILL. ---- */
+.segs { position: relative; display: flex; padding: 3px; gap: 3px; border-radius: var(--r-control); background: var(--control); }
+.segs .marker { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px - (var(--n) - 1) * 3px) / var(--n));
+  translate: calc(var(--i) * (100% + 3px)) 0; border-radius: var(--r-seg); background: var(--pressed); }
+.segs .seg { position: relative; flex: 1 1 0; min-width: 0; height: 36px; padding: 0 8px; line-height: 20px; border-radius: var(--r-seg);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg2); }
+.segs .seg.on { color: var(--fg); font-weight: 700; }
+.segs .seg:not(.on):hover { background: var(--hover); }
+/* Touch: every tappable control takes TOUCH 48; the drawn size stays. */
+.app:not(.pointer) .segs:not(.grid2) .seg::after, .app:not(.pointer) .thead button::after, .app:not(.pointer) .row .inline-force::after,
+.app:not(.pointer) .menu-btn::after, .app:not(.pointer) .row .swipe-close::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 48px; translate: 0 -50%; }
+.app:not(.pointer) .chip.tap::after { content: ''; position: absolute; inset: -8px 0; }
+.segs.full { width: 100%; }
+.segs.grid2 { display: grid; grid-template-columns: 1fr 1fr; }
+.segs.grid2 .marker { display: none; }
+.segs.grid2 .seg.on { background: var(--pressed); }
+.app:not(.pointer) .segs.grid2 .seg { height: 48px; }
+
+/* ---- chips (denial-look-gpui `chip`): glass pill at the chip floor, opaque
+   black here, the floating edge, no shadow, CHIP_TEXT 12 in the foreground, never
+   secondary. Errors: error text with an icon, no red fill. ---- */
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 11px; border-radius: 999px; background: var(--chip-glass); box-shadow: inset 0 0 0 var(--edge-w) var(--edge);
+  font-size: 12px; line-height: 16px; color: var(--fg); white-space: nowrap; }
+.chip .ic { width: 14px; height: 14px; }
+.chip.tap { cursor: pointer; min-height: 32px; position: relative; }
+.chip.error { color: var(--error); }
+.chip-row { display: flex; align-items: center; gap: 8px; min-height: 32px; }
+.chip-row .sp { flex: 1; }
+
+/* ---- panes (one scroll region per tab) ---- */
+.pane { position: absolute; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: rgba(242,241,239,.35) transparent; }
+/* Islands sit CONTENT_EDGE from the window's sides and ISLAND_GAP apart. */
+.pane-in { padding: 0 var(--edge-x); display: flex; flex-direction: column; gap: var(--gap); margin-top: var(--reveal, 0px); min-height: var(--sheet-min, 0px); }
+/* Where a row's text starts: ROW_PAD, the tile, ROW_GAP (Packages ROW_TEXT). The hairline between rows starts there too. */
+.pane-in, .results-grid, .dcard, .lifted { --name-x: calc(var(--row-pad) + var(--tile) + 12px); }
+/* A wide table in the phone's layout: Settings caps a page at 960 so a row's value stays near its name (centred, mx_auto). */
+.pane:not(.wide) > .pane-in.tbl { max-width: 984px; margin-left: auto; margin-right: auto; width: 100%; }
+.section { display: flex; flex-direction: column; }
+.island { background: var(--raised); border-radius: var(--r-card); box-shadow: var(--shadow); position: relative; }
+.island.clip { overflow: hidden; }
+
+/* The name of an island, inside it: Packages `group_label`, the closest
+   analogue for a list of rows (px ROW_PAD + 2, pt 12, pb 2, 15 bold, the
+   foreground, sentence case). Messages, Settings and Sensors set 12 accent
+   uppercase; Simon's rules keep labels in sentence case (SKILL-ALIGN.md). At the
+   row's end, the island's total for the measure, in the value column. */
+.sec-label { display: flex; align-items: baseline; gap: 12px; padding: 12px var(--row-pad) 2px 14px; font-size: 15px; font-weight: 700; line-height: 20px; }
+/* In an island whose rows have no tile (processes), the name starts on the rows' text edge. */
+.island:has(> .rows .row):not(:has(> .rows .row .tile)) > .sec-label { padding-left: var(--row-pad); }
+.sec-label .sl-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sec-label .sl-total { width: var(--vw); }
+/* 13 text in a 16 line box on the 15 name's baseline: it ends inside the 20 line, so the label stays 34. */
+.sec-label .sl-total, .sec-label .col { flex: none; font-size: 13px; line-height: 16px; font-weight: 400; color: var(--fg2); text-align: right; white-space: nowrap; }
+.sec-label .cols { display: contents; }
+.tbl .sec-label { padding: 10px var(--row-pad) 2px var(--name-x); }
+.app.pointer .tbl .sec-label { font-size: 13px; padding-top: 8px; }
+/* A 14 cell beside a 16 name, both centred, sits 0.346 × 2 = 0.7 high (DejaVu: ascent 0.928, descent 0.236):
+   the cells move down that much so both read on one baseline. */
+.app:not(.pointer) .tbl .row .col { translate: 0 .7px; }
+
+/* ---- rows (Packages `pressable`: tile 40, pad 12, gap 12, text at 64). One
+   line box for everything on the name's line: the name, the value, the table
+   cells and the meter are 20 high and start at the same y. The text block is
+   name 20 + 2 + second 18 = 40, the tile's height; in a 60 row that is 10 above
+   and below (SPACING.md). ---- */
+.row { position: relative; height: var(--row-h); touch-action: pan-y; overflow: clip; --lb: 20px; --block: calc(var(--lb) * 2); }
+.row + .row::before { content: ''; position: absolute; left: var(--sep-x, var(--name-x)); right: 0; top: 0; height: 1px; background: var(--sep); z-index: 2; pointer-events: none; }
+.row .under { position: absolute; inset: 0; display: flex; justify-content: flex-end; align-items: center; padding-right: var(--inset); }
+.row .swipe-close { position: relative; height: calc(100% - 12px); min-width: 96px; padding: 0 18px; border-radius: var(--r-control); background: var(--accent); color: var(--on-accent); font-weight: 700; opacity: 0; }
+.row .fg { position: absolute; inset: 0; display: flex; align-items: center; gap: 12px; padding: 0 var(--row-pad); background: var(--raised); cursor: pointer; overflow: hidden; }
+.row .fg:hover { background-image: linear-gradient(var(--hover), var(--hover)); }
+.row.pressed .fg { background-image: linear-gradient(var(--pressed), var(--pressed)); }
+.row.focus .fg { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: var(--r-panel); }
+.row.marked .name::before { content: '● '; color: var(--accent); }
+.row.dimmed .fg > :not(.share):not(.inline-force) { opacity: .5; }
+.row .tl { display: flex; align-self: stretch; align-items: center; flex: none; z-index: 1; }
+.row .tl:empty { display: none; }
+.row .text { flex: 1; min-width: 0; z-index: 1; display: flex; flex-direction: column; gap: 2px; }
+.row .name { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: var(--lb); }
+.row .second { font-size: 13px; color: var(--fg2); display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; line-height: 18px; }
+.row .second:empty { display: none; }
+.row .second .ic { width: 14px; height: 14px; }
+.row .second span:not(.ib) { overflow: hidden; text-overflow: ellipsis; }
+.row .second .err { color: var(--error); }
+/* The value column: [meter] value, on the name's line, at the row pad from the
+   trailing edge. Its width is fixed per measure (--vw holds the widest value),
+   so every track and every value edge is on one x down the list. */
+.pane-in, .results-grid, .lifted, .dcard { --vw: 60px; --vcol-w: var(--vw); }
+.app[data-mark="meter"] :is(.pane-in, .results-grid, .lifted) { --vcol-w: calc(48px + 8px + var(--vw)); }
+.row .vcol { z-index: 1; flex: none; display: flex; align-items: center; gap: 8px; height: var(--lb);
+  position: absolute; right: var(--row-pad); top: calc((var(--row-h) - var(--block)) / 2); }
+.row.one .vcol { top: calc((var(--row-h) - var(--lb)) / 2); }
+.row .name { max-width: calc(100% - var(--vcol-w) - 12px); }
+.tbl .row .vcol { position: static; }
+.tbl .row .name { max-width: none; }
+.row:not(.one) .col, .tbl .row:not(.one) .vcol { align-self: flex-start; margin-top: calc((var(--row-h) - var(--block)) / 2); }
+.row .vcol.bare .value { display: none; }
+.row .value { font-weight: 700; text-align: right; width: var(--vw); white-space: nowrap; line-height: var(--lb); }
+.row .value.zero, .col.zero { color: var(--fg2); font-weight: 400; }
+.row .inline-force { position: relative; z-index: 3; height: 36px; padding: 0 16px; border-radius: var(--r-control); background: var(--control); font-weight: 700; font-size: 14px; white-space: nowrap; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+/* A row that is an action (Settings `Kind::Action`): accent text, bold. */
+.more-row .fg { color: var(--accent); font-weight: 700; font-size: 15px; padding-left: var(--name-x); }
+
+/* ---- the share mark (Tune "Share mark", SPACING.md section 5) ----
+   meter (default, Simon's pick): a fixed 48 track before the value, 4 high,
+   round ends, centred on the value's line; the level is the share of the phone.
+   fill: the row's content box filled from under the tile. none: one share bar
+   in the Phone island. ---- */
+.row .share, .row .track { display: none; }
+.app[data-mark="fill"] .row .share { display: block; position: absolute; left: var(--row-pad); right: var(--row-pad); top: calc((var(--row-h) - var(--tile)) / 2); height: var(--tile);
+  border-radius: var(--r-control); overflow: hidden; pointer-events: none; }
+.app[data-mark="fill"] .row .share .fill { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, var(--data) calc(var(--fill-alpha) * 100%), transparent);
+  width: calc(min(1, var(--w, 0) * 100000) * var(--tile) + var(--w, 0) * (100% - var(--tile))); }
+.app[data-mark="meter"] .row .track { display: block; position: relative; width: 48px; height: 4px; border-radius: 2px; background: var(--control); overflow: hidden; }
+.app[data-mark="meter"] .row .track .fill { position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--w, 0) * 100%); border-radius: 2px; background: var(--data); }
+/* In a table the meter belongs to the sort column: it ends the name cell. */
+.tbl .row .text { container-type: inline-size; }
+.tbl .row .text > .name { flex: 1; min-width: 0; }
+@container (max-width: 255px) { .tbl .row .text > .vcol { display: none; } }
+.app:not([data-mark="meter"]) .row .vcol.bare { display: none; }
+.app[data-mark="meter"] .results-grid { --vcol-w: var(--vw); }
+.results-grid .row .track { display: none !important; }
+
+/* ---- tiles. An app: its icon, or as here its initial on its own colour;
+   anything that is not an app: a glyph on the control fill. Packages' `tile`
+   shape, radius 0.24 × side, so one column of tiles has one corner. ---- */
+.tile { position: relative; width: var(--t); height: var(--t); flex: none; display: grid; place-items: center; border-radius: calc(var(--t) * .24); background: color-mix(in srgb, var(--fg) 8%, var(--raised)); color: var(--fg); z-index: 1; }
+.tile.of-app b { font-size: calc(var(--t) * .42); line-height: 1; }
+.tile .badge { position: absolute; right: -4px; bottom: -4px; width: 16px; height: 16px; display: grid; place-items: center; border-radius: 50%; background: var(--chip-glass); box-shadow: inset 0 0 0 var(--edge-w) var(--edge); color: var(--fg); }
+
+/* ---- table ---- */
+.thead { display: flex; align-items: center; gap: 12px; height: 24px; padding: 0 var(--row-pad) 0 var(--name-x); font-size: 12px; line-height: 16px; color: var(--fg2); position: sticky; top: calc(-1 * var(--away, 0px)); z-index: 3; background: var(--canvas); }
+.thead button { position: relative; text-align: right; white-space: nowrap; display: inline-flex; align-items: center; justify-content: flex-end; gap: 2px; height: 24px; border-radius: var(--r-min); color: var(--fg2); flex: none; }
+.thead button.name { justify-content: flex-start; flex: 1; min-width: 0; }
+.thead button.on { color: var(--fg); font-weight: 700; }
+.thead button .ic { width: 12px; height: 12px; }
+.row .col { z-index: 1; flex: none; height: var(--lb); text-align: right; white-space: nowrap; font-size: 14px; line-height: var(--lb); overflow: hidden; text-overflow: ellipsis; }
+.row .col.state, .row .col.user, .thead .state, .thead .user, .sec-label .col.state, .sec-label .col.user { text-align: left; justify-content: flex-start; }
+.row .col.rest { color: var(--fg2); }
+.tbl .row .text { flex-direction: row; align-items: center; gap: 12px; }
+.tbl .row .text.two { flex-direction: column; align-items: stretch; gap: 2px; }
+/* Pointer density: 30-high rows. Names in regular weight, as Settings' wide list. */
+.app.pointer .row .name { font-size: 14px; font-weight: 400; }
+.app.pointer .row .value { font-size: 14px; }
+.app.pointer .more-row .fg { font-size: 13px; }
+
+/* ---- tree ---- */
+.guides { position: relative; display: block; flex: none; align-self: stretch; height: 100%; z-index: 1; }
+.guides i { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--sep); }
+.guides i.elbow { bottom: 50%; }
+.guides i.elbow::after { content: ''; position: absolute; left: 0; bottom: 0; width: 8px; height: 1px; background: var(--sep); }
+.deep { font-size: 11px; line-height: 14px; color: var(--fg2); z-index: 1; flex: none; width: 22px; }
+.vlist { position: relative; container: tree / inline-size; }
+/* The tree's guides take up to 5 × 12 + 22 of a row: under 420 of island the meter gives the names its 56. */
+@container tree (max-width: 420px) { .row .track { display: none !important; } .row .name { max-width: calc(100% - var(--vw) - 12px); } }
+.vlist > .row { position: absolute; left: 0; right: 0; }
+.thead.procs { padding-left: var(--row-pad); }
+
+/* ---- meters: the top bar's module (caption, sparkline, value) ---- */
+.meter { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.meter .cap { font-size: 12px; line-height: 16px; color: var(--caption); }
+.meter .val { font-size: 15px; line-height: 20px; font-weight: 700; min-width: 40px; text-align: right; }
+.meter .spark { align-self: center; }
+.spark { display: block; }
+.spark .ln { fill: none; stroke: var(--data); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.spark.sk-graph .ln { stroke-width: 2; }
+/* The Phone island: the meters, and under them the measure the list is ranked by.
+   The first caption starts on the avatars' edge, the last value ends on the values' edge. */
+.phone-island .meters { display: flex; justify-content: space-between; gap: 16px; padding: 12px var(--row-pad) 8px; height: 42px; }
+.phone-island .meter { flex: 1 1 0; min-width: 0; }
+.phone-island .meter .spark { flex: 1; min-width: 16px; }
+.phone-island .meters.tight { gap: 8px; }
+.phone-island .meters.tight .meter { flex: none; }
+.phone-island .meters.tight .spark { display: none; }
+.phone-island .meters.tight .val { min-width: 0; }
+.phone-island .sharebar { padding: 0 var(--row-pad) 8px; }
+.sbar { position: relative; display: block; height: 8px; border-radius: 4px; background: var(--control); overflow: hidden; }
+.sbar i { position: absolute; top: 0; bottom: 0; }
+/* The measure switch sits INSET in from the island's sides and bottom. */
+.phone-island .measure { padding: 0 var(--inset) var(--inset); }
+.phone-island .measure:empty { display: none; }
+.menu-btn { position: relative; width: 100%; height: 42px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: var(--r-control); background: var(--control); }
+.menu-btn .k { color: var(--fg2); }
+.menu-btn .v { font-weight: 700; flex: 1; text-align: left; }
+.menu-btn .ic { color: var(--fg2); }
+
+/* ---- graphs (Sensors: label 12 in accent text, reading 26, bars 8 on the
+   control fill, PAD 16; Sensors uppercases its labels, Simon's rules keep
+   sentence case) ---- */
+/* Graph islands copy Sensors' meter island (sensors.rs:552-605): p PAD 16, gap 10, the graph 6 more. */
+.graph { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.graph .cap { font-size: 12px; line-height: 16px; font-weight: 700; color: var(--accent-text); }
+.graph .reading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.graph > .spark { margin-top: 6px; }
+.graph .big { font-size: 26px; font-weight: 700; line-height: 32px; }
+.graph .aside, .graph .sub { font-size: 13px; line-height: 18px; color: var(--fg2); }
+.graph .spark { width: 100%; }
+.graph .ends { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; line-height: 16px; color: var(--fg2); }
+.graph .ends.under { position: relative; }
+.graph .ends.under span + span { position: absolute; top: 0; }
+.graph.all { padding: 0; gap: 0; }
+.graph.all > .part { padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.graph.all > .part > .spark { margin-top: 6px; }
+.graph.all > .part + .part { box-shadow: inset 0 1px 0 var(--sep); }
+.graph.all .big { font-size: 17px; line-height: 22px; }
+.cluster { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; line-height: 18px; color: var(--fg2); }
+.cores { display: flex; gap: 4px; height: 20px; }
+.cores i { width: 8px; height: 100%; border-radius: 4px; background: var(--control); position: relative; overflow: hidden; }
+.cores i b { position: absolute; left: 0; right: 0; bottom: 0; background: var(--data); }
+.membar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--control); }
+.membar .apps { background: rgba(242, 241, 239, .9); }
+.membar .cache { background: rgba(242, 241, 239, .35); }
+.swapline { height: 2px; background: var(--control); border-radius: 1px; }
+.swapline b { display: block; height: 100%; background: var(--fg); }
+.footer:empty { display: none; }
+.footer { font-size: 12px; line-height: 16px; color: var(--fg2); padding: 0 0 0 var(--name-x); }
+
+/* ---- tab bar (Packages and Calls `tab_bar`): anchored, the window's full
+   width, bar_fill (opaque raised here), the floating edge along its top only;
+   TAB_BAR 52 of tabs with the gesture zone under them inside the bar; the shown
+   tab's icon on the accent pill, 56 × 28 at 6. ---- */
+.tabbar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--raised); box-shadow: inset 0 var(--edge-w) 0 var(--edge); }
+.tabbar .tabs { display: flex; height: 52px; position: relative; }
+.tabbar .pill { position: absolute; top: 6px; width: 56px; height: 28px; border-radius: 14px; background: var(--accent); }
+.tabbar button { flex: 1; display: flex; flex-direction: column; align-items: center; padding-top: 6px; gap: 2px; font-size: 11px; line-height: 14px; color: var(--fg2); position: relative; }
+.tabbar button .ico { width: 56px; height: 28px; display: grid; place-items: center; }
+.tabbar button .ic { width: 20px; height: 20px; }
+.tabbar button.on { color: var(--fg); font-weight: 700; }
+.tabbar button.on .ico { color: var(--on-accent); }
+/* A row narrower than 300 (a narrow pane) has no room for the 56 of meter beside a 100 name: the
+   value stays. (12 + 40 + 12 + name + 12 + 56 + 60 + 12: at 300 the name keeps 96.) */
+.section .island, .pane.results .island { container-type: inline-size; }
+@container (max-width: 300px) { .row .track { display: none !important; } .row .name { max-width: calc(100% - var(--vw) - 12px); } }
+/* Sensors: a column of reading islands, each at most COLUMN 560 and centred (items_center). */
+.pane.graphs > .pane-in > .graph { width: 100%; max-width: 560px; align-self: center; }

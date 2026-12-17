@@ -1,0 +1,74 @@
+/* PROTOTYPE — what a desk changes. From 800 units wide a desk window takes
+   Settings' wide layout (apps/settings settings.rs `wide_layout`): a 320 list
+   at the left on the window's backing, its top row holding the search field,
+   its island the views; the page beside it, padded INSET, at most 960 wide and
+   centred, its parts INSET apart. Under 800 a desk window takes the phone's
+   layout, as Settings' narrow window does. Radii, edge and shadow are
+   denial-look's, as on the phone, and islands keep their shadow (Settings).
+   Menus are raised and errors live in a footer: no app shows a desk menu or a
+   lasting error, so there the docs decide. */
+
+/* ---- the list's top row (Settings `home_top` beside a page): 56 high, the
+   field filled and 40 high, its icon buttons a touch high. ---- */
+.top.wide-top { gap: 8px; }
+.field.wide-field { height: 40px; }
+.field.wide-field .kbd { margin-right: -4px; }
+
+/* ---- the views (Settings `page_row` beside a page): one island; a row 12 from
+   the side, its 33 tile on the control fill (control radius, the icon 0.58 of it),
+   ROW_GAP 14, the title over a 14 line in secondary; py 4, at least the tile and
+   12 above and below (57). The shown row is filled with the control fill and marked by a
+   3-wide accent bar 4 from the side, 12 from the row's top and bottom. A hairline
+   between rows from the text's edge (12 + 33 + 14). ---- */
+.navcard { position: absolute; z-index: 20; background: var(--raised); border-radius: var(--r-island); box-shadow: var(--shadow); display: flex; flex-direction: column; }
+.nrow { position: relative; display: flex; align-items: center; gap: 14px; padding: 4px 12px; min-height: 57px; text-align: left; color: var(--fg); }
+.nrow:first-child { border-radius: var(--r-island) var(--r-island) 0 0; }
+.nrow:last-child { border-radius: 0 0 var(--r-island) var(--r-island); }
+.nrow + .nrow::before { content: ''; position: absolute; left: 59px; right: 0; top: 0; height: 1px; background: var(--sep); }
+.nrow:hover { background: var(--hover); }
+.nrow.on { background: var(--control); }
+.nrow.on::after { content: ''; position: absolute; left: 4px; top: 12px; bottom: 12px; width: 3px; border-radius: 2px; background: var(--accent); }
+.ntile { width: 33px; height: 33px; flex: none; display: grid; place-items: center; border-radius: var(--r-control); background: var(--control); color: var(--fg); }
+.ntile .ic { width: 19px; height: 19px; }
+.ntext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ntext .nt { line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ntext .nd { font-size: 14px; line-height: 18px; color: var(--fg2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- the page: at most 960 and centred in its pane (Settings DETAIL_MAX_WIDTH,
+   mx_auto); its parts INSET apart (wide_scroll gap). ---- */
+.pane.wide > .pane-in { padding: 0; max-width: 960px; margin-left: auto; margin-right: auto; gap: var(--inset); }
+/* Graphs are Sensors' content; Sensors keeps ISLAND_GAP between islands on every shape (sensors.rs:710). */
+.pane.wide.graphs > .pane-in { gap: var(--gap); }
+/* Beside the list a section's name sits in its island as on the phone. */
+
+/* The page's islands keep the floating shadow, as Settings' do (`island`). */
+/* Menus are opaque raised surfaces on a desk, not glass (no app shows a desk menu; the docs decide). */
+.app.desk .menu, .app.desk .lift-group { background: var(--raised); box-shadow: var(--shadow); }
+/* No chips on a desk: notices go to the footer. */
+.app.desk .notices, .app.desk .tbl .chip-row { display: none; }
+/* An empty state sits in the middle of the content, its copy no wider than 360. */
+.app.desk .empty { align-items: center; text-align: center; max-width: 402px; margin: 0 auto; padding: 32px 21px; }
+
+/* ---- the footer (the docs: errors stay at the bottom with details; no app
+   shows a lasting error or a close under way): fixed at the window's foot, on
+   the canvas across the whole width, at most half the body. Each notice is a
+   glass group, the group radius, the floating edge and shadow; INSET apart,
+   CONTENT_EDGE from the sides (round 4's values). ---- */
+.foot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 25; background: var(--canvas); padding: 6px var(--edge-x) 10px;
+  display: flex; flex-direction: column; gap: var(--inset); overflow-y: auto; }
+.foot.over { z-index: 85; }
+.fnote { position: relative; flex: none; background: var(--glass); border-radius: var(--r-island); box-shadow: var(--float); overflow: hidden; font-size: 14px; line-height: 20px; }
+.fnote .fl { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 4px 4px 4px 16px; }
+.fnote .ft { flex: 1; min-width: 0; }
+.fnote .fa { color: var(--fg2); font-size: 13px; }
+.fnote.error .ib { color: var(--error); }
+.fnote.info .ib { color: var(--fg2); }
+.fnote.status .fl, .fnote.pending .fl { padding-right: 16px; }
+.fnote .btn { height: 36px; font-size: 13px; padding: 0 16px; flex: none; }
+.fnote .flink { font-size: 13px; font-weight: 700; color: var(--accent); padding: 8px; flex: none; }
+.fnote .ibtn.sm { width: 36px; height: 36px; }
+/* The detail starts on the note's text edge: 16 + the 18 icon + 12. */
+.fnote .fdetail { padding: 0 16px 12px 46px; font-size: 12px; line-height: 18px; color: var(--fg2); user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }
+/* Work under way: a line that keeps moving, under the status. It shows no share done. */
+.fprog { position: relative; height: 2px; background: var(--control); overflow: hidden; }
+.fprog i { position: absolute; top: 0; bottom: 0; left: var(--px, 0%); width: 30%; background: var(--accent); border-radius: 1px; }
