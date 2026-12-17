@@ -1,13 +1,13 @@
 use super::*;
 const STATUS: f32 = STATUS_STRIP / PREVIEW_SCALE;
-fn phone() -> Tune<'static> {
+fn phone() -> Tune {
     Tune {
         top: STATUS,
         bottom: GESTURE_INSET,
         ..Tune::default()
     }
 }
-fn desk() -> Tune<'static> {
+fn desk() -> Tune {
     Tune {
         desk: true,
         mouse: true,
@@ -157,14 +157,14 @@ fn yield_order() {
             w += order[i].width();
             for d in [-1., 0., 1.] {
                 assert_eq!(
-                    fit_columns(&order, w + d, &[]),
+                    *Widths::new(&order, &[]).at(w + d),
                     order[..i + usize::from(d >= 0.)]
                 );
             }
         }
-        assert_eq!(fit_columns(&order, 100., &[]), [Cpu]);
+        assert_eq!(*Widths::new(&order, &[]).at(100.), [Cpu]);
     }
-    assert!(!fit_columns(&APPS, 9999., &[Gpu]).contains(&Gpu));
+    assert!(!Widths::new(&APPS, &[Gpu]).at(9999.).contains(&Gpu));
 }
 #[test]
 fn keys() {
@@ -262,4 +262,17 @@ fn strip_cells_and_key_grid_boundaries() {
             assert_eq!(p.grid.unwrap().0 >= n, d >= 0.);
         }
     }
+}
+
+fn plan(w: f32, h: f32, t: Tune) -> Plan {
+    super::plan(w, h, t, &Columns::new(&[]))
+}
+#[test]
+fn capped_rows_reuse_columns_across_resizes() {
+    let cols = Columns::new(&[Gpu]);
+    let a = super::plan(1195., 540., phone(), &cols);
+    let b = super::plan(1200., 540., phone(), &cols);
+    assert_eq!(a.row_width(), 960.);
+    assert!(!a.apps.contains(&Gpu));
+    assert!(Rc::ptr_eq(&a.apps, &b.apps));
 }
