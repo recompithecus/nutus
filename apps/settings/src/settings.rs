@@ -8,6 +8,7 @@
 mod android;
 mod app_info;
 mod bound;
+mod built_plugins;
 mod call_volume;
 mod cellular;
 mod color;
