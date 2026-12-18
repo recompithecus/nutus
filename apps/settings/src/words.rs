@@ -1648,6 +1648,13 @@ pub static CHINESE: &[(&str, &str)] = &[
     ("Provider", "服务提供方"),
     ("No weather provider running", "未运行天气服务"),
     ("Waiting for data", "正在等待数据"),
+    ("Controller wakes the screen", "手柄唤醒屏幕"),
+    (
+        "Controller input keeps the screen on. Once it is off, only this turns it on.",
+        "手柄输入会让屏幕保持开启。屏幕关闭后，只有此项能将其打开。",
+    ),
+    ("Home button", "主页键"),
+    ("Any button", "任意按键"),
 ];
 
 #[cfg(test)]
