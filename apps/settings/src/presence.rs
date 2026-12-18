@@ -37,3 +37,34 @@ impl Presence {
         }
     }
 }
+
+/// A lookup among files, made at most once per [`HOLD`].
+pub struct Found<T> {
+    look: fn() -> T,
+    seen: Mutex<Option<(Instant, T)>>,
+}
+
+impl<T: Clone> Found<T> {
+    pub const fn new(look: fn() -> T) -> Self {
+        Self {
+            look,
+            seen: Mutex::new(None),
+        }
+    }
+
+    pub fn get(&self) -> T {
+        let mut seen = self
+            .seen
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let now = Instant::now();
+        match &*seen {
+            Some((at, found)) if now.duration_since(*at) < HOLD => found.clone(),
+            _ => {
+                let found = (self.look)();
+                *seen = Some((now, found.clone()));
+                found
+            }
+        }
+    }
+}
