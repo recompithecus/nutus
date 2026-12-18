@@ -39,6 +39,8 @@ mod shortcuts;
 mod system;
 mod wallpapers;
 mod welcome;
+#[cfg(test)]
+mod tests;
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -186,14 +188,20 @@ impl Screen {
         }
     }
 
-    /// The page with id `id`, or the screen named `charging`, which other
-    /// programs open as a page.
+    /// The page with id `id`, or the screens other programs open as pages:
+    /// `charging`, and `android-app:<package>` for one Android app, which
+    /// Denial's app menu opens as the app's App info.
     fn named(id: &str) -> Option<Self> {
         match id {
             "charging" => Some(Screen::Charging {
                 from_battery: false,
             }),
-            _ => catalog::page(id).map(Screen::Page),
+            _ => match id.strip_prefix("android-app:") {
+                Some(package) if !package.is_empty() => Some(Screen::AndroidApp {
+                    package: package.to_owned().into(),
+                }),
+                _ => catalog::page(id).map(Screen::Page),
+            },
         }
     }
 
