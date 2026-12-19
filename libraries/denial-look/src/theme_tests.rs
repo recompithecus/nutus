@@ -70,13 +70,15 @@ fn every_theme_has_its_own_id_and_reads() {
 }
 
 #[test]
-fn a_fill_is_ink_or_an_opaque_tier() {
+fn a_fill_is_ink_a_tier_or_the_accent() {
     let dark = palette::DARK;
-    assert_eq!(Fill::Ink(0.16).in_palette(&dark), (dark.foreground, 0.16));
+    assert_eq!(Fill::Ink(0.16).resolve(&dark, 1), (dark.foreground, 0.16));
     assert_eq!(
-        Fill::Tier(Tier::Control).in_palette(&dark),
+        Fill::Tier(Tier::Control).resolve(&dark, 1),
         (dark.control, 1.0)
     );
+    assert_eq!(Fill::Accent.resolve(&dark, 0xD0BCFF), (0xD0BCFF, 1.0));
+    assert_eq!(Fill::Clear.resolve(&dark, 1).1, 0.0);
 }
 
 #[test]

@@ -238,7 +238,7 @@ pub fn control_fill(look: &Look) -> Hsla {
 
 /// A state's fill from the theme, in the look's palette.
 pub fn fill(look: &Look, fill: Fill) -> Hsla {
-    let (rgb, alpha) = fill.in_palette(&look.palette);
+    let (rgb, alpha) = fill.resolve(&look.palette, look.accent);
     color(rgb, alpha)
 }
 

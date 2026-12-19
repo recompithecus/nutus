@@ -188,20 +188,29 @@ pub enum Tier {
 /// How a state fills what it marks.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Fill {
+    /// Nothing: what is under it shows.
+    Clear,
     /// The foreground at this alpha, over whatever is under it.
     Ink(f32),
+    /// The secondary text colour, opaque.
+    Secondary,
     /// A palette role, opaque.
     Tier(Tier),
+    /// The user's accent.
+    Accent,
 }
 
 impl Fill {
-    /// The colour and alpha of this fill in `palette`.
-    pub fn in_palette(self, palette: &Palette) -> (u32, f32) {
+    /// The colour and alpha of this fill in `palette`, with `accent`.
+    pub fn resolve(self, palette: &Palette, accent: u32) -> (u32, f32) {
         match self {
+            Fill::Clear => (palette.foreground, 0.0),
             Fill::Ink(alpha) => (palette.foreground, alpha),
+            Fill::Secondary => (palette.secondary, 1.0),
             Fill::Tier(Tier::Canvas) => (palette.canvas, 1.0),
             Fill::Tier(Tier::Raised) => (palette.raised, 1.0),
             Fill::Tier(Tier::Control) => (palette.control, 1.0),
+            Fill::Accent => (accent, 1.0),
         }
     }
 }
@@ -215,8 +224,13 @@ pub struct States {
     pub pressed: Fill,
     /// Something under the pointer.
     pub hover: Fill,
-    /// The shown page in a list, the picked option.
+    /// The shown page in a list.
     pub selected: Fill,
+    /// The picked option of a segmented choice, and what it sits in.
+    pub picked: Fill,
+    pub segment_track: Fill,
+    /// How much: a slider's fill up to its level.
+    pub quantity: Fill,
     /// A pressed option in a floating panel, where no tier is above.
     pub veil: Fill,
     /// The opacity of something that cannot be used.
@@ -334,6 +348,9 @@ pub const DENIAL: Theme = Theme {
         pressed: Fill::Ink(crate::PRESSED_FILL),
         hover: Fill::Ink(crate::HOVER_FILL),
         selected: Fill::Ink(crate::CONTROL_FILL),
+        picked: Fill::Accent,
+        segment_track: Fill::Ink(crate::CONTROL_FILL),
+        quantity: Fill::Accent,
         veil: Fill::Ink(crate::PRESSED_FILL),
         disabled: 0.5,
     },
