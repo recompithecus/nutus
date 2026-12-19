@@ -5,12 +5,14 @@
 //! group islands; a page holds its settings in section islands; Wi-Fi has
 //! its own screens, in `networks`.
 
+mod accent;
 mod android;
 mod bound;
 mod built_plugins;
 mod call_volume;
 mod cellular;
 mod color;
+mod controls;
 mod cursor;
 mod default_apps;
 mod developer;
@@ -23,8 +25,10 @@ mod fingers;
 mod home;
 mod idle_power;
 mod input;
+mod kit;
 mod layout;
 mod lights;
+mod menu;
 mod monitor;
 mod networks;
 mod output_modes;
@@ -33,32 +37,32 @@ mod panel;
 mod parts;
 mod permissions;
 mod phone;
+mod plan;
 mod plugin_options;
 mod plugins;
 mod position;
 mod power;
 mod profile;
+mod schedule;
 mod screen;
 mod shortcuts;
 mod state;
 mod system;
-mod wallpapers;
-mod welcome;
 #[cfg(test)]
 mod tests;
+mod wallpapers;
+mod welcome;
 
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use futures_lite::FutureExt;
 
-use denial_look::mobile::{
-    CONTENT_EDGE, GROUP_HEIGHT, ISLAND_GAP, ScrollAway, bottom_inset, content_bottom,
-};
+use denial_look::mobile::{GROUP_HEIGHT, ScrollAway, bottom_inset, content_bottom};
 use denial_look::{INSET, Look, SettingsWatch, Tween, motion};
 use denial_look_gpui::input::{Submitted, TextInput};
 use denial_look_gpui::{
-    Icon, backing, chip, color, control_radius, glass_group, icon, modal_layer, say, shadow, solid,
+    Icon, backing, chip, color, control_fill, icon, modal_layer, say, shadow, solid,
 };
 use gpui::{
     AnyElement, App, AsyncApp, Context, Div, ElementId, Entity, FocusHandle, Focusable, Font,
@@ -81,7 +85,7 @@ use crate::wifi;
 use layout::Appeared;
 use screen::{Arrival, Keyboard, Layer, Motion, Screen};
 use state::{
-    About, Adding, Bluetooth, Denial, Dialog, Fingers, Installed, Lock, Location, Mobile, OnPick,
+    About, Adding, Bluetooth, Denial, Dialog, Fingers, Installed, Location, Lock, Mobile, OnPick,
     Power, Storage, Wallpapers, Wifi,
 };
 
@@ -89,12 +93,6 @@ actions!(settings, [Back]);
 
 /// Items past this many arrive together: further ones are off screen.
 const STAGGERED: usize = 12;
-/// Logical pixels needed for the existing rows and controls in two panes.
-const SIDEBAR_WIDTH: f32 = 320.0;
-const DETAIL_MIN_WIDTH: f32 = 480.0;
-/// A page beside the list is no wider than this: a row's value stays near
-/// its name.
-const DETAIL_MAX_WIDTH: f32 = 960.0;
 
 pub struct Settings {
     look: Look,
@@ -108,6 +106,8 @@ pub struct Settings {
     permissions: permissions::Permissions,
     plugins: plugins::Plugins,
     plugin_options: plugin_options::PluginOptions,
+    /// The Dark mode plugin's schedule, read while Display shows.
+    schedule: schedule::Schedule,
     developer: developer::Developer,
     profile: profile::Profile,
     environment_scope: Option<String>,
@@ -222,6 +222,12 @@ pub struct Settings {
     scale: f32,
     /// The window is wide enough for the list beside a page.
     wide: bool,
+    /// How the window is laid out, from its size: `plan::plan`.
+    plan: plan::Plan,
+    /// The input the window is laid out for: a finger or a pointer.
+    device_input: denial_look::Input,
+    /// Where the last tap was, in the window: a menu opens there.
+    last_tap: gpui::Point<gpui::Pixels>,
     /// The window in device pixels, wide by high: the phone's screen.
     window_pixels: (u32, u32),
     _settings: Task<()>,
@@ -439,6 +445,7 @@ impl Settings {
             permissions: permissions::Permissions::default(),
             plugins: plugins::Plugins::default(),
             plugin_options: plugin_options::PluginOptions::default(),
+            schedule: schedule::Schedule::default(),
             developer,
             profile: profile::Profile::default(),
             environment_scope: None,
@@ -548,6 +555,9 @@ impl Settings {
             }),
             scale: 1.0,
             wide: false,
+            plan: plan::Plan::default(),
+            device_input: kit::device_input(),
+            last_tap: Default::default(),
             window_pixels: (0, 0),
             _bluetooth: cx.spawn_in(window, async move |this, cx| {
                 Self::follow_bluetooth(this, cx).await
@@ -782,6 +792,7 @@ impl Settings {
         self.follow_locating(cx);
         self.follow_plugins(cx);
         self.follow_plugin_options(cx);
+        self.follow_schedule(cx);
         self.follow_developer(cx);
         self.follow_profile(cx);
         self.follow_shortcuts(cx);
@@ -946,7 +957,9 @@ impl Settings {
             } => Screen::SavedNetworks,
             Screen::Network { .. } | Screen::SavedNetworks => wifi,
             Screen::Device { .. } => catalog::page("bluetooth").map_or(Screen::Home, Screen::Page),
-            Screen::Wallpapers => catalog::page("style").map_or(Screen::Home, Screen::Page),
+            Screen::Wallpapers | Screen::AccentCustom => {
+                catalog::page("style").map_or(Screen::Home, Screen::Page)
+            }
             Screen::MonitorWallpapers => {
                 catalog::page("monitor").map_or(Screen::Home, Screen::Page)
             }
@@ -954,9 +967,7 @@ impl Settings {
             Screen::Zones | Screen::Countries | Screen::WeatherCountries => {
                 catalog::page("time").map_or(Screen::Home, Screen::Page)
             }
-            Screen::PushApps => {
-                catalog::page("notifications").map_or(Screen::Home, Screen::Page)
-            }
+            Screen::PushApps => catalog::page("notifications").map_or(Screen::Home, Screen::Page),
             Screen::SuggestionLanguages | Screen::KeyboardLayouts => {
                 catalog::page("language").map_or(Screen::Home, Screen::Page)
             }

@@ -3,7 +3,7 @@
 use std::rc::Rc;
 use std::time::Duration;
 
-use denial_look_gpui::{island, say};
+use denial_look_gpui::say;
 use gpui::{Context, Div, Focusable, SharedString, Task, Window, prelude::*};
 use serde_json::{Value, json};
 
@@ -99,12 +99,12 @@ impl Settings {
         let add = self
             .row("shortcut-add", None, "Add shortcut", None, (true, true))
             .child(self.chevron());
-        let mut parts =
-            vec![
-                island(&self.look).child(self.live(add, live, cx, |this, window, cx| {
+        let mut parts = vec![
+            self.group()
+                .child(self.live(add, live, cx, |this, window, cx| {
                     this.edit_shortcut_chord(None, window, cx);
                 })),
-            ];
+        ];
         let mut bindings: Vec<_> = list(snapshot, "shortcuts")
             .iter()
             .filter_map(|binding| Some((binding["shortcut"].as_str()?, &binding["target"])))

@@ -69,6 +69,9 @@ pub const THEME: Theme = Theme {
         pressed: Fill::Tier(Tier::Control),
         hover: Fill::Ink(0.05),
         selected: Fill::Tier(Tier::Control),
+        picked: Fill::Tier(Tier::Control),
+        segment_track: Fill::Clear,
+        quantity: Fill::Secondary,
         veil: Fill::Ink(0.16),
         disabled: 0.5,
     },
@@ -118,6 +121,7 @@ pub const THEME: Theme = Theme {
         field: Metric::shell(60.0, 36.0),
         bar: Metric::shell(88.0, 48.0),
         dot: Metric::shell(22.0, 14.0),
+        option: Metric::shell(72.0, 38.0),
     },
     radii: Radii {
         // ShellRadii.chip: 21 at roundness 1.
@@ -135,6 +139,7 @@ pub const THEME: Theme = Theme {
             blur: Metric::shell(34.0, 26.0),
             alpha: 0.42,
         },
+        hairline: 1.0 / crate::APP_ZOOM,
         row_dividers: false,
     },
     timing: Timing {

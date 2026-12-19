@@ -1,6 +1,7 @@
-//! How the screens are laid out in the window: one at a time with its top
-//! group, or the list beside the page; the bottom zone, the Apply button
-//! and the render itself.
+//! How the screens are laid out in the window, as `plan` decides from its
+//! size: one at a time, a page under its bar with Back, or the list beside
+//! the page; the menu and dialogs over them, the Apply button and the
+//! render itself.
 
 use super::*;
 
@@ -16,26 +17,39 @@ impl Settings {
         self.arrival.running(now) || tweens.iter().flatten().any(|tween| tween.running(now))
     }
 
-    /// How far the screen is dimmed behind a dialog, 0 to 1.
+    /// How far the screen is dimmed behind a dialog or a menu, 0 to 1.
     pub(super) fn dim(&self, now: Instant) -> f32 {
         self.dialog.as_ref().map_or(0.0, |(_, shown)| {
-            shown.segment(0, motion::DIM).progress(now)
+            shown.segment(0, self.theme().timing.dim).progress(now)
         })
     }
 
-    /// Island `index` of a screen: where it is while the window launches,
-    /// and dimmed behind a dialog.
-    pub(super) fn item_motion(&self, layer: Layer, index: usize, now: Instant) -> Motion {
-        let motion = self.arrival.item(index, now);
-        let dim = if layer.live() {
-            denial_look::lerp(1.0, motion::DIM_ALPHA, self.dim(now))
+    /// Part `index` of a screen: where it is while the window launches.
+    pub(super) fn item_motion(&self, _layer: Layer, index: usize, now: Instant) -> Motion {
+        self.arrival.item(index, now)
+    }
+
+    /// What lies over the window while a dialog or a menu is up: black at
+    /// the theme's dim, except under a pointer's menu, which dims nothing.
+    /// It takes the touches around them, so a tap that closes them never
+    /// also moves the slider or presses the row under the finger.
+    pub(super) fn scrim(&self, now: Instant, cx: &mut Context<Self>) -> Option<Div> {
+        self.dialog.as_ref()?;
+        let menu = self.dialog_is_menu();
+        let alpha = if menu && !self.touch() {
+            0.0
         } else {
-            1.0
+            self.theme().timing.dim_alpha * self.dim(now)
         };
-        Motion {
-            opacity: motion.opacity * dim,
-            ..motion
-        }
+        Some(
+            modal_layer(alpha).child(
+                div()
+                    .id("dialog-dim")
+                    .absolute()
+                    .inset_0()
+                    .on_click(cx.listener(|this, _, window, cx| this.dismiss(window, cx))),
+            ),
+        )
     }
 
     /// Padding under a screen's last island: clear of the gesture zone, or
@@ -116,6 +130,7 @@ impl Settings {
             Screen::AndroidApp { package } => self.android_app_screen(package, layer, cx),
             Screen::PluginOptions { page } => self.plugin_options_screen(page, layer, cx),
             Screen::Charging { from_battery } => self.charging_screen(*from_battery, layer, cx),
+            Screen::AccentCustom => self.accent_custom_screen(layer, cx),
         }
     }
 
@@ -134,37 +149,43 @@ impl Settings {
         let parts = self.screen_parts(screen, layer, width, cx);
         let sliding = self.arrival.gone(now).is_some();
         let this = cx.entity().downgrade();
-        let content = div()
-            .cull_offscreen()
-            // A scroll shows the last frame moved, translating both the list
-            // and the top group without re-rendering. Skip during slide
-            // transitions and on the leaving layer, which are not scrolling and
-            // do not need the replay margin.
-            .when(layer.live() && !sliding, |div| {
-                div.replay_scroll(move |_, _, cx| {
-                    this.update(cx, |this, _| {
-                        this.follow_scroll();
-                        false
+        let content =
+            div()
+                .cull_offscreen()
+                // A scroll shows the last frame moved, translating both the list
+                // and the top group without re-rendering. Skip during slide
+                // transitions and on the leaving layer, which are not scrolling and
+                // do not need the replay margin.
+                .when(layer.live() && !sliding, |div| {
+                    div.replay_scroll(move |_, _, cx| {
+                        this.update(cx, |this, _| {
+                            this.follow_scroll();
+                            false
+                        })
+                        .unwrap_or(true)
                     })
-                    .unwrap_or(true)
                 })
-            })
-            .id(screen.key())
-            .size_full()
-            .overflow_y_scroll()
-            .track_scroll(&scroll)
-            .px(px(CONTENT_EDGE))
-            .pt(px(denial_look::mobile::content_top()))
-            .pb(px(self.list_bottom(now)))
-            .flex()
-            .flex_col()
-            .gap(px(ISLAND_GAP))
-            .children(
-                parts
-                    .into_iter()
-                    .enumerate()
-                    .map(|(ix, part)| parts::place(part, self.item_motion(layer, ix, now))),
-            );
+                .id(screen.key())
+                .size_full()
+                .overflow_y_scroll()
+                .track_scroll(&scroll)
+                .px(px(self.plan.edge))
+                .pt(px(self.content_top(screen)))
+                .pb(px(self.list_bottom(now)))
+                .child(
+                    // In a window wider than the page, the page sits in its
+                    // middle.
+                    div()
+                        .w_full()
+                        .max_w(px(self.plan.content))
+                        .mx_auto()
+                        .flex()
+                        .flex_col()
+                        .gap(px(self.gap()))
+                        .children(parts.into_iter().enumerate().map(|(ix, part)| {
+                            parts::place(part, self.item_motion(layer, ix, now))
+                        })),
+                );
         let (shift, opacity) = self.arrival.shift(layer, now);
         let mut layer_div = div()
             .id(match layer {
@@ -177,27 +198,11 @@ impl Settings {
             .left(px(shift * width))
             .w(px(width))
             .opacity(opacity)
-            // Above the top group the gutter stays on the backing, which
-            // Denial paints the status strip with.
-            .child(
-                div()
-                    .absolute()
-                    .top(px(INSET))
-                    .left_0()
-                    .right_0()
-                    .bottom_0()
-                    .child(content),
-            );
+            .bg(backing(&self.look))
+            .child(div().absolute().inset_0().child(content));
         if layer.live() {
             layer_div = layer_div
-                // Under a dialog the screen only dims; this takes the touches
-                // over it, so a tap that closes the dialog never also moves
-                // the slider or presses the row under the finger.
-                .when(self.dialog.is_some(), |layer_div| {
-                    layer_div.child(modal_layer(0.0).id("dialog-dim").on_click(
-                        cx.listener(|this, _, window, cx| this.dismiss(window, cx)),
-                    ))
-                })
+                .children(self.scrim(now, cx).filter(|_| !self.dialog_is_menu()))
                 .child(self.bottom_zone(bottom_inset(self.keyboard.height(now)), now, cx))
                 .on_click(cx.listener(|this, _, window, cx| this.dismiss(window, cx)));
         }
@@ -213,7 +218,7 @@ impl Settings {
                 .left_0()
                 .right_0()
                 .bottom(gpui::relative(1.))
-                .pb(px(INSET))
+                .pb(px(self.gap()))
                 .flex()
                 .justify_center()
                 .opacity(fade.progress(now))
@@ -226,12 +231,12 @@ impl Settings {
             .bottom_0()
             .children(notice);
         match &self.dialog {
+            // A menu opens at its row, over the whole window.
+            Some(_) if self.dialog_is_menu() => zone,
             // On the window's edge, the whole width.
-            Some((dialog, shown)) => {
-                zone.child(self.dialog_sheet(dialog, *shown, now, inset, cx))
-            }
+            Some((dialog, shown)) => zone.child(self.dialog_sheet(dialog, *shown, now, inset, cx)),
             None => zone
-                .px(px(INSET))
+                .px(px(self.plan.edge))
                 .pb(px(inset))
                 .children(self.apply_button(cx)),
         }
@@ -252,25 +257,23 @@ impl Settings {
         } else {
             return None;
         };
+        // Carrying changes out is an action, not a state that is on: the
+        // control tier and the ink, lifted as what floats is.
+        let height = self.m(self.theme().sizes.target);
         let button = div()
             .id("apply-changes")
             .flex_none()
-            .h(px(denial_look::mobile::TOUCH))
-            .pl(px(16.))
-            .pr(px(20.))
+            .h(px(height))
+            .px(px(self.row_pad()))
             .flex()
             .items_center()
-            .gap(px(8.))
-            .rounded(control_radius(&self.look))
-            .bg(solid(self.look.accent))
+            .gap(px(self.m(self.theme().space.gap_control)))
+            .rounded(px(height / 2.0))
+            .bg(control_fill(&self.look))
             .shadow(shadow(&self.look))
-            .text_color(solid(self.look.on_accent))
-            .font_weight(gpui::FontWeight::SEMIBOLD)
-            .child(icon(
-                Icon::Read,
-                px(parts::ICON),
-                solid(self.look.on_accent),
-            ))
+            .text_size(px(self.title_size()))
+            .font_weight(self.medium())
+            .child(icon(Icon::Read, px(self.icon_size()), self.ink()))
             .child(say("Apply"));
         let button = if live {
             self.tappable(button, cx, move |this, window, cx| {
@@ -282,67 +285,69 @@ impl Settings {
                 }
             })
         } else {
-            button.opacity(0.5)
+            button.opacity(self.theme().states.disabled)
         };
         Some(
             div()
                 .absolute()
-                .right(px(INSET + 10.))
+                .right(px(self.plan.edge))
                 .bottom(gpui::relative(1.))
-                .pb(px(10.))
+                .pb(px(self.gap()))
                 .child(self.appearing("apply-changes-shown", div().child(button))),
         )
     }
 
-    /// The top group: the shown screen's contents, and the leaving one's
-    /// during a push, each moving with its screen.
+    /// The bar over a screen: Back and its name, on the window's ground,
+    /// the leaving screen's moving with it during a push. Home has none:
+    /// its title and search scroll with its list.
     pub(super) fn top_group(&self, width: f32, now: Instant, cx: &mut Context<Self>) -> Div {
         let contents = |screen: &Screen, layer: Layer, cx: &mut Context<Self>| {
             let (shift, opacity) = self.arrival.shift(layer, now);
-            div()
-                .id(match layer {
-                    Layer::Shown => "shown-top",
-                    Layer::Leaving => "leaving-top",
-                })
-                .absolute()
-                .top_0()
-                .bottom_0()
-                .left(px(shift * width))
-                .w_full()
-                .opacity(opacity * self.arrival.group(now))
-                .child(self.top_contents(screen, layer, true, cx))
+            (*screen != Screen::Home).then(|| {
+                div()
+                    .id(match layer {
+                        Layer::Shown => "shown-top",
+                        Layer::Leaving => "leaving-top",
+                    })
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left(px(shift * width))
+                    .w(px(width))
+                    .opacity(opacity * self.arrival.group(now))
+                    .bg(backing(&self.look))
+                    .child(self.top_contents(screen, layer, true, cx))
+            })
         };
         let leaving = self
             .arrival
             .leaving
             .as_ref()
             .filter(|_| self.arrival.gone(now).is_some())
-            .map(|screen| contents(screen, Layer::Leaving, cx));
+            .and_then(|screen| contents(screen, Layer::Leaving, cx));
         let shown = contents(&self.screen, Layer::Shown, cx);
-        let replay_top =
-            self.screen == Screen::Home && !self.searching && self.arrival.gone(now).is_none();
         div()
             .absolute()
-            .top(px(if replay_top {
-                INSET
-            } else {
-                INSET - self.top_away.away()
-            }))
-            .left(px(INSET))
-            .right(px(INSET))
-            .h(px(GROUP_HEIGHT))
-            .when(replay_top, |div| div.replay_offset(&self.top_bar_offset))
-            .child(
-                glass_group(&self.look)
-                    .size_full()
-                    .relative()
-                    .overflow_hidden()
-                    .children(leaving)
-                    .child(shown),
-            )
+            .top_0()
+            .left_0()
+            .right_0()
+            .h(px(self.m(self.theme().sizes.bar)))
+            .overflow_hidden()
+            .children(leaving)
+            .children(shown)
     }
 
-    /// What the top group holds on `screen`.
+    /// From a screen's top to its first part: under its bar, or at Home,
+    /// the page's edge.
+    pub(super) fn content_top(&self, screen: &Screen) -> f32 {
+        if *screen == Screen::Home {
+            self.m(self.theme().space.page_top)
+        } else {
+            self.m(self.theme().sizes.bar) + self.m(self.theme().space.page_top)
+        }
+    }
+
+    /// What the bar holds on `screen`.
     pub(super) fn top_contents(
         &self,
         screen: &Screen,
@@ -376,6 +381,7 @@ impl Settings {
             Screen::SuggestionLanguages => "Suggestion languages".into(),
             Screen::KeyboardLayouts => "Keyboard layout".into(),
             Screen::Charging { .. } => "Battery and charging".into(),
+            Screen::AccentCustom => "Custom accent colour".into(),
             Screen::PluginOptions { page } => self.plugin_page_title(page),
             Screen::AndroidApp { package } => self
                 .android_app(package)
@@ -399,7 +405,14 @@ impl Settings {
         }
     }
 
-    pub(super) fn wide_scroll(id: &'static str, scroll: &ScrollHandle, bottom: f32) -> Stateful<Div> {
+    /// A pane's scrolling column: `side` from its sides, `top` from its
+    /// top, its parts a group's gap apart.
+    pub(super) fn wide_scroll(
+        &self,
+        id: &'static str,
+        scroll: &ScrollHandle,
+        (side, top, bottom): (f32, f32, f32),
+    ) -> Stateful<Div> {
         div()
             .cull_offscreen()
             .id(id)
@@ -409,16 +422,21 @@ impl Settings {
             .track_scroll(scroll)
             .flex()
             .flex_col()
-            .gap(px(INSET))
-            .px(px(INSET))
-            .pt(px(INSET))
+            .gap(px(self.gap()))
+            .px(px(side))
+            .pt(px(top))
             .pb(px(bottom))
     }
 
     /// `pane`, a column that scrolls, and at its right a thin bar that says
     /// how far, shown while the pointer is over the pane. No bar when all
     /// of the column fits.
-    pub(super) fn marked(&self, group: &'static str, scroll: &ScrollHandle, pane: Stateful<Div>) -> Div {
+    pub(super) fn marked(
+        &self,
+        group: &'static str,
+        scroll: &ScrollHandle,
+        pane: Stateful<Div>,
+    ) -> Div {
         const WIDTH: f32 = 3.0;
         const EDGE: f32 = 2.0;
         const SHORTEST: f32 = 32.0;
@@ -449,7 +467,7 @@ impl Settings {
             .children(mark)
     }
 
-    pub(super) fn wide_layout(&mut self, width: f32, now: Instant, cx: &mut Context<Self>) -> Div {
+    pub(super) fn wide_layout(&mut self, _width: f32, now: Instant, cx: &mut Context<Self>) -> Div {
         // The page that leaves shows a moment longer, fading; then the one
         // that arrives rises in.
         let (screen, layer, fade) = match (self.arrival.fading(now), &self.arrival.leaving) {
@@ -459,36 +477,40 @@ impl Settings {
         let home_scroll = self.scroll(&Screen::Home);
         let detail_scroll = self.scroll(&screen);
         let selected = self.selected_page();
-        let bottom = INSET + self.keyboard.height(now);
-        let dim = denial_look::lerp(1.0, motion::DIM_ALPHA, self.dim(now));
-        let page_width = (width - SIDEBAR_WIDTH).min(DETAIL_MAX_WIDTH);
+        let plan = self.plan;
+        let edge = plan.edge;
+        let bottom = self.gap() + self.keyboard.height(now);
+        let page_width = plan.content;
+        // Under a pointer the list's rows stand on the ground, half the
+        // edge in, so their highlights line up with the search field.
+        let list_side = if self.touch() { edge } else { edge / 2.0 };
 
         let sidebar = div()
-            .w(px(SIDEBAR_WIDTH))
+            .w(px(plan.list))
             .flex_none()
             .h_full()
             .flex()
             .flex_col()
             .overflow_hidden()
-            .opacity(dim)
             .child(
                 div()
                     .flex_none()
-                    .h(px(GROUP_HEIGHT))
-                    .px(px(INSET))
+                    .px(px(list_side))
+                    .pt(px(edge))
                     .child(self.home_top(Layer::Shown, cx)),
             )
             .child(
                 self.marked(
                     "list-pane",
                     &home_scroll,
-                    Self::wide_scroll("sidebar-pages", &home_scroll, bottom).children(
-                        self.home(selected, Layer::Shown, cx)
-                            .into_iter()
-                            .enumerate()
-                            // Only launch moves the list's islands.
-                            .map(|(ix, part)| parts::place(part, self.arrival.item(ix, now))),
-                    ),
+                    self.wide_scroll("sidebar-pages", &home_scroll, (list_side, 0.0, bottom))
+                        .children(
+                            self.home(selected, Layer::Shown, cx)
+                                .into_iter()
+                                .enumerate()
+                                // Only launch moves the list's islands.
+                                .map(|(ix, part)| parts::place(part, self.arrival.item(ix, now))),
+                        ),
                 ),
             );
 
@@ -500,11 +522,7 @@ impl Settings {
             .relative()
             .overflow_hidden();
         let detail = if screen == Screen::Home {
-            detail.child(
-                div()
-                    .p(px(INSET))
-                    .child(self.notice_row("Select a setting")),
-            )
+            detail.child(div().p(px(edge)).child(self.notice_row("Select a setting")))
         } else {
             // A page is named by its row of the list, so it starts at the
             // top. What a page opens has no row: it keeps its name, and
@@ -514,7 +532,8 @@ impl Settings {
             let header = opened.then(|| {
                 div()
                     .flex_none()
-                    .h(px(GROUP_HEIGHT))
+                    .h(px(self.m(self.theme().sizes.bar)))
+                    .mx(px(-edge))
                     .child(self.top_contents(&screen, layer, true, cx))
             });
             let arriving = layer.live();
@@ -529,45 +548,54 @@ impl Settings {
                 }
             };
             detail.child(
-                div()
-                    .size_full()
-                    .flex()
-                    .flex_col()
-                    .opacity(dim * fade)
-                    .child(
-                        self.marked(
-                            "page-pane",
+                div().size_full().flex().flex_col().opacity(fade).child(
+                    self.marked(
+                        "page-pane",
+                        &detail_scroll,
+                        self.wide_scroll(
+                            screen.key(),
                             &detail_scroll,
-                            Self::wide_scroll(screen.key(), &detail_scroll, bottom)
-                                .when(opened, |pane| pane.pt_0())
-                                .child(
-                                    div()
-                                        .w_full()
-                                        .max_w(px(page_width))
-                                        // In a pane wider than the page, the
-                                        // page sits in its middle.
-                                        .mx_auto()
-                                        .flex()
-                                        .flex_col()
-                                        .gap(px(INSET))
-                                        .children(
-                                            header.map(|header| parts::place(header, motion(0))),
-                                        )
-                                        .children(
-                                            parts.into_iter().enumerate().map(|(ix, part)| {
-                                                parts::place(part, motion(ix + 1))
-                                            }),
-                                        ),
+                            (edge, if opened { 0.0 } else { edge }, bottom),
+                        )
+                        .child(
+                            div()
+                                .w_full()
+                                .max_w(px(page_width))
+                                // In a pane wider than the page, the
+                                // page sits in its middle.
+                                .mx_auto()
+                                .flex()
+                                .flex_col()
+                                .gap(px(self.gap()))
+                                .children(header.map(|header| parts::place(header, motion(0))))
+                                .children(
+                                    parts
+                                        .into_iter()
+                                        .enumerate()
+                                        .map(|(ix, part)| parts::place(part, motion(ix + 1))),
                                 ),
                         ),
                     ),
+                ),
             )
         };
-        div().size_full().flex().child(sidebar).child(
-            detail
-                .child(self.bottom_zone(bottom, now, cx))
-                .on_click(cx.listener(|this, _, window, cx| this.dismiss(window, cx))),
-        )
+        let scrim = self.scrim(now, cx).filter(|_| !self.dialog_is_menu());
+        div()
+            .size_full()
+            .relative()
+            .flex()
+            .child(sidebar)
+            .child(detail.on_click(cx.listener(|this, _, window, cx| this.dismiss(window, cx))))
+            .children(scrim)
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .right_0()
+                    .left(px(plan.list))
+                    .child(self.bottom_zone(bottom, now, cx)),
+            )
     }
 }
 
@@ -625,7 +653,13 @@ impl Settings {
     ) -> gpui::Div {
         let viewport = window.viewport_size();
         let width = f32::from(viewport.width);
-        self.wide = width >= SIDEBAR_WIDTH + DETAIL_MIN_WIDTH;
+        self.plan = plan::plan(
+            width,
+            f32::from(viewport.height),
+            self.device_input,
+            &self.theme().space,
+        );
+        self.wide = self.plan.two_panes;
         let root = div()
             .size_full()
             .relative()
@@ -641,6 +675,7 @@ impl Settings {
         if self.wide {
             return root
                 .child(self.wide_layout(width, now, cx))
+                .children(self.menu_layer(now, cx))
                 .children(self.sensor_ring(viewport));
         }
         self.follow_scroll();
@@ -655,6 +690,7 @@ impl Settings {
         root.children(leaving)
             .child(shown)
             .child(self.top_group(width, now, cx))
+            .children(self.menu_layer(now, cx))
             .children(self.sensor_ring(viewport))
     }
 }

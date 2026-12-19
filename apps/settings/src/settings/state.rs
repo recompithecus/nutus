@@ -7,7 +7,9 @@ use std::rc::Rc;
 use gpui::{Context, SharedString, Task, Window};
 
 use super::{Settings, wallpapers};
-use crate::{about, apps, battery, bluetooth, denial, fingerprint, location, mobile, wallpaper, wifi};
+use crate::{
+    about, apps, battery, bluetooth, denial, fingerprint, location, mobile, wallpaper, wifi,
+};
 
 /// What runs when one of a dialog's options is picked.
 pub(super) type OnPick = Rc<dyn Fn(&mut Settings, usize, &mut Window, &mut Context<Settings>)>;
@@ -36,6 +38,13 @@ pub(super) enum Dialog {
     Pick {
         title: SharedString,
         options: Vec<SharedString>,
+        picked: usize,
+        pick: OnPick,
+    },
+    /// One of a few colours, each with its dot: the accent.
+    PickColour {
+        title: SharedString,
+        options: Vec<(SharedString, u32)>,
         picked: usize,
         pick: OnPick,
     },
