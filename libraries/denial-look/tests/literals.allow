@@ -73,6 +73,7 @@
 8 apps/settings/src/settings/fingers.rs
 5 apps/settings/src/settings/home.rs
 2 apps/settings/src/settings/input.rs
+7 apps/settings/src/settings/layout.rs
 4 apps/settings/src/settings/lights.rs
 1 apps/settings/src/settings/monitor.rs
 6 apps/settings/src/settings/networks.rs
@@ -86,6 +87,7 @@
 7 apps/settings/src/settings/plugins.rs
 3 apps/settings/src/settings/power.rs
 2 apps/settings/src/settings/profile.rs
+1 apps/settings/src/settings/screen.rs
 1 apps/settings/src/settings/shortcuts.rs
 4 apps/settings/src/settings/system.rs
 53 apps/settings/src/settings/wallpapers.rs
