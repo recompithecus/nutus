@@ -115,6 +115,11 @@ pub enum Sign {
     Paused,
     Awake,
 }
+/// Whether Denial's reason keeps the screen on, not only the system awake
+/// while the screen goes dark (`sound`, `recording`, `dbus`: its sleep holds).
+pub fn holds_screen(why: &str) -> bool {
+    !matches!(why, "sound" | "recording" | "dbus")
+}
 /// The state word, the row's second line and its glyph. The line never
 /// repeats its island's name: an Android row says nothing, a service says its
 /// unit, and the process count shows only above one.
@@ -139,8 +144,13 @@ pub fn fact(g: &Group, api: bool) -> (&'static str, String, Option<Sign>) {
             Some(Sign::Paused),
         );
     }
-    if api && f.keeps_awake.is_some() {
-        return ("Screen on", "Keeps the screen on".into(), Some(Sign::Awake));
+    if api && let Some(why) = &f.keeps_awake {
+        let (state, line) = if holds_screen(why) {
+            ("Screen on", "Keeps the screen on")
+        } else {
+            ("Awake", "Keeps the phone awake")
+        };
+        return (state, line.into(), Some(Sign::Awake));
     }
     let what = match g.kind {
         Kind::Game if f.korri => "Korri game",

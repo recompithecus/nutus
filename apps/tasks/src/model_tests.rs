@@ -28,13 +28,18 @@ fn fact_priority_and_api() {
     let mut s = sample();
     let g = &mut s.groups[0];
     g.facts.paused = true;
-    g.facts.keeps_awake = Some("media".into());
+    g.facts.keeps_awake = Some("sound".into());
     assert_eq!(fact(g, true).0, "CPU floor");
     g.facts.game_floor = None;
     assert_eq!(fact(g, true).1, "Paused, still using CPU");
     g.cpu = 0.01;
     assert_eq!(fact(g, true).1, "Paused in background");
     assert_eq!(fact(g, false).0, "");
+    // Sound keeps the system awake, not the screen on.
+    g.facts.paused = false;
+    assert_eq!(fact(g, true).1, "Keeps the phone awake");
+    g.facts.keeps_awake = Some("wayland".into());
+    assert_eq!(fact(g, true).0, "Screen on");
 }
 #[test]
 fn subtree_and_cycle() {
