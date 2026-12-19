@@ -7,10 +7,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use denial_look::words::{fill, tr};
-use denial_look_gpui::{Icon, island, say, solid};
+use denial_look_gpui::{Icon, say, solid};
 use gpui::{Context, Div, Focusable, SharedString, Task, Window, div, prelude::*, px};
 
-use super::parts::{Fill, ROW_PAD};
+use super::parts::Fill;
 use super::{Dialog, Layer, Settings};
 use crate::plugins::{self, Entry, Line, Listing, Plugin, Summary, Work};
 
@@ -345,7 +345,7 @@ impl Settings {
             self.look.palette.secondary
         };
         div()
-            .px(px(ROW_PAD))
+            .px(px(self.row_pad()))
             .pb(px(12.))
             .text_size(px(14.))
             .text_color(solid(ink))
@@ -366,7 +366,7 @@ impl Settings {
                 Some(problem) => (Icon::Alert, problem.clone().into()),
                 None => (Icon::Progress, tr("Reading your plugins…").into()),
             };
-            return vec![island(&self.look).child(self.row(
+            return vec![self.group().child(self.row(
                 "plugins-reading",
                 Some(glyph),
                 said,
@@ -387,7 +387,7 @@ impl Settings {
             } else {
                 Icon::Alert
             };
-            parts.push(island(&self.look).child(self.row(
+            parts.push(self.group().child(self.row(
                 "plugins-setup",
                 Some(glyph),
                 words(&summary.setup),
@@ -594,7 +594,8 @@ impl Settings {
                 (true, !state.history_shown),
             )
             .child(self.value(tr(if state.history_shown { "Hide" } else { "Show" })));
-        let history = island(&self.look)
+        let history = self
+            .group()
             .child(self.live(head, live, cx, |this, _, cx| this.show_plugin_history(cx)));
         if !state.history_shown {
             return history;
@@ -679,7 +680,7 @@ impl Settings {
         let state = &self.plugins;
         let can = summary.can;
         let (running, plugins) = desktop(&summary.desktop);
-        let mut status = island(&self.look).child(self.row(
+        let mut status = self.group().child(self.row(
             "plugins-desktop",
             Some(Icon::Computer),
             running,
@@ -750,7 +751,7 @@ impl Settings {
                                 cx.notify();
                             },
                         )])
-                        .px(px(ROW_PAD))
+                        .px(px(self.row_pad()))
                         .pb(px(12.)),
                     );
                 status = status.child(self.appearing("plugins-failure-details", details));
@@ -798,9 +799,9 @@ impl Settings {
         ));
         status.child(
             self.buttons(buttons)
-                .px(px(ROW_PAD))
+                .px(px(self.row_pad()))
                 .pt(px(4.))
-                .pb(px(ROW_PAD)),
+                .pb(px(self.row_pad())),
         )
     }
 
@@ -1007,15 +1008,6 @@ impl Settings {
             });
         })
         .detach();
-    }
-
-    /// Plugins' line on the home screen: what runs.
-    pub(super) fn plugins_summary(&self) -> Option<SharedString> {
-        if plugins::system().is_some() {
-            return Some(tr("Built into this system").into());
-        }
-        let summary = self.plugins.summary.as_ref()?;
-        Some(desktop(&summary.desktop).0)
     }
 }
 

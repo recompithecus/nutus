@@ -4,7 +4,7 @@
 //! says where the choice is made. The running plugins' own pages stay.
 
 use denial_look::words::{fill, tr};
-use denial_look_gpui::{Icon, island};
+use denial_look_gpui::Icon;
 use gpui::{Context, Div, SharedString, prelude::*};
 
 use super::plugins::title;
@@ -18,7 +18,7 @@ impl Settings {
         layer: Layer,
         cx: &mut Context<Self>,
     ) -> Vec<Div> {
-        let mut parts = vec![island(&self.look).child(self.row(
+        let mut parts = vec![self.group().child(self.row(
             "plugins-built-in",
             Some(Icon::Info),
             tr("Built into this system"),

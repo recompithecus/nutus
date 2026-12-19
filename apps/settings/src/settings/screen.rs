@@ -29,6 +29,8 @@ pub(super) enum Screen {
     },
     /// The wallpapers to pick from.
     Wallpapers,
+    /// The custom accent colour: its preview, Hue, Strength and hex.
+    AccentCustom,
     /// The wallpapers to pick from for the monitor beside the phone.
     MonitorWallpapers,
     /// The fingers that unlock the phone.
@@ -70,6 +72,7 @@ impl PartialEq for Screen {
             (Screen::Home, Screen::Home)
             | (Screen::SavedNetworks, Screen::SavedNetworks)
             | (Screen::Wallpapers, Screen::Wallpapers)
+            | (Screen::AccentCustom, Screen::AccentCustom)
             | (Screen::MonitorWallpapers, Screen::MonitorWallpapers)
             | (Screen::Fingers, Screen::Fingers)
             | (Screen::Zones, Screen::Zones)
@@ -100,6 +103,7 @@ impl Screen {
             Screen::Network { .. } => "network",
             Screen::Device { .. } => "device",
             Screen::Wallpapers => "wallpapers",
+            Screen::AccentCustom => "accent-custom",
             Screen::MonitorWallpapers => "monitor-wallpapers",
             Screen::Fingers => "fingers",
             Screen::Zones => "zones",
@@ -145,6 +149,7 @@ impl Screen {
             "charging" => Some(Screen::Charging {
                 from_battery: false,
             }),
+            "accent-custom" => Some(Screen::AccentCustom),
             _ => catalog::page(id).map(Screen::Page),
         }
     }

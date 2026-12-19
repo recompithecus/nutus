@@ -266,15 +266,22 @@ pub static FINGERPRINT_UNLOCK: Item = item(
 .icon(Icon::Fingerprint)
 .denial("lockScreen.fingerprintUnlock");
 
-/// The accent colours to pick besides the wallpaper's, as Denial keeps
-/// them: ARGB.
-pub const ACCENTS: [(&str, u32); 6] = [
-    ("Lavender", 0xFFD0BCFF),
+/// The accent colours to pick besides the wallpaper's and a custom one, as
+/// Denial keeps them: ARGB. First six at one quiet tone, hues round the
+/// wheel and no saturated blue; then the six Settings offered before.
+pub const ACCENTS: [(&str, u32); 12] = [
+    ("Lavender", 0xFFC7B7FA),
+    ("Mist", 0xFFA9BFD8),
+    ("Sage", 0xFFA9C8A2),
+    ("Sand", 0xFFD8C39C),
+    ("Clay", 0xFFE0AD9F),
+    ("Rose", 0xFFE2ADC6),
+    ("Lavender, bright", 0xFFD0BCFF),
     ("Blue", 0xFF8AB4F8),
     ("Teal", 0xFF5EC4C0),
     ("Green", 0xFF8FD9A8),
     ("Amber", 0xFFF2B35E),
-    ("Rose", 0xFFF28AA8),
+    ("Rose, bright", 0xFFF28AA8),
 ];
 
 /// How long the session stays open once the screen goes dark, in seconds;
@@ -772,21 +779,25 @@ pub static GROUPS: &[Group] = &[
                                 &[
                                     "From wallpaper",
                                     "Lavender",
+                                    "Mist",
+                                    "Sage",
+                                    "Sand",
+                                    "Clay",
+                                    "Rose",
+                                    "Lavender, bright",
                                     "Blue",
                                     "Teal",
                                     "Green",
                                     "Amber",
-                                    "Rose",
+                                    "Rose, bright",
+                                    "Custom",
                                 ],
                                 0,
                             ),
                         )
+                        .detail("Switches that are on, Shift, Undo and the focused window's border")
                         .icon(Icon::Palette)
                         .from(Source::Own),
-                        item("style.customAccent", "Custom accent colour", Kind::Opens)
-                            .detail("The focused-window border follows the accent.")
-                            .from(Source::Own),
-                        item("style.resetAccent", "Reset custom accent colour", Kind::Action("")).from(Source::Own),
                     ]),
                     section(
                         "Application appearance",
@@ -1708,7 +1719,8 @@ mod tests {
             _ => panic!("{key}"),
         };
         let accents: Vec<&str> = ACCENTS.iter().map(|(name, _)| *name).collect();
-        assert_eq!(options("style.accent")[1..], accents[..]);
+        assert_eq!(options("style.accent")[1..=ACCENTS.len()], accents[..]);
+        assert_eq!(options("style.accent").last(), Some(&"Custom"));
         let delays: Vec<&str> = LOCK_DELAYS.iter().map(|(name, _)| *name).collect();
         assert_eq!(options("security.after")[..delays.len()], delays[..]);
         assert_eq!(options("security.after")[delays.len()..], ["Never"]);
