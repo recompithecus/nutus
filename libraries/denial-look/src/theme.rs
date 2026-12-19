@@ -175,6 +175,8 @@ pub struct Sizes {
     pub bar: Metric,
     /// A colour's dot, as beside an accent's name.
     pub dot: Metric,
+    /// An option in a menu or a list of choices.
+    pub option: Metric,
 }
 
 /// A palette role drawn opaque.
@@ -399,6 +401,7 @@ pub const DENIAL: Theme = Theme {
         field: Metric::new(48.0, 40.0),
         bar: Metric::same(mobile::GROUP_HEIGHT),
         dot: Metric::same(16.0),
+        option: Metric::same(mobile::TOUCH),
     },
     radii: Radii {
         base: crate::BASE_RADIUS,
