@@ -6,10 +6,11 @@
 //! sentence comes with a code: Settings words the codes it knows, and
 //! shows the manager's English for the rest.
 
+use std::path::Path;
 use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use denial_plugins::{Context, Installation, Manager, Options};
+use denial_plugins::{Context, Installation, Manager, Options, installation};
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -21,6 +22,48 @@ const CONTRACT: u64 = 1;
 pub fn available() -> bool {
     static AVAILABLE: OnceLock<bool> = OnceLock::new();
     *AVAILABLE.get_or_init(|| Installation::command().is_some())
+}
+
+/// Plugins the system builds into the shell, as the packaging declares
+/// them under `system` in the installation metadata beside the
+/// `denial-plugins` command. A system that does this (a NixOS
+/// configuration, say) chooses the plugins itself: the manager cannot
+/// change them here, so Settings shows them and offers no switches.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct System {
+    /// Who chooses the plugins, in a word: "NixOS".
+    pub by: String,
+    pub plugins: Vec<Built>,
+}
+
+/// A plugin the system built in.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Built {
+    pub name: String,
+    pub description: Option<String>,
+}
+
+/// The plugins the system chooses, when it does. Looked up once, as
+/// `available`.
+pub fn system() -> Option<&'static System> {
+    static SYSTEM: OnceLock<Option<System>> = OnceLock::new();
+    SYSTEM
+        .get_or_init(|| {
+            let command = Installation::command()?;
+            system_in(&Installation::folder_of(&command)?)
+        })
+        .as_ref()
+}
+
+fn system_in(folder: &Path) -> Option<System> {
+    let text = std::fs::read_to_string(folder.join(installation::FILE)).ok()?;
+    let mut metadata: Value = serde_json::from_str(&text).ok()?;
+    match metadata.get_mut("system")?.take() {
+        Value::Null => None,
+        system => System::deserialize(system).ok(),
+    }
 }
 
 /// The manager of the Denial that runs, over the user's state.
@@ -387,6 +430,28 @@ mod tests {
         let old = json!({"summary": {"desktop": "The standard desktop is running."}});
         assert_eq!(summary(&old).unwrap_err(), OLD);
         assert_eq!(summary(&json!({})).unwrap_err(), OLD);
+    }
+
+    #[test]
+    fn a_system_that_chooses_the_plugins_says_so() {
+        let folder = std::env::temp_dir().join(format!("settings-system-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join(installation::FILE);
+        let plain = r#"{"schema":1,"buildKit":"kit","denialctl":"denialctl"}"#;
+        std::fs::write(&file, plain).unwrap();
+        assert_eq!(system_in(&folder), None);
+        std::fs::write(
+            &file,
+            r#"{"schema":1,"buildKit":"kit","denialctl":"denialctl","system":{
+                "by":"NixOS","plugins":[{"name":"denial_clock","description":"A clock."},{"name":"caffeine"}]}}"#,
+        )
+        .unwrap();
+        let system = system_in(&folder).unwrap();
+        assert_eq!(system.by, "NixOS");
+        assert_eq!(system.plugins[0].description.as_deref(), Some("A clock."));
+        assert_eq!(system.plugins[1].name, "caffeine");
+        assert_eq!(system_in(&folder.join("gone")), None);
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]
