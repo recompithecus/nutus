@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 use std::time::Duration;
 
-use denial_look_gpui::{Icon, island, say};
+use denial_look_gpui::{Icon, say};
 use futures_lite::{FutureExt, StreamExt};
 use gpui::{Context, Div, SharedString, Task, prelude::*};
 use zbus::zvariant::OwnedValue;
@@ -185,7 +185,7 @@ impl Settings {
         let mut parts = vec![self.chip_row("Keyboard shortcut access")];
         let description = "Allowed apps can receive keys Denial uses for its shortcuts, such as Super, while focused.";
         let label = self.permission_status().unwrap_or("Keyboard shortcuts");
-        parts.push(island(&self.look).child(self.row(
+        parts.push(self.group().child(self.row(
             "permissions-status",
             Some(Icon::Shield),
             label,
