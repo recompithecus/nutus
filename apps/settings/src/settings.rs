@@ -279,7 +279,12 @@ impl Settings {
         cx: &mut Context<Self>,
     ) -> Self {
         let look = Look::load();
-        let search = cx.new(|cx| TextInput::new("Search settings", &look, 1, cx));
+        let search = cx.new(|cx| {
+            let mut field = TextInput::new("Search settings", &look, 1, cx);
+            // Search text is a row title's size, as the theme gives it.
+            field.set_text_size(look.theme.type_scale.title.at(kit::device_input()), cx);
+            field
+        });
         let password = cx.new(|cx| {
             let mut input = TextInput::new("Password", &look, 1, cx);
             input.set_secret(true, cx);
@@ -618,6 +623,9 @@ impl Settings {
         ] {
             input.update(cx, |input, cx| input.restyle(&look, cx));
         }
+        let size = self.m(look.theme.type_scale.title);
+        self.search
+            .update(cx, |search, cx| search.set_text_size(size, cx));
         self.look = look;
         cx.notify();
     }
