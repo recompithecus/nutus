@@ -509,8 +509,9 @@ impl Tasks {
                 body = body.child(fact(
                     Icon::Display,
                     match reason.as_str() {
-                        "media" => "Keeps the screen on while media plays.".into(),
-                        "caffeine" => "Keeps the screen on: you asked Denial to.".into(),
+                        "motion" => "Keeps the screen on while it moves in full screen.".into(),
+                        "sound" => "Keeps the phone awake while it plays sound.".into(),
+                        "recording" => "Keeps the phone awake while it records.".into(),
                         _ => "Keeps the screen on.".to_owned(),
                     },
                 ));
