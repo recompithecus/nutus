@@ -36,9 +36,9 @@
 1 apps/sensors/src/draw.rs
 2 apps/sensors/src/main.rs
 25 apps/sensors/src/sensors.rs
-1 apps/sensors/src/steiner.rs
+2 apps/sensors/src/steiner.rs
 2 apps/settings/src/battery.rs
-3 apps/settings/src/bluetooth.rs
+4 apps/settings/src/bluetooth.rs
 1 apps/settings/src/cursor_theme.rs
 2 apps/settings/src/denial.rs
 1 apps/settings/src/droidloom.rs
@@ -46,7 +46,7 @@
 9 apps/settings/src/lights.rs
 2 apps/settings/src/location.rs
 3 apps/settings/src/main.rs
-2 apps/settings/src/mobile.rs
+3 apps/settings/src/mobile.rs
 1 apps/settings/src/plugins.rs
 1 apps/settings/src/presence.rs
 14 apps/settings/src/settings.rs

@@ -101,12 +101,18 @@ fn collect(dir: &Path, files: &mut Vec<PathBuf>) {
     }
 }
 
-/// The literals in one file, up to its first `#[cfg(test)]` at the start
-/// of a line, where its tests begin.
+/// The literals in one file, up to an inline test module: `#[cfg(test)]`
+/// at the start of a line over a `mod … {`. A test module in a file of its
+/// own (`mod tests;`) does not end the count.
 fn count_source(source: &str) -> usize {
-    source
-        .lines()
-        .take_while(|line| !line.starts_with("#[cfg(test)]"))
+    let lines: Vec<&str> = source.lines().collect();
+    let tests = lines.windows(2).position(|pair| {
+        pair[0].starts_with("#[cfg(test)]")
+            && pair[1].starts_with("mod ")
+            && pair[1].trim_end().ends_with('{')
+    });
+    lines[..tests.unwrap_or(lines.len())]
+        .iter()
         .map(|line| count_line(code(line)))
         .sum()
 }
@@ -198,6 +204,7 @@ fn the_counter_sees_what_it_should() {
     assert_eq!(count_line("pub(super) const ROW_PAD: f32 = 16.0;"), 1);
     assert_eq!(count_line("const STAGGERED: usize = 12;"), 0);
     assert_eq!(count_line("const SHARE: f32 = 34.0 / APP_ZOOM;"), 0);
-    assert_eq!(count_source("px(4.)\n#[cfg(test)]\nmod tests { px(9.) }"), 1);
+    assert_eq!(count_source("px(4.)\n#[cfg(test)]\nmod tests {\npx(9.)\n}"), 1);
+    assert_eq!(count_source("#[cfg(test)]\nmod tests;\npx(4.)"), 1);
     assert_eq!(count_line(code("px(look.gap()) // was px(12.)")), 0);
 }
