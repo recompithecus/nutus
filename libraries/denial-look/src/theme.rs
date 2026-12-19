@@ -239,6 +239,9 @@ pub struct Elevation {
     pub island_shadow: bool,
     /// What floats over content: a menu, a dialog.
     pub floating: Shadow,
+    /// Whether rows of one kind in one group have a hairline between them;
+    /// without it, space and the press fill show a row's extent.
+    pub row_dividers: bool,
 }
 
 /// The radius base and how corners nest.
@@ -395,6 +398,7 @@ pub const DENIAL: Theme = Theme {
             blur: Metric::same(floating::SHADOW_BLUR),
             alpha: palette::DARK.shadow_alpha,
         },
+        row_dividers: true,
     },
     timing: Timing {
         launch_delay: motion::LAUNCH_DELAY,
