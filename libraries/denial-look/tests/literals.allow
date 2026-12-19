@@ -58,6 +58,7 @@
 3 apps/settings/src/mobile.rs
 1 apps/settings/src/plugins.rs
 1 apps/settings/src/presence.rs
+6 apps/settings/src/settings.rs
 8 apps/settings/src/settings/android.rs
 2 apps/settings/src/settings/bound.rs
 1 apps/settings/src/settings/cellular.rs
