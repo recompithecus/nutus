@@ -423,7 +423,7 @@ pub const DENIAL: Theme = Theme {
 };
 
 /// Every theme an app knows, by id. The first is the default.
-pub const THEMES: &[&Theme] = &[&DENIAL];
+pub const THEMES: &[&Theme] = &[&DENIAL, &crate::design_language::THEME];
 
 /// The theme named `id`; `None` for an id no theme has.
 pub fn by_id(id: &str) -> Option<&'static Theme> {
