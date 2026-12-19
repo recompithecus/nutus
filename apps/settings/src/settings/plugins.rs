@@ -64,7 +64,7 @@ fn desktop(line: &Line) -> (SharedString, Option<SharedString>) {
 }
 
 /// `denial_top_bar` reads "Top Bar", as the manager titles it.
-fn title(name: &str) -> String {
+pub(super) fn title(name: &str) -> String {
     name.strip_prefix("denial_")
         .unwrap_or(name)
         .split('_')
@@ -243,7 +243,9 @@ impl Settings {
     /// Reads the manager while the Plugins page shows: often while it
     /// works, every few seconds otherwise.
     pub(super) fn follow_plugins(&mut self, cx: &mut Context<Self>) {
-        if !self.screen.is_page("plugins") {
+        // A system that builds the plugins in has nothing to ask the
+        // manager, nor anything for it to prepare.
+        if !self.screen.is_page("plugins") || plugins::system().is_some() {
             self.plugins.following = None;
             return;
         }
@@ -351,6 +353,9 @@ impl Settings {
     }
 
     pub(super) fn plugins_page(&self, layer: Layer, cx: &mut Context<Self>) -> Vec<Div> {
+        if let Some(system) = plugins::system() {
+            return self.built_plugins_page(system, layer, cx);
+        }
         let state = &self.plugins;
         let Some(summary) = &state.summary else {
             let (glyph, said): (Icon, SharedString) = match &state.problem {
@@ -1006,6 +1011,9 @@ impl Settings {
 
     /// Plugins' line on the home screen: what runs.
     pub(super) fn plugins_summary(&self) -> Option<SharedString> {
+        if plugins::system().is_some() {
+            return Some(tr("Built into this system").into());
+        }
         let summary = self.plugins.summary.as_ref()?;
         Some(desktop(&summary.desktop).0)
     }
