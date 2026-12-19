@@ -89,3 +89,12 @@ fn steps_are_shares_of_one_unit() {
     assert_eq!(steps.xl.at(Input::Touch), 44.0);
     assert_eq!(Metric::shell(9.0, 18.0), Metric::new(10.0, 20.0));
 }
+
+#[test]
+fn a_set_accent_follows_the_theme() {
+    let mut look = Look::from_settings(&json!({}));
+    look.set_accent(0x112233);
+    assert_eq!(look.chosen_accent, 0x112233);
+    assert_eq!(look.accent, 0x112233);
+    assert_eq!(look.on_accent, crate::on(0x112233));
+}

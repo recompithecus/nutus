@@ -19,6 +19,8 @@ pub struct Look {
     pub appearance: Appearance,
     pub palette: palette::Palette,
     pub accent: u32,
+    /// The colour the user chose, before the theme moved it to read.
+    pub chosen_accent: u32,
     /// Text and icons on an accent fill.
     pub on_accent: u32,
     /// The accent for text on opaque surfaces: readable against canvas.
@@ -105,6 +107,7 @@ impl Look {
             .as_str()
             .filter(|family| !family.is_empty())
             .map(str::to_owned);
+        let chosen_accent = accent;
         let accent = accent::derive(theme.accent, accent, scheme, &palette);
         let base = theme.radii.base;
         Self {
@@ -112,6 +115,7 @@ impl Look {
             appearance: scheme,
             palette,
             accent: accent.fill,
+            chosen_accent,
             on_accent: accent.on_fill,
             accent_text: accent.text,
             window_alpha: window_alpha.clamp(MIN_WINDOW_ALPHA, 1.0),
@@ -121,6 +125,16 @@ impl Look {
             duration_scale: number(&settings["animations"]["durationScale"], 1.0).clamp(0.0, 4.0),
             font,
         }
+    }
+
+    /// Takes `chosen` as the accent, with its companions as the theme
+    /// finds them: for a picker that shows a colour before it is kept.
+    pub fn set_accent(&mut self, chosen: u32) {
+        let accent = accent::derive(self.theme.accent, chosen, self.appearance, &self.palette);
+        self.chosen_accent = chosen;
+        self.accent = accent.fill;
+        self.on_accent = accent.on_fill;
+        self.accent_text = accent.text;
     }
 
     /// Radius of a floating group or island placed `INSET` from the window
