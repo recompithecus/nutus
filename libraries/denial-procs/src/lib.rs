@@ -112,6 +112,9 @@ pub enum Kind {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Facts {
     pub paused: bool,
+    /// Why Denial keeps the screen on for it (`wayland`, `motion`) or,
+    /// failing that, the system awake (`sound`, `recording`): the `why` of
+    /// Denial's windows.get.
     pub keeps_awake: Option<String>,
     pub game_floor: Option<Floor>,
     pub korri: bool,

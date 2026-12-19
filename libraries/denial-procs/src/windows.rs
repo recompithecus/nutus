@@ -16,6 +16,8 @@ pub(crate) struct Windows {
     pub windows: Vec<Window>,
     #[serde(default)]
     pub idle_inhibitors: Vec<Inhibitor>,
+    #[serde(default)]
+    pub sleep_holds: Vec<SleepHold>,
     pub game: Option<Game>,
 }
 #[derive(Deserialize)]
@@ -40,6 +42,19 @@ impl Window {
 pub(crate) struct Inhibitor {
     pub pid: Option<Pid>,
     pub window: Option<Value>,
+    pub why: String,
+    /// A Wayland inhibitor holds only while its window is shown.
+    #[serde(default = "holds")]
+    pub active: bool,
+}
+fn holds() -> bool {
+    true
+}
+/// What keeps the system awake while the screen still goes dark: `sound`
+/// or `recording` for a stream, `dbus` for the inhibit portal.
+#[derive(Deserialize)]
+pub(crate) struct SleepHold {
+    pub pid: Option<Pid>,
     pub why: String,
 }
 #[derive(Deserialize)]
