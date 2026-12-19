@@ -1,0 +1,427 @@
+//! A theme: every value an app's look is built from, in one place. The
+//! colours of each appearance, the type scale, the spacing roles, the sizes
+//! of controls, the radius base, how states are drawn, elevation, timing,
+//! the accent's rule and the fonts. [`DENIAL`] is Denial's own look and the
+//! default; the user picks another by its id in `appearance.theme`.
+//!
+//! Lengths are in an app's own units ([`crate::APP_ZOOM`]). A length that a
+//! finger needs larger than a pointer is a [`Metric`]; an app says which
+//! input it is laid out for with [`Input`].
+
+use crate::palette::{self, Palette};
+use crate::spring::SpringParams;
+use crate::{APP_ZOOM, floating, mobile, motion};
+
+/// What a window is laid out for: a finger or a pointer.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Input {
+    #[default]
+    Touch,
+    Pointer,
+}
+
+/// A length for each input.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Metric {
+    pub touch: f32,
+    pub pointer: f32,
+}
+
+impl Metric {
+    pub const fn new(touch: f32, pointer: f32) -> Self {
+        Self { touch, pointer }
+    }
+
+    /// The same length for both inputs.
+    pub const fn same(length: f32) -> Self {
+        Self::new(length, length)
+    }
+
+    /// A length given in the shell's logical pixels, as Denial's design
+    /// documents give them, in an app's own units.
+    pub const fn shell(touch: f32, pointer: f32) -> Self {
+        Self::new(touch / APP_ZOOM, pointer / APP_ZOOM)
+    }
+
+    pub const fn at(self, input: Input) -> f32 {
+        match input {
+            Input::Touch => self.touch,
+            Input::Pointer => self.pointer,
+        }
+    }
+
+    /// This length times `factor`, for both inputs.
+    pub const fn times(self, factor: f32) -> Self {
+        Self::new(self.touch * factor, self.pointer * factor)
+    }
+}
+
+/// The text sizes, largest first.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TypeScale {
+    /// One per screen at most: a tall home title.
+    pub display: Metric,
+    /// A screen's name in its bar.
+    pub heading: Metric,
+    /// Row titles, menu options, search text.
+    pub title: Metric,
+    /// Details, values, section names.
+    pub body: Metric,
+    /// The smallest text: chips, hints.
+    pub caption: Metric,
+}
+
+/// Font weights, as CSS numbers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Weights {
+    /// Details, values and body text.
+    pub regular: f32,
+    /// Names you act on: row titles, options, screen names.
+    pub medium: f32,
+    /// What must stand out: a screen's title, an action.
+    pub strong: f32,
+}
+
+/// The spacing roles. Each is a step of one unit in a theme that has a
+/// scale ([`Steps`]); Denial's own look gives each its value.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Space {
+    /// Between floating groups and islands, and from them to the window's
+    /// edge.
+    pub gutter: f32,
+    /// From a page's content to the window's sides.
+    pub edge: Metric,
+    /// `edge` in a window narrower than `narrow`: space yields first.
+    pub edge_tight: Metric,
+    pub narrow: Metric,
+    /// Between two groups of rows.
+    pub group_gap: Metric,
+    /// From a row's content to its group's sides.
+    pub inset: Metric,
+    /// From a row's content to its top and bottom.
+    pub inset_y: Metric,
+    /// Above a section's name, from the group before it.
+    pub label_above: Metric,
+    /// Between a section's name and its group.
+    pub label_below: Metric,
+    /// Under a screen's bar, or under the search field.
+    pub page_top: Metric,
+    /// Between a glyph or a value and the words beside it.
+    pub gap_glyph: Metric,
+    /// Between a title and the line under it.
+    pub gap_line: Metric,
+    /// Between a row's words and the control under them.
+    pub gap_control: Metric,
+    /// Top and bottom of a floating panel.
+    pub panel_pad: Metric,
+    /// How far a highlight (pressed, selected, hovered) is drawn in from
+    /// its row on every side; 0 fills the row.
+    pub highlight: Metric,
+    /// The least height of a row: 0 lets the content decide alone.
+    pub row_floor: Metric,
+}
+
+/// Seven steps of one spacing unit, for a theme to build its roles from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Steps {
+    pub xxs: Metric,
+    pub xs: Metric,
+    pub s: Metric,
+    pub sm: Metric,
+    pub m: Metric,
+    pub l: Metric,
+    pub xl: Metric,
+}
+
+impl Steps {
+    /// The steps of `unit`: u/8, u/4, u/2, 3u/4, u, 3u/2, 2u.
+    pub const fn of(unit: Metric) -> Self {
+        Self {
+            xxs: unit.times(0.125),
+            xs: unit.times(0.25),
+            s: unit.times(0.5),
+            sm: unit.times(0.75),
+            m: unit,
+            l: unit.times(1.5),
+            xl: unit.times(2.0),
+        }
+    }
+}
+
+/// Sizes of the controls the apps share.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sizes {
+    /// The smallest thing a finger or a pointer can hit.
+    pub target: Metric,
+    /// A glyph beside a row's words.
+    pub glyph: Metric,
+    /// The square a row's glyph sits on; 0 draws the glyph bare.
+    pub plate: Metric,
+    /// A chevron at the end of a row that opens another screen.
+    pub chevron: Metric,
+    /// A switch: its track and its knob.
+    pub switch_width: Metric,
+    pub switch_height: Metric,
+    pub knob: Metric,
+    /// A slider: its rail, its thumb and how tall a band takes the touch.
+    pub rail: Metric,
+    pub thumb: Metric,
+    pub slider_hit: Metric,
+    /// A segmented choice's options.
+    pub segment: Metric,
+    /// A search or text field.
+    pub field: Metric,
+    /// A screen's bar: back and its name.
+    pub bar: Metric,
+    /// A colour's dot, as beside an accent's name.
+    pub dot: Metric,
+}
+
+/// A palette role drawn opaque.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tier {
+    Canvas,
+    Raised,
+    Control,
+}
+
+/// How a state fills what it marks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Fill {
+    /// The foreground at this alpha, over whatever is under it.
+    Ink(f32),
+    /// A palette role, opaque.
+    Tier(Tier),
+}
+
+impl Fill {
+    /// The colour and alpha of this fill in `palette`.
+    pub fn in_palette(self, palette: &Palette) -> (u32, f32) {
+        match self {
+            Fill::Ink(alpha) => (palette.foreground, alpha),
+            Fill::Tier(Tier::Canvas) => (palette.canvas, 1.0),
+            Fill::Tier(Tier::Raised) => (palette.raised, 1.0),
+            Fill::Tier(Tier::Control) => (palette.control, 1.0),
+        }
+    }
+}
+
+/// How each state is drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct States {
+    /// A control at rest inside a group: a field, a switch's track.
+    pub control: Fill,
+    /// Something under the finger.
+    pub pressed: Fill,
+    /// Something under the pointer.
+    pub hover: Fill,
+    /// The shown page in a list, the picked option.
+    pub selected: Fill,
+    /// A pressed option in a floating panel, where no tier is above.
+    pub veil: Fill,
+    /// The opacity of something that cannot be used.
+    pub disabled: f32,
+}
+
+/// A shadow: black at `alpha`, `offset` down, blurred by `blur`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shadow {
+    pub offset: Metric,
+    pub blur: Metric,
+    pub alpha: f32,
+}
+
+/// What lifts things off what is under them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Elevation {
+    /// Whether an island on its own takes the palette's shadow and edge;
+    /// without them groups are told apart by their fill alone.
+    pub island_shadow: bool,
+    /// What floats over content: a menu, a dialog.
+    pub floating: Shadow,
+}
+
+/// The radius base and how corners nest.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Radii {
+    /// The radius at roundness 1, for windows and the interface alike.
+    pub base: f32,
+    /// A group sits this far in from what holds it, which its corner
+    /// follows; at least `group_share` of the interface radius.
+    pub group_inset: f32,
+    pub group_share: f32,
+    /// What is nested in a container keeps this share of its corner.
+    pub nested_share: f32,
+    pub min: f32,
+    /// A group laid out for the pointer takes this share of a touch one's.
+    pub pointer_share: f32,
+}
+
+/// How long things take, in milliseconds on Denial's duration scale, and
+/// the distances that go with them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Timing {
+    /// A window's launch: its parts rise and fade in one after another.
+    pub launch_delay: u64,
+    pub launch_step: u64,
+    pub launch: u64,
+    pub launch_rise: f32,
+    /// Between screens: what leaves fades out, then what arrives rises in.
+    pub out: u64,
+    pub arrive: u64,
+    pub arrive_step: u64,
+    pub arrive_rise: f32,
+    /// A screen pushed over another slides in.
+    pub slide: u64,
+    /// What dims under a dialog or a menu, and how far.
+    pub dim: u64,
+    pub dim_alpha: f32,
+    /// Something small that fades in, as what a row opens.
+    pub fade: u64,
+    /// A press stays shown at least this long.
+    pub press_hold: u64,
+    /// Pointer transients and scrims.
+    pub quick: u64,
+    /// What closes or returns.
+    pub settle: u64,
+    /// The spring a control moves on: a switch's knob, a choice's slab.
+    pub control: SpringParams,
+}
+
+/// How the accent's companions are found.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum AccentRule {
+    /// Text on the accent is the foreground that reads best on it; accent
+    /// text moves toward the foreground until it reads on the canvas.
+    Readable,
+    /// The accent keeps `ratio` against the control tier, the lightest
+    /// surface it sits on, moved in tone until it does; text on it is a
+    /// deep tone of its own hue (white in the light appearance), also at
+    /// `ratio`; accent text is the accent.
+    Floor { ratio: f32 },
+}
+
+/// Every value an app's look is built from.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Theme {
+    /// Its name in `appearance.theme`.
+    pub id: &'static str,
+    pub dark: Palette,
+    pub light: Palette,
+    pub states: States,
+    pub type_scale: TypeScale,
+    pub weights: Weights,
+    pub space: Space,
+    pub sizes: Sizes,
+    pub radii: Radii,
+    pub elevation: Elevation,
+    pub timing: Timing,
+    pub accent: AccentRule,
+    /// Font families in the order they are tried after the user's own.
+    pub fonts: &'static [&'static str],
+}
+
+/// Denial's own look: the values its apps have always had.
+pub const DENIAL: Theme = Theme {
+    id: "denial",
+    dark: palette::DARK,
+    light: palette::LIGHT,
+    states: States {
+        control: Fill::Ink(crate::CONTROL_FILL),
+        pressed: Fill::Ink(crate::PRESSED_FILL),
+        hover: Fill::Ink(crate::HOVER_FILL),
+        selected: Fill::Ink(crate::CONTROL_FILL),
+        veil: Fill::Ink(crate::PRESSED_FILL),
+        disabled: 0.5,
+    },
+    type_scale: TypeScale {
+        display: Metric::same(28.0),
+        heading: Metric::same(20.0),
+        title: Metric::same(16.0),
+        body: Metric::same(14.0),
+        caption: Metric::same(12.0),
+    },
+    weights: Weights {
+        regular: 400.0,
+        medium: 400.0,
+        strong: 600.0,
+    },
+    space: Space {
+        gutter: crate::INSET,
+        edge: Metric::same(mobile::CONTENT_EDGE),
+        edge_tight: Metric::same(mobile::CONTENT_EDGE),
+        narrow: Metric::same(0.0),
+        group_gap: Metric::same(mobile::ISLAND_GAP),
+        inset: Metric::new(16.0, 12.0),
+        inset_y: Metric::same(12.0),
+        label_above: Metric::same(10.0),
+        label_below: Metric::same(6.0),
+        page_top: Metric::same(10.0),
+        gap_glyph: Metric::same(14.0),
+        gap_line: Metric::same(2.0),
+        gap_control: Metric::same(4.0),
+        panel_pad: Metric::same(6.0),
+        highlight: Metric::same(0.0),
+        row_floor: Metric::same(0.0),
+    },
+    sizes: Sizes {
+        target: Metric::same(mobile::TOUCH),
+        glyph: Metric::same(22.0),
+        plate: Metric::new(40.0, 33.0),
+        chevron: Metric::same(20.0),
+        switch_width: Metric::same(45.0),
+        switch_height: Metric::same(26.0),
+        knob: Metric::same(20.0),
+        rail: Metric::same(26.0),
+        thumb: Metric::same(3.0),
+        slider_hit: Metric::same(48.0),
+        segment: Metric::same(36.0),
+        field: Metric::new(48.0, 40.0),
+        bar: Metric::same(mobile::GROUP_HEIGHT),
+        dot: Metric::same(16.0),
+    },
+    radii: Radii {
+        base: crate::BASE_RADIUS,
+        group_inset: crate::INSET,
+        group_share: crate::GROUP_SHARE,
+        nested_share: crate::NESTED_SHARE,
+        min: crate::MIN_RADIUS,
+        pointer_share: 1.0,
+    },
+    elevation: Elevation {
+        island_shadow: true,
+        floating: Shadow {
+            offset: Metric::same(floating::SHADOW_OFFSET_Y),
+            blur: Metric::same(floating::SHADOW_BLUR),
+            alpha: palette::DARK.shadow_alpha,
+        },
+    },
+    timing: Timing {
+        launch_delay: motion::LAUNCH_DELAY,
+        launch_step: motion::LAUNCH_STEP,
+        launch: motion::LAUNCH,
+        launch_rise: motion::LAUNCH_RISE,
+        out: motion::OUT,
+        arrive: motion::IN,
+        arrive_step: motion::IN_STEP,
+        arrive_rise: motion::IN_RISE,
+        slide: motion::SLIDE,
+        dim: motion::DIM,
+        dim_alpha: motion::DIM_ALPHA,
+        fade: motion::CHIP_FADE,
+        press_hold: 0,
+        quick: 160,
+        settle: 200,
+        control: SpringParams::new(900.0, 60.0),
+    },
+    accent: AccentRule::Readable,
+    fonts: &crate::look::FALLBACK_FONTS,
+};
+
+/// Every theme an app knows, by id. The first is the default.
+pub const THEMES: &[&Theme] = &[&DENIAL];
+
+/// The theme named `id`; `None` for an id no theme has.
+pub fn by_id(id: &str) -> Option<&'static Theme> {
+    THEMES.iter().copied().find(|theme| theme.id == id)
+}
