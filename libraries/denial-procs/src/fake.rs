@@ -170,7 +170,7 @@ impl Source for FakeSource {
                 battery_est: Some(cpu * 2.),
                 facts: Facts {
                     paused: name == "Telegram",
-                    keeps_awake: (name == "Teams").then(|| "media".into()),
+                    keeps_awake: (name == "Teams").then(|| "sound".into()),
                     game_floor: (kind == Game).then_some(Floor {
                         tid: 903941,
                         util_min: 615,

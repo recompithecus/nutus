@@ -59,7 +59,7 @@ fn phone_tree() {
         "[Desktop Entry]\nName=Chromium\nExec=/bin/chromium %U",
         &[],
     );
-    let windows=serde_json::from_str(r#"{"windows":[{"pid":21172,"id":"1","app_id":"chromium","paused":true},{"pid":902991,"id":"8"}],"idle_inhibitors":[{"pid":826472,"why":"media"}],"game":{"window":"8","floors":[{"tid":902991,"util_min":615}]}}"#).unwrap();
+    let windows=serde_json::from_str(r#"{"windows":[{"pid":21172,"id":"1","app_id":"chromium","paused":true},{"pid":902991,"id":"8"}],"idle_inhibitors":[{"pid":21172,"window":"1","why":"wayland","active":false}],"sleep_holds":[{"why":"sound","app":"com.microsoft.teams","pid":826472}],"game":{"window":"8","floors":[{"tid":902991,"util_min":615}]}}"#).unwrap();
     let ps = [
         (903941, 903816, "Hades.exe"),
         (902991, 1, "sway"),
@@ -108,7 +108,9 @@ fn phone_tree() {
         }
     );
     assert_eq!(find("Hades").pids, [903941, 902991]);
-    assert_eq!(find("Teams").facts.keeps_awake.as_deref(), Some("media"));
+    assert_eq!(find("Teams").facts.keeps_awake.as_deref(), Some("sound"));
+    // A hidden window's inhibitor holds nothing.
+    assert_eq!(find("Chromium").facts.keeps_awake, None);
     assert!(find("Chromium").facts.paused);
     assert_eq!(find("Chromium").pids.len(), 3);
     assert_eq!(find("Denial").kind, Kind::System);

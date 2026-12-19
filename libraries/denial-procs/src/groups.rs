@@ -242,12 +242,20 @@ impl<'a> Index<'a> {
         super::Facts {
             korri: kind == Kind::Game,
             paused: window.is_some_and(|w| w.paused),
+            // What keeps the screen on comes before what only keeps the
+            // system awake; an inhibitor on a hidden window holds nothing.
             keeps_awake: self
                 .windows
                 .idle_inhibitors
                 .iter()
+                .filter(|i| i.active)
                 .find(|i| belongs(i.pid, &i.window))
-                .map(|i| i.why.clone()),
+                .map(|i| i.why.clone())
+                .or_else(|| {
+                    let holds = &self.windows.sleep_holds;
+                    let hold = holds.iter().find(|h| belongs(h.pid, &None))?;
+                    Some(hold.why.clone())
+                }),
             game_floor: self
                 .windows
                 .game
