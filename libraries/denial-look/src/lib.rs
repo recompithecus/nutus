@@ -8,7 +8,12 @@
 //! the wallpaper from Denial's ~/.local/state/denial/accent-color-v1, and
 //! `SettingsWatch` follows both.
 //! The language the apps' words are in comes from there too (`words`).
+//!
+//! Every value comes from a [`Theme`]: Denial's own look ([`theme::DENIAL`])
+//! unless `appearance.theme` names another. The constants below are Denial's
+//! own values, kept for apps that do not read the theme yet.
 
+mod accent;
 mod color;
 mod easing;
 mod files;
@@ -18,15 +23,18 @@ pub mod mobile;
 pub mod motion;
 pub mod palette;
 pub mod spring;
+pub mod theme;
 mod watch;
 pub mod words;
 
+pub use accent::{Accent, from_hsl, to_hsl};
 pub use color::{contrast, lerp, lerp_rgb, on};
 pub use easing::{
     Tween, cubic_bezier, decelerate, ease_in, ease_in_cubic, ease_out_back, ease_out_cubic, stagger,
 };
 pub use look::Look;
 pub use spring::{Spring, SpringParams, springs};
+pub use theme::{Input, Metric, Theme};
 pub use watch::SettingsWatch;
 
 use files::apps_scale;
@@ -115,3 +123,5 @@ pub fn nested_radius(container: f32, inset: f32) -> f32 {
 mod easing_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod theme_tests;

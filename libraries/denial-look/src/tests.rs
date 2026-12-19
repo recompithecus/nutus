@@ -1,9 +1,8 @@
+use super::*;
+use crate::files::wallpaper_accent;
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
-
-use super::*;
-use crate::files::wallpaper_accent;
 
 /// A layer surface comes out as large as a window of the same app at
 /// any App size: Denial scales the window, the app scales the layer.

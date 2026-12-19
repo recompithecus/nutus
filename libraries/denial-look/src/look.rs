@@ -4,15 +4,18 @@ use std::time::Instant;
 
 use serde_json::Value;
 
-use crate::color::readable_toward;
+use crate::accent;
 use crate::files::{settings, wallpaper_accent, wallpaper_accent_path};
+use crate::theme::{self, Input, Theme};
 use crate::{
-    Appearance, BASE_RADIUS, DEFAULT_ACCENT, GLASS_OPACITY, GROUP_SHARE, INSET,
-    INTERFACE_ROUNDNESS, MIN_RADIUS, MIN_WINDOW_ALPHA, Spring, SpringParams, Tween,
-    WINDOW_ROUNDNESS, nested_radius, on, palette, words,
+    Appearance, DEFAULT_ACCENT, GLASS_OPACITY, INTERFACE_ROUNDNESS, MIN_WINDOW_ALPHA, Spring,
+    SpringParams, Tween, WINDOW_ROUNDNESS, palette, words,
 };
 
 pub struct Look {
+    /// Every value the look is built from; `palette` is its colours in the
+    /// appearance the user chose.
+    pub theme: &'static Theme,
     pub appearance: Appearance,
     pub palette: palette::Palette,
     pub accent: u32,
@@ -61,10 +64,11 @@ impl Look {
                 .filter(|n| n.is_finite())
                 .unwrap_or(default)
         };
+        let theme = chosen_theme(appearance["theme"].as_str());
         // noPreference keeps Denial's dark fallback, as the shell does.
         let (scheme, palette) = match appearance["colorSchemePreference"].as_str() {
-            Some("preferLight") => (Appearance::Light, palette::LIGHT),
-            _ => (Appearance::Dark, palette::DARK),
+            Some("preferLight") => (Appearance::Light, theme.light),
+            _ => (Appearance::Dark, theme.dark),
         };
         let accent = match (
             appearance["accentSource"].as_str(),
@@ -101,32 +105,57 @@ impl Look {
             .as_str()
             .filter(|family| !family.is_empty())
             .map(str::to_owned);
+        let accent = accent::derive(theme.accent, accent, scheme, &palette);
+        let base = theme.radii.base;
         Self {
+            theme,
             appearance: scheme,
             palette,
-            accent,
-            on_accent: on(accent),
-            accent_text: readable_toward(accent, palette.foreground, palette.canvas),
+            accent: accent.fill,
+            on_accent: accent.on_fill,
+            accent_text: accent.text,
             window_alpha: window_alpha.clamp(MIN_WINDOW_ALPHA, 1.0),
             panel_alpha: panel_alpha.clamp(0.0, 1.0),
-            window_radius: BASE_RADIUS * window_roundness.max(0.0),
-            interface_radius: BASE_RADIUS * interface_roundness.max(0.0),
+            window_radius: base * window_roundness.max(0.0),
+            interface_radius: base * interface_roundness.max(0.0),
             duration_scale: number(&settings["animations"]["durationScale"], 1.0).clamp(0.0, 4.0),
             font,
         }
     }
 
     /// Radius of a floating group or island placed `INSET` from the window
-    /// edge.
+    /// edge, laid out for the finger.
     pub fn group_radius(&self) -> f32 {
-        nested_radius(self.interface_radius, INSET).max(self.interface_radius * GROUP_SHARE)
+        self.group_radius_for(Input::Touch)
+    }
+
+    /// Radius of a group laid out for `input`.
+    pub fn group_radius_for(&self, input: Input) -> f32 {
+        let radii = &self.theme.radii;
+        let touch = self
+            .nested(self.interface_radius, radii.group_inset)
+            .max(self.interface_radius * radii.group_share);
+        match input {
+            Input::Touch => touch,
+            Input::Pointer => (touch * radii.pointer_share).max(radii.min),
+        }
+    }
+
+    /// The corner of a shape set `inset` into a container with corner
+    /// `container`: it follows the container's, and keeps the theme's share
+    /// of it where the inset would take it all.
+    pub fn nested(&self, container: f32, inset: f32) -> f32 {
+        let radii = &self.theme.radii;
+        (container - inset)
+            .max(container * radii.nested_share)
+            .max(radii.min)
     }
 
     /// Radius of message bubbles and of the conversation islands shaped like
     /// them. The last bubble of a run turns its corner toward the sender down
     /// to `MIN_RADIUS`.
     pub fn bubble_radius(&self) -> f32 {
-        self.interface_radius.max(MIN_RADIUS)
+        self.interface_radius.max(self.theme.radii.min)
     }
 
     /// The window backing: the glass tint at window opacity, never below
@@ -200,17 +229,30 @@ impl Look {
         self.font
             .iter()
             .map(String::as_str)
-            .chain(FALLBACK_FONTS)
+            .chain(self.theme.fonts.iter().copied())
             .find(|family| installed.iter().any(|name| name == family))
             .unwrap_or("DejaVu Sans")
             .to_owned()
     }
 }
 
-const FALLBACK_FONTS: [&str; 5] = [
+pub(crate) const FALLBACK_FONTS: [&str; 5] = [
     "Noto Sans",
     "Adwaita Sans",
     "Inter",
     "Cantarell",
     "DejaVu Sans",
 ];
+
+/// The theme `id` names; Denial's own when there is none, or when no theme
+/// has that id, which is said once.
+fn chosen_theme(id: Option<&str>) -> &'static Theme {
+    static UNKNOWN: std::sync::Once = std::sync::Once::new();
+    let Some(id) = id else {
+        return &theme::DENIAL;
+    };
+    theme::by_id(id).unwrap_or_else(|| {
+        UNKNOWN.call_once(|| log::warn!("no theme {id:?}; Denial's own look instead"));
+        &theme::DENIAL
+    })
+}
