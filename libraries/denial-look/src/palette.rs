@@ -11,6 +11,10 @@ pub struct Palette {
     pub glass: u32,
     pub foreground: u32,
     pub secondary: u32,
+    /// The quietest text: details, section names, placeholders, chevrons.
+    pub tertiary: u32,
+    /// The fill of what floats over content: a menu, a dialog.
+    pub panel: u32,
     pub separator: u32,
     pub separator_alpha: f32,
     /// Error text, as in a chip that says a message was not sent.
@@ -47,6 +51,8 @@ pub const DARK: Palette = Palette {
     glass: 0x000000,
     foreground: 0xF2F1EF,
     secondary: 0xBBB9B5,
+    tertiary: 0xBBB9B5,
+    panel: 0x2C2B29,
     separator: 0xB5B2AB,
     separator_alpha: 0x24 as f32 / 255.0,
     error: 0xFF8A80,
@@ -67,6 +73,8 @@ pub const LIGHT: Palette = Palette {
     glass: 0xFFFFFF,
     foreground: 0x292825,
     secondary: 0x625F59,
+    tertiary: 0x625F59,
+    panel: 0xFFFFFF,
     separator: 0x625F59,
     separator_alpha: 0.16,
     error: 0xB3261E,
