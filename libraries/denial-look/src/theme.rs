@@ -255,6 +255,8 @@ pub struct Elevation {
     pub island_shadow: bool,
     /// What floats over content: a menu, a dialog.
     pub floating: Shadow,
+    /// The width of a hairline: a floating panel's edge, a divider.
+    pub hairline: f32,
     /// Whether rows of one kind in one group have a hairline between them;
     /// without it, space and the press fill show a row's extent.
     pub row_dividers: bool,
@@ -418,6 +420,7 @@ pub const DENIAL: Theme = Theme {
             blur: Metric::same(floating::SHADOW_BLUR),
             alpha: palette::DARK.shadow_alpha,
         },
+        hairline: floating::EDGE_WIDTH,
         row_dividers: true,
     },
     timing: Timing {
