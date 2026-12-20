@@ -111,9 +111,15 @@ impl Settings {
     /// Reads the apps.
     pub(super) fn read_apps(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            let apps = cx.background_spawn(async { apps::read() }).await;
+            let (apps, pickers) = cx
+                .background_spawn(async {
+                    let places = crate::file_picker::Places::from_env();
+                    (apps::read(), crate::file_picker::read(&places))
+                })
+                .await;
             let _ = this.update(cx, |view, cx| {
                 view.installed.apps = apps;
+                view.installed.file_pickers = pickers;
                 cx.notify();
             });
         })
@@ -288,6 +294,7 @@ impl Settings {
         let now = clock::now();
         let twenty_four = self.on(catalog::find("time.24")?);
         match item.key {
+            "apps.filePicker" => Some(self.file_picker_shown()),
             "time.zone" => Some(match &self.clock {
                 Some(state) => tr_city(&state.zone).into(),
                 None => tr("Reading…").into(),
