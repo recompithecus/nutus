@@ -38,6 +38,13 @@ pub const ROW_AVATAR: f32 = 42.0;
 pub const AVATAR_SMALL: f32 = 36.0;
 /// Text on a chip.
 pub const CHIP_TEXT: f32 = 12.0;
+/// A sheet's grab handle: a strip this tall along its top edge, the whole
+/// width, with a pill `GRAB_WIDTH` by `GRAB_THICKNESS` in its middle, at the
+/// size the keyboard's handle has on the screen (denial
+/// `edge_panel_layer.dart`).
+pub const GRAB_STRIP: f32 = 24.0 / super::APP_ZOOM;
+pub const GRAB_WIDTH: f32 = 44.0 / super::APP_ZOOM;
+pub const GRAB_THICKNESS: f32 = 5.0 / super::APP_ZOOM;
 
 /// Where what rides on the on-screen keyboard sits, lp above the
 /// window's bottom edge while the keyboard is `keyboard` lp tall, 0 when
