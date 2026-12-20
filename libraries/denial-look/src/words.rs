@@ -39,7 +39,7 @@ pub fn language() -> Language {
 /// Takes the language from Denial's settings, for a program that shows
 /// words without a look; `Look::load` does this too.
 pub fn load() {
-    follow(&crate::settings());
+    follow(&crate::files::settings());
 }
 
 pub(crate) fn follow(settings: &Value) {
