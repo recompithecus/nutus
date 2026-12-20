@@ -281,6 +281,11 @@ impl FileChooser {
 impl Render for FileChooser {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let viewport = window.viewport_size();
+        // The sheet rises from its first frame with the request, not from
+        // when the request came, so no part of the slide is missed.
+        if self.phone && matches!(self.phase, Phase::Asking(_)) {
+            self.slide.rise(&self.kit.look);
+        }
         let now = Instant::now();
         // The phone lays the sheet out, the desk the whole window.
         let sheet = self

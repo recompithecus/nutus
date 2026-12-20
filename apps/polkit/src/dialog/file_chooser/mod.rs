@@ -272,9 +272,6 @@ impl FileChooser {
             window.focus(&handle, cx);
         }
         self.phase = Phase::Asking(Box::new(request));
-        if self.phone {
-            self.slide.rise(&self.kit.look);
-        }
         self.go(start, false, cx);
     }
 
