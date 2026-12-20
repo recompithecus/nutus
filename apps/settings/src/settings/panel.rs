@@ -14,7 +14,7 @@ use super::{Dialog, Layer, Settings};
 use crate::denial::{self, Appearance, Output};
 
 /// The slider's key while the finger holds it.
-const BRIGHTNESS: &str = "display.brightness";
+pub(super) const BRIGHTNESS: &str = "display.brightness";
 /// Seconds the idle screen may stay on; None for always.
 /// How much larger than the screen's scale apps are drawn.
 const APP_SIZES: [f64; 7] = [1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0];
@@ -57,6 +57,9 @@ impl Settings {
             parts.push(island(&self.look).child(row));
         }
         parts.extend(levels);
+        // The switches that change the slider sit under it.
+        let (under_brightness, rest) = crate::catalog::DISPLAY_SETTINGS.split_at(1);
+        parts.extend(self.page(under_brightness, layer, cx));
 
         parts.push(self.chip_row("Appearance"));
         parts.push(
@@ -128,7 +131,7 @@ impl Settings {
                 .child(self.live(size, live, cx, |this, _, cx| this.choose_app_size(cx)));
         parts.push(screen);
         // Each section shows only where the device has what it needs.
-        parts.extend(self.page(crate::catalog::DISPLAY_SETTINGS, layer, cx));
+        parts.extend(self.page(rest, layer, cx));
         parts
     }
 
@@ -174,7 +177,7 @@ impl Settings {
 
     /// Moves the slider to `level` at once; the panel follows, one request at
     /// a time, ending on the last level asked.
-    fn set_brightness(&mut self, level: f32, cx: &mut Context<Self>) {
+    pub(super) fn set_brightness(&mut self, level: f32, cx: &mut Context<Self>) {
         let level = level.clamp(0.0, 1.0);
         self.denial.brightness = Some(level);
         self.denial.wanted = Some((level * 100.0).round() as u8);
