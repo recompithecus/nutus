@@ -4,7 +4,7 @@
 //! lock, the lock's delay and the accent.
 
 use denial_look::words::{Language, fill, language};
-use denial_look_gpui::{Icon, color as tint, icon, island, say, solid};
+use denial_look_gpui::{Icon, color as tint, icon, say, solid};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -861,7 +861,7 @@ impl Settings {
 
     /// An island in `color`, the error's red or the success's green.
     fn tinted_island(&self, color: u32) -> Div {
-        island(&self.look)
+        self.group()
             .bg(tint(color, 0.16))
             .border_1()
             .border_color(tint(color, 0.45))

@@ -210,7 +210,7 @@ impl Settings {
         let mut parts = vec![self.chip_row("Apps")];
         let description = "Denial asks the first time an app wants to control the keyboard and pointer. Apps that asked are listed here.";
         match self.permission_status() {
-            Some(status) => parts.push(island(&self.look).child(self.row(
+            Some(status) => parts.push(self.group().child(self.row(
                 "remote-control-apps",
                 Some(Icon::Shield),
                 status,
