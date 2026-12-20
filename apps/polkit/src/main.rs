@@ -3,9 +3,11 @@
 //! Without arguments it is the agent (`agent`): it registers with polkitd
 //! for the login session and, for each request, starts itself again with
 //! `--prompt` to draw the password or PIN dialog. denial-portal starts it
-//! with `--access` to ask whether an app may have something, and with
-//! `--app-chooser` to ask which app opens a link or file. Each dialog
-//! talks to whoever started it over a private socket the environment names.
+//! with `--access` to ask whether an app may have something, with
+//! `--app-chooser` to ask which app opens a link or file, and with
+//! `--file-chooser` to ask which files an app opens or where it saves.
+//! Each dialog talks to whoever started it over a private socket the
+//! environment names.
 
 #![deny(unsafe_op_in_unsafe_fn)]
 #![deny(clippy::undocumented_unsafe_blocks)]
@@ -17,11 +19,12 @@ mod glibc;
 mod identity;
 mod words;
 
-const USAGE: &str = "denial-polkit-agent [--prompt | --access | --app-chooser]
+const USAGE: &str = "denial-polkit-agent [--prompt | --access | --app-chooser | --file-chooser]
   (none)     Register as the session's Polkit agent; open the dialog on demand
   --prompt   The authentication dialog, started by the agent
   --access   denial-portal's Access dialog, started by the portal
-  --app-chooser  denial-portal's app chooser, started by the portal";
+  --app-chooser  denial-portal's app chooser, started by the portal
+  --file-chooser denial-portal's file chooser, started by the portal";
 
 fn main() {
     let mut arguments = std::env::args().skip(1);
@@ -40,6 +43,7 @@ fn main() {
         Some("--prompt") => dialog::run(dialog::Kind::Prompt),
         Some("--access") => dialog::run(dialog::Kind::Access),
         Some("--app-chooser") => dialog::run(dialog::Kind::AppChooser),
+        Some("--file-chooser") => dialog::run(dialog::Kind::FileChooser),
         Some("--help" | "-h") => println!("{USAGE}"),
         Some(other) => {
             eprintln!("denial-polkit-agent: unknown option {other}\n{USAGE}");
