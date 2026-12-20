@@ -91,7 +91,7 @@ impl FileChooser {
             return Need::default();
         };
         Need {
-            choice_rows: 0,
+            choice_rows: super::choices::rows(request, self.filter, &self.values).len(),
             save: request.mode == Mode::Save,
             act: !self.tap_answers(),
         }

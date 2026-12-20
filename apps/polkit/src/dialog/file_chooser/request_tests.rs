@@ -136,3 +136,27 @@ fn a_taken_name_gets_the_next_number() {
     assert_eq!(unique_name(".bashrc", is_taken), ".bashrc (1)");
     assert_eq!(unique_name("a.tar.gz", is_taken), "a.tar (1).gz");
 }
+
+#[test]
+fn saving_many_never_writes_over_a_name() {
+    let files: Vec<String> = ["IMG_1.jpg", "IMG_2.jpg", "IMG_1.jpg", "notes"]
+        .map(str::to_owned)
+        .into();
+    let names = unique_names(&files, ["IMG_1.jpg", "notes", "notes (1)"]);
+    assert_eq!(
+        names,
+        ["IMG_1 (1).jpg", "IMG_2.jpg", "IMG_1 (2).jpg", "notes (2)"]
+    );
+    // Each one new: none is in the folder, none twice.
+    let there = ["IMG_1.jpg", "notes", "notes (1)"];
+    assert!(names.iter().all(|name| !there.contains(&name.as_str())));
+    let unique: HashSet<&String> = names.iter().collect();
+    assert_eq!(unique.len(), names.len());
+}
+
+#[test]
+fn replace_needs_two_presses() {
+    assert_eq!(save_press(false, false), SavePress::Write);
+    assert_eq!(save_press(true, false), SavePress::Arm);
+    assert_eq!(save_press(true, true), SavePress::Write);
+}

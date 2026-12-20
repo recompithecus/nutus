@@ -115,6 +115,7 @@ impl FileChooser {
             .h_full()
             .flex()
             .items_center()
+            .children(plan.choices_fold.then(|| self.options_tool(word, cx)))
             .child(order);
         if !plan.two_panes {
             tools =
@@ -151,6 +152,17 @@ impl FileChooser {
         };
         let order = (kit.glyph() + 2.0 * kit.half() + words).max(kit.target());
         let search = if plan.two_panes { 0.0 } else { kit.target() };
-        order + search
+        let options = if plan.choices_fold {
+            let words = if word {
+                super::measure::width(window, &self.font, kit.medium(), kit.body(), "Options")
+                    + kit.half()
+            } else {
+                0.0
+            };
+            (kit.glyph() + 2.0 * kit.half() + words).max(kit.target())
+        } else {
+            0.0
+        };
+        order + search + options
     }
 }

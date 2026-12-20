@@ -8,6 +8,7 @@
 //! is [`plan::plan`] of the surface's size; the parts are in `view`,
 //! `crumbs`, `rows` and `foot`, the state here.
 
+mod choices;
 mod crumbs;
 mod fold;
 mod foot;
@@ -75,6 +76,8 @@ pub struct FileChooser {
     order: Order,
     hidden: bool,
     filter: Option<usize>,
+    /// The app's choices as the user has them, in the request's order.
+    values: Vec<String>,
     picked: Vec<PathBuf>,
     list: ListState,
     /// Save: the name field, and whether Save is armed to replace.
@@ -151,6 +154,7 @@ impl FileChooser {
             order: Order::Newest,
             hidden: false,
             filter: None,
+            values: Vec::new(),
             picked: Vec::new(),
             list: denial_look_gpui::list_state(0),
             name,
@@ -223,6 +227,16 @@ impl FileChooser {
             _ => Location::Folder(self.home()),
         };
         self.filter = request.current_filter;
+        // A choice the app left unset starts on its first option, or off.
+        self.values = request
+            .choices
+            .iter()
+            .map(|choice| match (&choice.initial, choice.options.first()) {
+                (initial, _) if !initial.is_empty() => initial.clone(),
+                (_, Some((id, _))) => id.clone(),
+                (_, None) => "false".to_owned(),
+            })
+            .collect();
         if request.mode == Mode::Save {
             let name = request.start_name();
             let stem = stem_length(&name);
@@ -301,17 +315,11 @@ impl FileChooser {
         if request.mode != Mode::SaveFiles {
             return Vec::new();
         }
-        let mut taken: std::collections::HashSet<String> =
-            entries.iter().map(|entry| entry.name.clone()).collect();
-        request
-            .files
-            .iter()
-            .map(|name| {
-                let unique = request::unique_name(name, |candidate| taken.contains(candidate));
-                taken.insert(unique.clone());
-                unique
-            })
-            .collect()
+        // Every name there, hidden ones too, whatever the folder shows.
+        request::unique_names(
+            &request.files,
+            entries.iter().map(|entry| entry.name.as_str()),
+        )
     }
 
     fn back(&mut self, cx: &mut Context<Self>) {
@@ -412,7 +420,7 @@ impl FileChooser {
                     return;
                 };
                 // Over a file that is there: the first press arms, the second replaces.
-                if target.exists() && !self.armed {
+                if request::save_press(target.exists(), self.armed) == request::SavePress::Arm {
                     self.armed = true;
                     return cx.notify();
                 }
@@ -431,7 +439,8 @@ impl FileChooser {
         let choices: Vec<(String, String)> = request
             .choices
             .iter()
-            .map(|choice| (choice.id.clone(), choice.initial.clone()))
+            .zip(&self.values)
+            .map(|(choice, value)| (choice.id.clone(), value.clone()))
             .collect();
         let message = request::answer(&paths, &choices, self.filter);
         self.send(&message, cx);

@@ -108,7 +108,11 @@ impl FileChooser {
                 live: self.folder_ok(),
                 armed: false,
                 readout: None,
-                note: Vec::new(),
+                note: if self.at.folder().is_none() {
+                    vec!["Recent is not a folder. Pick one.".to_owned()]
+                } else {
+                    Vec::new()
+                },
             },
             Mode::Open => {
                 let count = self.picked.len();
@@ -216,9 +220,40 @@ impl FileChooser {
         window: &gpui::Window,
         cx: &mut Context<Self>,
     ) -> Option<Div> {
-        if self.tap_answers() {
+        let group = if plan.choices_fold {
+            None
+        } else {
+            self.choices_group(cx)
+        };
+        let act = if self.tap_answers() {
+            None
+        } else {
+            self.action_row(cx)
+        };
+        if group.is_none() && act.is_none() {
             return None;
         }
+        let kit = &self.kit;
+        let keyboard = f32::from(window.keyboard_inset().height) > 0.0;
+        let bottom = if self.phone && !keyboard {
+            mobile::GESTURE_INSET.max(kit.page_top())
+        } else {
+            kit.page_top()
+        };
+        Some(
+            div()
+                .flex_none()
+                .pt(px(kit.page_top()))
+                .px(px(plan.edge))
+                .pb(px(bottom))
+                .children(group)
+                .children(act),
+        )
+    }
+
+    /// The name field or the readout, the one button, and the line under
+    /// them.
+    fn action_row(&self, cx: &mut Context<Self>) -> Option<Div> {
         let act = self.act(cx)?;
         let kit = &self.kit;
         let saving = self
@@ -261,19 +296,6 @@ impl FileChooser {
                 .text_size(px(kit.body()))
                 .children(lines)
         });
-        let keyboard = f32::from(window.keyboard_inset().height) > 0.0;
-        let bottom = if self.phone && !keyboard {
-            mobile::GESTURE_INSET.max(kit.page_top())
-        } else {
-            kit.page_top()
-        };
-        Some(
-            div()
-                .flex_none()
-                .pt(px(kit.page_top()))
-                .px(px(plan.edge))
-                .pb(px(bottom))
-                .child(div().py(px(kit.inset_y())).child(row).children(note)),
-        )
+        Some(div().py(px(kit.inset_y())).child(row).children(note))
     }
 }

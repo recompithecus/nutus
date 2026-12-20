@@ -255,6 +255,39 @@ pub fn unique_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
         .expect("an unused number")
 }
 
+/// The names `files` take in a folder that holds `there`: each its own
+/// while free, else the next " (n)", taken by a file there or by an
+/// earlier one of the same call. Never a name that is there.
+pub fn unique_names<'a>(files: &[String], there: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let mut taken: std::collections::HashSet<String> =
+        there.into_iter().map(str::to_owned).collect();
+    files
+        .iter()
+        .map(|name| {
+            let unique = unique_name(name, |candidate| taken.contains(candidate));
+            taken.insert(unique.clone());
+            unique
+        })
+        .collect()
+}
+
+/// What a press of Save does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SavePress {
+    /// The name is free, or Replace was armed: the answer goes.
+    Write,
+    /// The name is taken: the button arms to Replace, and says so.
+    Arm,
+}
+
+pub fn save_press(taken: bool, armed: bool) -> SavePress {
+    if taken && !armed {
+        SavePress::Arm
+    } else {
+        SavePress::Write
+    }
+}
+
 #[cfg(test)]
 #[path = "request_tests.rs"]
 mod tests;

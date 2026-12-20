@@ -25,6 +25,12 @@ pub enum Kind {
     Folded,
     /// The order, and the hidden files' switch.
     Order,
+    /// The filters.
+    Filter,
+    /// The options of the app's choice at this index.
+    Choice(usize),
+    /// The filter and the app's choices, folded out of the foot.
+    Options,
 }
 
 /// What picking an option does.
@@ -33,6 +39,13 @@ pub enum Pick {
     Go(Location),
     Order(Order),
     Hidden,
+    Filter(usize),
+    /// The app's choice at this index takes this option.
+    Value(usize, String),
+    /// The app's yes-or-no choice at this index turns over.
+    Toggle(usize),
+    /// Another panel, in this one's place.
+    Open(Kind),
 }
 
 /// One option of a panel.
@@ -77,6 +90,7 @@ impl FileChooser {
             Kind::Places => self.place_choices(),
             Kind::Folded => self.folded_choices(),
             Kind::Order => self.order_choices(),
+            Kind::Filter | Kind::Choice(_) | Kind::Options => self.options_of(kind),
         };
         let kit = &self.kit;
         let space = kit.gap_glyph();
@@ -112,19 +126,32 @@ impl FileChooser {
         open
     }
 
-    fn pick(&mut self, ix: usize, cx: &mut Context<Self>) {
-        let Some(choice) = self
+    fn pick(&mut self, ix: usize, window: &Window, cx: &mut Context<Self>) {
+        let Some((kind, at, choice)) = self
             .panel
             .as_ref()
-            .and_then(|panel| panel.choices.get(ix))
-            .cloned()
+            .and_then(|panel| Some((panel.kind, panel.at, panel.choices.get(ix)?.clone())))
         else {
             return;
         };
-        if choice.pick == Pick::Hidden {
-            // A switch: the panel stays, its options as they now are.
-            self.toggle_hidden(cx);
-            let choices = self.order_choices();
+        // A switch or a check that stays: the panel stays, its options as
+        // they now are.
+        let stays = match &choice.pick {
+            Pick::Hidden => {
+                self.toggle_hidden(cx);
+                true
+            }
+            Pick::Toggle(index) => {
+                self.toggle(*index, cx);
+                true
+            }
+            _ => false,
+        };
+        if stays {
+            let choices = match kind {
+                Kind::Order => self.order_choices(),
+                _ => self.options_of(kind),
+            };
             if let Some(panel) = self.panel.as_mut() {
                 panel.choices = choices;
             }
@@ -134,7 +161,10 @@ impl FileChooser {
         match choice.pick {
             Pick::Go(location) => self.go(location, true, cx),
             Pick::Order(order) => self.set_order(order, cx),
-            Pick::Hidden => {}
+            Pick::Filter(index) => self.set_filter(index, cx),
+            Pick::Value(index, value) => self.set_value(index, value, cx),
+            Pick::Open(kind) => self.open_panel(kind, at, window, cx),
+            Pick::Hidden | Pick::Toggle(_) => {}
         }
         cx.notify();
     }
@@ -282,12 +312,23 @@ impl FileChooser {
                     .child(check),
                 None => match choice.switch {
                     Some(on) => row.child(label).child(self.switch(on)),
-                    None => row.child(check).child(label),
+                    None => row
+                        .child(check)
+                        .child(label)
+                        .when(!choice.value.is_empty(), |row| {
+                            row.child(
+                                div()
+                                    .flex_none()
+                                    .font_weight(kit.regular())
+                                    .text_color(kit.ink2())
+                                    .child(choice.value.clone()),
+                            )
+                        }),
                 },
             };
-            let row = row.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            let row = row.on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 cx.stop_propagation();
-                this.pick(ix, cx);
+                this.pick(ix, window, cx);
             }));
             div()
                 .when(choice.divider, |item| {
