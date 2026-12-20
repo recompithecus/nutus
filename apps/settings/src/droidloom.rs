@@ -2,19 +2,29 @@
 //! which starts with the session while the user's
 //! `graphical-session.target.wants` links it. The link points at the unit
 //! in /usr/lib, as Droidloom's updater expects; `systemctl enable` would pin
-//! the release the unit comes from. How it runs, and its apps, come from
+//! the release the unit comes from. A system that installs the unit in
+//! another of the user manager's unit folders (NixOS: /etc/systemd/user)
+//! gets the link to that one. How it runs, and its apps, come from
 //! droidloomd's control socket: one JSON request, one JSON answer.
 
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::{Value, json};
 use zbus::Connection;
 
 const UNIT: &str = "droidloom.service";
-const INSTALLED: &str = "/usr/lib/systemd/user/droidloom.service";
+/// The folder Droidloom's updater installs the unit in.
+const INSTALLED: &str = "/usr/lib/systemd/user";
+/// The other folders the user's manager loads units from, in its order
+/// after the user's own (systemd.unit(5)).
+const UNIT_FOLDERS: [&str; 3] = [
+    "/etc/systemd/user",
+    "/run/systemd/user",
+    "/usr/local/lib/systemd/user",
+];
 const SOCKET: &str = "/run/droidloom/control.sock";
 const SPEC: &str = "/etc/droidloom/cell.json";
 const RELEASE: &str = "/usr/lib/droidloom/last-update.json";
@@ -378,21 +388,46 @@ pub async fn restart() -> Result<(), String> {
     manager(&bus, "RestartUnit", &(UNIT, "replace")).await
 }
 
-/// The link that starts Droidloom with the session.
-fn link() -> Option<PathBuf> {
+fn config_home() -> Option<PathBuf> {
     std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))
-        .map(|config| {
-            config
-                .join("systemd/user/graphical-session.target.wants")
-                .join(UNIT)
-        })
+}
+
+/// The link that starts Droidloom with the session.
+fn link() -> Option<PathBuf> {
+    config_home().map(|config| {
+        config
+            .join("systemd/user/graphical-session.target.wants")
+            .join(UNIT)
+    })
+}
+
+/// The folders to look for the unit in: the updater's first, then the
+/// user manager's in its order, the user's own (`config`) among them.
+fn unit_folders(config: Option<&Path>) -> Vec<PathBuf> {
+    let mut folders = vec![PathBuf::from(INSTALLED)];
+    folders.extend(config.map(|config| config.join("systemd/user")));
+    folders.extend(UNIT_FOLDERS.map(PathBuf::from));
+    folders
+}
+
+/// The unit in the first of `folders` that has it.
+fn unit_in(folders: &[PathBuf]) -> Option<PathBuf> {
+    folders
+        .iter()
+        .map(|folder| folder.join(UNIT))
+        .find(|unit| unit.exists())
+}
+
+fn unit_file() -> Option<PathBuf> {
+    unit_in(&unit_folders(config_home().as_deref()))
 }
 
 pub fn installed() -> bool {
-    static INSTALLED_NOW: crate::presence::Presence = crate::presence::Presence::new(INSTALLED);
-    INSTALLED_NOW.get()
+    static UNIT_NOW: crate::presence::Found<Option<PathBuf>> =
+        crate::presence::Found::new(unit_file);
+    UNIT_NOW.get().is_some()
 }
 
 /// The densities Droidloom gives Android apps by the screen they are on, in
@@ -472,10 +507,11 @@ pub fn starts() -> bool {
 pub async fn set(on: bool) -> Result<(), String> {
     let link = link().ok_or("No home folder")?;
     if on {
+        let unit = unit_file().ok_or("Droidloom is not installed")?;
         if let Some(folder) = link.parent() {
             std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
         }
-        match std::os::unix::fs::symlink(INSTALLED, &link) {
+        match std::os::unix::fs::symlink(&unit, &link) {
             Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => {
                 return Err(error.to_string());
             }
@@ -517,4 +553,52 @@ where
     .await
     .map(drop)
     .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn looks_in_the_updaters_folder_first_then_in_the_managers_order() {
+        let folders = unit_folders(Some(Path::new("/home/simon/.config")));
+        assert_eq!(
+            folders,
+            [
+                "/usr/lib/systemd/user",
+                "/home/simon/.config/systemd/user",
+                "/etc/systemd/user",
+                "/run/systemd/user",
+                "/usr/local/lib/systemd/user",
+            ]
+            .map(PathBuf::from)
+        );
+        assert_eq!(unit_folders(None).len(), 4);
+    }
+
+    #[test]
+    fn finds_the_unit_in_the_first_folder_that_has_it() {
+        let root = std::env::temp_dir().join(format!("settings-droidloom-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let folders = ["usr", "config", "etc"].map(|name| root.join(name));
+        for folder in &folders {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        // The link that starts it with the session is no unit.
+        let wants = folders[1].join("graphical-session.target.wants");
+        std::fs::create_dir_all(&wants).unwrap();
+        std::fs::write(wants.join(UNIT), "").unwrap();
+        assert_eq!(unit_in(&folders), None);
+
+        std::fs::write(folders[2].join(UNIT), "").unwrap();
+        assert_eq!(unit_in(&folders), Some(folders[2].join(UNIT)));
+        std::fs::write(folders[0].join(UNIT), "").unwrap();
+        assert_eq!(unit_in(&folders), Some(folders[0].join(UNIT)));
+
+        // A link to a unit that is gone is no unit either.
+        std::fs::remove_file(folders[0].join(UNIT)).unwrap();
+        std::os::unix::fs::symlink(root.join("gone"), folders[0].join(UNIT)).unwrap();
+        assert_eq!(unit_in(&folders), Some(folders[2].join(UNIT)));
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
