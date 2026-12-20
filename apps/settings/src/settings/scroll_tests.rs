@@ -299,7 +299,7 @@ fn a_sideways_fling_on_a_slider_leaves_the_page_still(cx: &mut TestAppContext) {
 /// The files whose controls take a touch as it lands, and why each may:
 /// a control that moves both ways cannot tell a drag from a scroll.
 const CLAIM_TOUCHES: &[&str] = &[
-    // The pad: the colour wheels and Hold to compare.
+    // The pad: the colour wheels from their pucks, and Hold to compare.
     "controls.rs",
     // The displays' tiles, moved only while arranging.
     "output_modes/arrangement.rs",
@@ -331,5 +331,76 @@ fn only_two_way_controls_take_a_touch_as_it_lands() {
         found, CLAIM_TOUCHES,
         "a control that takes a touch as it lands changes when a scroll starts on it; \
          a one-way control takes a sideways pan instead, as `slider_input` does"
+    );
+}
+
+/// The Colour page with a neutral grade, as Denial would give it.
+fn colour_page(cx: &mut TestAppContext) -> (gpui::Entity<Settings>, &mut VisualTestContext) {
+    let page = catalog::page("color").expect("the colour page is listed");
+    let (view, cx) = shown(Screen::Page(page), TALL, cx);
+    view.update(cx, |this, cx| {
+        this.color.target = Some(crate::color::Target::default());
+        cx.notify();
+    });
+    settle(cx);
+    (view, cx)
+}
+
+/// The grade the Colour page shows.
+fn grade(view: &gpui::Entity<Settings>, cx: &mut VisualTestContext) -> crate::color::Grade {
+    view.read_with(cx, |this, _| {
+        this.color.target.as_ref().expect("a grade is shown").grade
+    })
+}
+
+/// A point on a wheel well away from its puck, which a neutral grade
+/// keeps in the middle.
+fn off_the_puck(wheel: Bounds<Pixels>) -> Point<Pixels> {
+    point(wheel.left() + wheel.size.width * 0.12, wheel.center().y)
+}
+
+#[gpui::test]
+fn a_scroll_from_a_colour_wheel_changes_nothing(cx: &mut TestAppContext) {
+    let (view, cx) = colour_page(cx);
+    let before = grade(&view, cx);
+    for selector in ["wheel-Lift", "wheel-Gamma", "wheel-Gain"] {
+        let start = off_the_puck(bounds(selector, cx));
+        scroll_up_from(start, cx);
+        assert_eq!(
+            grade(&view, cx),
+            before,
+            "a scroll that started on {selector} changed the grade"
+        );
+    }
+}
+
+#[gpui::test]
+fn a_drag_from_the_puck_moves_it(cx: &mut TestAppContext) {
+    let (view, cx) = colour_page(cx);
+    let before = grade(&view, cx);
+    let start = bounds("wheel-Gamma", cx).center();
+    let points: Vec<_> = (0..=8)
+        .map(|step| start + point(px(0.0), px(4.0 * step as f32)))
+        .collect();
+    touch(&points, cx);
+    settle(cx);
+    assert_ne!(
+        grade(&view, cx),
+        before,
+        "a drag from the puck did not move it"
+    );
+}
+
+#[gpui::test]
+fn a_tap_on_a_colour_wheel_puts_the_puck_there(cx: &mut TestAppContext) {
+    let (view, cx) = colour_page(cx);
+    let before = grade(&view, cx);
+    let at = off_the_puck(bounds("wheel-Gain", cx));
+    touch(&[at, at], cx);
+    settle(cx);
+    assert_ne!(
+        grade(&view, cx),
+        before,
+        "a tap on the wheel did not move the puck"
     );
 }

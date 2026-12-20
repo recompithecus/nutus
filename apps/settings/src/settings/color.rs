@@ -13,7 +13,7 @@ use denial_look::words::tr;
 use denial_look_gpui::{Icon, color as tint, control_fill, say, solid};
 use gpui::{AnyElement, Context, Div, SharedString, Stateful, Task, div, hsla, prelude::*, px};
 
-use super::controls::Pad;
+use super::controls::{Handle, Pad};
 use super::parts::Fill;
 use super::power::app_id;
 use super::{Dialog, Layer, Settings};
@@ -43,7 +43,7 @@ pub(super) struct ColorPage {
     /// The app graded instead of the desktop: its app ID and name.
     app: Option<(String, SharedString)>,
     /// What is graded, and how; None until Denial answers.
-    target: Option<color::Target>,
+    pub(super) target: Option<color::Target>,
     outputs: Vec<color::Output>,
     /// Denial did not answer.
     failed: bool,
@@ -264,6 +264,7 @@ impl Settings {
             .when(can_compare, |button| {
                 button.child(self.pad(
                     "color-compare-pad".into(),
+                    Handle::Whole,
                     cx,
                     Rc::new(|this, _, pad, cx| match pad {
                         Pad::Down => this.compare(true, cx),
@@ -499,6 +500,8 @@ impl Settings {
             .rounded_full()
             .bg(tint(self.look.palette.foreground, 0.4));
         div()
+            // Found by tests as `wheel-<tone>`; nothing in a release build.
+            .debug_selector(move || format!("wheel-{tone:?}"))
             .relative()
             .flex_none()
             .size(px(WHEEL))
@@ -510,6 +513,7 @@ impl Settings {
             .when(live, |wheel| {
                 wheel.child(self.pad(
                     SharedString::from(format!("color-wheel:{tone:?}")).into(),
+                    Handle::At((half + x * reach) / WHEEL, (half + y * reach) / WHEEL),
                     cx,
                     Rc::new(move |this, (fx, fy), pad, cx| {
                         let Some(target) = this.color.target.as_ref() else {

@@ -9,7 +9,7 @@ use std::rc::Rc;
 use denial_look::theme::Fill;
 use denial_look_gpui::{control_radius, say, solid};
 use gpui::{
-    Context, DispatchPhase, Div, ElementId, HitboxBehavior, MouseButton, MouseDownEvent,
+    Bounds, Context, DispatchPhase, Div, ElementId, HitboxBehavior, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollEvent, ScrollSource, Stateful,
     TouchDragEvent, TouchPhase, canvas, div, prelude::*, px, relative,
 };
@@ -27,6 +27,31 @@ pub(super) enum Pad {
 
 /// What a pad does with where the finger is, as fractions of its size.
 pub(super) type OnPad = Rc<dyn Fn(&mut Settings, (f32, f32), Pad, &mut Context<Settings>)>;
+
+/// Where a pad takes a touch as it lands.
+#[derive(Clone, Copy)]
+pub(super) enum Handle {
+    /// Anywhere on it: only for a pad that keeps nothing, such as Hold to
+    /// compare, which shows the screen without its grade while held.
+    Whole,
+    /// A fingertip around this point, in fractions of the pad's size: the
+    /// puck a finger drags.
+    At(f32, f32),
+}
+
+impl Handle {
+    /// Whether a finger landing at `at` on a pad in `bounds` holds it.
+    fn holds(self, at: Point<Pixels>, bounds: Bounds<Pixels>, reach: Pixels) -> bool {
+        match self {
+            Handle::Whole => true,
+            Handle::At(x, y) => {
+                let middle =
+                    bounds.origin + gpui::point(bounds.size.width * x, bounds.size.height * y);
+                (at - middle).magnitude() <= f64::from(reach)
+            }
+        }
+    }
+}
 
 /// A slider's sizes, in the app's units, for the theme and the input.
 #[derive(Clone, Copy)]
@@ -484,15 +509,23 @@ impl Settings {
     }
 
     /// A surface over `key`'s element that follows one finger or the mouse
-    /// from press to release, claiming the touch so the page does not
-    /// scroll under it.
+    /// from press to release, both ways.
+    ///
+    /// A pad cannot tell a drag from a scroll by the way the finger moves,
+    /// so it takes a touch as it lands only on its `handle`, and the page
+    /// does not scroll under that finger. A touch that lands anywhere else
+    /// is GPUI's to resolve, as on a slider: a tap presses the pad there,
+    /// and a pan scrolls the page and leaves the pad as it was.
     pub(super) fn pad(
         &self,
         key: ElementId,
+        handle: Handle,
         cx: &mut Context<Self>,
         on: OnPad,
     ) -> impl IntoElement {
         let view = cx.weak_entity();
+        // A fingertip around the handle's middle.
+        let reach = px(self.m(self.theme().sizes.target) / 2.0);
         canvas(
             |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
             move |bounds, hitbox, window, _| {
@@ -509,7 +542,10 @@ impl Settings {
                         return;
                     }
                     let started = event.phase == TouchPhase::Started;
-                    if started && !touch_hitbox.is_hovered(window) {
+                    if started
+                        && !(touch_hitbox.is_hovered(window)
+                            && handle.holds(event.position, bounds, reach))
+                    {
                         return;
                     }
                     let pad = match event.phase {
