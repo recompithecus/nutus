@@ -1,6 +1,6 @@
 //! The dialogs, drawn with GPUI: the authentication prompt (`prompt`),
-//! denial-portal's Access request (`access`) and its app chooser
-//! (`chooser`).
+//! denial-portal's Access request (`access`), its app chooser
+//! (`chooser`) and its file chooser (`file_chooser`).
 //!
 //! Each is named `dev.denial.Polkit`, `dev.denial.Access` or
 //! `dev.denial.AppChooser` and takes the
@@ -20,6 +20,7 @@
 
 mod access;
 mod chooser;
+mod file_chooser;
 mod link;
 mod prompt;
 
@@ -61,6 +62,8 @@ pub enum Kind {
     Access,
     /// Which app opens a link or file; denial-portal started it.
     AppChooser,
+    /// Which files an app opens or where it saves; denial-portal started it.
+    FileChooser,
 }
 
 pub fn run(kind: Kind) {
@@ -83,6 +86,12 @@ pub fn run(kind: Kind) {
             "dev.denial.AppChooser",
             "Open with",
         ),
+        Kind::FileChooser => (
+            "DENIAL_ACCESS_SOCKET",
+            "DENIAL_ACCESS_TOKEN",
+            "dev.denial.FileChooser",
+            "Choose files",
+        ),
     };
     let (link, incoming) = match link::Link::connect(socket, token) {
         Ok(connected) => connected,
@@ -98,10 +107,13 @@ pub fn run(kind: Kind) {
     // scale: it takes the apps scale itself, as large as an app's dialog.
     if phone {
         denial_look_gpui::zoom_app(denial_look::Surface::Layer);
+    } else if matches!(kind, Kind::FileChooser) {
+        // The picker is laid out from the theme's sizes, which are an app's.
+        denial_look_gpui::zoom_app(denial_look::Surface::Window);
     }
     let material = Material::new(&look, phone);
     application()
-        .with_assets(denial_look_gpui::Assets)
+        .with_assets(file_chooser::Assets)
         .run(move |cx: &mut App| {
             // Drawn at the Flutter dialog's sizes, without the apps' zoom.
             denial_look_gpui::input::bind_keys(cx);
@@ -124,7 +136,13 @@ pub fn run(kind: Kind) {
                 font,
                 mono,
             };
-            let options = frame.window_options(namespace, title);
+            let options = match kind {
+                Kind::FileChooser => {
+                    file_chooser::bind_keys(cx);
+                    file_chooser::window_options(phone)
+                }
+                _ => frame.window_options(namespace, title),
+            };
             // The window never asks to be activated: it waits to be clicked.
             match kind {
                 Kind::Prompt => open(
@@ -142,6 +160,12 @@ pub fn run(kind: Kind) {
                 Kind::AppChooser => open(
                     options,
                     |window, cx| chooser::Chooser::new(frame, link, window, cx),
+                    incoming,
+                    cx,
+                ),
+                Kind::FileChooser => open(
+                    options,
+                    |window, cx| file_chooser::FileChooser::new(frame, link, window, cx),
                     incoming,
                     cx,
                 ),

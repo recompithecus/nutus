@@ -10,6 +10,8 @@ with the `denial` package as `/usr/lib/denial-apps/polkit`, with the command
 | `denial-polkit-agent` | The agent: registers with polkitd for the login session and opens the dialog only while a request is in progress |
 | `denial-polkit-agent --prompt` | The authentication dialog: the password or PIN prompt. The agent starts it |
 | `denial-polkit-agent --access` | denial-portal's Access request: whether an app may have the camera, the microphone, the location or all keyboard shortcuts. The portal starts it |
+| `denial-polkit-agent --app-chooser` | denial-portal's app chooser: which app opens a link or file |
+| `denial-polkit-agent --file-chooser` | denial-portal's file chooser: which files an app opens, where it saves one, or which folder it saves several into. A drawer on the phone (a `modal_sheet` that rises from the bottom edge; drag its handle down or tap around it to cancel), a resizable 880 × 600 lp window on the desk, whose frame's close cancels |
 
 The agent starts the dialog as `/proc/self/exe`: when a package update
 replaces the file, the dialog still is the agent's own program, and the two
@@ -120,6 +122,26 @@ denial-portal's `compositor/denial-portal/src/access.rs`:
 | dialog → portal | `cancel` | none |
 
 A choice without options is a boolean, `"true"` or `"false"`.
+
+File chooser (`DENIAL_ACCESS_SOCKET`, `DENIAL_ACCESS_TOKEN`), served by
+denial-portal's `compositor/denial-portal/src/file_chooser.rs`. The dialog
+reads folders itself; only the question and the answer cross the socket,
+and the answer may be up to 1 MiB:
+
+| Direction | Type | Fields |
+| --- | --- | --- |
+| dialog → portal | `hello` | `token` |
+| portal → dialog | `request` | `schema`, `mode` (`open`, `save`, `saveFiles`), `appId`, `title`, `acceptLabel`, `modal`, `multiple`, `directory`, `filters: [{name, patterns: [{kind, value}]}]`, `currentFilter`, `choices`, `currentFolder`, `currentName`, `currentFile`, `files` |
+| dialog → portal | `answer` | `grant` true, `paths`, `choices: {id: value}`, `filter` |
+| dialog → portal | `cancel` | none |
+
+The file chooser keeps each folder's order and view in
+`$XDG_STATE_HOME/denial/file-chooser.json` (the 500 most recent folders),
+reads Recent from `recently-used.xbel`, the places from `user-dirs.dirs`
+and `gtk-3.0/bookmarks` (watched while it is up), removable drives from
+UDisks2, and keeps pictures' thumbnails in the freedesktop cache
+(`thumbnails/large`). It never writes a file the app saves: Save many
+answers a new name ("name (1).ext") for each one taken.
 
 The process boundary isolates faults; it is no sandbox against other
 programs of the same user.
