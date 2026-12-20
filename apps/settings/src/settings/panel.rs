@@ -6,7 +6,7 @@
 use denial_look::words::fill;
 use std::rc::Rc;
 
-use denial_look_gpui::{Icon, island};
+use denial_look_gpui::Icon;
 use gpui::{Context, Div, SharedString, Window, prelude::*};
 
 use super::monitor::{percent, same};
@@ -54,7 +54,7 @@ impl Settings {
         if levels.is_empty()
             && let Some(row) = self.panel_brightness_row(live, cx)
         {
-            parts.push(island(&self.look).child(row));
+            parts.push(self.group().child(row));
         }
         parts.extend(levels);
         // The switches that change the slider sit under it.
@@ -63,29 +63,33 @@ impl Settings {
 
         parts.push(self.chip_row("Appearance"));
         parts.push(
-            island(&self.look).child(
-                self.options_row(
-                    "display.scheme",
-                    // The chip over the island names it.
-                    "",
-                    None,
-                    &["Dark", "Light", "No preference"],
-                    APPEARANCES
-                        .iter()
-                        .position(|&choice| choice == prefs.appearance)
-                        .unwrap_or(0),
-                    live,
-                    (true, true),
-                    cx,
-                    Rc::new(|this, option, _, cx| {
-                        this.change(
-                            "Appearance",
-                            move |document| denial::set_appearance(document, APPEARANCES[option]),
-                            cx,
-                        );
-                    }),
-                ),
-            ),
+            self.group()
+                .child(
+                    self.options_row(
+                        "display.scheme",
+                        // The chip over the island names it.
+                        "",
+                        None,
+                        &["Dark", "Light", "No preference"],
+                        APPEARANCES
+                            .iter()
+                            .position(|&choice| choice == prefs.appearance)
+                            .unwrap_or(0),
+                        live,
+                        (true, true),
+                        cx,
+                        Rc::new(|this, option, _, cx| {
+                            this.change(
+                                "Appearance",
+                                move |document| {
+                                    denial::set_appearance(document, APPEARANCES[option])
+                                },
+                                cx,
+                            );
+                        }),
+                    ),
+                )
+                .children(self.schedule_row(layer, cx)),
         );
 
         parts.push(self.chip_row("Screen"));
@@ -99,7 +103,8 @@ impl Settings {
             )
             .child(self.value(screen_off(prefs.screen_off)))
             .child(self.chevron());
-        let mut screen = island(&self.look)
+        let mut screen = self
+            .group()
             .child(self.live(timeout, live, cx, |this, _, cx| this.choose_screen_off(cx)));
         if let Some(output) = display
             .output
@@ -132,6 +137,10 @@ impl Settings {
         parts.push(screen);
         // Each section shows only where the device has what it needs.
         parts.extend(self.page(rest, layer, cx));
+        if Self::shows_recents() {
+            parts.push(self.chip_row("Recents"));
+            parts.push(self.recents_action_row(live, cx));
+        }
         parts
     }
 
@@ -392,5 +401,100 @@ pub(super) fn screen_off(seconds: Option<u32>) -> SharedString {
             fill("{count} minutes", &[("count", &(seconds / 60).to_string())]).into()
         }
         Some(seconds) => fill("{count} seconds", &[("count", &seconds.to_string())]).into(),
+    }
+}
+
+const STATS_ACTION: &str = "denial_desktop.recents_stats_action";
+const TASKS: &str = "org.denialwm.Tasks";
+const STATS_LABEL: &str = "Tapping the load panel";
+const STATS_CHOICES: [&str; 3] = ["Opens Tasks", "Opens another app…", "Does nothing"];
+
+impl Settings {
+    pub(super) fn shows_recents() -> bool {
+        std::env::var("DENIAL_SHELL_PROFILE").as_deref() == Ok("mobile")
+    }
+
+    fn stats_action(&self) -> &str {
+        self.kept("plugins")
+            .and_then(|plugins| plugins.get(STATS_ACTION))
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or(TASKS)
+    }
+
+    fn recents_action_row(&self, live: bool, cx: &mut Context<Self>) -> Div {
+        let action = self.stats_action();
+        let value = match action {
+            TASKS => STATS_CHOICES[0].into(),
+            "none" => STATS_CHOICES[2].into(),
+            id => self
+                .installed
+                .apps
+                .iter()
+                .find(|app| app.id.strip_suffix(".desktop") == Some(id))
+                .map_or_else(|| id.to_owned(), |app| app.name.clone()),
+        };
+        let row = self
+            .row(
+                "display.recentsAction",
+                None,
+                STATS_LABEL,
+                None,
+                (true, true),
+            )
+            .child(self.value(value))
+            .child(self.chevron());
+        self.group().child(self.live(row, live, cx, |this, _, cx| {
+            this.choose_stats_action(cx);
+        }))
+    }
+
+    fn choose_stats_action(&mut self, cx: &mut Context<Self>) {
+        let picked = match self.stats_action() {
+            TASKS => 0,
+            "none" => 2,
+            _ => 1,
+        };
+        self.show(
+            Dialog::Pick {
+                title: STATS_LABEL.into(),
+                options: STATS_CHOICES.into_iter().map(Into::into).collect(),
+                picked,
+                pick: Rc::new(|this, index, _, cx| {
+                    if index == 1 {
+                        this.choose_stats_app(cx);
+                    } else {
+                        let id = if index == 0 { TASKS } else { "none" };
+                        this.keep_plugin_option(STATS_ACTION.into(), id.into(), cx);
+                    }
+                }),
+            },
+            cx,
+        );
+    }
+
+    fn choose_stats_app(&mut self, cx: &mut Context<Self>) {
+        let (ids, apps): (Vec<_>, Vec<_>) = self
+            .installed
+            .apps
+            .iter()
+            .filter_map(|app| {
+                let id = app.id.strip_suffix(".desktop")?;
+                (id != TASKS).then(|| (id.to_owned(), (app.name.clone().into(), app.icon.clone())))
+            })
+            .unzip();
+        if apps.is_empty() {
+            self.note("No other apps available", cx);
+            return;
+        }
+        self.show(
+            Dialog::PickApp {
+                title: STATS_LABEL.into(),
+                apps,
+                pick: Rc::new(move |this, index, _, cx| {
+                    this.keep_plugin_option(STATS_ACTION.into(), ids[index].clone().into(), cx);
+                }),
+            },
+            cx,
+        );
     }
 }
