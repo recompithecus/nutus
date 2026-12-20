@@ -1931,6 +1931,13 @@ pub static CHINESE: &[(&str, &str)] = &[
     ("Could not save your profile", "无法保存个人资料"),
     ("e.g. MOZ_ENABLE_WAYLAND", "例如 MOZ_ENABLE_WAYLAND"),
     ("e.g. 1", "例如 1"),
+    ("Controller wakes the screen", "手柄唤醒屏幕"),
+    (
+        "Controller input keeps the screen on. Once it is off, only this turns it on.",
+        "手柄输入会让屏幕保持开启。屏幕关闭后，只有此项能将其打开。",
+    ),
+    ("Home button", "主页键"),
+    ("Any button", "任意按键"),
 ];
 
 #[cfg(test)]
