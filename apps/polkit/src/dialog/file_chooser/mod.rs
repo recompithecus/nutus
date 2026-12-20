@@ -1,0 +1,392 @@
+//! denial-portal's file chooser: which files an app opens, where it saves
+//! one, or which folder it saves several into. Schema 1 of its dialog
+//! socket (denial-portal `compositor/denial-portal/src/file_chooser.rs`).
+//! The portal turns the answer into URIs; this dialog reads folders itself
+//! and never writes a file.
+//!
+//! A sheet on the phone, a window on the desk (`super::Frame`). Its layout
+//! is [`plan::plan`] of the surface's size; the parts are in `view`,
+//! `crumbs`, `rows` and `foot`, the state here.
+
+mod crumbs;
+mod foot;
+mod fs;
+mod glyphs;
+mod kit;
+mod places;
+mod plan;
+mod request;
+mod rows;
+mod view;
+
+use std::path::{Path, PathBuf};
+
+use denial_look_gpui::input::{Submitted, TextInput};
+use gpui::{
+    App, AppContext, Context, Entity, FocusHandle, Focusable, ListState, Subscription, Task, Window,
+};
+use serde_json::{Value, json};
+
+use super::link::Link;
+use super::{Frame, Receive};
+use fs::{Clock, Entry, Listing, Order};
+use kit::Kit;
+use places::{Location, Place};
+use request::{Mode, Request};
+
+pub use glyphs::Assets;
+pub use view::{bind_keys, window_options};
+
+/// What the dialog is doing.
+enum Phase {
+    /// The request has not come yet.
+    Waiting,
+    Asking(Box<Request>),
+    /// The answer or the cancel is sent; the portal ends the dialog.
+    Answered,
+}
+
+pub struct FileChooser {
+    kit: Kit,
+    font: gpui::Font,
+    phone: bool,
+    link: Link,
+    focus: FocusHandle,
+    phase: Phase,
+    places: Vec<Place>,
+    at: Location,
+    /// The folders visited before this one, for Back.
+    history: Vec<Location>,
+    /// What the folder holds, as read.
+    listing: Listing,
+    /// What it shows: the listing without hidden files, through the
+    /// filter, in order. Worked out when either changes, never in render.
+    shown: Vec<Entry>,
+    order: Order,
+    hidden: bool,
+    filter: Option<usize>,
+    picked: Vec<PathBuf>,
+    list: ListState,
+    /// Save: the name field, and whether Save is armed to replace.
+    name: Entity<TextInput>,
+    armed: bool,
+    /// Save many: the names the files take in this folder.
+    saved_as: Vec<String>,
+    clock: Clock,
+    reading: Option<Task<()>>,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl FileChooser {
+    pub fn new(frame: Frame, link: Link, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let Frame {
+            look, phone, font, ..
+        } = frame;
+        let kit = Kit::new(look, phone);
+        let name = cx.new(|cx| {
+            let mut field = TextInput::new(denial_look_gpui::say("File name"), &kit.look, 1, cx);
+            field.set_text_size(kit.title(), cx);
+            field
+        });
+        let subscriptions = vec![
+            cx.observe(&name, |this, _, cx| this.name_changed(cx)),
+            cx.subscribe(&name, |this, _, _: &Submitted, cx| this.accept(cx)),
+            cx.observe_keyboard_inset(window, |_, _, cx| cx.notify()),
+        ];
+        // Laid out around the keyboard where the phone has one.
+        window.handle_keyboard_inset();
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        let device = if phone { "Phone storage" } else { "Computer" };
+        let places = places::places(&places::read(device), Path::is_dir);
+        Self {
+            kit,
+            font,
+            phone,
+            link,
+            focus,
+            phase: Phase::Waiting,
+            places,
+            at: Location::Recent,
+            history: Vec::new(),
+            listing: Listing::Loading,
+            shown: Vec::new(),
+            order: Order::Newest,
+            hidden: false,
+            filter: None,
+            picked: Vec::new(),
+            list: denial_look_gpui::list_state(0),
+            name,
+            armed: false,
+            saved_as: Vec::new(),
+            clock: Clock::system(),
+            reading: None,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    fn request(&self) -> Option<&Request> {
+        match &self.phase {
+            Phase::Asking(request) => Some(request),
+            _ => None,
+        }
+    }
+
+    fn home(&self) -> PathBuf {
+        self.places
+            .iter()
+            .find(|place| place.symbol == places::Symbol::Home)
+            .and_then(|place| place.location.folder())
+            .map_or_else(|| PathBuf::from("/"), Path::to_path_buf)
+    }
+
+    fn begin(&mut self, request: Request, window: &mut Window, cx: &mut Context<Self>) {
+        let start = match request.start_folder() {
+            Some(folder) if folder.is_dir() => Location::Folder(folder),
+            _ if request.starts_at_recent() => Location::Recent,
+            _ => Location::Folder(self.home()),
+        };
+        // Recent comes with the places; until then, Home.
+        let start = match start {
+            Location::Recent => Location::Folder(self.home()),
+            folder => folder,
+        };
+        self.filter = request.current_filter;
+        if request.mode == Mode::Save {
+            let name = request.start_name();
+            let stem = stem_length(&name);
+            self.name.update(cx, |field, cx| {
+                field.set_text(name, cx);
+                field.select(0..stem, cx);
+            });
+            let handle = self.name.read(cx).focus_handle(cx);
+            window.focus(&handle, cx);
+        }
+        self.phase = Phase::Asking(Box::new(request));
+        self.go(start, false, cx);
+    }
+
+    /// Shows `location`; `remember` keeps where the picker was for Back.
+    fn go(&mut self, location: Location, remember: bool, cx: &mut Context<Self>) {
+        if remember && location != self.at {
+            self.history.push(self.at.clone());
+        }
+        self.at = location;
+        self.armed = false;
+        self.listing = Listing::Loading;
+        self.refresh_shown();
+        let Some(folder) = self.at.folder().map(Path::to_path_buf) else {
+            return;
+        };
+        let clock = self.clock;
+        self.reading = Some(cx.spawn(async move |this, cx| {
+            let listing = cx
+                .background_spawn(async move { fs::read_folder(&folder, clock) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.listing = listing;
+                this.refresh_shown();
+                this.reading = None;
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    /// Works out what the folder shows and what Save many's files are
+    /// called in it: whenever the listing, the filter or the order changes.
+    fn refresh_shown(&mut self) {
+        let filter = self
+            .filter
+            .and_then(|index| self.request()?.filters.get(index));
+        self.shown = match &self.listing {
+            Listing::Ready(entries) => fs::shown(entries, self.hidden, filter, self.order),
+            _ => Vec::new(),
+        };
+        self.saved_as = self.unique_names();
+        // What it shows changed: from its top again.
+        self.list.reset(self.shown.len());
+    }
+
+    /// Save many: each file's name in this folder, " (1)" and on where it
+    /// is taken, by a file there or by an earlier file of the same call.
+    fn unique_names(&self) -> Vec<String> {
+        let (Some(request), Listing::Ready(entries)) = (self.request(), &self.listing) else {
+            return Vec::new();
+        };
+        if request.mode != Mode::SaveFiles {
+            return Vec::new();
+        }
+        let mut taken: std::collections::HashSet<String> =
+            entries.iter().map(|entry| entry.name.clone()).collect();
+        request
+            .files
+            .iter()
+            .map(|name| {
+                let unique = request::unique_name(name, |candidate| taken.contains(candidate));
+                taken.insert(unique.clone());
+                unique
+            })
+            .collect()
+    }
+
+    fn back(&mut self, cx: &mut Context<Self>) {
+        if self.armed {
+            self.armed = false;
+            return cx.notify();
+        }
+        match self.history.pop() {
+            Some(location) => self.go(location, false, cx),
+            None => self.cancel(cx),
+        }
+    }
+
+    fn up(&mut self, cx: &mut Context<Self>) {
+        let parent = self
+            .at
+            .folder()
+            .and_then(Path::parent)
+            .map(Path::to_path_buf);
+        if let Some(parent) = parent {
+            self.go(Location::Folder(parent), true, cx);
+        }
+    }
+
+    /// A tap on entry `ix`.
+    fn tap(&mut self, ix: usize, double: bool, cx: &mut Context<Self>) {
+        let Some(entry) = self.shown.get(ix).cloned() else {
+            return;
+        };
+        if entry.is_folder() {
+            return self.go(Location::Folder(entry.path), true, cx);
+        }
+        let Some(request) = self.request() else {
+            return;
+        };
+        match request.mode {
+            Mode::Save => {
+                self.name
+                    .update(cx, |field, cx| field.set_text(entry.name.clone(), cx));
+                self.armed = false;
+            }
+            Mode::SaveFiles => {}
+            Mode::Open if request.directory => {}
+            Mode::Open if request.multiple => {
+                match self.picked.iter().position(|path| *path == entry.path) {
+                    Some(at) => {
+                        self.picked.remove(at);
+                    }
+                    None => self.picked.push(entry.path),
+                }
+            }
+            Mode::Open => {
+                self.picked = vec![entry.path];
+                // A tap answers at once on the phone; a double click on the desk.
+                if self.kit.touch() || double {
+                    return self.accept(cx);
+                }
+            }
+        }
+        cx.notify();
+    }
+
+    /// What Save would write: the folder shown and the name in the field.
+    fn save_target(&self, cx: &App) -> Option<PathBuf> {
+        let name = self.name.read(cx).text().trim().to_owned();
+        let folder = self.at.folder()?;
+        request::plain_name(&name).then(|| folder.join(name))
+    }
+
+    fn name_changed(&mut self, cx: &mut Context<Self>) {
+        if self.armed {
+            self.armed = false;
+        }
+        cx.notify();
+    }
+
+    /// The one button, Enter in the name field, or a tap that answers.
+    fn accept(&mut self, cx: &mut Context<Self>) {
+        let Some(request) = self.request() else {
+            return;
+        };
+        let paths: Vec<PathBuf> = match request.mode {
+            Mode::Open if request.directory => self
+                .at
+                .folder()
+                .map(Path::to_path_buf)
+                .into_iter()
+                .collect(),
+            Mode::Open => self.picked.clone(),
+            Mode::Save => {
+                let Some(target) = self.save_target(cx) else {
+                    return;
+                };
+                // Over a file that is there: the first press arms, the second replaces.
+                if target.exists() && !self.armed {
+                    self.armed = true;
+                    return cx.notify();
+                }
+                vec![target]
+            }
+            Mode::SaveFiles => match self.at.folder() {
+                Some(folder) if matches!(self.listing, Listing::Ready(_)) => {
+                    self.saved_as.iter().map(|name| folder.join(name)).collect()
+                }
+                _ => return,
+            },
+        };
+        if paths.is_empty() {
+            return;
+        }
+        let choices: Vec<(String, String)> = request
+            .choices
+            .iter()
+            .map(|choice| (choice.id.clone(), choice.initial.clone()))
+            .collect();
+        let message = request::answer(&paths, &choices, self.filter);
+        self.send(&message, cx);
+    }
+
+    fn cancel(&mut self, cx: &mut Context<Self>) {
+        match self.phase {
+            Phase::Answered => {}
+            Phase::Waiting => cx.quit(),
+            Phase::Asking(_) => self.send(&json!({"type": "cancel"}), cx),
+        }
+    }
+
+    fn send(&mut self, message: &Value, cx: &mut Context<Self>) {
+        self.phase = Phase::Answered;
+        // The portal ends this process once it has the answer.
+        if self.link.send(message).is_err() {
+            cx.quit();
+        }
+        cx.notify();
+    }
+}
+
+/// The length of a name's stem: what the field selects, leaving the
+/// extension ("shot.png" selects "shot").
+fn stem_length(name: &str) -> usize {
+    match name.rfind('.') {
+        Some(dot) if dot > 0 => dot,
+        _ => name.len(),
+    }
+}
+
+impl Receive for FileChooser {
+    fn receive(&mut self, message: Value, window: &mut Window, cx: &mut Context<Self>) {
+        if !matches!(self.phase, Phase::Waiting) {
+            return;
+        }
+        if let Some(request) = Request::parse(&message) {
+            self.begin(request, window, cx);
+        }
+    }
+}
+
+impl Focusable for FileChooser {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus.clone()
+    }
+}
