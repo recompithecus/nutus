@@ -89,8 +89,9 @@ impl Settings {
     }
 
     /// Runs `action` on a tap, noting where it was, so a menu opens there.
-    /// While a dialog is up, a tap on the page under it only closes it.
-    fn tap(
+    /// For a dialog's own controls, which are there only while it is up:
+    /// they act. A control on the page goes through `tap` instead.
+    fn press(
         &self,
         element: Stateful<Div>,
         cx: &mut Context<Self>,
@@ -100,12 +101,25 @@ impl Settings {
             move |this, event: &ClickEvent, window, cx| {
                 cx.stop_propagation();
                 this.last_tap = event.position();
-                if this.dialog.is_some() {
-                    return this.dismiss(window, cx);
-                }
                 action(this, window, cx)
             },
         ))
+    }
+
+    /// `press` for a control on the page: while a dialog is up, a tap on
+    /// the page under it only closes the dialog.
+    fn tap(
+        &self,
+        element: Stateful<Div>,
+        cx: &mut Context<Self>,
+        action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> Stateful<Div> {
+        self.press(element, cx, move |this, window, cx| {
+            if this.dialog.is_some() {
+                return this.dismiss(window, cx);
+            }
+            action(this, window, cx)
+        })
     }
 
     /// Shows the press on `element` and runs `action` on a tap. While a
@@ -129,14 +143,8 @@ impl Settings {
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
         let pressed = self.state(self.theme().states.pressed);
-        element
-            .cursor_pointer()
+        self.press(element, cx, action)
             .active(move |s| s.bg(pressed))
-            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                cx.stop_propagation();
-                this.last_tap = event.position();
-                action(this, window, cx)
-            }))
     }
 
     /// `element`, a row, lit by its highlight under the pointer.
@@ -548,8 +556,11 @@ impl Settings {
             (None, _) => foreground,
         };
         let height = self.m(self.theme().sizes.target);
+        let id: ElementId = id.into();
         let button = div()
-            .id(id)
+            .id(id.clone())
+            // Found by tests as `button-<id>`; nothing in a release build.
+            .debug_selector(move || format!("button-{id}"))
             .flex_1()
             .min_w_0()
             .h(px(height))
@@ -586,7 +597,9 @@ impl Settings {
             }
         };
         let pointer = !self.touch();
-        self.tap(button, cx, action)
+        // A dialog's answers are buttons, so a button acts while a dialog is
+        // up; on the page, the scrim takes the taps around the dialog.
+        self.press(button, cx, action)
             .when(pointer, |button| button.hover(move |s| s.bg(under)))
             .active(move |s| s.bg(pressed))
     }
