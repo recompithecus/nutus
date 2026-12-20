@@ -15,6 +15,7 @@
 
 mod accent;
 mod color;
+pub mod design_language;
 mod easing;
 mod files;
 pub mod floating;

@@ -8,12 +8,10 @@ use std::time::{Duration, Instant};
 
 use denial_look_gpui::{Icon, color, control_fill, icon, say, solid};
 use gpui::{
-    Context, Div, FontWeight, ObjectFit, PathPromptOptions, SharedString, Stateful, div, img,
-    prelude::*, px,
+    Context, Div, ObjectFit, PathPromptOptions, SharedString, Stateful, div, img, prelude::*, px,
 };
 use serde_json::{Value, json};
 
-use super::parts::ROW_PAD;
 use super::{Dialog, Settings};
 use crate::cursor_theme::{self, PreviewFrame, Theme};
 use crate::denial;
@@ -152,7 +150,7 @@ impl Settings {
         });
         div()
             .id(key)
-            .p(px(ROW_PAD))
+            .p(px(self.row_pad()))
             .when(first, |row| row.rounded_t(radius))
             .when(last, |row| row.rounded_b(radius))
             .flex()
@@ -242,7 +240,7 @@ impl Settings {
                             .flex_1()
                             .min_w_0()
                             .truncate()
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .font_weight(self.strong())
                             .text_color(solid(look.palette.foreground))
                             .child(SharedString::from(theme.label.clone())),
                     )

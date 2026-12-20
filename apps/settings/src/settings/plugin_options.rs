@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use denial_look::words::tr;
-use denial_look_gpui::{Icon, island};
+use denial_look_gpui::Icon;
 use gpui::{Context, Div, Focusable, SharedString, Stateful, Task, Window, prelude::*};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -97,7 +97,11 @@ impl Settings {
     /// Reads the running plugins' pages while they, or the list of them,
     /// show.
     pub(super) fn follow_plugin_options(&mut self, cx: &mut Context<Self>) {
-        if !self.screen.is_page("plugins") && !matches!(self.screen, Screen::PluginOptions { .. }) {
+        // Display shows the Dark mode plugin's schedule.
+        if !self.screen.is_page("plugins")
+            && !self.screen.shows_panel()
+            && !matches!(self.screen, Screen::PluginOptions { .. })
+        {
             self.plugin_options.following = None;
             return;
         }
@@ -152,6 +156,29 @@ impl Settings {
             .unwrap_or_default()
     }
 
+    /// The label of the choice option `option` on the plugin page `page`, as
+    /// Denial keeps it; None while that page or option does not exist.
+    pub(super) fn plugin_choice_label(&self, page: &str, option: &str) -> Option<SharedString> {
+        let row = self
+            .plugin_page(page)?
+            .rows
+            .iter()
+            .find(|row| row.id == option)?;
+        let Kind::Choice { choices } = &row.kind else {
+            return None;
+        };
+        let kept = self
+            .denial
+            .document
+            .as_ref()
+            .and_then(|document| document["plugins"][option].as_str())
+            .or(row.initial.as_str())?;
+        choices
+            .iter()
+            .find(|choice| choice.value == kept)
+            .map(|choice| choice.label.clone().into())
+    }
+
     fn plugin_page(&self, id: &str) -> Option<&Page> {
         self.plugin_options.pages.iter().find(|page| page.id == id)
     }
@@ -163,7 +190,7 @@ impl Settings {
         cx: &mut Context<Self>,
     ) -> Vec<Div> {
         let Some(page) = self.plugin_page(id) else {
-            return vec![island(&self.look).child(self.row(
+            return vec![self.group().child(self.row(
                 "plugin-page-gone",
                 Some(Icon::Alert),
                 tr("This plugin is not running."),

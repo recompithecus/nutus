@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use denial_look::words::fill;
-use denial_look_gpui::{Icon, island};
+use denial_look_gpui::Icon;
 use gpui::{Context, Div, Task, prelude::*};
 use serde_json::{Value, json};
 
@@ -194,7 +194,7 @@ impl Settings {
             )
             .child(self.value(output.label.clone()))
             .child(self.chevron());
-        let mut group = island(&self.look).child(self.live(row, live, cx, |this, _, cx| {
+        let mut group = self.group().child(self.live(row, live, cx, |this, _, cx| {
             this.choose_brightness_display(cx)
         }));
         let panel = self.uses_panel_brightness();
