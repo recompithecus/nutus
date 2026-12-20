@@ -1,13 +1,14 @@
 //! The picker's surface: its window, and the head, the strip, the folder
 //! and the foot stacked in it as [`plan`] says.
 
-use denial_look::mobile;
+use std::time::Instant;
+
 use denial_look::theme::Metric;
-use denial_look_gpui::{Icon, icon, say};
+use denial_look_gpui::say;
 use gpui::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
 use gpui::{
-    AnyElement, Context, Div, Stateful, TitlebarOptions, Window, WindowBackgroundAppearance,
-    WindowBounds, WindowKind, WindowOptions, canvas, div, list, point, prelude::*, px, size,
+    AnyElement, Context, Div, TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds,
+    WindowKind, WindowOptions, div, list, point, prelude::*, px, size,
 };
 
 use super::fs::Listing;
@@ -28,15 +29,15 @@ const SHEET_FIRST: Metric = Metric::shell(560.0, 560.0);
 
 gpui::actions!(file_chooser, [Up]);
 
-/// The window: a sheet across the phone's screen, which the shell sets on
-/// its bottom edge or on the keyboard; a window on the desk, which Denial
-/// pins over the app and centres.
+/// The window: on the phone the screen above the keyboard, the drawer in it
+/// (`drawer`); a window on the desk, which Denial pins over the app and
+/// centres.
 pub fn window_options(phone: bool) -> WindowOptions {
     let (bounds, kind, resizable) = if phone {
         (
             size(px(0.), px(SHEET_FIRST.touch)),
             WindowKind::LayerShell(LayerShellOptions {
-                namespace: NAMESPACE.to_owned(),
+                namespace: super::drawer::LAYER_NAMESPACE.to_owned(),
                 layer: Layer::Overlay,
                 anchor: Anchor::LEFT | Anchor::RIGHT,
                 exclusive_zone: None,
@@ -104,65 +105,10 @@ impl FileChooser {
             .is_some_and(|request| self.kit.touch() && request.picks_files() && !request.multiple)
     }
 
-    /// The sheet's height on the phone: the screen less the status strip,
-    /// the space under it and the keyboard while it is up.
-    fn sheet_height(&self, window: &Window, cx: &gpui::App) -> Option<f32> {
-        let display = window.display(cx)?.bounds().size;
-        let viewport = window.viewport_size();
-        if display.width <= px(0.) || viewport.width <= px(0.) {
-            return None;
-        }
-        // The display's size in the window's own units: the sheet spans its width.
-        let screen =
-            f32::from(display.height) * f32::from(viewport.width) / f32::from(display.width);
-        let top = mobile::STATUS_STRIP + self.kit.m(self.kit.theme().space.label_above);
-        let keyboard = f32::from(window.keyboard_inset().height);
-        Some((screen - top - keyboard).max(self.kit.row() * 3.0))
-    }
-
-    /// Keeps the phone's sheet at [`FileChooser::sheet_height`].
-    fn fit_sheet(&self, window: &Window, cx: &gpui::App) -> Option<AnyElement> {
-        let height = self.sheet_height(window, cx)?;
-        let viewport = window.viewport_size();
-        Some(
-            canvas(
-                move |_, window, _| {
-                    if (f32::from(viewport.height) - height).abs() > 0.5 {
-                        window.resize(size(viewport.width, px(height)));
-                    }
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .size_full()
-            .into_any_element(),
-        )
-    }
-
-    /// The close glyph, where Back stands: Cancel's one home.
-    fn close(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let kit = &self.kit;
-        let hover = kit.hover();
-        let veil = kit.veil();
-        let pointer = !kit.touch();
-        div()
-            .id("close")
-            .flex_none()
-            .size(px(kit.target()))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded_full()
-            .cursor_pointer()
-            .when(pointer, |button| button.hover(move |s| s.bg(hover)))
-            .active(move |s| s.bg(veil))
-            .child(icon(Icon::Close, px(kit.glyph()), kit.ink()))
-            .on_click(cx.listener(|this, _, _, cx| this.cancel(cx)))
-    }
-
     /// The title the app passed and the app's name: in two lines in a tall
-    /// touch bar, else on one.
-    fn title(&self, plan: &Plan) -> Div {
+    /// touch bar, else on one. On the phone a finger on it drags the sheet,
+    /// as on the grab handle above it.
+    fn title(&self, plan: &Plan, cx: &mut Context<Self>) -> Div {
         let kit = &self.kit;
         let Some(request) = self.request() else {
             return div();
@@ -191,7 +137,14 @@ impl FileChooser {
                 .text_color(kit.ink3())
                 .child(app)
         });
-        let column = div().min_w_0().flex_1().flex().overflow_hidden();
+        let column = div()
+            .relative()
+            .min_w_0()
+            .flex_1()
+            .flex()
+            .overflow_hidden()
+            .pl(px(kit.half()))
+            .when(self.phone, |column| column.child(self.grip(cx)));
         if two {
             column
                 .flex_col()
@@ -208,28 +161,25 @@ impl FileChooser {
     }
 
     /// The head: a bar when the surface is tall, else the start of the
-    /// strip that also holds the crumbs.
+    /// strip that also holds the crumbs. Its title starts where the crumbs'
+    /// names do. No close glyph: the phone's sheet is dragged or tapped
+    /// away, the desk's window closes from its frame or with Esc.
     fn head(&self, plan: &Plan, cx: &mut Context<Self>) -> Div {
         let kit = &self.kit;
-        let hit = kit.target();
-        let glyph = kit.glyph();
-        let start = (plan.edge - (hit - glyph) / 2.0).max(0.0);
         let row = div()
             .flex_none()
             .w_full()
             .flex()
             .items_center()
-            .pl(px(start))
-            .pr(px((plan.edge - kit.half()).max(0.0)))
-            .child(self.close(cx));
+            .px(px((plan.edge - kit.half()).max(0.0)));
         match plan.head {
             Head::Bar => row
                 .h(px(kit.m(kit.theme().sizes.bar)))
-                .child(self.title(plan)),
+                .child(self.title(plan, cx)),
             Head::Strip => row
-                .h(px(hit))
+                .h(px(kit.target()))
                 .child(
-                    self.title(plan)
+                    self.title(plan, cx)
                         .flex_none()
                         .max_w(gpui::relative(0.3))
                         .pr(px(kit.half())),
@@ -330,16 +280,23 @@ impl FileChooser {
 
 impl Render for FileChooser {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let kit = &self.kit;
         let viewport = window.viewport_size();
+        let now = Instant::now();
+        // The phone lays the sheet out, the desk the whole window.
+        let sheet = self
+            .phone
+            .then(|| self.sheet_height(window, cx))
+            .flatten()
+            .unwrap_or(f32::from(viewport.height));
+        let kit = &self.kit;
         let plan = plan(
             f32::from(viewport.width),
-            f32::from(viewport.height),
+            sheet,
             kit.input,
             self.need(),
             kit.theme(),
         );
-        let mut surface = div()
+        let surface = div()
             .id("file-chooser")
             .relative()
             .size_full()
@@ -348,7 +305,7 @@ impl Render for FileChooser {
             .overflow_hidden()
             .font(self.font.clone())
             .text_color(kit.ink())
-            .bg(kit.panel())
+            .when(!self.phone, |surface| surface.bg(kit.panel()))
             .track_focus(&self.focus)
             .key_context("Dialog FileChooser")
             .on_action(cx.listener(|this, _: &Cancel, _, cx| this.back(cx)))
@@ -357,26 +314,39 @@ impl Render for FileChooser {
             .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
                 this.type_to_search(event, window, cx)
             }));
-        if self.phone {
-            surface = surface.rounded_t(px(self.kit.radius()));
-        }
+        denial_look_gpui::motion::drive(window, self.slide.running(now));
+        let fit = if self.phone {
+            self.fit_surface(window, cx)
+        } else {
+            None
+        };
         if matches!(self.phase, Phase::Waiting) {
-            return surface;
+            return surface.children(fit);
         }
         self.fold_crumbs(&plan, window);
         self.refresh_items(&plan, cx);
         let head = self.head(&plan, cx);
-        let side = plan.two_panes.then(|| self.side(&plan, cx));
-        let strip = self.strip(&plan, cx);
-        let folder = self.folder(&plan, cx);
-        let foot = self.foot(&plan, window, cx);
+        let body = self.body(&plan, window, cx);
         let panel = self.panel_layer(window, cx);
-        let fit = if self.phone {
-            self.fit_sheet(window, cx)
+        let surface = if self.phone {
+            surface
+                .child(self.outside(cx))
+                .child(self.sheet(sheet, now, cx).child(head).child(body))
         } else {
-            None
+            surface.child(head).child(body)
         };
-        // The folder's pane: its strip, its rows and the action row under them.
+        surface.children(panel).children(fit)
+    }
+}
+
+impl FileChooser {
+    /// Under the head: the places beside the folder's pane, which holds its
+    /// strip, its rows and the action row under them.
+    fn body(&self, plan: &Plan, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let side = plan.two_panes.then(|| self.side(plan, cx));
+        let strip = self.strip(plan, cx);
+        let folder = self.folder(plan, cx);
+        let foot = self.foot(plan, window, cx);
         // A drive that left, or would not open: one line, until the next move.
         let notice = self.notice.clone().map(|notice| {
             div()
@@ -397,10 +367,6 @@ impl Render for FileChooser {
             .children(notice)
             .child(div().flex_1().min_h_0().child(folder))
             .children(foot);
-        surface
-            .child(head)
-            .child(div().flex_1().min_h_0().flex().children(side).child(main))
-            .children(panel)
-            .children(fit)
+        div().flex_1().min_h_0().flex().children(side).child(main)
     }
 }

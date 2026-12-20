@@ -4,12 +4,13 @@
 //! The portal turns the answer into URIs; this dialog reads folders itself
 //! and never writes a file.
 //!
-//! A sheet on the phone, a window on the desk (`super::Frame`). Its layout
+//! A drawer on the phone (`drawer`), a window on the desk. Its layout
 //! is [`plan::plan`] of the surface's size; the parts are in `view`,
 //! `crumbs`, `rows` and `foot`, the state here.
 
 mod choices;
 mod crumbs;
+mod drawer;
 mod drives;
 mod fold;
 mod follow;
@@ -123,6 +124,10 @@ pub struct FileChooser {
     crumbs: crumbs::Crumbs,
     /// Names cut in their middle to their rows, by the room they had.
     cuts: std::collections::HashMap<PathBuf, (i32, String)>,
+    /// The phone's sheet on its way in and out, and the answer that
+    /// waits for it to leave.
+    slide: denial_look_gpui::sheet::SheetSlide,
+    leaving: Option<Task<()>>,
     _places: Vec<Option<Task<()>>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -153,6 +158,15 @@ impl FileChooser {
         window.handle_keyboard_inset();
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        if !phone {
+            // The window frame's close cancels, as Esc does; the portal then
+            // ends the dialog.
+            let this = cx.weak_entity();
+            window.on_window_should_close(cx, move |_, cx| {
+                let _ = this.update(cx, |this, cx| this.cancel(cx));
+                false
+            });
+        }
         let device = if phone { "Phone storage" } else { "Computer" };
         // Two small files, read once before the first frame; again off the
         // main thread whenever either changes.
@@ -208,6 +222,8 @@ impl FileChooser {
             want_pictures_later: false,
             crumbs: crumbs::Crumbs::default(),
             cuts: std::collections::HashMap::new(),
+            slide: Default::default(),
+            leaving: None,
             _places: followed,
             _subscriptions: subscriptions,
         }
@@ -256,6 +272,9 @@ impl FileChooser {
             window.focus(&handle, cx);
         }
         self.phase = Phase::Asking(Box::new(request));
+        if self.phone {
+            self.slide.rise(&self.kit.look);
+        }
         self.go(start, false, cx);
     }
 
@@ -499,8 +518,16 @@ impl FileChooser {
         }
     }
 
+    /// Answers, on the phone once the sheet has left.
     fn send(&mut self, message: &Value, cx: &mut Context<Self>) {
         self.phase = Phase::Answered;
+        if self.phone {
+            return self.send_after_leaving(message.clone(), cx);
+        }
+        self.send_now(message, cx);
+    }
+
+    fn send_now(&mut self, message: &Value, cx: &mut Context<Self>) {
         // The portal ends this process once it has the answer.
         if self.link.send(message).is_err() {
             cx.quit();

@@ -62,7 +62,7 @@ impl FileChooser {
         let pad = 2.0 * (plan.edge - half).max(0.0);
         let mut room = plan.main - pad;
         if plan.head == Head::Strip {
-            // The close glyph and the title share the strip.
+            // The title shares the strip, padded as the crumbs are.
             let title = self
                 .request()
                 .map(|request| {
@@ -75,7 +75,7 @@ impl FileChooser {
                     )
                 })
                 .unwrap_or(0.0);
-            room -= kit.target() + title.min(plan.main * 0.3) + half;
+            room -= (title + 2.0 * half).min(plan.main * 0.3);
         }
         let with_word = room - self.tools_width(plan, true, window);
         let mut word = true;
