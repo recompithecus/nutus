@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Denial</vendor>
+  <vendor_url>https://github.com/denialwm/denial-apps</vendor_url>
+  <action id="org.denialwm.tasks.signal">
+    <description>Send a signal to processes</description>
+    <message>Authentication is required to send a signal to these processes</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/denial-apps/denial-procs-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">signal</annotate>
+  </action>
+  <action id="org.denialwm.tasks.nice">
+    <description>Change process priority</description>
+    <message>Authentication is required to change this process’s priority</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/denial-apps/denial-procs-helper</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">nice</annotate>
+  </action>
+</policyconfig>
