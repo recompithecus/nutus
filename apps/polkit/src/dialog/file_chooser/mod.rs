@@ -15,6 +15,7 @@ mod foot;
 mod fs;
 mod glyphs;
 mod kit;
+mod layout;
 mod measure;
 mod panel;
 mod places;
@@ -26,6 +27,8 @@ mod search;
 mod searching;
 mod side;
 mod store;
+mod thumbs;
+mod tiles;
 mod tools;
 mod view;
 mod watch;
@@ -97,6 +100,17 @@ pub struct FileChooser {
     searching: bool,
     found: Option<Vec<Entry>>,
     finding: Option<Task<()>>,
+    /// The view the folder is in, and the one the user chose for it.
+    view: store::View,
+    chosen_view: Option<store::View>,
+    /// The virtual list's items, and what they were worked out for.
+    items: Vec<layout::Item>,
+    items_key: Option<(u64, store::View, usize)>,
+    shown_generation: u64,
+    /// Thumbnails, and the task decoding them.
+    pictures: tiles::Pictures,
+    thumbing: Option<Task<()>>,
+    want_pictures_later: bool,
     /// How the crumbs fold, kept while the folder and the room stay.
     crumbs: crumbs::Crumbs,
     /// Names cut in their middle to their rows, by the room they had.
@@ -169,6 +183,14 @@ impl FileChooser {
             searching: false,
             found: None,
             finding: None,
+            view: store::View::List,
+            chosen_view: None,
+            items: Vec::new(),
+            items_key: None,
+            shown_generation: 0,
+            pictures: tiles::Pictures::default(),
+            thumbing: None,
+            want_pictures_later: false,
             crumbs: crumbs::Crumbs::default(),
             cuts: std::collections::HashMap::new(),
             _places: followed,
@@ -261,12 +283,11 @@ impl FileChooser {
         self.end_search(cx);
         self.name_search_scope(cx);
         // The order the user chose for this folder, else newest first.
-        self.order = self
-            .at
-            .folder()
-            .and_then(|folder| self.store.get(folder))
+        let chosen = self.at.folder().and_then(|folder| self.store.get(folder));
+        self.order = chosen
             .and_then(|chosen| chosen.order)
             .unwrap_or(Order::Newest);
+        self.chosen_view = chosen.and_then(|chosen| chosen.view);
         self.listing = Listing::Loading;
         self.refresh_shown();
         let folder = self.at.folder().map(Path::to_path_buf);
@@ -302,8 +323,42 @@ impl FileChooser {
             (None, _) => Vec::new(),
         };
         self.saved_as = self.unique_names();
-        // What it shows changed: from its top again.
-        self.list.reset(self.shown.len());
+        let saving = self
+            .request()
+            .is_some_and(|request| request.mode != Mode::Open);
+        // Search results are rows with where they are; else the folder's
+        // own view, or the one its pictures suggest.
+        self.view = match (&self.found, self.chosen_view) {
+            (Some(_), _) => store::View::List,
+            (None, Some(view)) => view,
+            (None, None) => layout::default_view(&self.shown, saving),
+        };
+        self.shown_generation += 1;
+        self.want_pictures_later = true;
+    }
+
+    /// The list's items for the columns `plan` gives, worked out when what
+    /// the folder shows, its view or the columns changed.
+    fn refresh_items(&mut self, plan: &plan::Plan, cx: &mut Context<Self>) {
+        let key = (self.shown_generation, self.view, plan.tile_columns);
+        if self.items_key == Some(key) {
+            return;
+        }
+        let same_folder = self
+            .items_key
+            .is_some_and(|(generation, ..)| generation == key.0);
+        self.items = layout::items(&self.shown, self.view, plan.tile_columns);
+        self.items_key = Some(key);
+        if same_folder {
+            // The columns changed: the same place, as near as the items allow.
+            denial_look_gpui::keep_count(&self.list, self.items.len());
+        } else {
+            // What it shows changed: from its top again.
+            self.list.reset(self.items.len());
+        }
+        if std::mem::take(&mut self.want_pictures_later) {
+            self.want_pictures(cx);
+        }
     }
 
     /// Save many: each file's name in this folder, " (1)" and on where it

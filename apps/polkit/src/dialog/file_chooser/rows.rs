@@ -3,12 +3,16 @@
 //! file to save over. Files the request cannot take show faint.
 
 use denial_look_gpui::{Icon, Segment, icon};
-use gpui::{AnyElement, ClickEvent, Context, Div, Stateful, Window, div, prelude::*, px, relative};
+use gpui::{
+    AnyElement, ClickEvent, Context, Div, ObjectFit, Stateful, Window, div, img, prelude::*, px,
+    relative,
+};
 
 use super::FileChooser;
 use super::fs::{Entry, FileType, Kind};
 use super::glyphs::{Glyph, Mark};
 use super::kit::ROW;
+use super::layout::Item;
 use super::measure;
 use super::plan::Plan;
 
@@ -64,21 +68,51 @@ impl FileChooser {
         3.0 * self.kit.m(self.kit.theme().space.label_above)
     }
 
-    /// Row `ix` of the folder's list, in its share of the group.
-    pub(super) fn list_row(
+    /// Item `at` of the folder's virtual list.
+    pub(super) fn list_item(
+        &mut self,
+        at: usize,
+        plan: &Plan,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        match self.items.get(at).cloned() {
+            Some(Item::Row { ix, segment }) => self.list_row(ix, segment, plan, window, cx),
+            Some(Item::Tiles(row)) => self.tile_row(&row, at == 0, plan, cx),
+            Some(Item::Label(name)) => {
+                let kit = &self.kit;
+                let space = &kit.theme().space;
+                div()
+                    .px(px(plan.edge + kit.inset()))
+                    .pt(px(if at == 0 {
+                        kit.page_top()
+                    } else {
+                        kit.m(space.label_above) - kit.page_top()
+                    }))
+                    .pb(px(kit.m(space.label_below)))
+                    .text_size(px(kit.body()))
+                    .text_color(kit.ink3())
+                    .child(name)
+                    .into_any_element()
+            }
+            None => div().into_any_element(),
+        }
+    }
+
+    /// Entry `ix` as a row, in its share of its group.
+    fn list_row(
         &mut self,
         ix: usize,
+        segment: Segment,
         plan: &Plan,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let name = self.cut_name(ix, plan, window);
-        let count = self.shown.len();
         let Some(entry) = self.shown.get(ix) else {
             return div().into_any_element();
         };
         let kit = &self.kit;
-        let segment = Segment::at(ix, count);
         let radius = px(kit.radius());
         let group = div()
             .bg(kit.tier1())
@@ -110,10 +144,19 @@ impl FileChooser {
         let faint = self.faint(entry);
         let picked = self.picked.contains(&entry.path);
         let picks = self.request().is_some_and(|request| request.picks_files());
-        let lead = div()
-            .flex_none()
-            .w(px(kit.lead()))
-            .child(mark(entry.kind).draw(px(kit.glyph()), kit.ink2()));
+        // A picture shows itself in the lead square, cornered as a swatch.
+        let lead = match self.picture(&entry.path) {
+            Some(image) => div()
+                .flex_none()
+                .size(px(kit.lead()))
+                .rounded(px(kit.radius() * kit.lead() / kit.row().max(kit.lead())))
+                .overflow_hidden()
+                .child(img(image).size_full().object_fit(ObjectFit::Cover)),
+            None => div()
+                .flex_none()
+                .w(px(kit.lead()))
+                .child(mark(entry.kind).draw(px(kit.glyph()), kit.ink2())),
+        };
         let mut words = div()
             .flex_1()
             .min_w_0()

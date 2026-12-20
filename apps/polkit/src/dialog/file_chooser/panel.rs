@@ -38,6 +38,7 @@ pub enum Kind {
 pub enum Pick {
     Go(Location),
     Order(Order),
+    View(super::store::View),
     Hidden,
     Filter(usize),
     /// The app's choice at this index takes this option.
@@ -161,6 +162,7 @@ impl FileChooser {
         match choice.pick {
             Pick::Go(location) => self.go(location, true, cx),
             Pick::Order(order) => self.set_order(order, cx),
+            Pick::View(view) => self.set_view(view, cx),
             Pick::Filter(index) => self.set_filter(index, cx),
             Pick::Value(index, value) => self.set_value(index, value, cx),
             Pick::Open(kind) => self.open_panel(kind, at, window, cx),

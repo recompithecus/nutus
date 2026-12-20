@@ -321,7 +321,7 @@ impl FileChooser {
         let plan = *plan;
         list(
             self.list.clone(),
-            cx.processor(move |this, ix: usize, window, cx| this.list_row(ix, &plan, window, cx)),
+            cx.processor(move |this, ix: usize, window, cx| this.list_item(ix, &plan, window, cx)),
         )
         .size_full()
         .into_any_element()
@@ -364,6 +364,7 @@ impl Render for FileChooser {
             return surface;
         }
         self.fold_crumbs(&plan, window);
+        self.refresh_items(&plan, cx);
         let head = self.head(&plan, cx);
         let side = plan.two_panes.then(|| self.side(&plan, cx));
         let strip = self.strip(&plan, cx);

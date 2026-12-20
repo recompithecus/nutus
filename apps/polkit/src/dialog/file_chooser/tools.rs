@@ -28,6 +28,30 @@ impl FileChooser {
                 pick: Pick::Order(order),
             })
             .collect();
+        // Saving shows folders as a list, never tiles.
+        let saving = self
+            .request()
+            .is_some_and(|request| request.mode != super::request::Mode::Open);
+        if !saving && self.found.is_none() {
+            for (ix, view) in [store::View::List, store::View::Grid]
+                .into_iter()
+                .enumerate()
+            {
+                choices.push(Choice {
+                    mark: None,
+                    label: match view {
+                        store::View::List => "List",
+                        store::View::Grid => "Grid",
+                    }
+                    .to_owned(),
+                    value: String::new(),
+                    on: view == self.view,
+                    switch: None,
+                    divider: ix == 0,
+                    pick: Pick::View(view),
+                });
+            }
+        }
         choices.push(Choice {
             mark: None,
             label: "Hidden files".to_owned(),
@@ -45,6 +69,17 @@ impl FileChooser {
         self.order = order;
         if let Some(folder) = self.at.folder().map(std::path::Path::to_path_buf) {
             self.store.choose(&folder, Some(order), None);
+            self.save_store(cx);
+        }
+        self.refresh_shown();
+        cx.notify();
+    }
+
+    /// Takes `view` for the folder shown, and keeps it for next time.
+    pub(super) fn set_view(&mut self, view: store::View, cx: &mut Context<Self>) {
+        self.chosen_view = Some(view);
+        if let Some(folder) = self.at.folder().map(std::path::Path::to_path_buf) {
+            self.store.choose(&folder, None, Some(view));
             self.save_store(cx);
         }
         self.refresh_shown();

@@ -65,6 +65,16 @@ impl Kit {
         self.state(self.theme().states.control)
     }
 
+    /// What a mark over a picture stands on: the ground.
+    pub fn ground(&self) -> Hsla {
+        solid(self.look.palette.canvas)
+    }
+
+    /// What nests in a group's corner: a picture's corner in its tile.
+    pub fn nested_radius(&self) -> f32 {
+        self.radius() * self.theme().radii.nested_share
+    }
+
     pub fn state(&self, state: Fill) -> Hsla {
         fill(&self.look, state)
     }
