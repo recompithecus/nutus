@@ -9,6 +9,7 @@ use gpui::{
 };
 
 use super::FileChooser;
+use super::fs::Order;
 use super::glyphs::Mark;
 use super::kit::ROW;
 use super::measure;
@@ -20,12 +21,18 @@ use denial_look_gpui::{Icon, modal_layer, solid};
 pub enum Kind {
     /// The places, from the first crumb on one pane.
     Places,
+    /// The folders "…" stands for, nearest first.
+    Folded,
+    /// The order, and the hidden files' switch.
+    Order,
 }
 
 /// What picking an option does.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Pick {
     Go(Location),
+    Order(Order),
+    Hidden,
 }
 
 /// One option of a panel.
@@ -36,6 +43,9 @@ pub struct Choice {
     /// A value after the label, in the secondary ink ("544 GB free").
     pub value: String,
     pub on: bool,
+    /// A switch at the end, on or off, in place of the check: a setting
+    /// that stays.
+    pub switch: Option<bool>,
     /// A hairline above it: the first of another kind.
     pub divider: bool,
     pub pick: Pick,
@@ -65,6 +75,8 @@ impl FileChooser {
         }
         let choices = match kind {
             Kind::Places => self.place_choices(),
+            Kind::Folded => self.folded_choices(),
+            Kind::Order => self.order_choices(),
         };
         let kit = &self.kit;
         let space = kit.gap_glyph();
@@ -109,11 +121,55 @@ impl FileChooser {
         else {
             return;
         };
+        if choice.pick == Pick::Hidden {
+            // A switch: the panel stays, its options as they now are.
+            self.toggle_hidden(cx);
+            let choices = self.order_choices();
+            if let Some(panel) = self.panel.as_mut() {
+                panel.choices = choices;
+            }
+            return cx.notify();
+        }
         self.panel = None;
         match choice.pick {
             Pick::Go(location) => self.go(location, true, cx),
+            Pick::Order(order) => self.set_order(order, cx),
+            Pick::Hidden => {}
         }
         cx.notify();
+    }
+
+    /// A switch, the accent only while it is on.
+    fn switch(&self, on: bool) -> Div {
+        let kit = &self.kit;
+        let sizes = &kit.theme().sizes;
+        let (width, height, knob) = (
+            kit.m(sizes.switch_width),
+            kit.m(sizes.switch_height),
+            kit.m(sizes.knob),
+        );
+        let travel = width - height;
+        let (track, dot) = if on {
+            (solid(kit.look.accent), solid(kit.look.on_accent))
+        } else {
+            (kit.tier2(), kit.ink2())
+        };
+        div()
+            .relative()
+            .flex_none()
+            .w(px(width))
+            .h(px(height))
+            .rounded_full()
+            .bg(track)
+            .child(
+                div()
+                    .absolute()
+                    .top(px((height - knob) / 2.0))
+                    .left(px((height - knob) / 2.0 + if on { travel } else { 0.0 }))
+                    .size(px(knob))
+                    .rounded_full()
+                    .bg(dot),
+            )
     }
 
     /// The panel over the picker, while one is open.
@@ -224,7 +280,10 @@ impl FileChooser {
                         )
                     })
                     .child(check),
-                None => row.child(check).child(label),
+                None => match choice.switch {
+                    Some(on) => row.child(label).child(self.switch(on)),
+                    None => row.child(check).child(label),
+                },
             };
             let row = row.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 cx.stop_propagation();

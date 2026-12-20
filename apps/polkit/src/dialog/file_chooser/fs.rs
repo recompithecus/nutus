@@ -67,10 +67,46 @@ pub enum Listing {
 pub enum Order {
     Name,
     Newest,
-    // Picked in the order panel, which comes with the strip's tools.
-    #[allow(dead_code)]
     Oldest,
     Largest,
+}
+
+impl Order {
+    pub const ALL: [Order; 4] = [Order::Name, Order::Newest, Order::Oldest, Order::Largest];
+
+    /// The word the strip shows for it.
+    pub fn word(self) -> &'static str {
+        match self {
+            Order::Name => "Name",
+            Order::Newest => "Newest",
+            Order::Oldest => "Oldest",
+            Order::Largest => "Largest",
+        }
+    }
+
+    /// Its name in the order panel.
+    pub fn label(self) -> &'static str {
+        match self {
+            Order::Name => "Name",
+            Order::Newest => "Newest first",
+            Order::Oldest => "Oldest first",
+            Order::Largest => "Largest first",
+        }
+    }
+
+    /// Its name in the store.
+    pub fn key(self) -> &'static str {
+        match self {
+            Order::Name => "name",
+            Order::Newest => "newest",
+            Order::Oldest => "oldest",
+            Order::Largest => "largest",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Order> {
+        Order::ALL.into_iter().find(|order| order.key() == key)
+    }
 }
 
 /// The clock the words are said against: now, and the local time's offset

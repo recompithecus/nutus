@@ -161,3 +161,11 @@ fn a_folder_reads_its_entries_and_says_what_it_cannot() {
     }
     fs::set_permissions(&locked, fs::Permissions::from_mode(0o755)).unwrap();
 }
+
+#[test]
+fn orders_have_keys_that_round_trip() {
+    for order in Order::ALL {
+        assert_eq!(Order::from_key(order.key()), Some(order));
+    }
+    assert_eq!(Order::from_key("size"), None);
+}

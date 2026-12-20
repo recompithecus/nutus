@@ -9,6 +9,7 @@
 //! `crumbs`, `rows` and `foot`, the state here.
 
 mod crumbs;
+mod fold;
 mod foot;
 mod fs;
 mod glyphs;
@@ -20,7 +21,11 @@ mod plan;
 mod recent;
 mod request;
 mod rows;
+mod search;
+mod searching;
 mod side;
+mod store;
+mod tools;
 mod view;
 mod watch;
 
@@ -81,6 +86,18 @@ pub struct FileChooser {
     reading: Option<Task<()>>,
     /// The floating panel that is open, if one is.
     panel: Option<panel::Panel>,
+    /// Each folder's order, kept across calls.
+    store: store::Store,
+    store_path: Option<PathBuf>,
+    /// Search: the field, whether it is up, and what it found.
+    query: Entity<TextInput>,
+    searching: bool,
+    found: Option<Vec<Entry>>,
+    finding: Option<Task<()>>,
+    /// How the crumbs fold, kept while the folder and the room stay.
+    crumbs: crumbs::Crumbs,
+    /// Names cut in their middle to their rows, by the room they had.
+    cuts: std::collections::HashMap<PathBuf, (i32, String)>,
     _places: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -96,8 +113,14 @@ impl FileChooser {
             field.set_text_size(kit.title(), cx);
             field
         });
+        let query = cx.new(|cx| {
+            let mut field = TextInput::new(denial_look_gpui::say("Search"), &kit.look, 1, cx);
+            field.set_text_size(kit.title(), cx);
+            field
+        });
         let subscriptions = vec![
             cx.observe(&name, |this, _, cx| this.name_changed(cx)),
+            cx.observe(&query, |this, _, cx| this.query_changed(cx)),
             cx.subscribe(&name, |this, _, _: &Submitted, cx| this.accept(cx)),
             cx.observe_keyboard_inset(window, |_, _, cx| cx.notify()),
         ];
@@ -111,6 +134,8 @@ impl FileChooser {
         let sources = places::read(device);
         let places = places::places(&sources, Path::is_dir);
         let followed = Self::follow_places(&sources, device, cx);
+        let store_path = store::path();
+        let store = store_path.as_deref().map(store::load).unwrap_or_default();
         Self {
             kit,
             font,
@@ -134,6 +159,14 @@ impl FileChooser {
             clock: Clock::system(),
             reading: None,
             panel: None,
+            store,
+            store_path,
+            query,
+            searching: false,
+            found: None,
+            finding: None,
+            crumbs: crumbs::Crumbs::default(),
+            cuts: std::collections::HashMap::new(),
             _places: followed,
             _subscriptions: subscriptions,
         }
@@ -211,6 +244,15 @@ impl FileChooser {
         }
         self.at = location;
         self.armed = false;
+        self.end_search(cx);
+        self.name_search_scope(cx);
+        // The order the user chose for this folder, else newest first.
+        self.order = self
+            .at
+            .folder()
+            .and_then(|folder| self.store.get(folder))
+            .and_then(|chosen| chosen.order)
+            .unwrap_or(Order::Newest);
         self.listing = Listing::Loading;
         self.refresh_shown();
         let folder = self.at.folder().map(Path::to_path_buf);
@@ -240,9 +282,10 @@ impl FileChooser {
         let filter = self
             .filter
             .and_then(|index| self.request()?.filters.get(index));
-        self.shown = match &self.listing {
-            Listing::Ready(entries) => fs::shown(entries, self.hidden, filter, self.order),
-            _ => Vec::new(),
+        self.shown = match (&self.found, &self.listing) {
+            (Some(found), _) => fs::shown(found, true, filter, self.order),
+            (None, Listing::Ready(entries)) => fs::shown(entries, self.hidden, filter, self.order),
+            (None, _) => Vec::new(),
         };
         self.saved_as = self.unique_names();
         // What it shows changed: from its top again.
@@ -274,6 +317,9 @@ impl FileChooser {
     fn back(&mut self, cx: &mut Context<Self>) {
         if self.close_panel(cx) {
             return;
+        }
+        if self.searching {
+            return self.end_search(cx);
         }
         if self.armed {
             self.armed = false;

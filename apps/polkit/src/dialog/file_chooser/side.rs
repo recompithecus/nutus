@@ -61,6 +61,7 @@ impl FileChooser {
                     label: place.name.clone(),
                     value: place.value.clone(),
                     on: on.as_ref() == Some(&place.location),
+                    switch: None,
                     divider,
                     pick: Pick::Go(place.location.clone()),
                 }
@@ -162,12 +163,19 @@ impl FileChooser {
             }
             column = column.child(label).child(rows_group);
         }
+        // The search field over the places, as over Settings' list.
+        let search = div()
+            .flex_none()
+            .pt(px(kit.page_top()))
+            .px(px(if kit.touch() { plan.edge } else { kit.half() }))
+            .child(self.search_field(cx));
         div()
             .flex_none()
             .w(px(plan.side))
             .h_full()
             .flex()
             .flex_col()
+            .child(search)
             .child(div().flex_1().min_h_0().child(column))
     }
 }

@@ -234,8 +234,22 @@ impl FileChooser {
                         .max_w(gpui::relative(0.3))
                         .pr(px(kit.half())),
                 )
-                .child(self.crumbs(plan, cx)),
+                .child(self.where_now(plan, cx))
+                .child(self.tools(plan, self.crumbs.word, cx)),
         }
+    }
+
+    /// Where the picker is: the crumbs, or on one pane the search field
+    /// while search is up.
+    fn where_now(&self, plan: &Plan, cx: &mut Context<Self>) -> Div {
+        if self.searching && !plan.two_panes {
+            return div()
+                .flex_1()
+                .min_w_0()
+                .px(px(self.kit.half()))
+                .child(self.search_field(cx));
+        }
+        self.crumbs(plan, cx)
     }
 
     /// The strip under a bar: the crumbs and the tools.
@@ -247,7 +261,8 @@ impl FileChooser {
                 .flex()
                 .items_center()
                 .px(px((plan.edge - self.kit.half()).max(0.0)))
-                .child(self.crumbs(plan, cx))
+                .child(self.where_now(plan, cx))
+                .child(self.tools(plan, self.crumbs.word, cx))
         })
     }
 
@@ -276,7 +291,17 @@ impl FileChooser {
         let saving = self
             .request()
             .is_some_and(|request| request.mode != Mode::Open);
+        if let Some(found) = &self.found
+            && found.is_empty()
+        {
+            let query = self.query.read(cx).text().trim().to_owned();
+            let scope = places::folder_name(&self.places, &self.search_scope());
+            return self.sentence(format!(
+                "Nothing in {scope} matches \u{201c}{query}\u{201d}."
+            ));
+        }
         match &self.listing {
+            _ if self.found.is_some() => self.rows(plan, cx),
             Listing::Loading => div().into_any_element(),
             Listing::Gone => self.sentence(format!("{name} is not here any more.")),
             Listing::NoAccess => self.sentence(format!(
@@ -287,16 +312,19 @@ impl FileChooser {
             } else {
                 format!("{name} is empty.")
             }),
-            Listing::Ready(_) => {
-                let plan = *plan;
-                list(
-                    self.list.clone(),
-                    cx.processor(move |this, ix: usize, _, cx| this.list_row(ix, &plan, cx)),
-                )
-                .size_full()
-                .into_any_element()
-            }
+            Listing::Ready(_) => self.rows(plan, cx),
         }
+    }
+
+    /// The folder's rows, a virtual list.
+    fn rows(&self, plan: &Plan, cx: &mut Context<Self>) -> AnyElement {
+        let plan = *plan;
+        list(
+            self.list.clone(),
+            cx.processor(move |this, ix: usize, window, cx| this.list_row(ix, &plan, window, cx)),
+        )
+        .size_full()
+        .into_any_element()
     }
 }
 
@@ -325,13 +353,17 @@ impl Render for FileChooser {
             .key_context("Dialog FileChooser")
             .on_action(cx.listener(|this, _: &Cancel, _, cx| this.back(cx)))
             .on_action(cx.listener(|this, _: &Confirm, _, cx| this.accept(cx)))
-            .on_action(cx.listener(|this, _: &Up, _, cx| this.up(cx)));
+            .on_action(cx.listener(|this, _: &Up, _, cx| this.up(cx)))
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+                this.type_to_search(event, window, cx)
+            }));
         if self.phone {
             surface = surface.rounded_t(px(self.kit.radius()));
         }
         if matches!(self.phase, Phase::Waiting) {
             return surface;
         }
+        self.fold_crumbs(&plan, window);
         let head = self.head(&plan, cx);
         let side = plan.two_panes.then(|| self.side(&plan, cx));
         let strip = self.strip(&plan, cx);
