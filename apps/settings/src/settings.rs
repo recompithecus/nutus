@@ -17,6 +17,8 @@ mod cursor;
 mod default_apps;
 mod developer;
 mod devices;
+#[cfg(test)]
+mod dialog_tests;
 mod dialogs;
 mod display_controls;
 mod environment;
