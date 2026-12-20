@@ -11,7 +11,7 @@ with the `denial` package as `/usr/lib/denial-apps/polkit`, with the command
 | `denial-polkit-agent --prompt` | The authentication dialog: the password or PIN prompt. The agent starts it |
 | `denial-polkit-agent --access` | denial-portal's Access request: whether an app may have the camera, the microphone, the location or all keyboard shortcuts. The portal starts it |
 | `denial-polkit-agent --app-chooser` | denial-portal's app chooser: which app opens a link or file |
-| `denial-polkit-agent --file-chooser` | denial-portal's file chooser: which files an app opens, where it saves one, or which folder it saves several into. A sheet on the phone, a resizable 880 × 600 lp window on the desk |
+| `denial-polkit-agent --file-chooser` | denial-portal's file chooser: which files an app opens, where it saves one, or which folder it saves several into. A drawer on the phone (a `modal_sheet` that rises from the bottom edge; drag its handle down or tap around it to cancel), a resizable 880 × 600 lp window on the desk, whose frame's close cancels |
 
 The agent starts the dialog as `/proc/self/exe`: when a package update
 replaces the file, the dialog still is the agent's own program, and the two
