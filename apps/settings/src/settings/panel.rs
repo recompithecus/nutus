@@ -6,7 +6,7 @@
 use denial_look::words::fill;
 use std::rc::Rc;
 
-use denial_look_gpui::{Icon, island};
+use denial_look_gpui::Icon;
 use gpui::{Context, Div, SharedString, Window, prelude::*};
 
 use super::monitor::{percent, same};
@@ -54,7 +54,7 @@ impl Settings {
         if levels.is_empty()
             && let Some(row) = self.panel_brightness_row(live, cx)
         {
-            parts.push(island(&self.look).child(row));
+            parts.push(self.group().child(row));
         }
         parts.extend(levels);
         // The switches that change the slider sit under it.
@@ -63,29 +63,33 @@ impl Settings {
 
         parts.push(self.chip_row("Appearance"));
         parts.push(
-            island(&self.look).child(
-                self.options_row(
-                    "display.scheme",
-                    // The chip over the island names it.
-                    "",
-                    None,
-                    &["Dark", "Light", "No preference"],
-                    APPEARANCES
-                        .iter()
-                        .position(|&choice| choice == prefs.appearance)
-                        .unwrap_or(0),
-                    live,
-                    (true, true),
-                    cx,
-                    Rc::new(|this, option, _, cx| {
-                        this.change(
-                            "Appearance",
-                            move |document| denial::set_appearance(document, APPEARANCES[option]),
-                            cx,
-                        );
-                    }),
-                ),
-            ),
+            self.group()
+                .child(
+                    self.options_row(
+                        "display.scheme",
+                        // The chip over the island names it.
+                        "",
+                        None,
+                        &["Dark", "Light", "No preference"],
+                        APPEARANCES
+                            .iter()
+                            .position(|&choice| choice == prefs.appearance)
+                            .unwrap_or(0),
+                        live,
+                        (true, true),
+                        cx,
+                        Rc::new(|this, option, _, cx| {
+                            this.change(
+                                "Appearance",
+                                move |document| {
+                                    denial::set_appearance(document, APPEARANCES[option])
+                                },
+                                cx,
+                            );
+                        }),
+                    ),
+                )
+                .children(self.schedule_row(layer, cx)),
         );
 
         parts.push(self.chip_row("Screen"));
@@ -99,7 +103,8 @@ impl Settings {
             )
             .child(self.value(screen_off(prefs.screen_off)))
             .child(self.chevron());
-        let mut screen = island(&self.look)
+        let mut screen = self
+            .group()
             .child(self.live(timeout, live, cx, |this, _, cx| this.choose_screen_off(cx)));
         if let Some(output) = display
             .output
@@ -438,7 +443,7 @@ impl Settings {
             )
             .child(self.value(value))
             .child(self.chevron());
-        island(&self.look).child(self.live(row, live, cx, |this, _, cx| {
+        self.group().child(self.live(row, live, cx, |this, _, cx| {
             this.choose_stats_action(cx);
         }))
     }
