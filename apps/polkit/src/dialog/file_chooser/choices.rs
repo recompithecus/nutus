@@ -337,10 +337,10 @@ mod tests {
         Request::parse(&json!({
             "type": "request", "mode": "save",
             "filters": [
-                {"name": "PNG image", "patterns": [{"kind": "glob", "value": "*.png"}, {"kind": "mime", "value": "image/png"}]},
-                {"name": "JPEG image", "patterns": [{"kind": "mime", "value": "image/jpeg"}, {"kind": "glob", "value": "*.jpg"}]}
+                {"name": "PNG image", "globs": ["*.png"], "mimes": ["image/png"]},
+                {"name": "JPEG image", "globs": ["*.jpg"], "mimes": ["image/jpeg"]}
             ],
-            "currentFilter": 0,
+            "filter": 0,
             "choices": [
                 {"id": "scale", "label": "Size", "options": [{"id": "1", "label": "Full size"}, {"id": "0.5", "label": "Half size"}], "initial": "1"},
                 {"id": "flatten", "label": "Flatten layers", "options": [], "initial": "true"}

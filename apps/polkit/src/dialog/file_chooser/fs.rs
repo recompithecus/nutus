@@ -7,6 +7,7 @@ use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
+use super::mime::{self, Mimes};
 use super::request::{Filter, Pattern};
 
 /// What kind of file an entry is, for its glyph and the grid.
@@ -294,105 +295,21 @@ pub fn file_type(name: &str) -> FileType {
     }
 }
 
-/// A file's MIME type, from its name.
-pub fn mime_type(name: &str) -> &'static str {
-    let lower = name.to_lowercase();
-    let extension = lower
-        .rsplit_once('.')
-        .map_or("", |(_, extension)| extension);
-    match extension {
-        "png" => "image/png",
-        "jpg" | "jpeg" => "image/jpeg",
-        "gif" => "image/gif",
-        "webp" => "image/webp",
-        "svg" => "image/svg+xml",
-        "bmp" => "image/bmp",
-        "avif" => "image/avif",
-        "heic" => "image/heic",
-        "jxl" => "image/jxl",
-        "mp4" | "m4v" => "video/mp4",
-        "mkv" => "video/x-matroska",
-        "webm" => "video/webm",
-        "mov" => "video/quicktime",
-        "avi" => "video/x-msvideo",
-        "mp3" => "audio/mpeg",
-        "ogg" | "oga" => "audio/ogg",
-        "flac" => "audio/flac",
-        "wav" => "audio/wav",
-        "pdf" => "application/pdf",
-        "zip" => "application/zip",
-        "gz" => "application/gzip",
-        "json" => "application/json",
-        "txt" | "log" | "md" | "nix" | "toml" | "conf" | "cfg" => "text/plain",
-        "csv" => "text/csv",
-        "html" | "htm" => "text/html",
-        _ => "application/octet-stream",
-    }
-}
-
-/// Whether `entry` passes `filter`: a folder always does.
-pub fn passes(entry: &Entry, filter: Option<&Filter>) -> bool {
+/// Whether `entry` passes `filter`: a folder always does. A glob matches
+/// the name as it is (the portal's globs are case-sensitive); a MIME type
+/// matches once the MIME database is read (`mimes`), by the name's types.
+pub fn passes(entry: &Entry, filter: Option<&Filter>, mimes: Option<&Mimes>) -> bool {
     let Some(filter) = filter else {
         return true;
     };
     if entry.is_folder() || filter.patterns.is_empty() {
         return true;
     }
-    let mime = mime_type(&entry.name);
+    let types = mimes.map(|mimes| mimes.of(&entry.name)).unwrap_or_default();
     filter.patterns.iter().any(|pattern| match pattern {
-        Pattern::Glob(glob) => glob_matches(&glob.to_lowercase(), &entry.name.to_lowercase()),
-        Pattern::Mime(wanted) => mime_matches(wanted, mime),
+        Pattern::Glob(pattern) => mime::glob(pattern, &entry.name),
+        Pattern::Mime(wanted) => mimes.is_some() && mime::mime_matches(wanted, &types),
     })
-}
-
-/// `*` any run, `?` one character, `[...]` one of a set (`a-z` a range,
-/// `[!...]` none of it); case is the caller's.
-pub fn glob_matches(glob: &str, name: &str) -> bool {
-    fn in_set(set: &[char], c: char) -> bool {
-        let (negated, set) = match set.first() {
-            Some('!') | Some('^') => (true, &set[1..]),
-            _ => (false, set),
-        };
-        let mut found = false;
-        let mut i = 0;
-        while i < set.len() {
-            if i + 2 < set.len() && set[i + 1] == '-' {
-                found |= (set[i]..=set[i + 2]).contains(&c);
-                i += 3;
-            } else {
-                found |= set[i] == c;
-                i += 1;
-            }
-        }
-        found != negated
-    }
-    fn go(glob: &[char], name: &[char]) -> bool {
-        match glob.first() {
-            None => name.is_empty(),
-            Some('*') => (0..=name.len()).any(|skip| go(&glob[1..], &name[skip..])),
-            Some('?') => !name.is_empty() && go(&glob[1..], &name[1..]),
-            Some('[') => {
-                let Some(close) = glob.iter().skip(2).position(|c| *c == ']') else {
-                    return name.first() == Some(&'[') && go(&glob[1..], &name[1..]);
-                };
-                let close = close + 2;
-                !name.is_empty()
-                    && in_set(&glob[1..close], name[0])
-                    && go(&glob[close + 1..], &name[1..])
-            }
-            Some(c) => name.first() == Some(c) && go(&glob[1..], &name[1..]),
-        }
-    }
-    let glob: Vec<char> = glob.chars().collect();
-    let name: Vec<char> = name.chars().collect();
-    go(&glob, &name)
-}
-
-fn mime_matches(wanted: &str, mime: &str) -> bool {
-    match wanted.strip_suffix("/*") {
-        Some(group) => mime.split('/').next() == Some(group),
-        None => wanted == mime || wanted == "application/octet-stream",
-    }
 }
 
 /// `entries` in `order`, folders first. Folders under Largest go by name.
@@ -457,11 +374,17 @@ pub fn natural(a: &str, b: &str) -> Ordering {
 
 /// What a folder shows: its entries without hidden ones unless asked, those
 /// that pass the filter, in `order`.
-pub fn shown(entries: &[Entry], hidden: bool, filter: Option<&Filter>, order: Order) -> Vec<Entry> {
+pub fn shown(
+    entries: &[Entry],
+    hidden: bool,
+    filter: Option<&Filter>,
+    mimes: Option<&Mimes>,
+    order: Order,
+) -> Vec<Entry> {
     let mut shown: Vec<Entry> = entries
         .iter()
         .filter(|entry| hidden || !entry.hidden())
-        .filter(|entry| passes(entry, filter))
+        .filter(|entry| passes(entry, filter, mimes))
         .cloned()
         .collect();
     sort(&mut shown, order);

@@ -2,24 +2,24 @@ use std::collections::HashSet;
 
 use super::*;
 
-/// The request denial-portal sends for Markup's "Save a copy".
+/// The request denial-portal sends for Markup's "Save a copy", in its
+/// `file_chooser.rs` shape.
 fn save() -> Value {
     json!({
         "type": "request", "schema": 1, "mode": "save",
         "appId": "org.denialwm.Markup", "title": "Save a copy", "acceptLabel": "_Save",
-        "modal": true, "multiple": false, "directory": false,
+        "multiple": false, "directory": false,
         "filters": [
-            {"name": "PNG image", "patterns": [{"kind": "glob", "value": "*.png"}, {"kind": "mime", "value": "image/png"}]},
-            {"name": "JPEG image", "patterns": [{"kind": "glob", "value": "*.jpg"}, {"kind": "other", "value": "x"}]}
+            {"name": "PNG image", "globs": ["*.png"], "mimes": ["image/png"]},
+            {"name": "JPEG image", "globs": ["*.jpg"], "mimes": []}
         ],
-        "currentFilter": 0,
+        "filter": 0,
         "choices": [
             {"id": "scale", "label": "Size", "options": [{"id": "1", "label": "Full size"}, {"id": "0.5", "label": "Half size"}], "initial": "1"},
             {"id": "flatten", "label": "Flatten layers", "options": [], "initial": "true"}
         ],
-        "currentFolder": "/home/simon/Pictures/Screenshots",
-        "currentName": "Screenshot-1797720850-373-marked.png",
-        "currentFile": null,
+        "folder": "/home/simon/Pictures/Screenshots",
+        "name": "Screenshot-1797720850-373-marked.png",
         "files": []
     })
 }
@@ -39,24 +39,25 @@ fn a_save_request_decodes() {
             Pattern::Mime("image/png".into())
         ]
     );
-    // A pattern of a kind it does not know is left out.
     assert_eq!(request.filters[1].patterns, [Pattern::Glob("*.jpg".into())]);
-    assert_eq!(request.current_filter, Some(0));
+    assert_eq!(request.filter, Some(0));
     assert_eq!(request.choices.len(), 2);
-    assert!(!request.choices[0].options.is_empty());
-    assert!(request.choices[1].options.is_empty());
+    assert!(!request.choices[0].boolean());
+    assert!(request.choices[1].boolean());
+    assert_eq!(request.choices[1].value, "true");
     assert_eq!(
-        request.start_folder(),
+        request.folder,
         Some(PathBuf::from("/home/simon/Pictures/Screenshots"))
     );
-    assert_eq!(request.start_name(), "Screenshot-1797720850-373-marked.png");
+    assert_eq!(request.name, "Screenshot-1797720850-373-marked.png");
     assert!(!request.starts_at_recent());
     assert!(!request.picks_files());
 }
 
 #[test]
 fn open_requests_take_their_defaults() {
-    let request = Request::parse(&json!({"type": "request", "mode": "open"})).unwrap();
+    let request =
+        Request::parse(&json!({"type": "request", "mode": "open", "folder": ""})).unwrap();
     assert_eq!(request.button_label(), "Open");
     assert!(request.starts_at_recent());
     assert!(request.picks_files());
@@ -66,11 +67,12 @@ fn open_requests_take_their_defaults() {
     assert_eq!(folder.button_label(), "Select folder");
     assert!(folder.picks_folder());
     assert!(!folder.starts_at_recent());
+    // One name for each file the app saves, as the portal counts them.
     let many = Request::parse(
-        &json!({"type": "request", "mode": "saveFiles", "files": ["a.jpg", "../b", ""]}),
+        &json!({"type": "request", "mode": "saveFiles", "files": ["a.jpg", "../b", "", ".."]}),
     )
     .unwrap();
-    assert_eq!(many.files, ["a.jpg"]);
+    assert_eq!(many.files, ["a.jpg", "b", "Untitled", "Untitled"]);
     assert_eq!(many.button_label(), "Save here");
     assert!(many.picks_folder());
     // Not a request, or a mode it does not know.
@@ -81,25 +83,12 @@ fn open_requests_take_their_defaults() {
 #[test]
 fn a_relative_folder_or_a_filter_past_the_list_is_dropped() {
     let request = Request::parse(&json!({
-        "type": "request", "mode": "open", "currentFolder": "Pictures", "currentFilter": 3,
-        "filters": [{"name": "All", "patterns": []}]
+        "type": "request", "mode": "open", "folder": "Pictures", "filter": 3,
+        "filters": [{"name": "All", "globs": ["*"], "mimes": []}]
     }))
     .unwrap();
-    assert_eq!(request.current_folder, None);
-    assert_eq!(request.current_filter, None);
-}
-
-#[test]
-fn saving_an_existing_file_starts_in_its_folder_with_its_name() {
-    let request = Request::parse(&json!({
-        "type": "request", "mode": "save", "currentFile": "/home/simon/Documents/notes.txt"
-    }))
-    .unwrap();
-    assert_eq!(
-        request.start_folder(),
-        Some(PathBuf::from("/home/simon/Documents"))
-    );
-    assert_eq!(request.start_name(), "notes.txt");
+    assert_eq!(request.folder, None);
+    assert_eq!(request.filter, None);
 }
 
 #[test]

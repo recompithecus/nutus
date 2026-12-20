@@ -20,6 +20,7 @@ mod glyphs;
 mod kit;
 mod layout;
 mod measure;
+mod mime;
 mod panel;
 mod places;
 mod plan;
@@ -128,6 +129,10 @@ pub struct FileChooser {
     /// waits for it to leave.
     slide: denial_look_gpui::sheet::SheetSlide,
     leaving: Option<Task<()>>,
+    /// The MIME database, once read off the main thread, for filters by
+    /// type; until then those match nothing.
+    mimes: Option<std::sync::Arc<mime::Mimes>>,
+    reading_mimes: Option<Task<()>>,
     _places: Vec<Option<Task<()>>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -224,6 +229,8 @@ impl FileChooser {
             cuts: std::collections::HashMap::new(),
             slide: Default::default(),
             leaving: None,
+            mimes: None,
+            reading_mimes: None,
             _places: followed,
             _subscriptions: subscriptions,
         }
@@ -245,24 +252,25 @@ impl FileChooser {
     }
 
     fn begin(&mut self, request: Request, window: &mut Window, cx: &mut Context<Self>) {
-        let start = match request.start_folder() {
+        let start = match request.folder.clone() {
             Some(folder) if folder.is_dir() => Location::Folder(folder),
             _ if request.starts_at_recent() => Location::Recent,
             _ => Location::Folder(self.home()),
         };
-        self.filter = request.current_filter;
-        // A choice the app left unset starts on its first option, or off.
+        self.filter = request.filter;
+        // Each choice starts where the portal says (it gives every one a
+        // value); one without is off, or on its first option.
         self.values = request
             .choices
             .iter()
-            .map(|choice| match (&choice.initial, choice.options.first()) {
-                (initial, _) if !initial.is_empty() => initial.clone(),
+            .map(|choice| match (&choice.value, choice.options.first()) {
+                (value, _) if !value.is_empty() => value.clone(),
                 (_, Some((id, _))) => id.clone(),
                 (_, None) => "false".to_owned(),
             })
             .collect();
         if request.mode == Mode::Save {
-            let name = request.start_name();
+            let name = request.name.clone();
             let stem = stem_length(&name);
             self.name.update(cx, |field, cx| {
                 field.set_text(name, cx);
@@ -271,8 +279,32 @@ impl FileChooser {
             let handle = self.name.read(cx).focus_handle(cx);
             window.focus(&handle, cx);
         }
+        let by_type = request.filters.iter().any(|filter| {
+            filter
+                .patterns
+                .iter()
+                .any(|pattern| matches!(pattern, request::Pattern::Mime(_)))
+        });
+        if by_type {
+            self.read_mimes(cx);
+        }
         self.phase = Phase::Asking(Box::new(request));
         self.go(start, false, cx);
+    }
+
+    /// Reads the MIME database off the main thread, then shows the folder
+    /// through it.
+    fn read_mimes(&mut self, cx: &mut Context<Self>) {
+        self.reading_mimes = Some(cx.spawn(async move |this, cx| {
+            let mimes = cx
+                .background_spawn(async { std::sync::Arc::new(mime::Mimes::load()) })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                this.mimes = Some(mimes);
+                this.refresh_shown();
+                cx.notify();
+            });
+        }));
     }
 
     /// Shows `location`; `remember` keeps where the picker was for Back.
@@ -323,9 +355,12 @@ impl FileChooser {
         let filter = self
             .filter
             .and_then(|index| self.request()?.filters.get(index));
+        let mimes = self.mimes.as_deref();
         self.shown = match (&self.found, &self.listing) {
-            (Some(found), _) => fs::shown(found, true, filter, self.order),
-            (None, Listing::Ready(entries)) => fs::shown(entries, self.hidden, filter, self.order),
+            (Some(found), _) => fs::shown(found, true, filter, mimes, self.order),
+            (None, Listing::Ready(entries)) => {
+                fs::shown(entries, self.hidden, filter, mimes, self.order)
+            }
             (None, _) => Vec::new(),
         };
         self.saved_as = self.unique_names();

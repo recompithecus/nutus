@@ -29,15 +29,10 @@ pub struct Filter {
     pub patterns: Vec<Pattern>,
 }
 
-/// One of the app's choices. Without options it is a boolean, "true" or
-/// "false".
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Choice {
-    pub id: String,
-    pub label: String,
-    pub options: Vec<(String, String)>,
-    pub initial: String,
-}
+/// One of the app's choices, as Access has them too: without options a
+/// boolean, "true" or "false". `value` is where it starts; the portal
+/// gives every choice one.
+pub use super::super::choice::Choice;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Request {
@@ -48,17 +43,21 @@ pub struct Request {
     pub multiple: bool,
     pub directory: bool,
     pub filters: Vec<Filter>,
-    pub current_filter: Option<usize>,
+    /// The filter the app has on, an index into `filters`.
+    pub filter: Option<usize>,
     pub choices: Vec<Choice>,
-    pub current_folder: Option<PathBuf>,
-    pub current_name: String,
-    pub current_file: Option<PathBuf>,
+    /// Where the dialog opens; the portal folds a file being saved again
+    /// into its folder and `name`.
+    pub folder: Option<PathBuf>,
+    /// The name the field starts with, to save one file.
+    pub name: String,
     /// For [`Mode::SaveFiles`], the names to save.
     pub files: Vec<String>,
 }
 
 impl Request {
-    /// The request in `message`, or nothing when it is not one.
+    /// The request in `message` (denial-portal's `file_chooser.rs`), or
+    /// nothing when it is not one.
     pub fn parse(message: &Value) -> Option<Self> {
         if message["type"] != "request" {
             return None;
@@ -71,15 +70,9 @@ impl Request {
         };
         let text = |key: &str| message[key].as_str().unwrap_or_default().to_owned();
         let flag = |key: &str| message[key].as_bool().unwrap_or(false);
-        let path = |key: &str| {
-            message[key]
-                .as_str()
-                .map(PathBuf::from)
-                .filter(|path| path.is_absolute())
-        };
         let list = |key: &str| message[key].as_array().cloned().unwrap_or_default();
         let filters: Vec<Filter> = list("filters").iter().filter_map(filter).collect();
-        let current_filter = message["currentFilter"]
+        let filter = message["filter"]
             .as_u64()
             .and_then(|index| usize::try_from(index).ok())
             .filter(|index| *index < filters.len());
@@ -91,16 +84,19 @@ impl Request {
             multiple: mode == Mode::Open && flag("multiple"),
             directory: mode == Mode::Open && flag("directory"),
             filters,
-            current_filter,
-            choices: list("choices").iter().filter_map(choice).collect(),
-            current_folder: path("currentFolder"),
-            current_name: text("currentName"),
-            current_file: path("currentFile"),
+            filter,
+            choices: Choice::parse(&message["choices"]),
+            folder: message["folder"]
+                .as_str()
+                .map(PathBuf::from)
+                .filter(|path| path.is_absolute()),
+            name: text("name"),
+            // One path per name comes back, so none is dropped: a name that
+            // is not one plain file name takes its last part, or "Untitled".
             files: list("files")
                 .iter()
                 .filter_map(Value::as_str)
-                .filter(|name| plain_name(name))
-                .map(str::to_owned)
+                .map(own_name)
                 .collect(),
         })
     }
@@ -134,44 +130,24 @@ impl Request {
     /// Where the dialog opens when the app names no folder: Recent to open
     /// files, Home otherwise.
     pub fn starts_at_recent(&self) -> bool {
-        self.current_folder.is_none() && self.picks_files()
-    }
-
-    /// The folder an existing file is in, when saving it again.
-    pub fn start_folder(&self) -> Option<PathBuf> {
-        self.current_folder.clone().or_else(|| {
-            self.current_file
-                .as_deref()
-                .and_then(Path::parent)
-                .map(Path::to_path_buf)
-        })
-    }
-
-    /// The name the field starts with: the app's, else the current file's.
-    pub fn start_name(&self) -> String {
-        if !self.current_name.is_empty() {
-            return self.current_name.clone();
-        }
-        self.current_file
-            .as_deref()
-            .and_then(Path::file_name)
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default()
+        self.folder.is_none() && self.picks_files()
     }
 }
 
 fn filter(value: &Value) -> Option<Filter> {
-    let patterns = value["patterns"]
-        .as_array()?
-        .iter()
-        .filter_map(|pattern| {
-            let text = pattern["value"].as_str()?.to_owned();
-            match pattern["kind"].as_str()? {
-                "glob" => Some(Pattern::Glob(text)),
-                "mime" => Some(Pattern::Mime(text)),
-                _ => None,
-            }
-        })
+    let strings = |key: &str| {
+        value[key]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    let patterns = strings("globs")
+        .into_iter()
+        .map(Pattern::Glob)
+        .chain(strings("mimes").into_iter().map(Pattern::Mime))
         .collect();
     Some(Filter {
         name: value["name"].as_str()?.to_owned(),
@@ -179,24 +155,15 @@ fn filter(value: &Value) -> Option<Filter> {
     })
 }
 
-fn choice(value: &Value) -> Option<Choice> {
-    let options = value["options"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|option| {
-            Some((
-                option["id"].as_str()?.to_owned(),
-                option["label"].as_str()?.to_owned(),
-            ))
-        })
-        .collect();
-    Some(Choice {
-        id: value["id"].as_str()?.to_owned(),
-        label: value["label"].as_str().unwrap_or_default().to_owned(),
-        options,
-        initial: value["initial"].as_str().unwrap_or_default().to_owned(),
-    })
+/// `file`'s own name, as upstream's chooser takes it: its last part when it
+/// is a plain name, else "Untitled".
+fn own_name(file: &str) -> String {
+    Path::new(file)
+        .file_name()
+        .and_then(|name| name.to_str())
+        .filter(|name| plain_name(name))
+        .unwrap_or("Untitled")
+        .to_owned()
 }
 
 /// A name that is one path component.

@@ -104,29 +104,32 @@ fn filters_hide_what_does_not_match() {
         name: "PNG".into(),
         patterns: vec![Pattern::Glob("*.png".into())],
     };
+    let mut mimes = Mimes::default();
+    mimes.read_globs("50:image/jpeg:*.jpg\n50:image/png:*.png\n50:video/mp4:*.mp4\n");
+    let mimes = Some(&mimes);
     let folder = entry("Camera", Kind::Folder, 0, 0);
-    assert!(passes(&file("A.JPG", 1, 0), Some(&images)));
-    assert!(!passes(&file("clip.mp4", 1, 0), Some(&images)));
-    assert!(passes(&file("Shot.PNG", 1, 0), Some(&png)));
-    assert!(!passes(&file("shot.jpg", 1, 0), Some(&png)));
-    assert!(passes(&folder, Some(&png)));
-    assert!(passes(&file("x", 1, 0), None));
-    assert!(glob_matches("img_[0-9]?.jpg", "img_01.jpg"));
-    assert!(!glob_matches("img_[2-9]?.jpg", "img_01.jpg"));
-    assert!(glob_matches("img_[!a]?.jpg", "img_01.jpg"));
-    assert!(glob_matches("[]]", "]"));
-    assert!(glob_matches("*", ""));
+    // MIME types come from the database, whatever the name's case.
+    assert!(passes(&file("A.JPG", 1, 0), Some(&images), mimes));
+    assert!(!passes(&file("clip.mp4", 1, 0), Some(&images), mimes));
+    // Before the database is read, a MIME type matches nothing.
+    assert!(!passes(&file("a.jpg", 1, 0), Some(&images), None));
+    // Globs are the portal's: case-sensitive.
+    assert!(passes(&file("shot.png", 1, 0), Some(&png), mimes));
+    assert!(!passes(&file("Shot.PNG", 1, 0), Some(&png), mimes));
+    assert!(!passes(&file("shot.jpg", 1, 0), Some(&png), mimes));
+    assert!(passes(&folder, Some(&png), mimes));
+    assert!(passes(&file("x", 1, 0), None, mimes));
 }
 
 #[test]
 fn hidden_entries_show_only_when_asked() {
     let entries = vec![file(".bashrc", 1, 0), file("notes.txt", 1, 0)];
     assert_eq!(
-        names(&shown(&entries, false, None, Order::Name)),
+        names(&shown(&entries, false, None, None, Order::Name)),
         ["notes.txt"]
     );
     assert_eq!(
-        names(&shown(&entries, true, None, Order::Name)),
+        names(&shown(&entries, true, None, None, Order::Name)),
         [".bashrc", "notes.txt"]
     );
 }
@@ -144,7 +147,7 @@ fn a_folder_reads_its_entries_and_says_what_it_cannot() {
     let Listing::Ready(entries) = read_folder(path, ASAMA) else {
         panic!("a readable folder");
     };
-    let entries = shown(&entries, false, None, Order::Name);
+    let entries = shown(&entries, false, None, None, Order::Name);
     assert_eq!(names(&entries), ["Camera", "Empty", "notes.txt"]);
     assert_eq!(entries[0].detail, "1 item");
     assert_eq!(entries[1].detail, "Empty");
