@@ -172,6 +172,20 @@ impl Kit {
         self.look.nested(self.radius(), self.highlight_inset())
     }
 
+    /// The veil a pressed option shows in a floating panel or over a
+    /// picture, where there is no tier above.
+    pub fn veil_pill(&self, id: impl Into<ElementId>) -> Stateful<Div> {
+        self.pill(id, self.veil())
+    }
+
+    /// A hairline: a panel's edge, a divider between kinds of options.
+    pub fn hairline(&self) -> Hsla {
+        denial_look_gpui::color(
+            self.look.palette.separator,
+            self.look.palette.separator_alpha,
+        )
+    }
+
     /// The pill a row shows pressed, hovered or `selected`, set the
     /// highlight's distance in from the row: its first child, under the
     /// rest. The row takes the group [`ROW`].

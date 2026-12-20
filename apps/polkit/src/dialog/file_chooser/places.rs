@@ -77,6 +77,8 @@ const XDG: [(&str, &str, Symbol); 5] = [
 #[derive(Clone, Debug, Default)]
 pub struct Sources {
     pub home: PathBuf,
+    /// `$XDG_CONFIG_HOME`, where the two files below are.
+    pub config: PathBuf,
     /// `user-dirs.dirs`, when there is one.
     pub user_dirs: Option<String>,
     /// `gtk-3.0/bookmarks`, when there is one.
@@ -299,6 +301,7 @@ pub fn read(device: &str) -> Sources {
         device: device.to_owned(),
         device_free: free_bytes(Path::new("/")),
         home,
+        config,
     }
 }
 

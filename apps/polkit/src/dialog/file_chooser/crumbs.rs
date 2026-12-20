@@ -1,16 +1,18 @@
 //! The breadcrumb: the place, then each folder down to the one shown, a
 //! strip whose crumbs are the strip's height to hit. Ancestors are the
-//! secondary ink, the folder shown the ink; "›" stands between two.
+//! secondary ink, the folder shown the ink; "›" stands between two. On one
+//! pane the place crumb opens the places.
 
-use gpui::{Context, Div, div, prelude::*, px};
+use gpui::{ClickEvent, Context, Div, div, prelude::*, px};
 
 use super::FileChooser;
 use super::kit::ROW;
+use super::panel;
 use super::places::{self, Crumb};
 use super::plan::Plan;
 
 impl FileChooser {
-    pub(super) fn crumbs(&self, _plan: &Plan, cx: &mut Context<Self>) -> Div {
+    pub(super) fn crumbs(&self, plan: &Plan, cx: &mut Context<Self>) -> Div {
         let kit = &self.kit;
         let crumbs = places::crumbs(&self.places, &self.at);
         let last = crumbs.len().saturating_sub(1);
@@ -33,7 +35,7 @@ impl FileChooser {
                         .child("\u{203a}"),
                 );
             }
-            strip = strip.child(self.crumb(ix, crumb, ix == last, cx));
+            strip = strip.child(self.crumb(ix, crumb, ix == last, plan, cx));
         }
         strip
     }
@@ -43,6 +45,7 @@ impl FileChooser {
         ix: usize,
         crumb: Crumb,
         here: bool,
+        plan: &Plan,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
         let kit = &self.kit;
@@ -62,19 +65,27 @@ impl FileChooser {
             .flex()
             .items_center()
             .px(px(kit.half()));
-        if here {
-            return base
-                .flex_shrink(1.)
-                .min_w_0()
-                .child(words)
-                .into_any_element();
+        let base = if here {
+            base.flex_shrink(1.).min_w_0()
+        } else {
+            base.flex_none()
+        };
+        // The place opens the places where they are not beside the folder.
+        let opens_places = crumb.place && !plan.two_panes;
+        if here && !opens_places {
+            return base.child(words).into_any_element();
         }
         let location = crumb.location;
-        base.flex_none()
-            .cursor_pointer()
+        base.cursor_pointer()
             .child(kit.highlight("highlight", false))
             .child(words)
-            .on_click(cx.listener(move |this, _, _, cx| this.go(location.clone(), true, cx)))
+            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                if opens_places {
+                    this.open_panel(panel::Kind::Places, event.position(), window, cx);
+                } else {
+                    this.go(location.clone(), true, cx);
+                }
+            }))
             .into_any_element()
     }
 }

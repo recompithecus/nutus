@@ -8,6 +8,7 @@ fn asama() -> (Sources, HashSet<PathBuf>) {
     let home = PathBuf::from("/home/simon");
     let sources = Sources {
         home: home.clone(),
+        config: home.join(".config"),
         user_dirs: None,
         bookmarks: Some(
             "file:///home/simon/Pictures/Camera\nfile:///home/simon/Pictures/Screenshots\n".into(),

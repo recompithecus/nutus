@@ -333,19 +333,30 @@ impl Render for FileChooser {
             return surface;
         }
         let head = self.head(&plan, cx);
+        let side = plan.two_panes.then(|| self.side(&plan, cx));
         let strip = self.strip(&plan, cx);
         let folder = self.folder(&plan, cx);
         let foot = self.foot(&plan, window, cx);
+        let panel = self.panel_layer(window, cx);
         let fit = if self.phone {
             self.fit_sheet(window, cx)
         } else {
             None
         };
-        surface
-            .child(head)
+        // The folder's pane: its strip, its rows and the action row under them.
+        let main = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .flex()
+            .flex_col()
             .children(strip)
             .child(div().flex_1().min_h_0().child(folder))
-            .children(foot)
+            .children(foot);
+        surface
+            .child(head)
+            .child(div().flex_1().min_h_0().flex().children(side).child(main))
+            .children(panel)
             .children(fit)
     }
 }

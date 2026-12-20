@@ -1,0 +1,262 @@
+//! Floating panels: a choice list over the picker, opened at the item that
+//! opens it (the place crumb, "…", the order, Options, a choice row). Its
+//! options are worked out when it opens; render only reads them. A tap
+//! outside closes it, and so do Esc and Back.
+
+use gpui::{
+    BoxShadow, ClickEvent, Context, Div, Pixels, Point, Window, div, linear_color_stop,
+    linear_gradient, point, prelude::*, px,
+};
+
+use super::FileChooser;
+use super::glyphs::Mark;
+use super::kit::ROW;
+use super::measure;
+use super::places::Location;
+use denial_look_gpui::{Icon, modal_layer, solid};
+
+/// What a panel is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// The places, from the first crumb on one pane.
+    Places,
+}
+
+/// What picking an option does.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Pick {
+    Go(Location),
+}
+
+/// One option of a panel.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Choice {
+    pub mark: Option<Mark>,
+    pub label: String,
+    /// A value after the label, in the secondary ink ("544 GB free").
+    pub value: String,
+    pub on: bool,
+    /// A hairline above it: the first of another kind.
+    pub divider: bool,
+    pub pick: Pick,
+}
+
+pub struct Panel {
+    pub kind: Kind,
+    /// Where the tap that opened it was.
+    pub at: Point<Pixels>,
+    pub choices: Vec<Choice>,
+    /// The widest option's words, label and value, as shaped.
+    pub words: f32,
+}
+
+impl FileChooser {
+    pub(super) fn open_panel(
+        &mut self,
+        kind: Kind,
+        at: Point<Pixels>,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        // The item that opened it closes it again.
+        if self.panel.as_ref().is_some_and(|panel| panel.kind == kind) {
+            self.close_panel(cx);
+            return;
+        }
+        let choices = match kind {
+            Kind::Places => self.place_choices(),
+        };
+        let kit = &self.kit;
+        let space = kit.gap_glyph();
+        let words = choices
+            .iter()
+            .map(|choice| {
+                let label =
+                    measure::width(window, &self.font, kit.medium(), kit.title(), &choice.label);
+                let value = measure::width(
+                    window,
+                    &self.font,
+                    kit.regular(),
+                    kit.title(),
+                    &choice.value,
+                );
+                label + if value > 0.0 { space + value } else { 0.0 }
+            })
+            .fold(0.0, f32::max);
+        self.panel = Some(Panel {
+            kind,
+            at,
+            choices,
+            words,
+        });
+        cx.notify();
+    }
+
+    pub(super) fn close_panel(&mut self, cx: &mut Context<Self>) -> bool {
+        let open = self.panel.take().is_some();
+        if open {
+            cx.notify();
+        }
+        open
+    }
+
+    fn pick(&mut self, ix: usize, cx: &mut Context<Self>) {
+        let Some(choice) = self
+            .panel
+            .as_ref()
+            .and_then(|panel| panel.choices.get(ix))
+            .cloned()
+        else {
+            return;
+        };
+        self.panel = None;
+        match choice.pick {
+            Pick::Go(location) => self.go(location, true, cx),
+        }
+        cx.notify();
+    }
+
+    /// The panel over the picker, while one is open.
+    pub(super) fn panel_layer(&self, window: &Window, cx: &mut Context<Self>) -> Option<Div> {
+        let panel = self.panel.as_ref()?;
+        let kit = &self.kit;
+        let theme = kit.theme();
+        let option = kit.m(theme.sizes.option);
+        let pad = kit.m(theme.space.panel_pad);
+        let inset = kit.inset();
+        let glyph = kit.glyph();
+        let gap = kit.gap_glyph();
+        let marks = panel.choices.iter().any(|choice| choice.mark.is_some());
+        let viewport = window.viewport_size();
+        let (window_w, window_h) = (f32::from(viewport.width), f32::from(viewport.height));
+        let edge = kit.half();
+        let wide = 2.0 * inset + panel.words + glyph + gap + if marks { glyph + gap } else { 0.0 };
+        let width = wide.min(window_w - 2.0 * edge).max(0.0);
+        let dividers = panel.choices.iter().filter(|choice| choice.divider).count() as f32;
+        let tall = panel.choices.len() as f32 * option + 2.0 * pad + dividers * kit.half();
+        let height = tall.min(window_h - 2.0 * edge).max(0.0);
+        // The option that is on under the finger; the panel inside the window.
+        let on = panel
+            .choices
+            .iter()
+            .position(|choice| choice.on)
+            .unwrap_or(0) as f32;
+        let y = f32::from(panel.at.y) - pad - on * option - option / 2.0;
+        let y = y.clamp(edge, (window_h - edge - height).max(edge));
+        let x = (f32::from(panel.at.x) - inset).clamp(edge, (window_w - edge - width).max(edge));
+        let dim = if kit.touch() {
+            theme.timing.dim_alpha
+        } else {
+            0.0
+        };
+        Some(
+            modal_layer(dim)
+                .child(
+                    div()
+                        .id("outside")
+                        .absolute()
+                        .inset_0()
+                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.close_panel(cx);
+                        })),
+                )
+                .child(
+                    self.panel_card(panel, option, pad, cx)
+                        .absolute()
+                        .left(px(x))
+                        .top(px(y))
+                        .w(px(width))
+                        .h(px(height)),
+                ),
+        )
+    }
+
+    fn panel_card(
+        &self,
+        panel: &Panel,
+        option: f32,
+        pad: f32,
+        cx: &mut Context<Self>,
+    ) -> gpui::Stateful<Div> {
+        let kit = &self.kit;
+        let palette = &kit.look.palette;
+        let floating = &kit.theme().elevation.floating;
+        let shadow = BoxShadow {
+            color: gpui::black().opacity(floating.alpha),
+            offset: point(px(0.), px(kit.m(floating.offset))),
+            blur_radius: px(kit.m(floating.blur)),
+            spread_radius: px(0.),
+            inset: false,
+        };
+        let rows = panel.choices.iter().enumerate().map(|(ix, choice)| {
+            let check = Mark::Icon(Icon::Read)
+                .draw(px(kit.glyph()), kit.ink())
+                .when(!choice.on, |check| check.opacity(0.));
+            let label = div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .child(choice.label.clone());
+            let mut row = div()
+                .id(ix)
+                .relative()
+                .group(ROW)
+                .h(px(option))
+                .flex()
+                .items_center()
+                .gap(px(kit.gap_glyph()))
+                .px(px(kit.inset()))
+                .text_size(px(kit.title()))
+                .font_weight(kit.medium())
+                .cursor_pointer()
+                .child(kit.veil_pill("veil"));
+            row = match choice.mark {
+                Some(mark) => row
+                    .child(mark.draw(px(kit.glyph()), kit.ink2()))
+                    .child(label)
+                    .when(!choice.value.is_empty(), |row| {
+                        row.child(
+                            div()
+                                .flex_none()
+                                .font_weight(kit.regular())
+                                .text_color(kit.ink2())
+                                .child(choice.value.clone()),
+                        )
+                    })
+                    .child(check),
+                None => row.child(check).child(label),
+            };
+            let row = row.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                cx.stop_propagation();
+                this.pick(ix, cx);
+            }));
+            div()
+                .when(choice.divider, |item| {
+                    item.child(
+                        div()
+                            .my(px(kit.highlight_inset()))
+                            .h(px(kit.theme().elevation.hairline))
+                            .bg(kit.hairline()),
+                    )
+                })
+                .child(row)
+        });
+        div()
+            .id("panel")
+            .occlude()
+            .overflow_y_scroll()
+            .py(px(pad))
+            .rounded(px(kit.radius()))
+            .bg(linear_gradient(
+                180.,
+                linear_color_stop(solid(palette.canvas), 0.),
+                linear_color_stop(solid(palette.panel), 1.),
+            ))
+            .border(px(kit.theme().elevation.hairline))
+            .border_color(kit.hairline())
+            .shadow(vec![shadow])
+            .text_color(kit.ink())
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .children(rows)
+    }
+}

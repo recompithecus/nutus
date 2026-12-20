@@ -13,11 +13,16 @@ mod foot;
 mod fs;
 mod glyphs;
 mod kit;
+mod measure;
+mod panel;
 mod places;
 mod plan;
+mod recent;
 mod request;
 mod rows;
+mod side;
 mod view;
+mod watch;
 
 use std::path::{Path, PathBuf};
 
@@ -74,6 +79,9 @@ pub struct FileChooser {
     saved_as: Vec<String>,
     clock: Clock,
     reading: Option<Task<()>>,
+    /// The floating panel that is open, if one is.
+    panel: Option<panel::Panel>,
+    _places: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -98,7 +106,11 @@ impl FileChooser {
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
         let device = if phone { "Phone storage" } else { "Computer" };
-        let places = places::places(&places::read(device), Path::is_dir);
+        // Two small files, read once before the first frame; again off the
+        // main thread whenever either changes.
+        let sources = places::read(device);
+        let places = places::places(&sources, Path::is_dir);
+        let followed = Self::follow_places(&sources, device, cx);
         Self {
             kit,
             font,
@@ -121,8 +133,39 @@ impl FileChooser {
             saved_as: Vec::new(),
             clock: Clock::system(),
             reading: None,
+            panel: None,
+            _places: followed,
             _subscriptions: subscriptions,
         }
+    }
+
+    /// Reads the places again each time `user-dirs.dirs` or the GTK
+    /// bookmarks change.
+    fn follow_places(
+        sources: &places::Sources,
+        device: &'static str,
+        cx: &mut Context<Self>,
+    ) -> Option<Task<()>> {
+        let config = sources.config.clone();
+        let changes = watch::folders(&[&config, &config.join("gtk-3.0")])?;
+        Some(cx.spawn(async move |this, cx| {
+            while changes.recv().await.is_ok() {
+                let places = cx
+                    .background_spawn(
+                        async move { places::places(&places::read(device), Path::is_dir) },
+                    )
+                    .await;
+                let updated = this.update(cx, |this, cx| {
+                    if this.places != places {
+                        this.places = places;
+                        cx.notify();
+                    }
+                });
+                if updated.is_err() {
+                    break;
+                }
+            }
+        }))
     }
 
     fn request(&self) -> Option<&Request> {
@@ -145,11 +188,6 @@ impl FileChooser {
             Some(folder) if folder.is_dir() => Location::Folder(folder),
             _ if request.starts_at_recent() => Location::Recent,
             _ => Location::Folder(self.home()),
-        };
-        // Recent comes with the places; until then, Home.
-        let start = match start {
-            Location::Recent => Location::Folder(self.home()),
-            folder => folder,
         };
         self.filter = request.current_filter;
         if request.mode == Mode::Save {
@@ -175,13 +213,16 @@ impl FileChooser {
         self.armed = false;
         self.listing = Listing::Loading;
         self.refresh_shown();
-        let Some(folder) = self.at.folder().map(Path::to_path_buf) else {
-            return;
-        };
+        let folder = self.at.folder().map(Path::to_path_buf);
         let clock = self.clock;
         self.reading = Some(cx.spawn(async move |this, cx| {
             let listing = cx
-                .background_spawn(async move { fs::read_folder(&folder, clock) })
+                .background_spawn(async move {
+                    match folder {
+                        Some(folder) => fs::read_folder(&folder, clock),
+                        None => recent::read(clock),
+                    }
+                })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.listing = listing;
@@ -231,6 +272,9 @@ impl FileChooser {
     }
 
     fn back(&mut self, cx: &mut Context<Self>) {
+        if self.close_panel(cx) {
+            return;
+        }
         if self.armed {
             self.armed = false;
             return cx.notify();
