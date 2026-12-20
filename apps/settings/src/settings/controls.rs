@@ -7,8 +7,8 @@ use denial_look::theme::Fill;
 use denial_look_gpui::{control_radius, say, solid};
 use gpui::{
     Context, DispatchPhase, Div, ElementId, HitboxBehavior, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Pixels, Stateful, TouchDragEvent, TouchPhase, canvas, div,
-    prelude::*, px, relative,
+    MouseMoveEvent, MouseUpEvent, Pixels, ScrollEvent, ScrollSource, Stateful, TouchPhase, canvas,
+    div, prelude::*, px, relative,
 };
 
 use super::page::OnSlide;
@@ -60,8 +60,8 @@ impl Settings {
         }
     }
 
-    /// A slider across the row. A touch on it claims the drag, so the page
-    /// does not scroll under the finger.
+    /// A slider across the row. A finger moves it sideways; a finger that
+    /// moves up or down scrolls the page and leaves it where it is.
     pub(super) fn slider(
         &self,
         key: ElementId,
@@ -85,7 +85,14 @@ impl Settings {
     }
 
     /// What takes a slider's touches and pointer: the level under the
-    /// finger, `edge` in from the band's ends. A touch claims the drag.
+    /// finger, `edge` in from the band's ends.
+    ///
+    /// A touch is not claimed when it lands. GPUI waits until the finger
+    /// has moved past its touch slop, then makes it a tap (a press here)
+    /// or a pan along the way it moved most. A sideways pan that starts on
+    /// the slider moves it; an up-and-down one scrolls the page. Claiming
+    /// the touch as it landed, as this did, made every scroll that started
+    /// on a slider move it to the finger.
     pub(super) fn slider_input(
         &self,
         key: ElementId,
@@ -100,37 +107,46 @@ impl Settings {
                 let pad = px(edge);
                 let level_at =
                     move |x: Pixels| (x - bounds.left() - pad) / (bounds.size.width - pad * 2.);
-                let touch_view = view.clone();
-                let touch_hitbox = hitbox.clone();
-                let (touch_slide, down_slide, move_slide) =
+                let pan_view = view.clone();
+                let pan_hitbox = hitbox.clone();
+                let (pan_slide, down_slide, move_slide) =
                     (slide.clone(), slide.clone(), slide.clone());
-                let touch_key = key.clone();
-                window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
-                    if phase != DispatchPhase::Bubble {
+                let pan_key = key.clone();
+                window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
+                    if phase != DispatchPhase::Bubble || event.source != ScrollSource::Touch {
                         return;
                     }
-                    let started = event.phase == TouchPhase::Started;
-                    if started && !touch_hitbox.is_hovered(window) {
+                    let step = event.delta.pixel_delta(window.line_height());
+                    let ours = pan_view
+                        .read_with(cx, |this, _| this.sliding.as_ref() == Some(&pan_key))
+                        .unwrap_or(false);
+                    // A pan's steps all target where it started, so one
+                    // that started on the slider and runs sideways is its.
+                    let sideways = step.x.abs() > step.y.abs() && pan_hitbox.is_hovered(window);
+                    if !ours && !sideways {
                         return;
                     }
-                    let done = matches!(event.phase, TouchPhase::Ended | TouchPhase::Cancelled);
-                    let taken = touch_view.update(cx, |this, cx| {
-                        if started {
-                            this.sliding = Some(touch_key.clone());
-                        } else if this.sliding.as_ref() != Some(&touch_key) {
-                            return false;
+                    // The page scrolls up and down only, and GPUI would
+                    // turn a sideways step into one of those.
+                    cx.stop_propagation();
+                    let phase = event.touch_phase;
+                    if !ours && phase != TouchPhase::Started {
+                        // The fling after the finger let go, or a pan
+                        // begun by catching the page's fling.
+                        return;
+                    }
+                    let _ = pan_view.update(cx, |this, cx| {
+                        if phase == TouchPhase::Started {
+                            this.sliding = Some(pan_key.clone());
+                            this.slid_to = event.position.x;
                         }
+                        this.slid_to += step.x;
+                        let done = matches!(phase, TouchPhase::Ended | TouchPhase::Cancelled);
                         if done {
                             this.sliding = None;
                         }
-                        touch_slide(this, level_at(event.position.x), done, cx);
-                        true
+                        pan_slide(this, level_at(this.slid_to), done, cx);
                     });
-                    if started && taken.unwrap_or(false) {
-                        // Claims the touch: the page does not scroll.
-                        window.prevent_default();
-                        cx.stop_propagation();
-                    }
                 });
                 let down_view = view.clone();
                 let down_key = key.clone();
