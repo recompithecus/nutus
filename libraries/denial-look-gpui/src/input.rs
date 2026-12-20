@@ -311,6 +311,25 @@ impl TextInput {
         cx.notify();
     }
 
+    /// Selects the bytes `range` of the text, clamped to it and to its
+    /// characters: a file name's stem, so typing replaces it and keeps the
+    /// extension.
+    pub fn select(&mut self, range: Range<usize>, cx: &mut Context<Self>) {
+        let mut end = range.end.min(self.content.len());
+        while !self.content.is_char_boundary(end) {
+            end -= 1;
+        }
+        let mut start = range.start.min(end);
+        while !self.content.is_char_boundary(start) {
+            start -= 1;
+        }
+        self.selected_range = start..end;
+        self.selection_reversed = false;
+        self.marked_range = None;
+        self.reveal = true;
+        cx.notify();
+    }
+
     fn multiline(&self) -> bool {
         self.lines > 1
     }
