@@ -11,12 +11,9 @@ use std::time::Duration;
 
 use denial_look::words::tr;
 use denial_look_gpui::{Icon, color as tint, control_fill, say, solid};
-use gpui::{
-    AnyElement, Context, DispatchPhase, Div, ElementId, HitboxBehavior, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString, Stateful, Task,
-    TouchDragEvent, TouchPhase, canvas, div, hsla, prelude::*, px,
-};
+use gpui::{AnyElement, Context, Div, SharedString, Stateful, Task, div, hsla, prelude::*, px};
 
+use super::controls::Pad;
 use super::parts::Fill;
 use super::power::app_id;
 use super::{Dialog, Layer, Settings};
@@ -40,17 +37,6 @@ const WHEEL_INSET: f32 = 14.;
 const PUCK: f32 = 20.;
 /// Hue dots around a wheel.
 const HUES: usize = 24;
-
-/// What a finger or the mouse does on a pad.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Pad {
-    Down,
-    Move,
-    Up,
-}
-
-/// What a pad does with where the finger is, as fractions of its size.
-type OnPad = Rc<dyn Fn(&mut Settings, (f32, f32), Pad, &mut Context<Settings>)>;
 
 #[derive(Default)]
 pub(super) struct ColorPage {
@@ -593,90 +579,6 @@ impl Settings {
             .child(base)
             .child(self.separator(0.))
             .child(self.color_slider(Control::Vibrance, &target.grade, live, (false, true), cx))
-    }
-
-    /// A surface over `key`'s element that follows one finger or the mouse
-    /// from press to release, claiming the touch so the page does not
-    /// scroll under it.
-    fn pad(&self, key: ElementId, cx: &mut Context<Self>, on: OnPad) -> impl IntoElement {
-        let view = cx.weak_entity();
-        canvas(
-            |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
-            move |bounds, hitbox, window, _| {
-                let at = move |point: Point<Pixels>| {
-                    (
-                        (point.x - bounds.left()) / bounds.size.width,
-                        (point.y - bounds.top()) / bounds.size.height,
-                    )
-                };
-                let (touch_view, touch_hitbox, touch_key, touch_on) =
-                    (view.clone(), hitbox.clone(), key.clone(), on.clone());
-                window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
-                    if phase != DispatchPhase::Bubble {
-                        return;
-                    }
-                    let started = event.phase == TouchPhase::Started;
-                    if started && !touch_hitbox.is_hovered(window) {
-                        return;
-                    }
-                    let pad = match event.phase {
-                        TouchPhase::Started => Pad::Down,
-                        TouchPhase::Ended | TouchPhase::Cancelled => Pad::Up,
-                        _ => Pad::Move,
-                    };
-                    let taken = touch_view.update(cx, |this, cx| {
-                        if started {
-                            this.sliding = Some(touch_key.clone());
-                        } else if this.sliding.as_ref() != Some(&touch_key) {
-                            return false;
-                        }
-                        if pad == Pad::Up {
-                            this.sliding = None;
-                        }
-                        touch_on(this, at(event.position), pad, cx);
-                        true
-                    });
-                    if started && taken.unwrap_or(false) {
-                        window.prevent_default();
-                        cx.stop_propagation();
-                    }
-                });
-                let (down_view, down_key, down_on) = (view.clone(), key.clone(), on.clone());
-                window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-                    if phase.bubble()
-                        && event.button == MouseButton::Left
-                        && hitbox.is_hovered(window)
-                    {
-                        let _ = down_view.update(cx, |this, cx| {
-                            this.sliding = Some(down_key.clone());
-                            down_on(this, at(event.position), Pad::Down, cx);
-                        });
-                    }
-                });
-                let (move_view, move_key, move_on) = (view.clone(), key.clone(), on.clone());
-                window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                    if phase.bubble() && event.pressed_button == Some(MouseButton::Left) {
-                        let _ = move_view.update(cx, |this, cx| {
-                            if this.sliding.as_ref() == Some(&move_key) {
-                                move_on(this, at(event.position), Pad::Move, cx);
-                            }
-                        });
-                    }
-                });
-                window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-                    if phase.bubble() && event.button == MouseButton::Left {
-                        let _ = view.update(cx, |this, cx| {
-                            if this.sliding.as_ref() == Some(&key) {
-                                this.sliding = None;
-                                on(this, at(event.position), Pad::Up, cx);
-                            }
-                        });
-                    }
-                });
-            },
-        )
-        .absolute()
-        .inset_0()
     }
 
     /// Shows `grade` at once; saved once `save`, when the finger lets go.
