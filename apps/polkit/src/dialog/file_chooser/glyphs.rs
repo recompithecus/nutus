@@ -25,9 +25,10 @@ pub enum Glyph {
     Sliders,
     Play,
     Terminal,
+    Usb,
 }
 
-const ALL: [Glyph; 13] = [
+const ALL: [Glyph; 14] = [
     Glyph::Folder,
     Glyph::Image,
     Glyph::File,
@@ -41,6 +42,7 @@ const ALL: [Glyph; 13] = [
     Glyph::Sliders,
     Glyph::Play,
     Glyph::Terminal,
+    Glyph::Usb,
 ];
 
 impl Glyph {
@@ -59,6 +61,7 @@ impl Glyph {
             Glyph::Sliders => "sliders",
             Glyph::Play => "play",
             Glyph::Terminal => "terminal",
+            Glyph::Usb => "usb",
         }
     }
 
@@ -96,6 +99,9 @@ impl Glyph {
             }
             Glyph::Play => r#"<path d="M8 5.5v13l10.5-6.5z"/>"#,
             Glyph::Terminal => r#"<path d="M5 7l5 5-5 5M12.5 18H19"/>"#,
+            Glyph::Usb => {
+                r#"<circle cx="10" cy="7" r="1"/><circle cx="4" cy="20" r="1"/><path d="M4.7 19.3L19 5M21 3l-3 1 2 2zM9.26 7.68L5 12l2 5M10 14l5 2 3.5-3.5M18 12l1-1 1 1-1 1z"/>"#
+            }
         }
     }
 

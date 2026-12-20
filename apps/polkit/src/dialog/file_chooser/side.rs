@@ -27,6 +27,7 @@ pub fn place_mark(symbol: Symbol, phone: bool) -> Mark {
         Symbol::Folder => Mark::Glyph(Glyph::Folder),
         Symbol::Device if phone => Mark::Icon(Icon::Phone),
         Symbol::Device => Mark::Icon(Icon::Computer),
+        Symbol::Drive => Mark::Glyph(Glyph::Usb),
     }
 }
 

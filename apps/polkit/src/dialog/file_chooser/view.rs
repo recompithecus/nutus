@@ -377,6 +377,16 @@ impl Render for FileChooser {
             None
         };
         // The folder's pane: its strip, its rows and the action row under them.
+        // A drive that left, or would not open: one line, until the next move.
+        let notice = self.notice.clone().map(|notice| {
+            div()
+                .flex_none()
+                .px(px(plan.edge + self.kit.inset()))
+                .pb(px(self.kit.page_top()))
+                .text_size(px(self.kit.body()))
+                .text_color(self.kit.ink3())
+                .child(notice)
+        });
         let main = div()
             .flex_1()
             .min_w_0()
@@ -384,6 +394,7 @@ impl Render for FileChooser {
             .flex()
             .flex_col()
             .children(strip)
+            .children(notice)
             .child(div().flex_1().min_h_0().child(folder))
             .children(foot);
         surface

@@ -10,7 +10,9 @@
 
 mod choices;
 mod crumbs;
+mod drives;
 mod fold;
+mod follow;
 mod foot;
 mod fs;
 mod glyphs;
@@ -67,7 +69,13 @@ pub struct FileChooser {
     link: Link,
     focus: FocusHandle,
     phase: Phase,
+    /// The places shown: those from the files, then the drives.
     places: Vec<Place>,
+    base_places: Vec<Place>,
+    drives: Vec<drives::Drive>,
+    /// One line over the folder until the next move: a drive was removed.
+    notice: Option<String>,
+    mounting: Option<Task<()>>,
     at: Location,
     /// The folders visited before this one, for Back.
     history: Vec<Location>,
@@ -115,7 +123,7 @@ pub struct FileChooser {
     crumbs: crumbs::Crumbs,
     /// Names cut in their middle to their rows, by the room they had.
     cuts: std::collections::HashMap<PathBuf, (i32, String)>,
-    _places: Option<Task<()>>,
+    _places: Vec<Option<Task<()>>>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -150,7 +158,10 @@ impl FileChooser {
         // main thread whenever either changes.
         let sources = places::read(device);
         let places = places::places(&sources, Path::is_dir);
-        let followed = Self::follow_places(&sources, device, cx);
+        let followed = vec![
+            Self::follow_places(&sources, device, cx),
+            Self::follow_drives(cx),
+        ];
         let store_path = store::path();
         let store = store_path.as_deref().map(store::load).unwrap_or_default();
         Self {
@@ -160,7 +171,11 @@ impl FileChooser {
             link,
             focus,
             phase: Phase::Waiting,
-            places,
+            places: places.clone(),
+            base_places: places,
+            drives: Vec::new(),
+            notice: None,
+            mounting: None,
             at: Location::Recent,
             history: Vec::new(),
             listing: Listing::Loading,
@@ -196,35 +211,6 @@ impl FileChooser {
             _places: followed,
             _subscriptions: subscriptions,
         }
-    }
-
-    /// Reads the places again each time `user-dirs.dirs` or the GTK
-    /// bookmarks change.
-    fn follow_places(
-        sources: &places::Sources,
-        device: &'static str,
-        cx: &mut Context<Self>,
-    ) -> Option<Task<()>> {
-        let config = sources.config.clone();
-        let changes = watch::folders(&[&config, &config.join("gtk-3.0")])?;
-        Some(cx.spawn(async move |this, cx| {
-            while changes.recv().await.is_ok() {
-                let places = cx
-                    .background_spawn(
-                        async move { places::places(&places::read(device), Path::is_dir) },
-                    )
-                    .await;
-                let updated = this.update(cx, |this, cx| {
-                    if this.places != places {
-                        this.places = places;
-                        cx.notify();
-                    }
-                });
-                if updated.is_err() {
-                    break;
-                }
-            }
-        }))
     }
 
     fn request(&self) -> Option<&Request> {
@@ -275,6 +261,10 @@ impl FileChooser {
 
     /// Shows `location`; `remember` keeps where the picker was for Back.
     fn go(&mut self, location: Location, remember: bool, cx: &mut Context<Self>) {
+        if let Location::Unmounted(object) = location {
+            return self.mount(object, cx);
+        }
+        self.notice = None;
         if remember && location != self.at {
             self.history.push(self.at.clone());
         }

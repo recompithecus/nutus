@@ -4,17 +4,20 @@
 
 use std::path::{Path, PathBuf};
 
-/// Where the picker is: Recent, or a folder.
+/// Where the picker is: Recent, or a folder; or where a place goes: a
+/// removable drive not mounted yet, which opening mounts (its UDisks2
+/// object).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Location {
     Recent,
     Folder(PathBuf),
+    Unmounted(String),
 }
 
 impl Location {
     pub fn folder(&self) -> Option<&Path> {
         match self {
-            Location::Recent => None,
+            Location::Recent | Location::Unmounted(_) => None,
             Location::Folder(path) => Some(path),
         }
     }
@@ -32,6 +35,29 @@ pub enum Symbol {
     Videos,
     Folder,
     Device,
+    Drive,
+}
+
+/// `places` with each removable drive after the device's storage: a
+/// mounted one goes to its folder and says its free space; another mounts
+/// when it is opened.
+pub fn with_drives(mut places: Vec<Place>, drives: &[super::drives::Drive]) -> Vec<Place> {
+    places.extend(drives.iter().map(|drive| {
+        Place {
+            location: match &drive.mount {
+                Some(mount) => Location::Folder(mount.clone()),
+                None => Location::Unmounted(drive.object.clone()),
+            },
+            name: drive.name.clone(),
+            symbol: Symbol::Drive,
+            group: Group::Drives,
+            value: drive
+                .free
+                .map(|free| format!("{} free", super::fs::size_words(free)))
+                .unwrap_or_default(),
+        }
+    }));
+    places
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -236,10 +262,14 @@ pub struct Crumb {
 /// The crumbs from the place that holds `location` to it.
 pub fn crumbs(places: &[Place], location: &Location) -> Vec<Crumb> {
     let path = match location {
-        Location::Recent => {
+        Location::Recent | Location::Unmounted(_) => {
+            let name = places
+                .iter()
+                .find(|place| place.location == *location)
+                .map_or_else(|| "Recent".to_owned(), |place| place.name.clone());
             return vec![Crumb {
-                name: "Recent".to_owned(),
-                location: Location::Recent,
+                name,
+                location: location.clone(),
                 place: true,
             }];
         }
