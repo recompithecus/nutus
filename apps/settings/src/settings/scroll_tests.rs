@@ -31,18 +31,29 @@ fn document() -> Value {
 }
 
 /// Points both D-Bus buses at a socket that is not there, as
-/// `dialog_tests` does, so no follower reaches the machine's services.
+/// `dialog_tests` does, so no follower reaches the machine's services,
+/// and Denial's socket at a fake that answers with `document()`: without
+/// one, Settings drops what it keeps every two seconds while it retries.
 fn no_buses() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         let nowhere = "unix:path=/nonexistent/settings-test-bus";
+        let denial = super::fake_denial::start(document);
         // SAFETY: set before the first Settings is built, and read through
         // std::env (by zbus), whose lock orders it with other readers.
         unsafe {
             std::env::set_var("DBUS_SESSION_BUS_ADDRESS", nowhere);
             std::env::set_var("DBUS_SYSTEM_BUS_ADDRESS", nowhere);
+            std::env::set_var("DENIAL_SOCKET", denial);
         }
     });
+}
+
+/// Whether the journal heard a line holding every one of `words`.
+fn noted(words: &[&str]) -> bool {
+    crate::written::heard::lines()
+        .iter()
+        .any(|line| words.iter().all(|word| line.contains(word)))
 }
 
 /// Settings on `screen`, `width` by `height`, with `document()` kept, drawn.
@@ -402,5 +413,57 @@ fn a_tap_on_a_colour_wheel_puts_the_puck_there(cx: &mut TestAppContext) {
         grade(&view, cx),
         before,
         "a tap on the wheel did not move the puck"
+    );
+}
+
+/// Waits, in real time, for the journal to hear a line holding `words`:
+/// the write goes to the fake deniald and back first.
+fn wait_for_note(words: &[&str], cx: &mut VisualTestContext) -> bool {
+    for _ in 0..100 {
+        if noted(words) {
+            return true;
+        }
+        cx.run_until_parked();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    noted(words)
+}
+
+#[gpui::test]
+fn a_slid_setting_is_noted_with_its_control(cx: &mut TestAppContext) {
+    let (_, cx) = shown(style(), TALL, cx);
+    let row = bounds("row-style.corners", cx);
+    let start = on_slider(row);
+    let end = point(row.right() + px(40.0), start.y);
+    let points: Vec<_> = (0..=12)
+        .map(|step| start + (end - start) * (step as f32 / 12.0))
+        .collect();
+    touch(&points, cx);
+    settle(cx);
+    let words = [
+        "wrote appearance.interfaceCornerRadiusScale 1.2 → 2.0",
+        "by \"Interface roundness\" on style",
+    ];
+    assert!(
+        wait_for_note(&words, cx),
+        "the journal did not hear the slide: {:?}",
+        crate::written::heard::lines()
+    );
+}
+
+#[gpui::test]
+fn a_flipped_switch_is_noted_with_its_control(cx: &mut TestAppContext) {
+    let (_, cx) = shown(style(), TALL, cx);
+    let at = on_row(bounds("row-style.liquid", cx));
+    touch(&[at, at], cx);
+    settle(cx);
+    let words = [
+        "wrote appearance.liquidAnimations true → false",
+        "by \"Liquid animations\" on style",
+    ];
+    assert!(
+        wait_for_note(&words, cx),
+        "the journal did not hear the switch: {:?}",
+        crate::written::heard::lines()
     );
 }

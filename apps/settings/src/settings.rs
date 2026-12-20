@@ -24,6 +24,8 @@ mod dialogs;
 mod display_controls;
 mod environment;
 mod extra_dim;
+#[cfg(test)]
+mod fake_denial;
 mod fingers;
 mod home;
 mod idle_power;
