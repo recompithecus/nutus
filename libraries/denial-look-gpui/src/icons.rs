@@ -89,9 +89,11 @@ pub enum Icon {
     Cup,
     Heart,
     Sun,
+    Tree,
+    Graph,
 }
 
-const ALL: [Icon; 82] = [
+const ALL: [Icon; 84] = [
     Icon::Accessibility,
     Icon::Airplane,
     Icon::Alert,
@@ -174,6 +176,8 @@ const ALL: [Icon; 82] = [
     Icon::Cup,
     Icon::Heart,
     Icon::Sun,
+    Icon::Tree,
+    Icon::Graph,
 ];
 
 impl Icon {
@@ -261,6 +265,8 @@ impl Icon {
             Icon::Cup => "cup",
             Icon::Heart => "heart",
             Icon::Sun => "sun",
+            Icon::Tree => "tree",
+            Icon::Graph => "graph",
         }
     }
 
@@ -447,6 +453,10 @@ impl Icon {
             Icon::Sun => {
                 r#"<circle cx="12" cy="12" r="4" fill="black" stroke="none"/><path d="M12 3v2.5M12 18.5V21M3 12h2.5M18.5 12H21M5.6 5.6l1.8 1.8M16.6 16.6l1.8 1.8M18.4 5.6l-1.8 1.8M7.4 16.6l-1.8 1.8"/>"#
             }
+            Icon::Tree => {
+                r#"<path d="M5 4v14h5M5 11h5"/><rect x="12" y="8" width="7" height="6" rx="1.5"/><rect x="12" y="15" width="7" height="6" rx="1.5"/>"#
+            }
+            Icon::Graph => r#"<path d="M3.5 17l5-6 4 3 7-9"/><path d="M3.5 20.5h17"/>"#,
         }
     }
 

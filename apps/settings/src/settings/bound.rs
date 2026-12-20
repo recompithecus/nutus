@@ -12,7 +12,7 @@ use gpui::{AppContext, Context, Div, Focusable, SharedString, Window, prelude::*
 use serde_json::{Value, json};
 
 use super::{Dialog, Layer, Screen, Settings};
-use crate::catalog::{self, ACCENTS, Item, Kind, LOCK_DELAYS, SliderUnit, Source};
+use crate::catalog::{self, Item, Kind, LOCK_DELAYS, SliderUnit, Source};
 use crate::country;
 use crate::denial::{self, Refusal};
 use crate::fingerprint::{self, Opened};
@@ -157,7 +157,9 @@ impl Settings {
             return false;
         }
         // The shade's brightness slider is the mobile shell's.
-        if item.key == "display.extraDim" && std::env::var("DENIAL_SHELL_PROFILE").as_deref() != Ok("mobile") {
+        if item.key == "display.extraDim"
+            && std::env::var("DENIAL_SHELL_PROFILE").as_deref() != Ok("mobile")
+        {
             return false;
         }
         if item.key == "display.autoBrightness" && !crate::light_sensor::present() {
@@ -209,28 +211,15 @@ impl Settings {
             }
             "language.system" => Some(self.language_picked()),
             "notifications.pushBackend" => Some(crate::push::backend_index(self.push.as_ref())),
-            "style.accent" => {
-                if self.kept("appearance.accentSource") != Some(&json!("custom")) {
-                    return Some(0);
-                }
-                let argb = self.kept("appearance.customAccentColor")?.as_u64()?;
-                ACCENTS
-                    .iter()
-                    .position(|&(_, accent)| u64::from(accent) == argb)
-                    .map(|ix| ix + 1)
-            }
+            "style.accent" => Some(self.accent_choice().index()),
             _ => None,
         }
     }
 
     /// What a choice, or a row that opens a screen, shows under its title.
     pub(super) fn shown(&self, item: &Item) -> SharedString {
-        if item.key == "style.customAccent" {
-            let argb = self
-                .kept("appearance.customAccentColor")
-                .and_then(Value::as_u64)
-                .unwrap_or(0xFF6B3F73);
-            return format!("#{:06X}", argb & 0xFFFFFF).into();
+        if item.key == "style.accent" {
+            return self.accent_name();
         }
         if let Some(value) = self.idle_power_value(item.key) {
             return value;
@@ -280,7 +269,6 @@ impl Settings {
         match (self.picked(item), item.key) {
             (Some(ix), _) => options[ix].into(),
             (None, "security.lock") => "Reading…".into(),
-            (None, "style.accent") => "Custom".into(),
             (None, _) => "Not set".into(),
         }
     }
@@ -409,22 +397,6 @@ impl Settings {
                 }
                 "language.system" => self.set_language(option, cx),
                 "notifications.pushBackend" => self.set_push_backend(option, cx),
-                "style.accent" => {
-                    let accent = option.checked_sub(1).map(|ix| ACCENTS[ix].1);
-                    self.change(
-                        item.title,
-                        move |document| match accent {
-                            Some(argb) => {
-                                denial::put(document, "appearance.accentSource", json!("custom"));
-                                denial::put(document, "appearance.customAccentColor", json!(argb));
-                            }
-                            None => {
-                                denial::put(document, "appearance.accentSource", json!("wallpaper"))
-                            }
-                        },
-                        cx,
-                    );
-                }
                 _ => {}
             },
             _ => {}
@@ -433,6 +405,9 @@ impl Settings {
 
     /// Shows the options of a choice in a dialog.
     pub(super) fn choose(&mut self, item: &'static Item, cx: &mut Context<Self>) {
+        if item.key == "style.accent" {
+            return self.choose_accent(item, cx);
+        }
         let Kind::Choice(options, _) = item.kind else {
             return;
         };
@@ -488,9 +463,6 @@ impl Settings {
             Kind::Action(_) if item.key == "apps.clearDefaults" => self.clear_default_apps(cx),
             Kind::Action(_) if item.key == "style.allowTransparency" => self.ask_transparent_windows(cx),
             Kind::Action(_) if item.key == "language.reset" => self.use_system_language(true, cx),
-            Kind::Action(_) if item.key == "style.resetAccent" => self.change(item.title, |document| {
-                denial::put(document, "appearance.customAccentColor", json!(0xFF6B3F73_u32));
-            }, cx),
             Kind::Action(_) if item.key == "style.reapplyTheme" => self.change(item.title, |_| {}, cx),
             Kind::Action(_) if item.key == "style.resetAppearance" => self.change(item.title, |document| {
                 denial::put(document, "appearance", json!({
@@ -517,24 +489,6 @@ impl Settings {
                     "tabletClockY": 0.27, "tabletClockScale": 1.25
                 }));
             }, cx),
-            Kind::Opens if item.key == "style.customAccent" => {
-                let initial = self.shown(item).to_string();
-                self.output_field.update(cx, |field, cx| field.set_text(initial, cx));
-                self.show(Dialog::TextEdit {
-                    title: "Custom accent colour".into(),
-                    detail: "Enter a six-digit hex colour such as #6B3F73.",
-                    valid: Rc::new(|text| parse_rgb(text).is_some()),
-                    save: Rc::new(|this, text, cx| {
-                        if let Some(rgb) = parse_rgb(&text) {
-                            this.change("Custom accent colour", move |document| {
-                                denial::put(document, "appearance.accentSource", json!("custom"));
-                                denial::put(document, "appearance.customAccentColor", json!(0xFF000000 | rgb));
-                            }, cx);
-                        }
-                    }),
-                }, cx);
-                window.focus(&self.output_field.focus_handle(cx), cx);
-            }
             Kind::Action(_) if item.key == "style.cursorImport" => self.import_cursor(cx),
             Kind::Action(said) => self.note(said, cx),
             Kind::Opens if item.key.starts_with("power.") => self.choose_idle_power(item, cx),
@@ -677,7 +631,7 @@ impl Settings {
     pub(super) fn application_audio(&self, layer: Layer, cx: &mut Context<Self>) -> Div {
         let live = layer.live();
         let streams = self.denial.audio_streams.as_deref().unwrap_or_default();
-        let mut group = denial_look_gpui::island(&self.look);
+        let mut group = self.group();
         if streams.is_empty() {
             let label = if self.denial.audio_streams.is_some() {
                 "No apps playing audio"
@@ -1072,11 +1026,4 @@ impl PinRequest {
             PinRequest::Clear { password } => (lock::clear_pin(&password), None),
         }
     }
-}
-
-fn parse_rgb(text: &str) -> Option<u32> {
-    let text = text.trim().trim_start_matches('#');
-    (text.len() == 6 && text.bytes().all(|byte| byte.is_ascii_hexdigit()))
-        .then(|| u32::from_str_radix(text, 16).ok())
-        .flatten()
 }
