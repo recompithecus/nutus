@@ -77,9 +77,30 @@ pub(super) fn plan(width: f32, height: f32, input: Input, space: &Space) -> Plan
 #[cfg(test)]
 mod tests {
     use super::*;
-    use denial_look::design_language::THEME;
+    use denial_look::theme::Steps;
 
-    const SPACE: &Space = &THEME.space;
+    /// Spacing on one 22 lp touch unit (12 for a pointer), the widths the
+    /// cases below are measured in.
+    const UNIT: Metric = Metric::shell(22.0, 12.0);
+    const STEP: Steps = Steps::of(UNIT);
+    const SPACE: &Space = &Space {
+        gutter: UNIT.touch,
+        edge: STEP.m,
+        edge_tight: STEP.s,
+        narrow: Metric::shell(400.0, 360.0),
+        group_gap: STEP.m,
+        inset: STEP.m,
+        inset_y: STEP.m,
+        label_above: STEP.xl,
+        label_below: STEP.s,
+        page_top: STEP.s,
+        gap_glyph: STEP.sm,
+        gap_line: STEP.xxs,
+        gap_control: STEP.s,
+        panel_pad: STEP.s,
+        highlight: STEP.xs,
+        row_floor: Metric::shell(34.0 + 2.0 * 22.0, 20.0 + 2.0 * 12.0),
+    };
 
     fn shell(lp: f32) -> f32 {
         lp / denial_look::APP_ZOOM

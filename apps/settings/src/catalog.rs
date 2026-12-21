@@ -266,23 +266,9 @@ pub static FINGERPRINT_UNLOCK: Item = item(
 .icon(Icon::Fingerprint)
 .denial("lockScreen.fingerprintUnlock");
 
-/// The accent colours to pick besides the wallpaper's and a custom one, as
-/// Denial keeps them: ARGB. First six at one quiet tone, hues round the
-/// wheel and no saturated blue; then the six Settings offered before.
-pub const ACCENTS: [(&str, u32); 12] = [
-    ("Lavender", 0xFFC7B7FA),
-    ("Mist", 0xFFA9BFD8),
-    ("Sage", 0xFFA9C8A2),
-    ("Sand", 0xFFD8C39C),
-    ("Clay", 0xFFE0AD9F),
-    ("Rose", 0xFFE2ADC6),
-    ("Lavender, bright", 0xFFD0BCFF),
-    ("Blue", 0xFF8AB4F8),
-    ("Teal", 0xFF5EC4C0),
-    ("Green", 0xFF8FD9A8),
-    ("Amber", 0xFFF2B35E),
-    ("Rose, bright", 0xFFF28AA8),
-];
+/// The accent colours to pick besides the wallpaper's, as Denial keeps
+/// them: ARGB. Denial's own theme holds them.
+pub const ACCENTS: &[(&str, u32)] = denial_look::theme::DENIAL.accents;
 
 /// How long the session stays open once the screen goes dark, in seconds;
 /// "Never" follows them in the choice.
@@ -777,19 +763,16 @@ pub static GROUPS: &[Group] = &[
                             "Accent colour",
                             Kind::Choice(
                                 &[
+                                    // Denial's own presets; the menu
+                                    // shows the look's theme's
+                                    // (settings/accent.rs).
                                     "From wallpaper",
                                     "Lavender",
-                                    "Mist",
-                                    "Sage",
-                                    "Sand",
-                                    "Clay",
-                                    "Rose",
-                                    "Lavender, bright",
                                     "Blue",
                                     "Teal",
                                     "Green",
                                     "Amber",
-                                    "Rose, bright",
+                                    "Rose",
                                     "Custom",
                                 ],
                                 0,
