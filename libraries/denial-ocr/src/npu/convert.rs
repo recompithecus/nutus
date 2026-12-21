@@ -35,6 +35,14 @@ pub fn encode(
             "npud buffer smaller than the tensor".into(),
         ));
     }
+    // FLOAT_32, what the PP-OCRv6 binaries take: one copy (the phone and
+    // the tensor are both little-endian).
+    if dtype == DT_F32 && cfg!(target_endian = "little") {
+        // SAFETY: f32 has no padding and any byte pattern is a valid u8.
+        let bytes = unsafe { std::slice::from_raw_parts(v.as_ptr().cast::<u8>(), v.len() * 4) };
+        out[..bytes.len()].copy_from_slice(bytes);
+        return Ok(());
+    }
     for (i, &x) in v.iter().enumerate() {
         let o = &mut out[i * sz..(i + 1) * sz];
         match dtype {
@@ -52,6 +60,44 @@ pub fn encode(
         }
     }
     Ok(())
+}
+
+/// Real values as f32, with FLOAT_32 read in one pass.
+pub fn decode_f32(dtype: u32, scale: f32, offset: i32, b: &[u8]) -> Result<Vec<f32>, EngineError> {
+    if dtype == DT_F32 {
+        return Ok(b
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| f32::from_le_bytes(*c))
+            .collect());
+    }
+    Ok(decode(dtype, scale, offset, b)?
+        .into_iter()
+        .map(|v| v as f32)
+        .collect())
+}
+
+/// Class indices, with INT_64 and INT_32 read in one pass.
+pub fn decode_i64(dtype: u32, scale: f32, offset: i32, b: &[u8]) -> Result<Vec<i64>, EngineError> {
+    match dtype {
+        DT_I64 => Ok(b
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|c| i64::from_le_bytes(*c))
+            .collect()),
+        DT_I32 => Ok(b
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|c| i32::from_le_bytes(*c) as i64)
+            .collect()),
+        _ => Ok(decode(dtype, scale, offset, b)?
+            .into_iter()
+            .map(|v| v.round() as i64)
+            .collect()),
+    }
 }
 
 pub fn decode(dtype: u32, scale: f32, offset: i32, b: &[u8]) -> Result<Vec<f64>, EngineError> {
@@ -132,6 +178,20 @@ mod tests {
         for (a, b) in v.iter().zip(back) {
             assert!((*a as f64 - b).abs() < 0.001);
         }
+    }
+
+    #[test]
+    fn fast_paths_match_the_general_ones() {
+        let v = [1.5f32, -0.25, 3.0e-5];
+        let mut b = vec![0u8; 12];
+        encode(DT_F32, 0.0, 0, &v, &mut b).unwrap();
+        assert_eq!(decode_f32(DT_F32, 0.0, 0, &b).unwrap(), v);
+        let mut i = vec![0u8; 16];
+        encode(DT_I64, 0.0, 0, &[7.0, 18709.0], &mut i).unwrap();
+        assert_eq!(decode_i64(DT_I64, 0.0, 0, &i).unwrap(), [7, 18709]);
+        let mut q = vec![0u8; 2];
+        encode(DT_UFX8, 0.5, 0, &[1.0, 2.0], &mut q).unwrap();
+        assert_eq!(decode_i64(DT_UFX8, 0.5, 0, &q).unwrap(), [1, 2]);
     }
 
     #[test]

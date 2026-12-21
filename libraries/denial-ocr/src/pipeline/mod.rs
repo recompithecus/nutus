@@ -2,22 +2,23 @@
 //! every on-device entry. A `Backend` runs the detector and the recogniser
 //! (npud on the NPU, ONNX Runtime on the CPU); `PipelineEngine` does the
 //! rest the same way for both, so the NPU and the CPU entries differ only in
-//! where the networks run.
+//! where the networks run. `run` holds the stages and their timing.
 
 pub mod det;
 pub mod dict;
 pub mod geom;
 pub mod rec;
 pub mod resize;
+mod run;
 
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use image::RgbaImage;
 
 use crate::engine::Engine;
 use crate::error::EngineError;
-use crate::page::{Line, Page};
+use crate::page::Page;
 
 /// The fixed shapes a backend's models take.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,6 +27,14 @@ pub struct Shapes {
     pub det_w: usize,
     /// (input width, batch) per recogniser, narrowest first.
     pub buckets: Vec<(usize, usize)>,
+}
+
+/// What a backend's last call spent: copying in, the network, copying out.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct BackendTiming {
+    pub write: Duration,
+    pub exec: Duration,
+    pub read: Duration,
 }
 
 /// Where the two networks run.
@@ -43,6 +52,10 @@ pub trait Backend: Send {
         input: &[f32],
         deadline: Instant,
     ) -> Result<(Vec<i64>, Vec<f32>), EngineError>;
+    /// The split of the last `detect` or `recognise`, when it measures one.
+    fn last_timing(&self) -> BackendTiming {
+        BackendTiming::default()
+    }
 }
 
 /// An `Engine` from a backend, the dictionary file and DB thresholds.
@@ -71,13 +84,6 @@ impl<B: Backend> PipelineEngine<B> {
     }
 }
 
-fn check(deadline: Instant, stage: &str) -> Result<(), EngineError> {
-    if Instant::now() > deadline {
-        return Err(EngineError::Timeout(format!("out of time before {stage}")));
-    }
-    Ok(())
-}
-
 impl<B: Backend> Engine for PipelineEngine<B> {
     fn name(&self) -> &str {
         self.backend.name()
@@ -92,86 +98,18 @@ impl<B: Backend> Engine for PipelineEngine<B> {
             return Ok(Page::default());
         }
         self.classes()?;
-        let shapes = self.backend.prepare(deadline)?;
-        check(deadline, "the detector")?;
-        let (input, scale) = det::preprocess(img, shapes.det_h, shapes.det_w);
-        let prob = self.backend.detect(&input, deadline)?;
-        if prob.len() != shapes.det_h * shapes.det_w {
-            return Err(EngineError::Failed(format!(
-                "detector gave {} values",
-                prob.len()
-            )));
-        }
-        let boxes = det::postprocess(
-            &prob,
-            shapes.det_w,
-            shapes.det_h,
-            scale,
-            img.width(),
-            img.height(),
-            &self.params,
-        );
-        check(deadline, "the recogniser")?;
-        let widths: Vec<usize> = shapes.buckets.iter().map(|b| b.0).collect();
-        let crops: Vec<(rec::Crop, usize)> = boxes
-            .iter()
-            .map(|(q, _)| {
-                let c = rec::crop_quad(img, q);
-                let b = rec::pick_bucket(&c.img, &widths);
-                (c, b)
-            })
-            .collect();
         let classes = self.classes.as_deref().unwrap_or_default();
-        let mut lines: Vec<Option<Line>> = vec![None; boxes.len()];
-        for &(width, batch) in &shapes.buckets {
-            let ids: Vec<usize> = (0..crops.len()).filter(|&i| crops[i].1 == width).collect();
-            let per = 3 * rec::REC_H * width;
-            for chunk in ids.chunks(batch.max(1)) {
-                check(deadline, "a recogniser batch")?;
-                let mut input = vec![0f32; batch * per];
-                let used: Vec<usize> = chunk
-                    .iter()
-                    .enumerate()
-                    .map(|(j, &i)| {
-                        rec::preprocess_into(
-                            &crops[i].0.img,
-                            width,
-                            &mut input[j * per..(j + 1) * per],
-                        )
-                    })
-                    .collect();
-                let (idx, conf) = self.backend.recognise(width, &input, deadline)?;
-                if idx.len() != conf.len() || idx.len() % batch != 0 || idx.is_empty() {
-                    return Err(EngineError::Failed(format!(
-                        "recogniser gave {} / {} values",
-                        idx.len(),
-                        conf.len()
-                    )));
-                }
-                let steps = idx.len() / batch;
-                for (j, &i) in chunk.iter().enumerate() {
-                    let r = j * steps..(j + 1) * steps;
-                    let d = rec::ctc_decode(&idx[r.clone()], &conf[r], classes);
-                    let quad = boxes[i].0;
-                    let words = rec::words(&d, steps, used[j], width, &quad, crops[i].0.rotated);
-                    let round1 = |v: f32| (v * 10.0).round() / 10.0;
-                    let quad = quad.map(|p| p.map(round1));
-                    lines[i] = Some(Line {
-                        text: d.text(),
-                        score: d.score(),
-                        quad,
-                        words,
-                    });
-                }
-            }
+        let page = run::read(&mut self.backend, classes, &self.params, img, deadline)?;
+        if std::env::var_os("DENIAL_OCR_TIMING").is_some()
+            && let Some(t) = &page.timing
+        {
+            eprintln!(
+                "denial-ocr {}: {}",
+                self.backend.name(),
+                serde_json::to_string(t).unwrap_or_default()
+            );
         }
-        Ok(Page {
-            lines: lines
-                .into_iter()
-                .flatten()
-                .filter(|l| !l.text.is_empty())
-                .collect(),
-        })
+        Ok(page)
     }
 }
 
@@ -239,6 +177,9 @@ mod tests {
             .unwrap();
         assert_eq!(page.lines.len(), 1);
         assert_eq!(page.lines[0].text, "hi there");
+        let t = page.timing.unwrap();
+        assert_eq!((t.lines, t.batches), (1, 1));
+        assert!(t.total >= t.det_pre + t.det_post);
         assert_eq!(
             page.lines[0]
                 .words
