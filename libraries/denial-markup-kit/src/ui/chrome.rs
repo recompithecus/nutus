@@ -156,19 +156,23 @@ impl<H: Host> Editor<H> {
         if let Some(tween) = self.chrome_in {
             layer = layer.opacity(tween.progress(now));
         }
+        // While auto-redact's panel is up, the rest of the chrome is inactive
+        // (Back and Cancel leave the panel); the panel takes the bottom groups.
+        let panel = self.find_panel(cx);
+        let mut groups = div().absolute().inset_0().when(panel.is_some(), |g| g.opacity(0.4));
         for group in &self.plan.groups {
-            layer = layer.child(place(glass_group(&self.look), shift(group.rect)));
+            groups = groups.child(place(glass_group(&self.look), shift(group.rect)));
             if group.id == GroupId::Tools {
-                layer = layer.children(self.travelling_pill(group, now));
+                groups = groups.children(self.travelling_pill(group, now));
             }
             if group.id == GroupId::Options {
-                layer = layer.children(self.options_group(group, shift(group.rect), cx));
+                groups = groups.children(self.options_group(group, shift(group.rect), cx));
             }
             for placed in &group.items {
-                layer = layer.child(self.item(group, placed, shift(placed.rect), now, cx));
+                groups = groups.child(self.item(group, placed, shift(placed.rect), now, cx));
             }
         }
-        layer.into_any_element()
+        layer.child(groups).children(panel).into_any_element()
     }
 
     fn is_on(&self, item: Item) -> bool {
@@ -343,27 +347,39 @@ impl<H: Host> Editor<H> {
 
     /// The options group's items, fitted to its slots: cells `pad` from the
     /// group's edge, a labelled one wider in a row.
+    /// The options the group shows, and whether the far-end option (the
+    /// trash, or Find) had to leave it for More and Style.
+    pub fn options_fit(&self, group: &Group) -> (Vec<OptItem>, bool) {
+        let (pad, btn) = (self.k.pad(), self.k.btn);
+        let row = group.axis == Axis::Row;
+        let per_col = (((group.rect.h - 2.0 * pad) / btn).floor() as usize).max(1);
+        let cap = if row { ((group.rect.w - 2.0 * pad) / btn).floor() as usize } else { group.cols.max(1) * per_col };
+        options::fit(&self.values(), self.styles.aspect, group.slots == self.k.opt_full, cap, row)
+    }
+
     fn options_group(&self, group: &Group, r: Rect, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let v = self.values();
         let (pad, btn) = (self.k.pad(), self.k.btn);
         let row = group.axis == Axis::Row;
         let per_col = (((r.h - 2.0 * pad) / btn).floor() as usize).max(1);
-        let cap = if row { ((r.w - 2.0 * pad) / btn).floor() as usize } else { group.cols.max(1) * per_col };
-        let (list, _) = options::fit(&v, self.styles.aspect, group.slots == self.k.opt_full, cap, row);
+        let (list, _) = self.options_fit(group);
         let mut x = r.x + pad;
         let mut out = Vec::new();
         for (index, item) in list.iter().enumerate() {
-            let w = if row && item.wide { WIDE_OPTION } else { btn };
+            let w = match item.opt {
+                Opt::Find if row => options::FIND_OPTION,
+                _ if row && item.wide => WIDE_OPTION,
+                _ => btn,
+            };
             let at = if row {
-                if item.opt == Opt::Trash {
-                    x = x.max(r.right() - pad - btn);
+                if options::at_end(item.opt) {
+                    x = x.max(r.right() - pad - w);
                 }
                 let at = Rect::new(x, r.y + pad, w, btn);
                 x += w;
                 at
             } else {
                 let (col, rr) = (index / per_col, index % per_col);
-                let y = if item.opt == Opt::Trash { r.bottom() - pad - btn } else { r.y + pad + rr as f32 * btn };
+                let y = if options::at_end(item.opt) { r.bottom() - pad - btn } else { r.y + pad + rr as f32 * btn };
                 Rect::new(r.x + pad + col as f32 * btn, y, btn, btn)
             };
             out.push(self.option_button(*item, at, ("opt", index), cx));
@@ -380,7 +396,10 @@ impl<H: Host> Editor<H> {
         let hover = color(look.palette.foreground, HOVER_FILL);
         let pill = item.on && !matches!(item.opt, Opt::Swatch(_));
         let face = self.k.pill(r);
-        let named = item.wide && self.k.label_fits(face.w, self.k.opt_label_w);
+        let label_w = if item.opt == Opt::Find { options::FIND_LABEL_W } else { self.k.opt_label_w };
+        let named = item.wide && self.k.label_fits(face.w, label_w);
+        // Find waits, inactive, while a read is under way; the chip says so.
+        let waiting = item.opt == Opt::Find && v.find == super::ops::FindOpt::Reading;
         let group = SharedString::from(format!("{}-{}", id.0, id.1));
         let face = div()
             .id(("face", id.1))
@@ -401,6 +420,7 @@ impl<H: Host> Editor<H> {
             .items_center()
             .justify_center()
             .cursor_pointer()
+            .when(waiting, |b| b.opacity(0.4))
             .child(face)
             .on_click(cx.listener(move |this, _, _, cx| {
                 cx.stop_propagation();
@@ -419,6 +439,9 @@ impl<H: Host> Editor<H> {
 
     /// An option chosen, in a group or a popover.
     pub fn pick(&mut self, opt: Opt, at: Option<Rect>, cx: &mut Context<Self>) {
+        if self.find_panel_up() {
+            return;
+        }
         let v = self.values();
         match opt {
             Opt::Swatch(i) => self.set_style(StyleChange::Color(i), cx),
@@ -444,12 +467,13 @@ impl<H: Host> Editor<H> {
                     pop.at = at;
                 }
             }
+            Opt::Find => self.start_find(cx),
         }
         // A choice in Colour or Size closes it; inside Style it stays open.
         if matches!(self.pop.as_ref().map(|p| p.kind), Some(Pop::Colour | Pop::Size)) && !matches!(opt, Opt::Colour) {
             self.close_pop();
         }
-        if opt == Opt::Trash {
+        if options::at_end(opt) {
             self.close_pop();
         }
         cx.notify();
@@ -457,7 +481,7 @@ impl<H: Host> Editor<H> {
 
     /// A chrome item tapped.
     pub fn act(&mut self, item: Item, cx: &mut Context<Self>) {
-        if self.busy && matches!(item, Item::Done | Item::Copy | Item::Share) {
+        if (self.busy && matches!(item, Item::Done | Item::Copy | Item::Share)) || self.find_panel_up() {
             return;
         }
         if H::act(self, item, cx) {

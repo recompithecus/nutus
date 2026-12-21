@@ -9,6 +9,7 @@ pub mod clipboard;
 pub mod crop;
 pub mod doc;
 pub mod drafts;
+pub mod find;
 pub mod font;
 pub mod geom;
 pub mod marks;

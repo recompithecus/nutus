@@ -7,7 +7,7 @@ use gpui::{AnyElement, Div, FontWeight, IntoElement, div, prelude::*, px};
 
 use super::icons::{Glyph, glyph};
 use super::host::Shows;
-use super::ops::Values;
+use super::ops::{FindOpt, Values};
 use crate::doc::RedactMode;
 use crate::style::{Aspect, INKS, SIZE_NAMES, STRENGTH_NAMES, Tool, WIDTH_NAMES, ink};
 
@@ -44,6 +44,8 @@ pub enum Opt {
     Trash,
     /// When the selected mark shows: opens Whole clip, From here, Until here.
     Shows,
+    /// Auto-redact: find private details in the picture and offer them.
+    Find,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -57,7 +59,7 @@ pub struct OptItem {
 
 impl OptItem {
     fn new(opt: Opt, on: bool) -> Self {
-        Self { opt, on, wide: matches!(opt, Opt::Mode(_) | Opt::Aspect(_) | Opt::Reset) }
+        Self { opt, on, wide: matches!(opt, Opt::Mode(_) | Opt::Aspect(_) | Opt::Reset | Opt::Find) }
     }
 
     pub fn label(&self, v: &Values) -> String {
@@ -78,6 +80,8 @@ impl OptItem {
             Opt::Reset => "Reset".into(),
             Opt::Trash => "Delete mark".into(),
             Opt::Shows => (if v.shows == Some(Shows::Part) { "Shows: a part" } else { "Shows: whole clip" }).into(),
+            Opt::Find if v.find == FindOpt::Reading => "Reading text".into(),
+            Opt::Find => "Find private info".into(),
         }
     }
 }
@@ -99,6 +103,9 @@ pub fn items(v: &Values, aspect: Aspect, full: bool, cycler: bool) -> Vec<OptIte
                 out.push(OptItem::new(Opt::Mode(mode), v.mode == mode));
             }
             out.extend((0..3).map(|i| OptItem::new(Opt::Strength(i), v.strength == i)));
+            if v.find != FindOpt::Off {
+                out.push(OptItem::new(Opt::Find, false));
+            }
         }
         kind => {
             if full {
@@ -130,11 +137,33 @@ pub fn items(v: &Values, aspect: Aspect, full: bool, cycler: bool) -> Vec<OptIte
     out
 }
 
+/// Find's cell in a row: its word is short, so it takes less than the
+/// other labelled options.
+pub const FIND_OPTION: f32 = 56.0;
+/// "Find" at the label's size, as DejaVu Sans sets it (the widest
+/// fallback), rounded up.
+pub const FIND_LABEL_W: f32 = 27.0;
+
+/// What one option costs of a group's slots.
+fn slot_cost(item: &OptItem, row: bool) -> f32 {
+    match item.opt {
+        Opt::Find if row => FIND_OPTION / 48.0,
+        _ if item.wide && row => 1.4,
+        _ => 1.0,
+    }
+}
+
+/// The options at a group's far end: the trash, or Find. They leave last;
+/// More and Style keep them then.
+pub fn at_end(opt: Opt) -> bool {
+    matches!(opt, Opt::Trash | Opt::Find)
+}
+
 /// What fits a group of `cap` slots, a wide option costing 1.4 in a row:
-/// inline swatches, then a colour button, then one width button. The trash
-/// leaves last; More and Style keep it then.
+/// inline swatches, then a colour button, then one width button. The
+/// far-end option leaves last; the bool says it left.
 pub fn fit(v: &Values, aspect: Aspect, full: bool, cap: usize, row: bool) -> (Vec<OptItem>, bool) {
-    let cost = |list: &[OptItem]| list.iter().map(|item| if item.wide && row { 1.4 } else { 1.0 }).sum::<f32>();
+    let cost = |list: &[OptItem]| list.iter().map(|item| slot_cost(item, row)).sum::<f32>();
     let cap = cap as f32;
     let mut list = items(v, aspect, full, false);
     if cost(&list) > cap && full {
@@ -143,11 +172,11 @@ pub fn fit(v: &Values, aspect: Aspect, full: bool, cap: usize, row: bool) -> (Ve
     if cost(&list) > cap {
         list = items(v, aspect, false, true);
     }
-    let trash_hidden = cost(&list) > cap && list.iter().any(|item| item.opt == Opt::Trash);
-    if trash_hidden {
-        list.retain(|item| item.opt != Opt::Trash);
+    let end_hidden = cost(&list) > cap && list.iter().any(|item| at_end(item.opt));
+    if end_hidden {
+        list.retain(|item| !at_end(item.opt));
     }
-    (list, trash_hidden)
+    (list, end_hidden)
 }
 
 /// A swatch: the ink in a 24 u circle; chosen, a ring 3 u out.
@@ -201,6 +230,7 @@ pub fn content(look: &Look, item: &OptItem, v: &Values, named: bool) -> AnyEleme
         Opt::Reset => labelled(Glyph::Shared(Icon::Retry), "Reset"),
         Opt::Trash => ic(Glyph::Shared(Icon::Delete), 24.0),
         Opt::Shows => ic(if v.shows == Some(Shows::Part) { Glyph::ShowsPart } else { Glyph::ShowsWhole }, 24.0),
+        Opt::Find => labelled(Glyph::FindText, "Find"),
     }
 }
 
@@ -214,7 +244,22 @@ mod tests {
     use super::*;
 
     fn values(kind: Tool, selection: bool) -> Values {
-        Values { kind, color: 0, width: 1, size: 1, filled: false, label: true, mode: RedactMode::Pixelate, strength: 1, selection, shows: None }
+        Values { kind, color: 0, width: 1, size: 1, filled: false, label: true, mode: RedactMode::Pixelate, strength: 1, selection, shows: None, find: FindOpt::Off }
+    }
+
+    #[test]
+    fn find_sits_at_the_end_of_redact_and_leaves_last() {
+        let v = Values { find: FindOpt::Ready, ..values(Tool::Redact, false) };
+        let all = items(&v, Aspect::Free, true, false);
+        assert_eq!(all.last().unwrap().opt, Opt::Find);
+        // Pixelate 1.4 + Blur 1.4 + 3 dots + Find 56/48 = 6.97 slots: fits 7.
+        let (list, hidden) = fit(&v, Aspect::Free, true, 7, true);
+        assert!(!hidden && list.last().unwrap().opt == Opt::Find);
+        let (list, hidden) = fit(&v, Aspect::Free, true, 6, true);
+        assert!(hidden && !list.iter().any(|i| i.opt == Opt::Find));
+        // A selected redaction shows its trash instead.
+        let sel = items(&values(Tool::Redact, true), Aspect::Free, true, false);
+        assert!(!sel.iter().any(|i| i.opt == Opt::Find));
     }
 
     #[test]
