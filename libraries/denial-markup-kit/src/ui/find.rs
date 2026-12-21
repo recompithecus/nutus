@@ -63,6 +63,28 @@ impl<H: Host> Editor<H> {
         find::panel_layout(&self.plan, &state.words().1, self.k.btn)
     }
 
+    /// The readers in their order, NPU then CPU, made once and kept (the
+    /// NPU keeps its models loaded). Find and "Check now" share them.
+    pub fn find_chain(&mut self) -> Arc<Mutex<Chain>> {
+        let reader = self.reader.get_or_insert_with(|| {
+            let chain = Chain::new(Readers::default().entries(Request::redact(None).limit));
+            let names = chain.entries().iter().map(|e| (e.route.clone(), e.display.clone())).collect();
+            Reader { chain: Arc::new(Mutex::new(chain)), names }
+        });
+        reader.chain.clone()
+    }
+
+    /// Opens the review on finds already in hand.
+    pub fn open_review(&mut self, state: FindState, cx: &mut Context<Self>) {
+        if !H::FIND_PRIVATE || !self.ready() {
+            return;
+        }
+        self.close_pop();
+        self.select(None);
+        self.find_task = None;
+        self.set_find(Some(state), cx);
+    }
+
     /// Find: reads the picture off the main thread.
     pub fn start_find(&mut self, cx: &mut Context<Self>) {
         if !H::FIND_PRIVATE || self.find.is_some() || !self.ready() {
@@ -74,12 +96,8 @@ impl<H: Host> Editor<H> {
         self.close_pop();
         self.select(None);
         let request = Request::redact(None);
-        let reader = self.reader.get_or_insert_with(|| {
-            let chain = Chain::new(Readers::default().entries(request.limit));
-            let names = chain.entries().iter().map(|e| (e.route.clone(), e.display.clone())).collect();
-            Reader { chain: Arc::new(Mutex::new(chain)), names }
-        });
-        let (chain, names) = (reader.chain.clone(), reader.names.clone());
+        let chain = self.find_chain();
+        let names = self.reader.as_ref().map(|r| r.names.clone()).unwrap_or_default();
         let first = names.first().map_or_else(String::new, |(_, d)| d.clone());
         self.show_chip(format!("Reading text with {first}"), false);
         self.set_find(Some(FindState::reading(&first)), cx);
@@ -169,6 +187,7 @@ impl<H: Host> Editor<H> {
             let (mode, strength) = self.styles.redact;
             let n = state.apply(&mut self.doc, mode, strength);
             if n > 0 {
+                self.auto.state.clear_finds();
                 self.show_chip(format!("Redacted {n}"), false);
                 self.sync_layer(cx);
             }
