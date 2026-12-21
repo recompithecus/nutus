@@ -92,6 +92,36 @@ pub fn bilinear(src: &RgbaImage, w: u32, h: u32) -> RgbaImage {
 mod tests {
     use super::*;
 
+    /// `DENIAL_OCR_RESIZE_PAIR=source:reference.png` (the reference made by
+    /// cv2.resize(..., INTER_AREA) to the reference's size): how far `area` is.
+    #[test]
+    fn area_matches_reference() {
+        let Some(pair) = std::env::var("DENIAL_OCR_RESIZE_PAIR").ok() else {
+            return;
+        };
+        let (a, b) = pair.split_once(':').unwrap();
+        let (src, want) = (
+            image::open(a).unwrap().to_rgba8(),
+            image::open(b).unwrap().to_rgba8(),
+        );
+        let got = area(&src, want.width(), want.height());
+        let (mut sum, mut max, mut over) = (0u64, 0u8, 0u64);
+        for (p, q) in got.pixels().zip(want.pixels()) {
+            for c in 0..3 {
+                let d = p.0[c].abs_diff(q.0[c]);
+                sum += d as u64;
+                max = max.max(d);
+                over += u64::from(d > 2);
+            }
+        }
+        let n = (want.width() * want.height() * 3) as f64;
+        eprintln!(
+            "area: mean |diff| {:.3}, max {max}, share over 2: {:.5}",
+            sum as f64 / n,
+            over as f64 / n
+        );
+    }
+
     #[test]
     fn area_halving_averages_blocks() {
         let mut img = RgbaImage::new(4, 2);

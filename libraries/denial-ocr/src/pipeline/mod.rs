@@ -10,6 +10,7 @@ pub mod geom;
 pub mod rec;
 pub mod resize;
 mod run;
+pub mod warp;
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
