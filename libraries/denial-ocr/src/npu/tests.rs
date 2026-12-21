@@ -170,8 +170,10 @@ fn serve(mut s: UnixStream, script: Arc<Mutex<Script>>) {
                     let plane = DET.0 * DET.1;
                     let x = pread(&ts[0].fd, ts[0].bytes);
                     let vals: Vec<f32> = x
-                        .chunks_exact(4)
-                        .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
+                        .as_chunks::<4>()
+                        .0
+                        .iter()
+                        .map(|c| f32::from_le_bytes(*c))
                         .collect();
                     let prob: Vec<u8> = vals[2 * plane..]
                         .iter()
