@@ -62,3 +62,6 @@ from source, see [build](docs/build.md).
 <p align="center">
   <img src="assets/editor.png" width="100%" alt="The same editor on a phone and at a desk. A chat screenshot carries a yellow marker, a pixelated card number, a blurred key, a red box, a circle, an arrow and the label Booked for two.">
 </p>
+<p align="center">
+  <img src="assets/find-private-info.gif" width="320" alt="Find private info. Find reads the made-up messages, the panel says 7 found, read by This phone (NPU), and Redact 7 pixelates them.">
+</p>
