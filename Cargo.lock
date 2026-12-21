@@ -1073,6 +1073,7 @@ dependencies = [
  "denial-look",
  "denial-look-gpui",
  "denial-ocr",
+ "denial-privacy",
  "fontdb 0.23.0",
  "gpui",
  "image",
@@ -1103,6 +1104,13 @@ dependencies = [
  "serde",
  "serde_json",
  "zbus 5.19.0",
+]
+
+[[package]]
+name = "denial-privacy"
+version = "0.1.0"
+dependencies = [
+ "image",
 ]
 
 [[package]]
