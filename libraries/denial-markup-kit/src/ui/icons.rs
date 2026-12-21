@@ -41,6 +41,8 @@ pub enum Glyph {
     ShowsPart,
     ShowsFrom,
     ShowsUntil,
+    /// Lines of text under a lens: Find private info.
+    FindText,
 }
 
 impl Glyph {
@@ -74,6 +76,7 @@ impl Glyph {
             Glyph::ShowsPart => "shows-part",
             Glyph::ShowsFrom => "shows-from",
             Glyph::ShowsUntil => "shows-until",
+            Glyph::FindText => "find-text",
         }
     }
 
@@ -115,11 +118,12 @@ impl Glyph {
             Glyph::ShowsPart => r#"<path d="M4 7v10M20 7v10" stroke-opacity=".4"/><path d="M9 8v8M15 8v8M9 12h6"/>"#,
             Glyph::ShowsFrom => r#"<path d="M6 6v12M6 12h13M15 8l4 4-4 4"/>"#,
             Glyph::ShowsUntil => r#"<path d="M18 6v12M5 12h13M9 8l-4 4 4 4"/>"#,
+            Glyph::FindText => r#"<path d="M3.5 6h10M3.5 10.5h6M3.5 15h4"/><circle cx="15" cy="14" r="4"/><path d="M18 17l3 3"/>"#,
         }
     }
 }
 
-const OWN: [Glyph; 27] = [
+const OWN: [Glyph; 28] = [
     Glyph::Marker,
     Glyph::Arrow,
     Glyph::Box,
@@ -147,6 +151,7 @@ const OWN: [Glyph; 27] = [
     Glyph::ShowsPart,
     Glyph::ShowsFrom,
     Glyph::ShowsUntil,
+    Glyph::FindText,
 ];
 
 /// `glyph`, `size` u square, in `color`.
