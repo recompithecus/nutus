@@ -20,14 +20,14 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use denial_look::words::{fill, tr};
-use denial_look_gpui::{Icon, island, solid};
+use denial_look_gpui::{Icon, solid};
 use futures_lite::StreamExt;
 use gpui::{
     Context, Div, FontWeight, ObjectFit, SharedString, StyledImage, Task, div, img, prelude::*, px,
 };
 
 use super::page::FAINT;
-use super::parts::{Fill, ROW_PAD};
+use super::parts::Fill;
 use super::{Dialog, Layer, Screen, Settings};
 use crate::about;
 use crate::apps::{self, Entry, Origin};
@@ -216,11 +216,11 @@ impl Settings {
 
         parts.push(self.chip_row("Desktop entry"));
         parts.push(
-            island(&self.look)
+            self.group()
                 .flex()
                 .flex_col()
                 .gap(px(10.))
-                .p(px(ROW_PAD))
+                .p(px(self.row_pad()))
                 .children(shown.files.iter().map(|file| {
                     div()
                         .text_color(solid(self.look.palette.secondary))
@@ -253,12 +253,12 @@ impl Settings {
             Some(doing) => Some(tr(doing).into()),
             None => entry.comment.clone().map(Into::into),
         };
-        island(&self.look)
+        self.group()
             .flex()
             .flex_col()
             .items_center()
             .gap(px(6.))
-            .p(px(ROW_PAD))
+            .p(px(self.row_pad()))
             .pt(px(22.))
             .child(div().size(px(56.)).child(picture))
             .child(
@@ -304,10 +304,10 @@ impl Settings {
                     )
                     .child(self.chevron());
                 let Some(program) = packages else {
-                    return Some(island(&self.look).child(row.opacity(FAINT)));
+                    return Some(self.group().child(row.opacity(FAINT)));
                 };
                 Some(
-                    island(&self.look).child(self.live(row, live, cx, move |this, _, cx| {
+                    self.group().child(self.live(row, live, cx, move |this, _, cx| {
                         this.uninstall_in_packages(&program, package.clone(), user_copy.clone(), cx)
                     })),
                 )
@@ -347,8 +347,8 @@ impl Settings {
                     },
                 );
                 Some(
-                    island(&self.look)
-                        .p(px(ROW_PAD))
+                    self.group()
+                        .p(px(self.row_pad()))
                         .child(self.buttons([button])),
                 )
             }
@@ -382,8 +382,8 @@ impl Settings {
                     },
                 );
                 Some(
-                    island(&self.look)
-                        .p(px(ROW_PAD))
+                    self.group()
+                        .p(px(self.row_pad()))
                         .child(self.buttons([button])),
                 )
             }

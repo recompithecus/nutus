@@ -244,7 +244,10 @@ once. Android apps
 sets the monitor's own size in Droidloom's density file (`outputs`, by
 connector); without one it takes every screen's. Windows and Wallpaper
 are Denial's `layout.windowLayout` and the monitor's entries in the shell's
-wallpaper file (`outputs`, `outputAlignments`, `outputZooms`).
+wallpaper file (`outputs`, `outputAlignments`, `outputZooms`). Phone screen
+is Denial's `power.phoneScreenWithMonitor`, on unless set: off, the phone's
+panel turns off while the monitor is connected. It changes at once, with no
+question to keep it, since the monitor stays lit to turn it back on.
 
 Accessibility and Updates are kept in the catalog but not listed.
 
@@ -259,7 +262,9 @@ where its value lives (`src/settings/bound.rs`):
   lock screen (all or none), waking the screen for one, keyboard vibration,
   fingerprint unlock, the lock's delay once the screen goes off
   (`power.screenOffLockDelaySeconds`; Never turns `power.idleLockEnabled`
-  off),
+  off), which controller input turns a dark screen on
+  (`power.gamepadWakesDisplay`: `home`, `never` or `any`; any controller
+  input keeps a lit screen on),
   the accent, the material and what it takes (glass opacities and frost,
   or blur quality and panel and card opacity), roundness and the lock
   screen's clock and wallpaper.

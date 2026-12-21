@@ -374,6 +374,7 @@ impl Settings {
                     ("power.powerButtonLongPressAction", "powerMenu"),
                     ("power.suspendMode", "deep"),
                     ("power.idleSleep", "suspend"),
+                    ("power.gamepadWakesDisplay", "home"),
                 ] {
                     denial::put(document, path, json!(default));
                 }
