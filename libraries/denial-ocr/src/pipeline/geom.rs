@@ -158,9 +158,96 @@ pub fn dist(a: Pt, b: Pt) -> f32 {
     ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt()
 }
 
+/// A convex polygon (integer corners) offset outward by `delta` with round
+/// joins, as Clipper 6's `ClipperOffset` (pyclipper, ArcTolerance 0.25)
+/// emits it: the arc steps it takes and its points rounded to integers.
+/// PaddleOCR's unclip takes the minimum rectangle of exactly this point set.
+pub fn offset_round(poly: &[Pt], delta: f32) -> Vec<Pt> {
+    let n = poly.len();
+    if n < 3 || delta <= 0.0 {
+        return poly.to_vec();
+    }
+    let mut src: Vec<[f64; 2]> = poly.iter().map(|p| [p[0] as f64, p[1] as f64]).collect();
+    // Clipper's Orientation(): Area >= 0 with its sign convention; a path
+    // the other way round is reversed first, so normals point outward.
+    let area: f64 = (0..n)
+        .map(|i| {
+            let (a, b) = (src[(i + n - 1) % n], src[i]);
+            (a[0] + b[0]) * (a[1] - b[1])
+        })
+        .sum::<f64>()
+        * -0.5;
+    if area < 0.0 {
+        src.reverse();
+    }
+    let d = delta as f64;
+    let y = if 0.25 > d * 0.25 { d * 0.25 } else { 0.25 };
+    let mut steps = std::f64::consts::PI / (1.0 - y / d).acos();
+    if steps > d * std::f64::consts::PI {
+        steps = d * std::f64::consts::PI;
+    }
+    let tau = 2.0 * std::f64::consts::PI;
+    let (sin, cos, per_rad) = ((tau / steps).sin(), (tau / steps).cos(), steps / tau);
+    let normals: Vec<[f64; 2]> = (0..n)
+        .map(|j| {
+            let (a, b) = (src[j], src[(j + 1) % n]);
+            let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+            let f = 1.0 / (dx * dx + dy * dy).sqrt().max(1e-12);
+            [dy * f, -dx * f]
+        })
+        .collect();
+    // Clipper's Round: half away from zero.
+    let point = |x: f64, y: f64| [x.round() as f32, y.round() as f32];
+    let mut out = Vec::new();
+    let mut k = n - 1;
+    for j in 0..n {
+        let (nk, nj, s) = (normals[k], normals[j], src[j]);
+        let sin_a = (nk[0] * nj[1] - nj[0] * nk[1]).clamp(-1.0, 1.0);
+        let cos_a = nk[0] * nj[0] + nk[1] * nj[1];
+        if (sin_a * d).abs() < 1.0 && cos_a > 0.0 {
+            out.push(point(s[0] + nk[0] * d, s[1] + nk[1] * d));
+        } else if sin_a * d < 0.0 {
+            out.push(point(s[0] + nk[0] * d, s[1] + nk[1] * d));
+            out.push(point(s[0], s[1]));
+            out.push(point(s[0] + nj[0] * d, s[1] + nj[1] * d));
+        } else {
+            let a = sin_a.atan2(cos_a);
+            let count = ((per_rad * a.abs()).round() as i64).max(1);
+            let (mut x, mut yv) = (nk[0], nk[1]);
+            for _ in 0..count {
+                out.push(point(s[0] + x * d, s[1] + yv * d));
+                let x2 = x;
+                x = x * cos - sin * yv;
+                yv = x2 * sin + yv * cos;
+            }
+            out.push(point(s[0] + nj[0] * d, s[1] + nj[1] * d));
+        }
+        k = j;
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn round_offset_grows_either_way_round() {
+        let sq = [[10.0, 10.0], [30.0, 10.0], [30.0, 20.0], [10.0, 20.0]];
+        for poly in [sq.to_vec(), sq.iter().rev().copied().collect::<Vec<_>>()] {
+            let out = offset_round(&poly, 3.0);
+            let r = min_area_rect(&out).unwrap();
+            // 20 x 10 grown by 3 a side, to the nearest pixel.
+            assert!(
+                (r.w.max(r.h) - 26.0).abs() <= 1.0 && (r.short_side() - 16.0).abs() <= 1.0,
+                "{r:?}"
+            );
+            assert!(
+                out.iter()
+                    .all(|p| p[0] == p[0].round() && p[1] == p[1].round())
+            );
+        }
+    }
 
     #[test]
     fn hull_of_a_square_with_inner_points() {
