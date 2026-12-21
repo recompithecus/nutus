@@ -70,11 +70,7 @@ impl Rect {
     /// `0..height`: x, y, width, height.
     pub fn pixels(&self, width: u32, height: u32) -> Option<(u32, u32, u32, u32)> {
         let r = self.norm();
-        let x0 = r.x.floor().max(0.0) as i64;
-        let y0 = r.y.floor().max(0.0) as i64;
-        let x1 = (r.right().ceil() as i64).min(width as i64);
-        let y1 = (r.bottom().ceil() as i64).min(height as i64);
-        (x1 > x0 && y1 > y0).then(|| (x0 as u32, y0 as u32, (x1 - x0) as u32, (y1 - y0) as u32))
+        denial_privacy::pixels::whole_pixels((r.x, r.y, r.w, r.h), width, height)
     }
 }
 
