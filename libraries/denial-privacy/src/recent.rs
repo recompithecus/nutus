@@ -92,6 +92,10 @@ impl Recent {
 
     /// Adds `entry` to the user's record; a failure only says so on stderr.
     pub fn note(entry: Entry) {
+        // Tests never write the user's record.
+        if cfg!(test) {
+            return;
+        }
         if let Some(path) = Self::default_path()
             && let Err(error) = Self::append(&path, entry)
         {

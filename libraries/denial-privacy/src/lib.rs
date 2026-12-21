@@ -16,6 +16,7 @@
 #[cfg(feature = "check")]
 pub mod check;
 pub mod conditions;
+pub mod files;
 pub mod originals;
 pub mod pixels;
 pub mod recent;
