@@ -232,6 +232,9 @@ impl Settings {
 
     /// What a choice, or a row that opens a screen, shows under its title.
     pub(super) fn shown(&self, item: &Item) -> SharedString {
+        if let Some(value) = self.privacy_shown(item) {
+            return value;
+        }
         if item.key == "style.customAccent" {
             let argb = self
                 .kept("appearance.customAccentColor")
@@ -564,6 +567,9 @@ impl Settings {
             }
             Kind::Opens if item.key == "security.fingerprint" => self.open_fingers(window, cx),
             Kind::Opens if item.key == "security.pin" => self.ask_change_pin(None, window, cx),
+            Kind::Opens if item.key == "privacy.lookFor" => {
+                self.privacy_open(item, window, cx);
+            }
             Kind::Opens => self.own_open(item, window, cx),
             _ => {}
         }

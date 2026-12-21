@@ -76,7 +76,8 @@ impl Settings {
                 catalog::page(if *from_battery { "battery" } else { "power" })
                     .map_or(Screen::Home, Screen::Page)
             }
-            Screen::Home | Screen::Page(_) => Screen::Home,
+            Screen::Page(page) => catalog::parent(page.id).map_or(Screen::Home, Screen::Page),
+            Screen::Home => Screen::Home,
         }
     }
 

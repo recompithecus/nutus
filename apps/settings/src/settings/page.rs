@@ -330,7 +330,8 @@ impl Settings {
                 )
                 .when(!changes, |row| row.opacity(FAINT)),
             Kind::Choice(..) | Kind::Opens => {
-                let row = row.child(line(item.title.into(), Some(self.shown(item))).child(icon(
+                let end = self.privacy_end(item).map(|value| self.value(value).mr(px(4.)));
+                let row = row.child(line(item.title.into(), Some(self.shown(item))).children(end).child(icon(
                     Icon::Chevron,
                     px(20.),
                     solid(palette.secondary),
@@ -629,6 +630,8 @@ impl Settings {
                 parts.extend(self.remote_control_apps(layer, cx));
                 parts
             }
+            "privacy" => self.privacy_page(sections, layer, cx),
+            "privacy-details" => self.look_for_page(sections, layer, cx),
             _ => self.page(sections, layer, cx),
         }
     }

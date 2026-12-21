@@ -38,6 +38,7 @@ mod plugin_options;
 mod plugins;
 mod position;
 mod power;
+mod privacy;
 mod profile;
 mod shortcuts;
 mod system;
@@ -829,6 +830,8 @@ pub struct Settings {
     country: Option<&'static str>,
     storage: Storage,
     installed: Installed,
+    /// Settings › Privacy › Recent: the last checks of pictures.
+    privacy: privacy::PrivacyState,
     wallpapers: Wallpapers,
     bluetooth: Bluetooth,
     android: android::Android,
@@ -1148,6 +1151,7 @@ impl Settings {
             push: None,
             storage: Storage::default(),
             installed: Installed::default(),
+            privacy: Default::default(),
             wallpapers: Wallpapers {
                 current: wallpaper::current(None),
                 ..Wallpapers::default()
