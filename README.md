@@ -42,6 +42,7 @@ profile changes.
 | [`denial-look`](libraries/denial-look) | Denial's application look: dark and light palettes, floors, radii, motion timings, curves and springs, mobile layout tokens, live settings |
 | [`denial-packages`](libraries/denial-packages) | What `denial-packages` says over D-Bus and its client proxy, for Packages and the notifier |
 | [`denial-look-gpui`](libraries/denial-look-gpui) | The mobile materials as GPUI elements: island, glass group, chip, the text field, shared icons, `motion`, and `island_list`, the virtual list every screen scrolls with |
+| [`denial-ocr`](libraries/denial-ocr) | Text in images: PP-OCR on the phone's NPU (npud) or CPU behind a fallback order, and the auto-redact rules |
 
 ### Motion
 
