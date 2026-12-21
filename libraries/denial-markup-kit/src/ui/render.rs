@@ -89,6 +89,7 @@ impl<H: Host> Editor<H> {
 impl<H: Host> Render for Editor<H> {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = Instant::now();
+        H::tick(self, now, cx);
         self.sync_layout(window);
         self.settle_sheet(now);
         let retired: Vec<_> = self.retired.drain(..).chain(self.layer.iter_mut().flat_map(|layer| layer.retired.drain(..))).collect();
@@ -120,6 +121,7 @@ impl<H: Host> Render for Editor<H> {
                     .child(self.chrome(now, cx))
                     .children(self.popover(now, cx))
                     .children(self.chips(now))
+                    .children(H::overlay(self, now, cx))
                     .children(self.sheet_layer(window, now, cx));
             }
         }

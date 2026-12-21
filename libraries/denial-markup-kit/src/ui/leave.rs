@@ -31,7 +31,7 @@ impl<H: Host> Editor<H> {
         if self.text.is_some() {
             self.end_text(cx);
         }
-        if self.doc.dirty() || self.crop.is_some() {
+        if H::dirty(self) || self.crop.is_some() {
             self.open_sheet(Sheet::Discard, cx);
         } else {
             self.discard(cx);
@@ -39,7 +39,7 @@ impl<H: Host> Editor<H> {
     }
 
     pub fn discard(&mut self, cx: &mut Context<Self>) {
-        if let Some(dir) = crate::drafts::dir() {
+        if let Some(dir) = crate::drafts::dir_for(H::STATE) {
             crate::drafts::forget(&dir, &self.path);
         }
         self.leave(Leave::Back, cx);
@@ -54,8 +54,11 @@ impl<H: Host> Editor<H> {
             self.end_text(cx);
         } else if self.find.is_some() {
             self.cancel_find(cx);
-        } else if self.sheet.as_ref().is_some_and(|sheet| !sheet.leaving) {
-            self.close_sheet(cx);
+        } else if let Some(kind) = self.sheet.as_ref().filter(|sheet| !sheet.leaving).map(|sheet| sheet.kind) {
+            match kind {
+                Sheet::App(app) if H::sheet_back(self, app, cx) => {}
+                _ => self.close_sheet(cx),
+            }
         } else if self.pop.is_some() {
             self.close_pop();
         } else if self.crop.is_some() {

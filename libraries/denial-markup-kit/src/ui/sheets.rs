@@ -32,6 +32,8 @@ const ROWS_SHOWN: f32 = 7.5;
 pub enum Sheet {
     Share,
     Discard,
+    /// One of the app's own, as a save that takes time.
+    App(u8),
 }
 
 pub struct SheetState {
@@ -48,10 +50,19 @@ impl<H: Host> Editor<H> {
         }
         self.sheet = Some(SheetState { kind, tween: self.look.tween(motion::IN), leaving: false });
         if kind == Sheet::Share && self.apps.is_none() {
-            let state = crate::drafts::dir().and_then(|dir| dir.parent().map(|p| p.to_path_buf()));
+            self.scan_apps(cx);
+        }
+        cx.notify();
+    }
+
+    /// Finds the apps Share offers now, off the main thread.
+    pub fn scan_apps(&mut self, cx: &mut Context<Self>) {
+        {
+            let state = crate::drafts::dir_for(H::STATE).and_then(|dir| dir.parent().map(|p| p.to_path_buf()));
+            let mimes = H::share_mimes(self);
             let scan = cx.background_spawn(async move {
                 let last = state.as_deref().and_then(crate::apps::last_used);
-                crate::apps::order(crate::apps::scan(&crate::apps::dirs()), last.as_deref())
+                crate::apps::order(crate::apps::scan_for(&crate::apps::dirs(), mimes, H::DESKTOP_ID), last.as_deref())
             });
             cx.spawn(async move |this, cx| {
                 let apps = scan.await;
@@ -98,10 +109,11 @@ impl<H: Host> Editor<H> {
         let look = &self.look;
         let width = f32::from(window.viewport_size().width).min(WIDEST);
         let body = match sheet.kind {
-            Sheet::Share => self.share_body(cx).into_any_element(),
+            Sheet::Share => H::share_body(self, cx).unwrap_or_else(|| self.share_body(cx).into_any_element()),
             Sheet::Discard => self.discard_body(cx).into_any_element(),
+            Sheet::App(kind) => H::sheet_body(self, kind, cx).unwrap_or_else(|| div().into_any_element()),
         };
-        let leaving = sheet.leaving;
+        let leaving = sheet.leaving || matches!(sheet.kind, Sheet::App(kind) if H::sheet_holds(self, kind));
         let content = modal_sheet(look)
             .id("sheet")
             .w(px(width))
@@ -188,7 +200,7 @@ impl<H: Host> Editor<H> {
     }
 
     /// App row `index`, the gutter under it.
-    fn app_row(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
+    pub fn app_row(&self, index: usize, cx: &mut Context<Self>) -> AnyElement {
         let Some(app) = self.apps.as_ref().and_then(|apps| apps.get(index)).cloned() else {
             return div().into_any_element();
         };
@@ -223,8 +235,8 @@ impl<H: Host> Editor<H> {
             .flex()
             .flex_col()
             .gap(px(ROW_SPACE))
-            .child(self.sheet_title("Discard your marks?"))
-            .child(div().text_size(px(14.)).text_color(solid(self.look.palette.secondary)).child("The screenshot stays as it was."))
+            .child(self.sheet_title(H::DISCARD[0]))
+            .child(div().text_size(px(14.)).text_color(solid(self.look.palette.secondary)).child(H::DISCARD[1]))
             .child(self.sheet_buttons(true, cx))
     }
 

@@ -6,6 +6,7 @@ use denial_look_gpui::{Icon, color, solid};
 use gpui::{AnyElement, Div, FontWeight, IntoElement, div, prelude::*, px};
 
 use super::icons::{Glyph, glyph};
+use super::host::Shows;
 use super::ops::{FindOpt, Values};
 use crate::doc::RedactMode;
 use crate::style::{Aspect, INKS, SIZE_NAMES, STRENGTH_NAMES, Tool, WIDTH_NAMES, ink};
@@ -41,6 +42,8 @@ pub enum Opt {
     Aspect(Aspect),
     Reset,
     Trash,
+    /// When the selected mark shows: opens Whole clip, From here, Until here.
+    Shows,
     /// Auto-redact: find private details in the picture and offer them.
     Find,
 }
@@ -56,7 +59,7 @@ pub struct OptItem {
 
 impl OptItem {
     fn new(opt: Opt, on: bool) -> Self {
-        Self { opt, on, wide: matches!(opt, Opt::Mode(_) | Opt::Aspect(_) | Opt::Reset | Opt::Find) }
+        Self { opt, on, wide: matches!(opt, Opt::Mode(_) | Opt::Aspect(_) | Opt::Reset | Opt::Shows | Opt::Find) }
     }
 
     pub fn label(&self, v: &Values) -> String {
@@ -76,6 +79,7 @@ impl OptItem {
             Opt::Aspect(Aspect::Square) => "Square".into(),
             Opt::Reset => "Reset".into(),
             Opt::Trash => "Delete mark".into(),
+            Opt::Shows => (if v.shows == Some(Shows::Part) { "Shows: a part" } else { "Shows: whole clip" }).into(),
             Opt::Find if v.find == FindOpt::Reading => "Reading text".into(),
             Opt::Find => "Find private info".into(),
         }
@@ -124,6 +128,9 @@ pub fn items(v: &Values, aspect: Aspect, full: bool, cycler: bool) -> Vec<OptIte
             }
         }
     }
+    if v.selection && v.shows.is_some() {
+        out.push(OptItem::new(Opt::Shows, false));
+    }
     if v.selection {
         out.push(OptItem::new(Opt::Trash, false));
     }
@@ -162,14 +169,26 @@ pub fn fit(v: &Values, aspect: Aspect, full: bool, cap: usize, row: bool) -> (Ve
     if cost(&list) > cap && full {
         list = items(v, aspect, false, false);
     }
+    // Beside Shows the trash leaves first, to a row of the Shows popover;
+    // then the three widths become one button.
+    let shows = list.iter().any(|item| item.opt == Opt::Shows);
+    let mut trash_hidden = false;
+    if shows && cost(&list) > cap {
+        list.retain(|item| item.opt != Opt::Trash);
+        trash_hidden = true;
+    }
     if cost(&list) > cap {
         list = items(v, aspect, false, true);
+        if trash_hidden {
+            list.retain(|item| item.opt != Opt::Trash);
+        }
     }
-    let end_hidden = cost(&list) > cap && list.iter().any(|item| at_end(item.opt));
-    if end_hidden {
+    // The far-end option (the trash, or Find) leaves last.
+    if cost(&list) > cap && list.iter().any(|item| at_end(item.opt)) {
         list.retain(|item| !at_end(item.opt));
+        trash_hidden = true;
     }
-    (list, end_hidden)
+    (list, trash_hidden)
 }
 
 /// A swatch: the ink in a 24 u circle; chosen, a ring 3 u out.
@@ -222,6 +241,7 @@ pub fn content(look: &Look, item: &OptItem, v: &Values, named: bool) -> AnyEleme
         Opt::Aspect(Aspect::Square) => labelled(Glyph::Square, "Square"),
         Opt::Reset => labelled(Glyph::Shared(Icon::Retry), "Reset"),
         Opt::Trash => ic(Glyph::Shared(Icon::Delete), 24.0),
+        Opt::Shows => labelled(if v.shows == Some(Shows::Part) { Glyph::ShowsPart } else { Glyph::ShowsWhole }, "Shows"),
         Opt::Find => labelled(Glyph::FindText, "Find"),
     }
 }
@@ -236,7 +256,7 @@ mod tests {
     use super::*;
 
     fn values(kind: Tool, selection: bool) -> Values {
-        Values { kind, color: 0, width: 1, size: 1, filled: false, label: true, mode: RedactMode::Pixelate, strength: 1, selection, find: FindOpt::Off }
+        Values { kind, color: 0, width: 1, size: 1, filled: false, label: true, mode: RedactMode::Pixelate, strength: 1, selection, shows: None, find: FindOpt::Off }
     }
 
     #[test]
@@ -272,6 +292,21 @@ mod tests {
         assert!(!hidden && list.last().unwrap().opt == Opt::Trash);
         let (list, hidden) = fit(&arrow, Aspect::Free, false, 2, true);
         assert!(hidden && !list.iter().any(|i| i.opt == Opt::Trash));
+    }
+
+    #[test]
+    fn beside_shows_the_trash_leaves_first_then_the_widths_fold() {
+        let arrow = Values { shows: Some(Shows::Whole), ..values(Tool::Arrow, true) };
+        let opts = |cap: usize| {
+            let (list, hidden) = fit(&arrow, Aspect::Free, true, cap, true);
+            (list.iter().map(|i| i.opt).collect::<Vec<_>>(), hidden)
+        };
+        // Colour, three widths, Shows (1.4 cells) and the trash: 6.4 cells.
+        assert_eq!(opts(10), (vec![Opt::Colour, Opt::Width(0), Opt::Width(1), Opt::Width(2), Opt::Shows, Opt::Trash], false));
+        assert_eq!(opts(6), (vec![Opt::Colour, Opt::Width(0), Opt::Width(1), Opt::Width(2), Opt::Shows], true));
+        assert_eq!(opts(5), (vec![Opt::Colour, Opt::WidthCycle, Opt::Shows], true));
+        // A mark of a screenshot has no Shows.
+        assert!(!fit(&values(Tool::Arrow, true), Aspect::Free, true, 10, true).0.iter().any(|i| i.opt == Opt::Shows));
     }
 
     #[test]

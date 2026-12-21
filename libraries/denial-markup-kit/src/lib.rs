@@ -15,6 +15,7 @@ pub mod geom;
 pub mod marks;
 pub mod plan;
 pub mod raster;
+pub mod recent;
 pub mod redact;
 pub mod save;
 pub mod style;

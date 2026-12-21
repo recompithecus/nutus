@@ -122,9 +122,16 @@ fn finished(editor: &mut Editor, then: Then, outcome: Outcome, cx: &mut Context<
 
 impl Host for Markup {
     const NAME: &'static str = "Markup";
+    const STATE: &'static str = "denial-markup";
+    const DESKTOP_ID: &'static str = "org.denialwm.Markup.desktop";
     const FIND_PRIVATE: bool = true;
+    type Opened = ();
 
-    fn plan(w: f32, h: f32, editing_text: bool, k: &K) -> Plan {
+    fn decode(path: &std::path::Path) -> Result<(RgbaImage, ()), String> {
+        denial_markup_kit::ui::host::decode_image(path).map(|image| (image, ()))
+    }
+
+    fn plan(&self, w: f32, h: f32, editing_text: bool, k: &K) -> Plan {
         crate::plan::plan(w, h, editing_text, k)
     }
 
