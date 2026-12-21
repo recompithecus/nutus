@@ -142,12 +142,17 @@ pub fn words(
         return Vec::new();
     }
     let stride = width as f32 / steps as f32;
+    // Words, and after each one the time step of the space that ended it.
     let mut groups: Vec<Vec<(&str, usize)>> = Vec::new();
+    let mut spaces: Vec<usize> = Vec::new();
     let mut cur = Vec::new();
     for (ch, &t) in d.chars.iter().zip(&d.steps) {
         if ch == " " {
             if !cur.is_empty() {
                 groups.push(std::mem::take(&mut cur));
+                spaces.push(t);
+            } else if let Some(last) = spaces.last_mut() {
+                *last = t;
             }
         } else {
             cur.push((ch.as_str(), t));
@@ -156,13 +161,30 @@ pub fn words(
     if !cur.is_empty() {
         groups.push(cur);
     }
+    // A word runs from the space before it to the space after it (the
+    // middle of each space's step), the first from the line's start and
+    // the last to the end of its text. A character's step marks where the
+    // model saw it, often its start or middle: ending a word 1.5 steps past
+    // its last character's step left a wide last letter (the "m" of
+    // ".com") outside the box.
+    let n = groups.len();
+    let bound = |k: usize| (spaces[k] as f32 + 0.5) * stride;
     let lerp = |a: Pt, b: Pt, t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
     let round1 = |p: Pt| [(p[0] * 10.0).round() / 10.0, (p[1] * 10.0).round() / 10.0];
     groups
         .into_iter()
-        .map(|g| {
-            let x0 = ((g[0].1 as f32 - 1.5) * stride).max(0.0);
-            let x1 = ((g[g.len() - 1].1 as f32 + 1.5) * stride).min(used as f32);
+        .enumerate()
+        .map(|(k, g)| {
+            let x0 = if k == 0 {
+                0.0
+            } else {
+                bound(k - 1).min(used as f32)
+            };
+            let x1 = if k + 1 == n {
+                used as f32
+            } else {
+                bound(k).min(used as f32)
+            };
             let (u0, u1) = (x0 / used as f32, (x1 / used as f32).min(1.0));
             let quad = [
                 round1(lerp(q[0], q[1], u0)),
@@ -210,10 +232,34 @@ mod tests {
         let ws = words(&d, 8, 160, 320, &q, false);
         assert_eq!(ws.len(), 2);
         assert_eq!(ws[0].text, "ab");
-        // "ab": steps 0..1 -> x 0 .. (1 + 1.5) * 40 = 100 of 160 -> 62.5 px.
-        assert_eq!(ws[0].quad[1], [62.5, 0.0]);
+        // "ab" runs from the line's start to the middle of the space's step:
+        // (3 + 0.5) * 40 = 140 of 160 -> 87.5 px; "c" from there to the end
+        // of the text, the line's right edge.
+        assert_eq!(ws[0].quad[0], [0.0, 0.0]);
+        assert_eq!(ws[0].quad[1], [87.5, 0.0]);
         assert_eq!(ws[1].text, "c");
+        assert_eq!(ws[1].quad[0], [87.5, 0.0]);
+        assert_eq!(ws[1].quad[1], [100.0, 0.0]);
         assert!(words(&d, 8, 160, 320, &q, true).is_empty());
+    }
+
+    /// A last word whose last character is seen early (a wide "m") still
+    /// reaches the end of the text; two spaces in a row end a word at the
+    /// later one; words never overlap.
+    #[test]
+    fn words_reach_the_spaces_and_the_end() {
+        // a b _ _ c, with c seen at step 6 of 20 but the text 160 of 320 wide.
+        let d = ctc_decode(&[1, 2, 4, 0, 4, 0, 3, 0, 0, 0], &[1.0; 10], &classes());
+        let q = [[0.0, 0.0], [100.0, 0.0], [100.0, 10.0], [0.0, 10.0]];
+        let ws = words(&d, 10, 160, 320, &q, false);
+        assert_eq!(
+            ws.iter().map(|w| w.text.as_str()).collect::<Vec<_>>(),
+            ["ab", "c"]
+        );
+        // The later space is step 4: (4 + 0.5) * 32 = 144 of 160 -> 90 px.
+        assert_eq!(ws[0].quad[1], [90.0, 0.0]);
+        assert_eq!(ws[1].quad[1], [100.0, 0.0]);
+        assert!(ws[0].quad[1][0] <= ws[1].quad[0][0]);
     }
 
     #[test]
