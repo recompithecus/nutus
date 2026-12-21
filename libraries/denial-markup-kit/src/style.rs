@@ -118,7 +118,7 @@ impl Default for Styles {
             arrow: (0, 1),
             boxes: (0, 1, false),
             text: (0, 1, true),
-            redact: (RedactMode::Pixelate, 1),
+            redact: (RedactMode::Pixelate, denial_privacy::pixels::DEFAULT_STRENGTH),
             aspect: Aspect::Free,
         }
     }

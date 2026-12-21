@@ -3,6 +3,7 @@
 
 mod grid;
 mod output;
+mod private;
 mod root;
 
 pub use denial_markup_kit::ui::{Back, MarkupAssets};

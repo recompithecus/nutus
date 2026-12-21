@@ -73,7 +73,7 @@ pub trait Host: Sized + 'static {
 
     /// Anything to save or to keep as a draft.
     fn dirty(editor: &Editor<Self>) -> bool {
-        editor.doc.dirty()
+        editor.changed_from_file()
     }
 
     /// The MIME types an app must open to be offered in Share.

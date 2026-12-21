@@ -108,31 +108,40 @@ pub fn hide_file(job: &HideJob, store: Option<&Store>) -> Result<HideReport, Fil
     let hidden = pixels::hide_boxes(&base, &boxes, job.px_per_lp);
     let out = encode(&hidden, job.path)?;
     let sha = originals::sha256_hex(&out);
-    let mut original = None;
-    if job.keep_original {
+    let original = if job.keep_original {
         let store = store.ok_or_else(|| FileError("no state folder to keep the original in".into()))?;
-        let at = originals::now_ms();
-        let kept = Kept {
-            v: VERSION,
-            path: abs.display().to_string(),
-            boxes: job.finds.iter().flat_map(|f| f.boxes.iter().copied()).collect(),
-            kinds: job.finds.iter().map(|f| f.kind).collect(),
-            count: job.finds.len(),
-            at_ms: at,
-            expires_ms: at + KEEP_MS,
-            original_sha256: originals::sha256_hex(&bytes),
-        };
-        let png = store.keep(&sha, &bytes, &kept).map_err(|e| err("cannot keep the original of", job.path, e))?;
-        original = Some(KeptRef { path: png.display().to_string(), expires_ms: kept.expires_ms });
-    }
-    if let Err(e) = replace(job.path, &out) {
-        if let Some(s) = store.filter(|_| job.keep_original) {
-            s.remove(&sha);
-        }
-        return Err(e);
-    }
+        Some(replace_keeping(job.path, &bytes, &out, job.finds, store)?)
+    } else {
+        replace(job.path, &out)?;
+        None
+    };
     Recent::note(Entry { at_ms: originals::now_ms(), context: job.context, status: Status::Hidden, count: job.finds.len(), read_by: job.read_by.clone(), ms: job.read_ms, code: None, reason: None });
     Ok(report(Status::Hidden, job.finds.len(), Some(sha), original))
+}
+
+/// Keeps `original` (the file's bytes now) for 24 h under the hash of
+/// `hidden`, then replaces the file with `hidden`. A failed write forgets
+/// the kept copy again.
+pub fn replace_keeping(path: &Path, original: &[u8], hidden: &[u8], finds: &[Find], store: &Store) -> Result<KeptRef, FileError> {
+    let abs = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
+    let sha = originals::sha256_hex(hidden);
+    let at = originals::now_ms();
+    let kept = Kept {
+        v: VERSION,
+        path: abs.display().to_string(),
+        boxes: finds.iter().flat_map(|f| f.boxes.iter().copied()).collect(),
+        kinds: finds.iter().map(|f| f.kind).collect(),
+        count: finds.len(),
+        at_ms: at,
+        expires_ms: at + KEEP_MS,
+        original_sha256: originals::sha256_hex(original),
+    };
+    let png = store.keep(&sha, original, &kept).map_err(|e| err("cannot keep the original of", path, e))?;
+    if let Err(e) = replace(path, hidden) {
+        store.remove(&sha);
+        return Err(e);
+    }
+    Ok(KeptRef { path: png.display().to_string(), expires_ms: kept.expires_ms })
 }
 
 /// The kept original of the file as it is now, if any: its path and record.

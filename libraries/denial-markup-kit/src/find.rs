@@ -57,6 +57,12 @@ impl FindState {
         Self { phase: Phase::Reading { by: by.into() }, finds: Vec::new(), served_by: None, fallback: None, tried: Vec::new() }
     }
 
+    /// Finds already in hand (the automatic check's), straight to review.
+    pub fn reviewing(finds: Vec<Find>, served_by: Option<String>) -> Self {
+        let phase = if finds.is_empty() { Phase::Nothing } else { Phase::Review };
+        Self { phase, finds, served_by, fallback: None, tried: Vec::new() }
+    }
+
     /// The state a finished read leaves.
     pub fn from_outcome(o: &Outcome, img_w: u32, img_h: u32) -> Self {
         let name = |route: &str| o.names.iter().find(|(r, _)| r == route).map_or(route.to_string(), |(_, d)| d.clone());
