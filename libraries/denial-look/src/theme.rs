@@ -2,7 +2,8 @@
 //! colours of each appearance, the type scale, the spacing roles, the sizes
 //! of controls, the radius base, how states are drawn, elevation, timing,
 //! the accent's rule and the fonts. [`DENIAL`] is Denial's own look and the
-//! default; the user picks another by its id in `appearance.theme`.
+//! default; the user picks another by its id in `appearance.theme`. The
+//! others are the build's: [`crate::contributed`] holds them.
 //!
 //! Lengths are in an app's own units ([`crate::APP_ZOOM`]). A length that a
 //! finger needs larger than a pointer is a [`Metric`]; an app says which
@@ -338,6 +339,9 @@ pub struct Theme {
     pub elevation: Elevation,
     pub timing: Timing,
     pub accent: AccentRule,
+    /// The accent colours Settings offers besides the wallpaper's and a
+    /// custom one: each its name and ARGB, as Denial keeps it.
+    pub accents: &'static [(&'static str, u32)],
     /// Font families in the order they are tried after the user's own.
     pub fonts: &'static [&'static str],
 }
@@ -442,13 +446,28 @@ pub const DENIAL: Theme = Theme {
         control: SpringParams::new(900.0, 60.0),
     },
     accent: AccentRule::Readable,
+    accents: &DENIAL_ACCENTS,
     fonts: &crate::look::FALLBACK_FONTS,
 };
 
-/// Every theme an app knows, by id. The first is the default.
-pub const THEMES: &[&Theme] = &[&DENIAL, &crate::design_language::THEME];
+/// The accent colours Settings has always offered.
+const DENIAL_ACCENTS: [(&str, u32); 6] = [
+    ("Lavender", 0xFFD0BCFF),
+    ("Blue", 0xFF8AB4F8),
+    ("Teal", 0xFF5EC4C0),
+    ("Green", 0xFF8FD9A8),
+    ("Amber", 0xFFF2B35E),
+    ("Rose", 0xFFF28AA8),
+];
 
-/// The theme named `id`; `None` for an id no theme has.
+/// Every theme an app knows: Denial's own first, the default, then the
+/// build's contributed ones.
+pub fn themes() -> impl Iterator<Item = &'static Theme> {
+    std::iter::once(&DENIAL).chain(crate::contributed::THEMES.iter().copied())
+}
+
+/// The theme named `id`; `None` for an id no theme has. Denial's own wins
+/// over a contributed theme with its id.
 pub fn by_id(id: &str) -> Option<&'static Theme> {
-    THEMES.iter().copied().find(|theme| theme.id == id)
+    themes().find(|theme| theme.id == id)
 }

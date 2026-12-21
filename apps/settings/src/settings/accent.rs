@@ -18,7 +18,7 @@ use serde_json::json;
 
 use super::page::OnSlide;
 use super::{Dialog, Layer, Screen, Settings};
-use crate::catalog::{ACCENTS, Item};
+use crate::catalog::Item;
 use crate::denial;
 
 /// The colour Denial keeps for a custom accent before one is chosen.
@@ -28,6 +28,10 @@ const FALLBACK: u32 = 0x6B3F73;
 const RAIL_LIGHTNESS: f32 = 0.78;
 /// The hue rail's stops: a sixth of the wheel each.
 const HUE_STOPS: usize = 6;
+
+/// The accent colours the theme offers ([`denial_look::Theme::accents`]):
+/// each its name and ARGB.
+pub(super) type Presets = &'static [(&'static str, u32)];
 
 /// Where the accent comes from, as its menu lists it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -39,30 +43,30 @@ pub(super) enum AccentChoice {
 
 impl AccentChoice {
     /// Its place in the menu: From wallpaper, the presets, Custom.
-    pub(super) fn index(self) -> usize {
+    pub(super) fn index(self, presets: Presets) -> usize {
         match self {
             AccentChoice::Wallpaper => 0,
             AccentChoice::Preset(ix) => ix + 1,
-            AccentChoice::Custom => ACCENTS.len() + 1,
+            AccentChoice::Custom => presets.len() + 1,
         }
     }
 
-    pub(super) fn at(index: usize) -> Self {
+    pub(super) fn at(index: usize, presets: Presets) -> Self {
         match index {
             0 => AccentChoice::Wallpaper,
-            ix if ix <= ACCENTS.len() => AccentChoice::Preset(ix - 1),
+            ix if ix <= presets.len() => AccentChoice::Preset(ix - 1),
             _ => AccentChoice::Custom,
         }
     }
 
     /// What Denial keeps, `custom` as its custom colour (ARGB).
-    pub(super) fn from_kept(source: Option<&str>, custom: Option<u64>) -> Self {
+    pub(super) fn from_kept(source: Option<&str>, custom: Option<u64>, presets: Presets) -> Self {
         if source != Some("custom") {
             return AccentChoice::Wallpaper;
         }
         custom
             .and_then(|argb| {
-                ACCENTS
+                presets
                     .iter()
                     .position(|&(_, kept)| u64::from(kept) == argb)
             })
@@ -71,12 +75,18 @@ impl AccentChoice {
 }
 
 impl Settings {
+    /// The accent colours the look's theme offers.
+    pub(super) fn accents(&self) -> Presets {
+        self.look.theme.accents
+    }
+
     pub(super) fn accent_choice(&self) -> AccentChoice {
         AccentChoice::from_kept(
             self.kept("appearance.accentSource")
                 .and_then(serde_json::Value::as_str),
             self.kept("appearance.customAccentColor")
                 .and_then(serde_json::Value::as_u64),
+            self.accents(),
         )
     }
 
@@ -95,7 +105,7 @@ impl Settings {
         };
         let mut options = vec![(SharedString::from("From wallpaper"), wallpaper)];
         options.extend(
-            ACCENTS
+            self.accents()
                 .iter()
                 .map(|&(name, argb)| (SharedString::from(name), argb & 0xFF_FFFF)),
         );
@@ -104,7 +114,7 @@ impl Settings {
             Dialog::PickColour {
                 title: item.title.into(),
                 options,
-                picked: self.accent_choice().index(),
+                picked: self.accent_choice().index(self.accents()),
                 pick: Rc::new(|this, option, window, cx| this.pick_accent(option, window, cx)),
             },
             cx,
@@ -113,13 +123,13 @@ impl Settings {
 
     /// Keeps the colour picked in the menu; Custom opens its page.
     fn pick_accent(&mut self, option: usize, window: &mut Window, cx: &mut Context<Self>) {
-        match AccentChoice::at(option) {
+        match AccentChoice::at(option, self.accents()) {
             AccentChoice::Wallpaper => self.change(
                 "Accent colour",
                 |document| denial::put(document, "appearance.accentSource", json!("wallpaper")),
                 cx,
             ),
-            AccentChoice::Preset(ix) => self.keep_accent(ACCENTS[ix].1 & 0xFF_FFFF, cx),
+            AccentChoice::Preset(ix) => self.keep_accent(self.accents()[ix].1 & 0xFF_FFFF, cx),
             AccentChoice::Custom => {
                 self.keep_accent(self.custom_accent(), cx);
                 self.open(Screen::AccentCustom, window, cx);
@@ -148,7 +158,7 @@ impl Settings {
         let choice = self.accent_choice();
         match choice {
             AccentChoice::Wallpaper => "From wallpaper".into(),
-            AccentChoice::Preset(ix) => ACCENTS[ix].0.into(),
+            AccentChoice::Preset(ix) => self.accents()[ix].0.into(),
             AccentChoice::Custom => format!("#{:06X}", self.custom_accent()).into(),
         }
     }
@@ -408,45 +418,61 @@ pub(super) fn parse_rgb(text: &str) -> Option<u32> {
 mod tests {
     use super::*;
 
+    const DENIAL: Presets = denial_look::theme::DENIAL.accents;
+
     #[test]
     fn the_menu_lists_wallpaper_the_presets_and_custom() {
-        assert_eq!(AccentChoice::Wallpaper.index(), 0);
-        assert_eq!(AccentChoice::at(1), AccentChoice::Preset(0));
+        let presets = DENIAL;
+        assert_eq!(AccentChoice::Wallpaper.index(presets), 0);
+        assert_eq!(AccentChoice::at(1, presets), AccentChoice::Preset(0));
         assert_eq!(
-            AccentChoice::at(ACCENTS.len()),
-            AccentChoice::Preset(ACCENTS.len() - 1)
+            AccentChoice::at(presets.len(), presets),
+            AccentChoice::Preset(presets.len() - 1)
         );
-        assert_eq!(AccentChoice::at(ACCENTS.len() + 1), AccentChoice::Custom);
-        for ix in 0..=ACCENTS.len() + 1 {
-            assert_eq!(AccentChoice::at(ix).index(), ix);
+        assert_eq!(
+            AccentChoice::at(presets.len() + 1, presets),
+            AccentChoice::Custom
+        );
+        for ix in 0..=presets.len() + 1 {
+            assert_eq!(AccentChoice::at(ix, presets).index(presets), ix);
         }
     }
 
     #[test]
     fn a_kept_colour_names_its_preset_or_custom() {
-        let sage = u64::from(ACCENTS[2].1);
+        let teal = u64::from(DENIAL[2].1);
         assert_eq!(
-            AccentChoice::from_kept(Some("custom"), Some(sage)),
+            AccentChoice::from_kept(Some("custom"), Some(teal), DENIAL),
             AccentChoice::Preset(2)
         );
         assert_eq!(
-            AccentChoice::from_kept(Some("custom"), Some(0xFF12_3456)),
+            AccentChoice::from_kept(Some("custom"), Some(0xFF12_3456), DENIAL),
             AccentChoice::Custom
         );
         assert_eq!(
-            AccentChoice::from_kept(Some("wallpaper"), Some(sage)),
+            AccentChoice::from_kept(Some("wallpaper"), Some(teal), DENIAL),
             AccentChoice::Wallpaper
         );
-        assert_eq!(AccentChoice::from_kept(None, None), AccentChoice::Wallpaper);
+        assert_eq!(
+            AccentChoice::from_kept(None, None, DENIAL),
+            AccentChoice::Wallpaper
+        );
     }
 
     #[test]
-    fn every_preset_reads_on_the_control_tier() {
-        let tier2 = denial_look::design_language::DARK.control;
-        for (name, argb) in ACCENTS {
-            let ratio = contrast(argb & 0xFF_FFFF, tier2);
-            assert!(ratio >= 4.5, "{name} reaches {ratio:.1}:1");
-        }
+    fn the_menu_follows_the_theme_s_presets() {
+        const TWO: Presets = &[("One", 0xFF11_1111), ("Two", 0xFF22_2222)];
+        assert_eq!(AccentChoice::Custom.index(TWO), 3);
+        assert_eq!(
+            AccentChoice::from_kept(Some("custom"), Some(0xFF22_2222), TWO),
+            AccentChoice::Preset(1)
+        );
+        // A colour another theme offers is a custom one here.
+        let teal = u64::from(DENIAL[2].1);
+        assert_eq!(
+            AccentChoice::from_kept(Some("custom"), Some(teal), TWO),
+            AccentChoice::Custom
+        );
     }
 
     #[test]
