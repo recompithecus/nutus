@@ -54,6 +54,50 @@ screen is what is saved. A redaction replaces the capture's real pixels,
 cell averages or a Gaussian blur, before any mark is drawn: neither the
 saved PNG nor the clipboard keeps the pixels under it.
 
+## Find private info (auto-redact)
+
+The Redact tool's options end with **Find** (in More as "Find private info"
+where the row has no room). It reads the picture with `libraries/denial-ocr`
+on the readers the user allows, This phone unless widened: the NPU through
+npud, then the CPU through ONNX Runtime, one at a time, never past the
+limit. Each email, phone number, card, IBAN, IP address, key or one-time code
+found shows on the image as the redaction it will be, with a white edge; a
+tap keeps one visible (dashed edge). The panel takes the bottom groups' place
+(the tool rails' in landscape) and says who read it, and why when it fell
+back: "Read by This phone (CPU): the NPU was busy." **Redact N** adds the
+hidden ones as Redact marks in one undo step; Cancel, Back or Esc leave
+nothing. When no reader worked: "Couldn't read the text", with the readers
+tried. Names and street addresses are not found. When the panel's words need
+more room, it grows over the canvas and the image refits above it. Debug
+builds take `MARKUP_FIND=tool|more|read|keep|apply|undo` for stills.
+
+## The automatic check
+
+With Settings › Privacy › "Private details in images" on (all three by
+default), Markup checks a picture for private details by itself, with
+`libraries/denial-privacy`, the code `denial-redact` runs for the shell:
+This phone (NPU) only, within 1 s, never the CPU; a busy NPU, a battery
+under 15 % that is not charging, or a hot phone skip it.
+
+- **On open**: "3 private details found · Review" at the canvas's bottom,
+  nothing drawn or changed. Review opens Find's review with those finds (no
+  second read). After 6 s the chip folds into a count on the Redact tool.
+  Nothing found or skipped: nothing shows.
+- **Share**: the sheet shows the picture with what it would hide, the kinds,
+  Review in Markup, and **Share hidden** (chosen) / Share as is over Copy
+  image and the apps. Share hidden writes the finds hidden; over a fresh
+  capture it keeps the original 24 h, as the screenshot card's Hide. When
+  it could not check: "Not checked for private details", why, and **Check
+  now**, which may use the CPU.
+- **A file hidden earlier** (within 24 h, by the card or Share): it opens as
+  its kept original with a Redact mark over each hidden box, and "3 details
+  hidden · Undo"; Undo puts the original back in the file.
+
+The caution tone (Denial's `performanceWarning` amber, `Look::caution`)
+marks only what is exposed now: the check's title, Share hidden, the chip's
+shield and Review, all from `ui/caution.rs`. Debug builds take
+`MARKUP_AUTO=found|later|review|share|share-failed` for stills.
+
 ## Done, Copy, Share, Back
 
 - **Done** writes a fresh capture (`--fresh`) over itself; any other file
