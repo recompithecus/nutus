@@ -35,6 +35,7 @@ mod weather;
 mod welcome;
 mod wifi;
 mod words;
+mod written;
 
 use futures_lite::future;
 use gpui::{
