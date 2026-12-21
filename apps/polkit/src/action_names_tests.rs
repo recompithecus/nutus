@@ -1,51 +1,25 @@
-//! GPUI registers every action of the program in one table when it starts,
-//! and panics on a name it already holds ("Action with name `x::Up` already
-//! registered"): then no dialog of this program opens. Each `actions!`
-//! namespace here is therefore declared once.
+//! GPUI registers every action linked into the program in one table when
+//! it starts, and panics on a name it already holds ("Action with name
+//! `x::Up` already registered"): then no dialog of this program opens, the
+//! password prompt included. The test binary links the same modules as the
+//! program, so this reads the very list GPUI loads.
 
-use std::collections::HashMap;
-use std::path::{Path, PathBuf};
-
-fn sources(dir: &Path, found: &mut Vec<PathBuf>) {
-    for entry in std::fs::read_dir(dir)
-        .expect("read the source folder")
-        .flatten()
-    {
-        let path = entry.path();
-        if path.is_dir() {
-            sources(&path, found);
-        } else if path.extension().is_some_and(|extension| extension == "rs") {
-            found.push(path);
-        }
-    }
-}
+use std::collections::HashSet;
 
 #[test]
-fn every_action_namespace_is_declared_once() {
-    let mut files = Vec::new();
-    sources(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
-        &mut files,
-    );
-    let mut seen: HashMap<String, PathBuf> = HashMap::new();
-    for file in files {
-        let text = std::fs::read_to_string(&file).expect("read a source file");
-        for line in text.lines().map(str::trim) {
-            let Some(rest) = line
-                .strip_prefix("gpui::actions!(")
-                .or_else(|| line.strip_prefix("actions!("))
-            else {
-                continue;
-            };
-            let namespace = rest.split(',').next().unwrap_or_default().trim().to_owned();
-            if let Some(first) = seen.insert(namespace.clone(), file.clone()) {
-                panic!(
-                    "the actions namespace `{namespace}` is declared in {} and {}",
-                    first.display(),
-                    file.display()
-                );
+fn every_action_name_is_registered_once() {
+    let mut seen = HashSet::new();
+    let mut twice = Vec::new();
+    for action in gpui::generate_list_of_all_registered_actions() {
+        for name in std::iter::once(action.name).chain(action.deprecated_aliases.iter().copied()) {
+            if !seen.insert(name) {
+                twice.push(name);
             }
         }
     }
-    assert!(seen.contains_key("polkit_dialog"));
+    assert!(twice.is_empty(), "registered more than once: {twice:?}");
+    // The dialogs' own actions are in the list.
+    assert!(seen.contains("polkit_dialog::Cancel"));
+    assert!(seen.contains("file_chooser::Up"));
+    assert!(seen.contains("denial_files::Up"));
 }
