@@ -121,6 +121,13 @@ pub mod palette {
     /// green.
     pub const CALL: u32 = 0x3E9B5B;
 
+    /// Caution: something is exposed now, take care (private details in a
+    /// picture). Denial's shell has it as `performanceWarning`
+    /// (`shell_color_scheme.dart`), in the dark and the light appearance.
+    /// Neither an error nor destructive: nothing has gone wrong.
+    pub const CAUTION_DARK: u32 = 0xFFCC66;
+    pub const CAUTION_LIGHT: u32 = 0x7A5900;
+
     /// Avatar fills for people without a photo, mid-tones under light
     /// initials in either appearance.
     const AVATARS: [u32; 8] = [
@@ -504,6 +511,12 @@ fn wallpaper_accent(bytes: &[u8]) -> Option<u32> {
 }
 
 impl Look {
+    /// The caution tone for this appearance: `palette::CAUTION_DARK` on a dark
+    /// canvas, `CAUTION_LIGHT` on a light one. Its ink is `on(caution)`.
+    pub fn caution(&self) -> u32 {
+        if luminance(self.palette.canvas) < 0.5 { palette::CAUTION_DARK } else { palette::CAUTION_LIGHT }
+    }
+
     pub fn load() -> Self {
         let settings = settings();
         words::follow(&settings);
@@ -881,6 +894,11 @@ mod tests {
         }
         assert!(contrast(on(palette::DESTRUCTIVE), palette::DESTRUCTIVE) >= 3.0);
         assert!(contrast(on(palette::CALL), palette::CALL) >= 3.0);
+        // The caution fill takes text, and the tone reads as text on its canvas.
+        for (fill, canvas) in [(palette::CAUTION_DARK, palette::DARK.canvas), (palette::CAUTION_LIGHT, palette::LIGHT.canvas)] {
+            assert!(contrast(on(fill), fill) >= 4.5, "ink on {fill:06x}");
+            assert!(contrast(fill, canvas) >= 4.5, "{fill:06x} on its canvas");
+        }
     }
 
     #[test]
