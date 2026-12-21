@@ -69,6 +69,25 @@ pub fn pixelate_patch(base: &RgbaImage, pixels: (u32, u32, u32, u32), strength: 
     pixelate(base, pixels, cell)
 }
 
+/// The strength a find is hidden at: Medium, as Markup's Redact tool starts.
+pub const DEFAULT_STRENGTH: usize = 1;
+
+/// `base` with every box (x, y, w, h, image px) pixelated at
+/// `DEFAULT_STRENGTH`, each from the original pixels and laid down in
+/// order, as Markup's raster draws Redact marks. What `denial-redact hide`
+/// writes and what its preview shows.
+pub fn hide_boxes(base: &RgbaImage, boxes: &[(f32, f32, f32, f32)], px_per_lp: f32) -> RgbaImage {
+    let mut out = base.clone();
+    for b in boxes {
+        let Some(px) = whole_pixels(*b, base.width(), base.height()) else {
+            continue;
+        };
+        let patch = pixelate_patch(base, px, DEFAULT_STRENGTH, px_per_lp);
+        image::imageops::replace(&mut out, &patch, px.0 as i64, px.1 as i64);
+    }
+    out
+}
+
 /// The `w` × `h` pixels at (`x`, `y`) of `src` blurred with standard
 /// deviation `sigma`, reading the pixels around the region so its edges blur
 /// into their surroundings.
@@ -180,6 +199,23 @@ mod tests {
         let out = blur(&src, (0, 0, 12, 6), 2.0);
         let blue: Vec<u8> = (0..12).map(|x| out.get_pixel(x, 3).0[2]).collect();
         assert!(blue.iter().all(|&b| (60..=195).contains(&b)), "{blue:?}");
+    }
+
+    #[test]
+    fn hide_boxes_changes_only_the_boxes_from_the_original() {
+        let src = stripes();
+        let out = hide_boxes(&src, &[(1.5, 0.0, 4.0, 3.0), (100.0, 100.0, 5.0, 5.0)], 1.0);
+        let px = whole_pixels((1.5, 0.0, 4.0, 3.0), 12, 6).unwrap();
+        assert_eq!(px, (1, 0, 5, 3));
+        let patch = pixelate_patch(&src, px, DEFAULT_STRENGTH, 1.0);
+        for y in 0..6 {
+            for x in 0..12 {
+                let inside = (1..6).contains(&x) && y < 3;
+                let want = if inside { patch.get_pixel(x - 1, y) } else { src.get_pixel(x, y) };
+                assert_eq!(out.get_pixel(x, y), want, "at {x},{y}");
+            }
+        }
+        assert_eq!(whole_pixels((-3.0, -3.0, 2.0, 2.0), 12, 6), None);
     }
 
     #[test]
