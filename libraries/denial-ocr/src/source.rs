@@ -33,6 +33,19 @@ pub struct BuiltIn {
     pub cpu_library: Vec<PathBuf>,
 }
 
+/// Where nixos-nx809j installs the OCR files (`ocrModels`, with
+/// `cpuFallback` for the float models).
+pub const SYSTEM_OCR: &str = "/run/current-system/sw/share/ocr/ppocrv6s";
+
+/// The first folder that holds a CPU set (`det.onnx`), else the first.
+fn cpu_folder(candidates: &[PathBuf]) -> PathBuf {
+    candidates
+        .iter()
+        .find(|d| d.join("det.onnx").exists())
+        .unwrap_or(&candidates[0])
+        .clone()
+}
+
 impl Default for BuiltIn {
     fn default() -> Self {
         let data = std::env::var_os("XDG_DATA_HOME")
@@ -41,8 +54,11 @@ impl Default for BuiltIn {
             .unwrap_or_else(|| PathBuf::from("/nonexistent"));
         Self {
             npu: NpuConfig::default(),
-            npu_dict: "/run/current-system/sw/share/ocr/ppocrv6s/rec.yml".into(),
-            cpu_models: data.join("denial-ai/models/ppocrv6-small"),
+            npu_dict: PathBuf::from(SYSTEM_OCR).join("rec.yml"),
+            cpu_models: cpu_folder(&[
+                data.join("denial-ai/models/ppocrv6-small"),
+                SYSTEM_OCR.into(),
+            ]),
             #[cfg(feature = "cpu")]
             cpu_library: crate::cpu::default_library_paths(),
             #[cfg(not(feature = "cpu"))]
@@ -110,6 +126,23 @@ fn built_in(b: &BuiltIn) -> Vec<Entry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_user_set_wins_then_the_system_one() {
+        let dir = std::env::temp_dir().join(format!("denial-ocr-cpu-{}", std::process::id()));
+        let (user, system) = (dir.join("user"), dir.join("system"));
+        std::fs::create_dir_all(&system).unwrap();
+        std::fs::write(system.join("det.onnx"), b"").unwrap();
+        assert_eq!(cpu_folder(&[user.clone(), system.clone()]), system);
+        std::fs::create_dir_all(&user).unwrap();
+        std::fs::write(user.join("det.onnx"), b"").unwrap();
+        assert_eq!(cpu_folder(&[user.clone(), system]), user);
+        std::fs::remove_dir_all(dir).unwrap();
+        assert_eq!(
+            cpu_folder(&["/nonexistent/a".into()]),
+            PathBuf::from("/nonexistent/a")
+        );
+    }
 
     #[test]
     fn built_in_order_is_npu_then_cpu_both_on_the_phone() {
