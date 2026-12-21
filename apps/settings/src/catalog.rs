@@ -763,19 +763,16 @@ pub static GROUPS: &[Group] = &[
                             "Accent colour",
                             Kind::Choice(
                                 &[
+                                    // Denial's own presets; the menu
+                                    // shows the look's theme's
+                                    // (settings/accent.rs).
                                     "From wallpaper",
                                     "Lavender",
-                                    "Mist",
-                                    "Sage",
-                                    "Sand",
-                                    "Clay",
-                                    "Rose",
-                                    "Lavender, bright",
                                     "Blue",
                                     "Teal",
                                     "Green",
                                     "Amber",
-                                    "Rose, bright",
+                                    "Rose",
                                     "Custom",
                                 ],
                                 0,
