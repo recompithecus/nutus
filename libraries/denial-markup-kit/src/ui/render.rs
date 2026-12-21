@@ -30,6 +30,19 @@ impl<H: Host> EventEmitter<Leave> for Editor<H> {}
 /// Above this many pixels a redaction's live preview waits for the tiles.
 const PREVIEW_MAX: u32 = 2_500_000;
 
+/// A redaction of `r` (image px) as the window draws it: the base's real
+/// pixels pixelated or blurred, BGRA. None when it is empty or too large to
+/// make on the main thread.
+pub fn redaction_image(base: &image::RgbaImage, r: crate::geom::Rect, mode: crate::doc::RedactMode, strength: usize, px_per_lp: f32) -> Option<Arc<RenderImage>> {
+    let pixels = r.pixels(base.width(), base.height()).filter(|p| p.2 * p.3 <= PREVIEW_MAX)?;
+    let patch = raster::redaction_patch(base, pixels, mode, strength, px_per_lp);
+    let bgra = image::RgbaImage::from_fn(patch.width(), patch.height(), |x, y| {
+        let [r, g, b, a] = patch.get_pixel(x, y).0;
+        image::Rgba([b, g, r, a])
+    });
+    Some(Arc::new(RenderImage::new([Frame::new(bgra)])))
+}
+
 impl<H: Host> Editor<H> {
     pub fn leave(&mut self, how: Leave, cx: &mut Context<Self>) {
         self.left = true;
@@ -52,15 +65,7 @@ impl<H: Host> Editor<H> {
         let Some(base) = &self.base else {
             return;
         };
-        let pixels = r.pixels(base.width(), base.height()).filter(|p| p.2 * p.3 <= PREVIEW_MAX);
-        let image = pixels.map(|pixels| {
-            let patch = raster::redaction_patch(base, pixels, *mode, *strength, self.px_per_lp());
-            let bgra = image::RgbaImage::from_fn(patch.width(), patch.height(), |x, y| {
-                let [r, g, b, a] = patch.get_pixel(x, y).0;
-                image::Rgba([b, g, r, a])
-            });
-            (r, Arc::new(RenderImage::new([Frame::new(bgra)])))
-        });
+        let image = redaction_image(base, r, *mode, *strength, self.px_per_lp()).map(|image| (r, image));
         if let Some((_, old)) = std::mem::replace(&mut self.preview, image) {
             self.retired.push(old);
         }
