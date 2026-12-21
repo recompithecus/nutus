@@ -50,7 +50,7 @@ becomes one more `Source` variant there.
 |---|---|
 | npud socket | `/run/npud/socket`, then `@denial-npud` |
 | NPU dictionary | `/run/current-system/sw/share/ocr/ppocrv6s/rec.yml` |
-| CPU models | `~/.local/share/denial-ai/models/ppocrv6-small/` (`det.onnx`, `rec_320.onnx`, `rec_800.onnx`, `rec_1600.onnx`, `rec.yml`), else `/run/current-system/sw/share/ocr/ppocrv6s/` (nixos-nx809j `ocrModels.cpuFallback`) |
+| CPU models | `$DENIAL_OCR_CPU_MODELS`, then `~/.local/share/denial-ai/models/ppocrv6-small/` (`det.onnx`, `rec_320.onnx`, `rec_800.onnx`, `rec_1600.onnx`, `rec.yml`), else `/run/current-system/sw/share/ocr/ppocrv6s/` (nixos-nx809j `ocrModels.cpuFallback`) |
 | ONNX Runtime | `$ORT_DYLIB_PATH`, `/run/current-system/sw/lib/libonnxruntime.so` |
 
 ## Auto-redact
