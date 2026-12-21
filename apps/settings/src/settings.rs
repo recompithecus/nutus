@@ -36,6 +36,8 @@ mod plugins;
 mod position;
 mod power;
 mod profile;
+#[cfg(test)]
+mod scroll_tests;
 mod shortcuts;
 mod system;
 mod wallpapers;
@@ -793,6 +795,9 @@ pub struct Settings {
     /// The slider under a finger or the mouse.
     /// The key of the slider the finger holds.
     sliding: Option<ElementId>,
+    /// Where a finger sliding sideways is across the window: GPUI gives
+    /// its pan as steps from where it started.
+    slid_to: gpui::Pixels,
     /// A short note above the gesture zone, until its task hides it.
     notice: Option<(SharedString, Tween, Task<()>)>,
     screen: Screen,
@@ -1094,6 +1099,7 @@ impl Settings {
             push_auth_field,
             layout_field,
             sliding: None,
+            slid_to: gpui::Pixels::ZERO,
             notice: None,
             screen,
             arrival,
