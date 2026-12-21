@@ -1,7 +1,7 @@
 //! The recogniser's side: upright crops of each line, fixed-width inputs,
 //! greedy CTC decoding and word quads from the CTC time steps.
 
-use image::{Rgba, RgbaImage};
+use image::RgbaImage;
 
 use super::geom::{Pt, dist};
 use super::resize;
@@ -17,21 +17,11 @@ pub struct Crop {
     pub rotated: bool,
 }
 
-/// Warps the quad to an upright rectangle (PaddleOCR's rotate crop), with
-/// bilinear sampling and clamped edges.
+/// Warps the quad to an upright rectangle (PaddleOCR's rotate crop: a
+/// perspective warp, bicubic, edges replicated; see `warp`).
 pub fn crop_quad(img: &RgbaImage, q: &Quad) -> Crop {
     let (w, h) = crop_size(q);
-    let mut out = RgbaImage::new(w, h);
-    let lerp = |a: Pt, b: Pt, t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-    for y in 0..h {
-        let v = y as f32 / h as f32;
-        let left = lerp(q[0], q[3], v);
-        let right = lerp(q[1], q[2], v);
-        for x in 0..w {
-            let p = lerp(left, right, x as f32 / w as f32);
-            out.put_pixel(x, y, sample(img, p[0], p[1]));
-        }
-    }
+    let out = super::warp::perspective(img, q, w, h);
     if h as f32 / w as f32 >= 1.5 {
         // np.rot90: a quarter turn counter-clockwise.
         Crop {
@@ -69,31 +59,6 @@ pub fn bucket_for(q: &Quad, buckets: &[usize]) -> usize {
         .copied()
         .find(|&b| need <= b as f32)
         .unwrap_or(*buckets.last().expect("no buckets"))
-}
-
-fn sample(img: &RgbaImage, x: f32, y: f32) -> Rgba<u8> {
-    let (w, h) = (img.width() as f32, img.height() as f32);
-    let x = x.clamp(0.0, w - 1.0);
-    let y = y.clamp(0.0, h - 1.0);
-    let (x0, y0) = (x.floor() as u32, y.floor() as u32);
-    let (x1, y1) = (
-        (x0 + 1).min(img.width() - 1),
-        (y0 + 1).min(img.height() - 1),
-    );
-    let (tx, ty) = (x - x0 as f32, y - y0 as f32);
-    let (a, b, c, d) = (
-        img.get_pixel(x0, y0).0,
-        img.get_pixel(x1, y0).0,
-        img.get_pixel(x0, y1).0,
-        img.get_pixel(x1, y1).0,
-    );
-    let mut px = [0u8; 4];
-    for i in 0..4 {
-        let top = a[i] as f32 * (1.0 - tx) + b[i] as f32 * tx;
-        let bot = c[i] as f32 * (1.0 - tx) + d[i] as f32 * tx;
-        px[i] = (top * (1.0 - ty) + bot * ty).round() as u8;
-    }
-    Rgba(px)
 }
 
 /// The narrowest bucket that holds the crop at height 48, else the widest.
@@ -216,6 +181,7 @@ pub fn words(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use image::Rgba;
 
     fn classes() -> Vec<String> {
         ["<blank>", "a", "b", "c", " "]
