@@ -52,6 +52,8 @@ impl<H: Host> Editor<H> {
         }
         if self.text.is_some() {
             self.end_text(cx);
+        } else if self.find.is_some() {
+            self.cancel_find(cx);
         } else if self.sheet.as_ref().is_some_and(|sheet| !sheet.leaving) {
             self.close_sheet(cx);
         } else if self.pop.is_some() {

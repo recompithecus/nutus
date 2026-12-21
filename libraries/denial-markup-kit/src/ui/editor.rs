@@ -153,6 +153,15 @@ pub struct Editor<H: Host> {
     pub retired: Vec<Arc<gpui::RenderImage>>,
     /// The interface's font: the user's, else Denial's fallbacks.
     pub ui_font: gpui::Font,
+    /// Auto-redact: a read under way, or its finds under review.
+    pub find: Option<crate::find::FindState>,
+    /// What the canvas draws for the finds still hidden.
+    pub find_previews: Vec<(Rect, Arc<gpui::RenderImage>)>,
+    /// Where the find panel goes and what it takes from the canvas.
+    pub find_layout: Option<crate::find::PanelLayout>,
+    /// The readers, kept between reads so the NPU keeps its models loaded.
+    pub reader: Option<super::find::Reader>,
+    pub find_task: Option<Task<()>>,
     _blink: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
@@ -255,6 +264,11 @@ impl<H: Host> Editor<H> {
             preview: None,
             retired: Vec::new(),
             ui_font,
+            find: None,
+            find_previews: Vec::new(),
+            find_layout: None,
+            reader: None,
+            find_task: None,
             _blink: blink,
             args,
             _subscriptions: subscriptions,
@@ -331,6 +345,8 @@ impl<H: Host> Editor<H> {
         if self.args.share {
             self.open_sheet(super::sheets::Sheet::Share, cx);
         }
+        #[cfg(debug_assertions)]
+        self.debug_find_start(cx);
         self.sync_layer(cx);
         cx.notify();
     }
@@ -376,6 +392,7 @@ impl<H: Host> Editor<H> {
         self.window_size = (w, h);
         let before = self.canvas_rect();
         self.plan = H::plan(w, (h - self.status_top - reserve).max(1.0), self.text.is_some(), &self.k);
+        self.find_layout = self.find_layout_now();
         let after = self.canvas_rect();
         if let Some(back) = self.after_text.take().filter(|_| self.text.is_none() && self.ready()) {
             let to = back.map_or_else(|| self.fit(), |v| self.clamp(v));
@@ -403,9 +420,9 @@ impl<H: Host> Editor<H> {
         }
     }
 
-    /// The canvas in window u.
+    /// The canvas in window u, less what the find panel takes of it.
     pub fn canvas_rect(&self) -> Rect {
-        let c = self.plan.canvas;
+        let c = self.find_layout.map_or(self.plan.canvas, |l| l.canvas(self.plan.canvas));
         Rect::new(c.x, c.y + self.status_top, c.w, c.h)
     }
 

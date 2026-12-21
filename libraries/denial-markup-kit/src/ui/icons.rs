@@ -31,6 +31,8 @@ pub enum Glyph {
     Original,
     /// A square, for the crop's Square.
     Square,
+    /// Lines of text under a lens: Find private info.
+    FindText,
 }
 
 impl Glyph {
@@ -55,6 +57,7 @@ impl Glyph {
             Glyph::Blur => "blur",
             Glyph::Original => "original",
             Glyph::Square => "square",
+            Glyph::FindText => "find-text",
         }
     }
 
@@ -87,11 +90,12 @@ impl Glyph {
             }
             Glyph::Original => r#"<rect x="3" y="6" width="18" height="12" rx="1.5"/>"#,
             Glyph::Square => r#"<rect x="5" y="5" width="14" height="14" rx="1.5"/>"#,
+            Glyph::FindText => r#"<path d="M3.5 6h10M3.5 10.5h6M3.5 15h4"/><circle cx="15" cy="14" r="4"/><path d="M18 17l3 3"/>"#,
         }
     }
 }
 
-const OWN: [Glyph; 18] = [
+const OWN: [Glyph; 19] = [
     Glyph::Marker,
     Glyph::Arrow,
     Glyph::Box,
@@ -110,6 +114,7 @@ const OWN: [Glyph; 18] = [
     Glyph::Blur,
     Glyph::Original,
     Glyph::Square,
+    Glyph::FindText,
 ];
 
 /// `glyph`, `size` u square, in `color`.

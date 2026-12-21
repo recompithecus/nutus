@@ -12,6 +12,11 @@ pub trait Host: Sized + 'static {
     /// The app's name: the editor's key context.
     const NAME: &'static str;
 
+    /// The Redact tool offers "Find private info" (auto-redact): a still
+    /// picture's app does; a recording's does not, one frame says little
+    /// about the rest.
+    const FIND_PRIVATE: bool = false;
+
     /// The layout for a `w` × `h` u container.
     fn plan(w: f32, h: f32, editing_text: bool, k: &K) -> Plan;
 
