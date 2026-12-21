@@ -15,7 +15,6 @@ use gpui::{
 };
 use serde_json::{Value, json};
 
-use super::parts::{ICON, ROW_GAP, ROW_PAD};
 use super::{Dialog, Layer, Screen, Settings};
 use crate::catalog::{self, Item, Section};
 use crate::countries::COUNTRIES;
@@ -112,9 +111,15 @@ impl Settings {
     /// Reads the apps.
     pub(super) fn read_apps(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| {
-            let apps = cx.background_spawn(async { apps::read() }).await;
+            let (apps, pickers) = cx
+                .background_spawn(async {
+                    let places = crate::file_picker::Places::from_env();
+                    (apps::read(), crate::file_picker::read(&places))
+                })
+                .await;
             let _ = this.update(cx, |view, cx| {
                 view.installed.apps = apps;
+                view.installed.file_pickers = pickers;
                 cx.notify();
             });
         })
@@ -289,6 +294,7 @@ impl Settings {
         let now = clock::now();
         let twenty_four = self.on(catalog::find("time.24")?);
         match item.key {
+            "apps.filePicker" => Some(self.file_picker_shown()),
             "time.zone" => Some(match &self.clock {
                 Some(state) => tr_city(&state.zone).into(),
                 None => tr("Reading…").into(),
@@ -569,7 +575,11 @@ impl Settings {
             .id("country-field")
             .flex()
             .child(self.field(
-                icon(Icon::Search, px(ICON), solid(self.look.palette.secondary)),
+                icon(
+                    Icon::Search,
+                    px(self.icon_size()),
+                    solid(self.look.palette.secondary),
+                ),
                 &self.country_field,
             ))
             .on_click(cx.listener(|this, _, window, cx| {
@@ -643,7 +653,10 @@ impl Settings {
                 view.push = latest;
                 if let Err(err) = res {
                     view.note(
-                        fill(tr("Could not switch push provider: {why}"), &[("why", &err)]),
+                        fill(
+                            tr("Could not switch push provider: {why}"),
+                            &[("why", &err)],
+                        ),
                         cx,
                     );
                 }
@@ -878,7 +891,11 @@ impl Settings {
             .id("layout-field")
             .flex()
             .child(self.field(
-                icon(Icon::Search, px(ICON), solid(self.look.palette.secondary)),
+                icon(
+                    Icon::Search,
+                    px(self.icon_size()),
+                    solid(self.look.palette.secondary),
+                ),
                 &self.layout_field,
             ))
             .on_click(cx.listener(|this, _, window, cx| {
@@ -997,17 +1014,6 @@ impl Settings {
         ]
     }
 
-    /// Storage's line on the home screen.
-    pub(super) fn storage_summary(&self) -> Option<SharedString> {
-        let (used, all) = self.storage.used.or(self.about.facts.as_ref()?.storage)?;
-        Some(
-            tr("{used} used of {all}")
-                .replace("{used}", &about::bytes(used))
-                .replace("{all}", &about::bytes(all))
-                .into(),
-        )
-    }
-
     /// The Apps page: its settings, then the apps installed.
     pub(super) fn apps_page(
         &self,
@@ -1021,7 +1027,7 @@ impl Settings {
             parts.push(self.chip_row(tr("Installed apps")));
             parts.push(self.rows_island(
                 installed.iter(),
-                ROW_PAD + APP_ICON + ROW_GAP,
+                self.row_pad() + APP_ICON + self.row_gap(),
                 |app, ends| {
                     // An app opens its own screen: Android's for an Android
                     // app.
@@ -1056,8 +1062,8 @@ impl Settings {
             .id(SharedString::from(app.id.clone()))
             .flex()
             .items_center()
-            .gap(px(ROW_GAP))
-            .px(px(ROW_PAD))
+            .gap(px(self.row_gap()))
+            .px(px(self.row_pad()))
             .py(px(10.))
             .when(first, |row| row.rounded_t(radius))
             .when(last, |row| row.rounded_b(radius))

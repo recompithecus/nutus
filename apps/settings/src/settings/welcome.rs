@@ -8,12 +8,12 @@
 
 use denial_look::INSET;
 use denial_look::words::{Language, language};
-use denial_look_gpui::{Icon, color, control_fill, control_radius, icon, island, say, solid};
+use denial_look_gpui::{Icon, color, control_fill, control_radius, icon, say, solid};
 use gpui::{Context, Div, FontWeight, SharedString, Stateful, div, prelude::*, px};
 use serde_json::{Value, json};
 
 use super::Settings;
-use super::parts::{Fill, ROW_PAD};
+use super::parts::Fill;
 use super::phone::{GITHUB_SPONSORS, REPOSITORY, SPONSOR_PAGE, SPONSOR_PAGE_CHINESE};
 use super::shortcuts::{action_label, list};
 use crate::denial::{self, Appearance};
@@ -142,11 +142,14 @@ impl Settings {
                     .pt(px(INSET))
                     .child(self.welcome_steps(step)),
             )
-            .child(self.marked(
-                "welcome-pane",
-                &scroll,
-                Self::wide_scroll(SCROLLS[step], &scroll, INSET).child(page),
-            ))
+            .child(
+                self.marked(
+                    "welcome-pane",
+                    &scroll,
+                    self.wide_scroll(SCROLLS[step], &scroll, (INSET, INSET, INSET))
+                        .child(page),
+                ),
+            )
             .child(
                 div()
                     .flex_none()
@@ -162,7 +165,7 @@ impl Settings {
         let accent = solid(self.look.accent);
         let secondary = solid(self.look.palette.secondary);
         STEPS.iter().enumerate().fold(
-            island(&self.look).px(px(ROW_PAD)).py(px(12.)).flex(),
+            self.group().px(px(self.row_pad())).py(px(12.)).flex(),
             |strip, (ix, name)| {
                 let circle = div()
                     .size(px(30.))
@@ -171,7 +174,7 @@ impl Settings {
                     .items_center()
                     .justify_center()
                     .text_size(px(14.))
-                    .font_weight(FontWeight::SEMIBOLD);
+                    .font_weight(self.strong());
                 let circle = if ix == current {
                     circle
                         .bg(accent)
@@ -203,7 +206,7 @@ impl Settings {
                                 .max_w_full()
                                 .truncate()
                                 .text_size(px(13.))
-                                .when(ix == current, |name| name.font_weight(FontWeight::SEMIBOLD))
+                                .when(ix == current, |name| name.font_weight(self.strong()))
                                 .when(ix != current, |name| name.text_color(secondary))
                                 .child(say(*name)),
                         ),
@@ -215,7 +218,7 @@ impl Settings {
     /// A step's opening: what it is about, large, and a line under it.
     fn welcome_intro(&self, title: &'static str, line: &'static str) -> Div {
         div()
-            .px(px(ROW_PAD))
+            .px(px(self.row_pad()))
             .pt(px(8.))
             .flex()
             .flex_col()
@@ -223,7 +226,7 @@ impl Settings {
             .child(
                 div()
                     .text_size(px(26.))
-                    .font_weight(FontWeight::BOLD)
+                    .font_weight(self.strong())
                     .child(say(title)),
             )
             .child(
@@ -237,7 +240,7 @@ impl Settings {
     /// A line of plain words between the islands.
     fn welcome_line(&self, line: impl Into<SharedString>) -> Div {
         div()
-            .px(px(ROW_PAD))
+            .px(px(self.row_pad()))
             .text_size(px(14.))
             .text_color(solid(self.look.palette.secondary))
             .child(say(line))
@@ -563,7 +566,8 @@ impl Settings {
                 |_, _, cx| cx.open_url(GITHUB_SPONSORS),
             ),
         ]);
-        let card = island(&self.look)
+        let card = self
+            .group()
             .p(px(28.))
             .flex()
             .flex_col()
@@ -612,8 +616,9 @@ impl Settings {
         let command =
             |button: Stateful<Div>| div().flex_1().max_w(px(COMMAND)).flex().child(button);
         if welcome.is_some_and(|welcome| welcome.leaving) {
-            return island(&self.look)
-                .p(px(ROW_PAD))
+            return self
+                .group()
+                .p(px(self.row_pad()))
                 .flex()
                 .flex_wrap()
                 .items_center()
