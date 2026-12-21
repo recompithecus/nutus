@@ -46,7 +46,7 @@ impl<H: Host> Editor<H> {
     pub fn find_inline(&self) -> bool {
         self.plan
             .group(GroupId::Options)
-            .is_some_and(|group| self.fitted_options(group).0.iter().any(|item| item.opt == Opt::Find))
+            .is_some_and(|group| self.options_fit(group).0.iter().any(|item| item.opt == Opt::Find))
     }
 
     /// The finds' boxes while they are reviewed, with whether each stays hidden.

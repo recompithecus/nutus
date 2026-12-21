@@ -21,7 +21,7 @@ impl<H: Host> Editor<H> {
         }
         if self.sheet.is_some() {
             if key.key == "escape" {
-                self.close_sheet(cx);
+                self.back(cx);
                 cx.stop_propagation();
             }
             return;
@@ -50,6 +50,9 @@ impl<H: Host> Editor<H> {
 
     /// True when the key was Markup's.
     fn handle_key(&mut self, key: &gpui::Keystroke, cx: &mut Context<Self>) -> bool {
+        if H::key(self, key, cx) {
+            return true;
+        }
         let m = &key.modifiers;
         let ctrl = m.control || m.platform;
         let name = key.key.as_str();

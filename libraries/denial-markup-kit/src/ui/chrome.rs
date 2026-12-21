@@ -62,6 +62,10 @@ pub fn item_name(item: Item) -> &'static str {
         Item::Size => "Size",
         Item::Label => "Label",
         Item::End => "Done editing",
+        Item::Sound => "Sound",
+        Item::Play => "Play",
+        Item::Track | Item::Timeline | Item::TimeToggle => "Timeline",
+        Item::Time => "Time",
     }
 }
 
@@ -109,6 +113,9 @@ pub fn item_glyph(item: Item) -> Glyph {
         Item::Colour => Glyph::Tune,
         Item::Size => Glyph::Size,
         Item::Label => Glyph::Label,
+        Item::Sound => Glyph::Sound,
+        Item::Play => Glyph::Play,
+        Item::Track | Item::Time | Item::Timeline | Item::TimeToggle => Glyph::Timeline,
     }
 }
 
@@ -186,14 +193,18 @@ impl<H: Host> Editor<H> {
 
     fn item(&self, group: &Group, placed: &Placed, r: Rect, now: Instant, cx: &mut Context<Self>) -> AnyElement {
         let item = placed.item;
+        if let Some(own) = H::item(self, placed, r, now, cx) {
+            return own;
+        }
         let as_tool = item.is_tool() || (item == Item::Crop && group.id == GroupId::Tools);
         if as_tool {
             return self.tool_cell(item, r, cx);
         }
         let look = &self.look;
-        let on = self.is_on(item);
-        let enabled = self.enabled(item);
-        let ink = solid(if on || matches!(item, Item::Tool) { look.palette.foreground } else { look.palette.secondary });
+        let own = H::item_look(self, item);
+        let on = own.map_or_else(|| self.is_on(item), |(_, on, _)| on);
+        let enabled = own.map_or_else(|| self.enabled(item), |(_, _, enabled)| enabled);
+        let ink = solid(if on || matches!(item, Item::Tool | Item::Play) { look.palette.foreground } else { look.palette.secondary });
         let pressed = color(look.palette.foreground, PRESSED_FILL);
         let hover = color(look.palette.foreground, HOVER_FILL);
         let content: AnyElement = match item {
@@ -217,9 +228,11 @@ impl<H: Host> Editor<H> {
             Item::Style => self.style_glyph(),
             Item::Colour => options::swatch(look, self.values().color, false, ICON).into_any_element(),
             Item::Label => glyph(if self.values().label { Glyph::Label } else { Glyph::Plain }, ICON, ink).into_any_element(),
-            item => glyph(item_glyph(item), ICON, ink).into_any_element(),
+            item => glyph(own.map_or_else(|| item_glyph(item), |(glyph, _, _)| glyph), ICON, ink).into_any_element(),
         };
+        let own_name = H::item_name(self, item);
         let name = match item {
+            _ if own_name.is_some() => own_name.map_or_else(String::new, |(name, _)| name.to_owned()),
             Item::Tool => format!("Tool: {}", if self.crop.is_some() { "Crop" } else { self.tool.name() }),
             Item::Colour => format!("Colour: {}", INKS[self.values().color.min(5)].name),
             item => item_name(item).to_owned(),
@@ -255,7 +268,7 @@ impl<H: Host> Editor<H> {
         if self.pop.as_ref().is_some_and(|pop| pop.anchor == item) {
             return button.into_any_element();
         }
-        self.hinted(button, name, item_key(item)).into_any_element()
+        self.hinted(button, name, own_name.map_or_else(|| item_key(item), |(_, key)| key)).into_any_element()
     }
 
     /// The Style button: a swatch with a dot of the current width inside.
@@ -334,13 +347,13 @@ impl<H: Host> Editor<H> {
 
     /// The options group's items, fitted to its slots: cells `pad` from the
     /// group's edge, a labelled one wider in a row.
-    /// The options group's items as they fit, and whether the far-end option
-    /// (the trash or Find) left for More and Style.
-    pub fn fitted_options(&self, group: &Group) -> (Vec<OptItem>, bool) {
-        let (pad, btn, r) = (self.k.pad(), self.k.btn, group.rect);
+    /// The options the group shows, and whether the far-end option (the
+    /// trash, or Find) had to leave it for More and Style.
+    pub fn options_fit(&self, group: &Group) -> (Vec<OptItem>, bool) {
+        let (pad, btn) = (self.k.pad(), self.k.btn);
         let row = group.axis == Axis::Row;
-        let per_col = (((r.h - 2.0 * pad) / btn).floor() as usize).max(1);
-        let cap = if row { ((r.w - 2.0 * pad) / btn).floor() as usize } else { group.cols.max(1) * per_col };
+        let per_col = (((group.rect.h - 2.0 * pad) / btn).floor() as usize).max(1);
+        let cap = if row { ((group.rect.w - 2.0 * pad) / btn).floor() as usize } else { group.cols.max(1) * per_col };
         options::fit(&self.values(), self.styles.aspect, group.slots == self.k.opt_full, cap, row)
     }
 
@@ -348,7 +361,7 @@ impl<H: Host> Editor<H> {
         let (pad, btn) = (self.k.pad(), self.k.btn);
         let row = group.axis == Axis::Row;
         let per_col = (((r.h - 2.0 * pad) / btn).floor() as usize).max(1);
-        let (list, _) = self.fitted_options(group);
+        let (list, _) = self.options_fit(group);
         let mut x = r.x + pad;
         let mut out = Vec::new();
         for (index, item) in list.iter().enumerate() {
@@ -448,6 +461,12 @@ impl<H: Host> Editor<H> {
             Opt::Aspect(aspect) => self.set_aspect(aspect, cx),
             Opt::Reset => self.reset_crop(cx),
             Opt::Trash => self.delete_selected(cx),
+            Opt::Shows => {
+                self.open_pop(Pop::Shows, Item::Style, cx);
+                if let Some(pop) = &mut self.pop {
+                    pop.at = at;
+                }
+            }
             Opt::Find => self.start_find(cx),
         }
         // A choice in Colour or Size closes it; inside Style it stays open.
@@ -463,6 +482,10 @@ impl<H: Host> Editor<H> {
     /// A chrome item tapped.
     pub fn act(&mut self, item: Item, cx: &mut Context<Self>) {
         if (self.busy && matches!(item, Item::Done | Item::Copy | Item::Share)) || self.find_panel_up() {
+            return;
+        }
+        if H::act(self, item, cx) {
+            cx.notify();
             return;
         }
         match item {

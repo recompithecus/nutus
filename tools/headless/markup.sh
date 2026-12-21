@@ -6,14 +6,14 @@ set -euo pipefail
 out=$1 image=$2
 here=$(dirname "$0")
 mkdir -p "$out"
-# name width height (lp): a unit is 1.125 lp.
+# name width height (lp): a unit is 0.9 lp.
 while read -r name width height; do
   SETTLE="${SETTLE:-5}" "$here/still.sh" "$out/$name.png" "$width" "$height" -- target/debug/denial-markup "$image"
   echo "$name"
 done <<EOF
-portrait-540x1123u 608 1263
-tight-360x726u 405 817
-landscape-1195x469u 1344 528
-desk-889x622u 1000 700
-strip-1067x160u 1200 180
+portrait-540x1123u 486 1011
+tight-360x726u 324 653
+landscape-1195x469u 1076 422
+desk-889x622u 800 560
+strip-1067x160u 960 144
 EOF
