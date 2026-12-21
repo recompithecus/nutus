@@ -41,6 +41,8 @@ enum Row {
     Delete,
     /// A row of Shows: `SHOWS_ROWS`.
     Shows(usize),
+    /// Auto-redact, where the options group cannot show Find.
+    Find,
 }
 
 impl<H: Host> Editor<H> {
@@ -51,7 +53,8 @@ impl<H: Host> Editor<H> {
                 // Where the options group cannot show the trash, More does.
                 let options_inline = self.plan.group(crate::plan::GroupId::Options).is_some();
                 let delete = (selected && !options_inline).then_some(Row::Delete);
-                delete.into_iter().chain(self.plan.more.iter().map(|&item| Row::Item(item))).collect()
+                let find = (!self.find_inline() && self.values().find == super::ops::FindOpt::Ready).then_some(Row::Find);
+                find.into_iter().chain(delete).chain(self.plan.more.iter().map(|&item| Row::Item(item))).collect()
             }
             Pop::MoreTools => self.plan.more_tools.iter().map(|&item| Row::Item(item)).collect(),
             Pop::ToolMenu => TOOLS.iter().map(|&item| Row::Item(item)).collect(),
@@ -75,7 +78,7 @@ impl<H: Host> Editor<H> {
             Pop::Style => {
                 let colours = pick(|o| matches!(o, Opt::Swatch(_)));
                 let steps = pick(|o| matches!(o, Opt::Width(_) | Opt::Size(_) | Opt::Strength(_)));
-                let variants = pick(|o| matches!(o, Opt::Filled | Opt::Label | Opt::Mode(_) | Opt::Aspect(_) | Opt::Reset));
+                let variants = pick(|o| matches!(o, Opt::Filled | Opt::Label | Opt::Mode(_) | Opt::Aspect(_) | Opt::Reset | Opt::Find));
                 [colours, steps, variants].into_iter().filter(|row| !row.is_empty()).collect()
             }
             _ => Vec::new(),
@@ -173,6 +176,7 @@ impl<H: Host> Editor<H> {
         let (icon, label, on) = match row {
             Row::Delete => (Glyph::Shared(Icon::Delete), "Delete mark", false),
             Row::Shows(index) => (super::host::SHOWS_ROWS[index].1, super::host::SHOWS_ROWS[index].0, false),
+            Row::Find => (Glyph::FindText, "Find private info", false),
             Row::Item(item) => {
                 let on = match tool_of_item(item) {
                     Some(tool) => tool == self.tool && (tool != Tool::Crop || self.crop.is_some()),
@@ -188,7 +192,7 @@ impl<H: Host> Editor<H> {
         let pressed = color(look.palette.foreground, PRESSED_FILL);
         let hover = color(look.palette.foreground, HOVER_FILL);
         div()
-            .id(("menu", index + if row == Row::Delete { 100 } else { 0 } + if matches!(row, Row::Shows(_)) { 200 } else { 0 }))
+            .id(("menu", index + if matches!(row, Row::Delete | Row::Find) { 100 } else { 0 } + if matches!(row, Row::Shows(_)) { 200 } else { 0 }))
             .h(px(ROW))
             .min_w(px(ROW_MIN))
             .pl(px(ROW_START))
@@ -217,6 +221,7 @@ impl<H: Host> Editor<H> {
         match row {
             Row::Delete => self.delete_selected(cx),
             Row::Shows(index) => H::pick_shows(self, index, cx),
+            Row::Find => self.start_find(cx),
             Row::Item(Item::Tools) => self.open_pop(Pop::ToolMenu, Item::More, cx),
             Row::Item(Item::Style) => self.open_pop(Pop::Style, Item::More, cx),
             Row::Item(item) => self.act(item, cx),

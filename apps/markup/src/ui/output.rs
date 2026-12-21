@@ -124,6 +124,7 @@ impl Host for Markup {
     const NAME: &'static str = "Markup";
     const STATE: &'static str = "denial-markup";
     const DESKTOP_ID: &'static str = "org.denialwm.Markup.desktop";
+    const FIND_PRIVATE: bool = true;
     type Opened = ();
 
     fn decode(path: &std::path::Path) -> Result<(RgbaImage, ()), String> {
