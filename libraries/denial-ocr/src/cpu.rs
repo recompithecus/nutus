@@ -18,7 +18,7 @@ use ort::session::Session;
 use ort::value::Tensor;
 
 use crate::error::EngineError;
-use crate::pipeline::{Backend, Shapes};
+use crate::pipeline::{Backend, BackendTiming, Shapes};
 
 /// Where to look for `libonnxruntime.so`, first hit wins.
 pub fn default_library_paths() -> Vec<PathBuf> {
@@ -36,6 +36,7 @@ pub struct CpuBackend {
     library: Vec<PathBuf>,
     threads: usize,
     loaded: Option<Loaded>,
+    last: BackendTiming,
 }
 
 struct Loaded {
@@ -52,6 +53,7 @@ impl CpuBackend {
             library,
             threads,
             loaded: None,
+            last: BackendTiming::default(),
         }
     }
 
@@ -180,10 +182,19 @@ impl Backend for CpuBackend {
             .ok_or_else(|| EngineError::Failed("not prepared".into()))?;
         let shape = [1usize, 3, l.shapes.det_h, l.shapes.det_w];
         let fail = |e: ort::Error| EngineError::Failed(format!("detector: {e}"));
+        let at = Instant::now();
         let t = Tensor::from_array((shape, input.to_vec())).map_err(fail)?;
+        let write = at.elapsed();
         let out = l.det.run(ort::inputs![t]).map_err(fail)?;
+        let exec = at.elapsed() - write;
         let (_, data) = out[0].try_extract_tensor::<f32>().map_err(fail)?;
-        Ok(data.to_vec())
+        let prob = data.to_vec();
+        self.last = BackendTiming {
+            write,
+            exec,
+            read: at.elapsed() - write - exec,
+        };
+        Ok(prob)
     }
 
     fn recognise(
@@ -202,14 +213,27 @@ impl Backend for CpuBackend {
             .find(|r| r.0 == width)
             .ok_or_else(|| EngineError::Failed(format!("no recogniser for width {width}")))?;
         let fail = |e: ort::Error| EngineError::Failed(format!("recogniser {width}: {e}"));
+        let at = Instant::now();
         let t = Tensor::from_array((
             [*batch, 3, crate::pipeline::rec::REC_H, width],
             input.to_vec(),
         ))
         .map_err(fail)?;
+        let write = at.elapsed();
         let out = s.run(ort::inputs![t]).map_err(fail)?;
+        let exec = at.elapsed() - write;
         let (_, idx) = out["idx"].try_extract_tensor::<i64>().map_err(fail)?;
         let (_, conf) = out["conf"].try_extract_tensor::<f32>().map_err(fail)?;
-        Ok((idx.to_vec(), conf.to_vec()))
+        let result = (idx.to_vec(), conf.to_vec());
+        self.last = BackendTiming {
+            write,
+            exec,
+            read: at.elapsed() - write - exec,
+        };
+        Ok(result)
+    }
+
+    fn last_timing(&self) -> BackendTiming {
+        self.last
     }
 }

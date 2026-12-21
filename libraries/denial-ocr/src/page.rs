@@ -28,6 +28,32 @@ pub struct Line {
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Page {
     pub lines: Vec<Line>,
+    /// Where the time went, for engines that measure it.
+    pub timing: Option<Timing>,
+}
+
+/// One read's stages, ms. Each CPU step on its own; `*_exec` is the
+/// network itself (npud's QnnGraph_execute, or ONNX Runtime's run),
+/// `*_write` and `*_read` the copies into and out of its buffers.
+/// Recogniser batches are prepared on a second thread while the network
+/// runs: `rec_prep` is that thread's busy time, `rec_wait` the time the
+/// network side waited for it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+pub struct Timing {
+    pub det_pre: f32,
+    pub det_write: f32,
+    pub det_exec: f32,
+    pub det_read: f32,
+    pub det_post: f32,
+    pub rec_prep: f32,
+    pub rec_wait: f32,
+    pub rec_write: f32,
+    pub rec_exec: f32,
+    pub rec_read: f32,
+    pub rec_post: f32,
+    pub total: f32,
+    pub lines: u32,
+    pub batches: u32,
 }
 
 impl Page {

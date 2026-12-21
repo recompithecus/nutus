@@ -17,6 +17,16 @@ Both share one pipeline (`pipeline/`): detector fit and normalisation, DB
 box finding, upright crops, greedy CTC and word quads in image pixels. They
 differ only in where the two networks run.
 
+Each read times every stage on its own (`Page::timing`: pre- and
+post-processing, copies into and out of the network's buffers, the network
+itself); `DENIAL_OCR_TIMING=1` prints it as JSON. The detector's input is
+normalised on all cores, and up to three threads crop and prepare
+recogniser batches ahead while the network runs the current one: on the
+phone the CPU steps ran up to 3x slower when they waited idle on npud
+(inferred: a lower clock). `examples/read.rs` reads images with the built-in
+order and prints who served, the timing and the kinds found:
+`cargo run --release -p denial-ocr --example read -- --runs 3 shot.png`.
+
 Rules the chain keeps:
 
 - One entry at a time; never two at once.
@@ -40,7 +50,7 @@ becomes one more `Source` variant there.
 |---|---|
 | npud socket | `/run/npud/socket`, then `@denial-npud` |
 | NPU dictionary | `/run/current-system/sw/share/ocr/ppocrv6s/rec.yml` |
-| CPU models | `~/.local/share/denial-ai/models/ppocrv6-small/` (`det.onnx`, `rec_320.onnx`, `rec_800.onnx`, `rec_1600.onnx`, `rec.yml`) |
+| CPU models | `~/.local/share/denial-ai/models/ppocrv6-small/` (`det.onnx`, `rec_320.onnx`, `rec_800.onnx`, `rec_1600.onnx`, `rec.yml`), else `/run/current-system/sw/share/ocr/ppocrv6s/` (nixos-nx809j `ocrModels.cpuFallback`) |
 | ONNX Runtime | `$ORT_DYLIB_PATH`, `/run/current-system/sw/lib/libonnxruntime.so` |
 
 ## Auto-redact

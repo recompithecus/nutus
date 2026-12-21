@@ -305,11 +305,20 @@ impl Mapped {
         r
     }
 
-    /// Reads the tensor as real values (indices come back exact up to 2^24).
-    pub fn read_f64(&mut self) -> Result<Vec<f64>, EngineError> {
+    /// Reads the tensor as real values.
+    pub fn read_f32(&mut self) -> Result<Vec<f32>, EngineError> {
         self.sync(SYNC_READ)?;
         let (dtype, scale, offset) = (self.info.dtype, self.info.scale, self.info.offset);
-        let r = super::convert::decode(dtype, scale, offset, self.bytes_mut());
+        let r = super::convert::decode_f32(dtype, scale, offset, self.bytes_mut());
+        self.sync(SYNC_READ | SYNC_END)?;
+        r
+    }
+
+    /// Reads the tensor as class indices.
+    pub fn read_i64(&mut self) -> Result<Vec<i64>, EngineError> {
+        self.sync(SYNC_READ)?;
+        let (dtype, scale, offset) = (self.info.dtype, self.info.scale, self.info.offset);
+        let r = super::convert::decode_i64(dtype, scale, offset, self.bytes_mut());
         self.sync(SYNC_READ | SYNC_END)?;
         r
     }
