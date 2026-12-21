@@ -21,7 +21,7 @@ fn pii_lines() -> Vec<Line> {
 }
 
 fn read(lines: Vec<Line>, by: &str, display: &str) -> Read {
-    Read { page: Page { lines }, served_by: by.into(), served_by_display: display.into(), ms: 100 }
+    Read { page: Page { lines, timing: None }, served_by: by.into(), served_by_display: display.into(), ms: 100 }
 }
 
 fn served_by_npu() -> FindState {

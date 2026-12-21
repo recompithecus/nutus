@@ -36,6 +36,7 @@ impl Engine for Fake {
         };
         self.running.fetch_sub(1, Ordering::SeqCst);
         answer.map(|t| Page {
+            timing: None,
             lines: vec![Line {
                 text: t.into(),
                 score: 1.0,

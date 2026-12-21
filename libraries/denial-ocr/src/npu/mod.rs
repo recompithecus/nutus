@@ -12,10 +12,10 @@ pub mod wire;
 use std::io::Write;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::error::EngineError;
-use crate::pipeline::{Backend, Shapes};
+use crate::pipeline::{Backend, BackendTiming, Shapes};
 use wire::*;
 
 /// Where npud is and what the models are called.
@@ -109,24 +109,31 @@ pub fn load(s: &mut UnixStream, name: &str) -> Result<Ctx, EngineError> {
 }
 
 /// Fills the single input, runs the context.
+/// Returns the time spent writing the input and npud's execute time.
 pub fn run(
     s: &mut UnixStream,
     ctx: &mut Ctx,
     input: &[f32],
     what: &str,
-) -> Result<(), EngineError> {
+) -> Result<BackendTiming, EngineError> {
     let [x] = ctx.inputs.as_mut_slice() else {
         return Err(EngineError::Failed(format!(
             "{what}: {} inputs, expected 1",
             ctx.inputs.len()
         )));
     };
+    let at = Instant::now();
     x.write_f32(input)?;
+    let write = at.elapsed();
     let rsp = call(s, OP_CTX_RUN, ctx.handle, what)?;
     if rsp.status != 0 {
         return Err(status_error(rsp.status, what));
     }
-    Ok(())
+    Ok(BackendTiming {
+        write,
+        exec: Duration::from_nanos(rsp.time_ns),
+        read: Duration::ZERO,
+    })
 }
 
 struct Conn {
@@ -140,11 +147,16 @@ struct Conn {
 pub struct NpuBackend {
     config: NpuConfig,
     conn: Option<Conn>,
+    last: BackendTiming,
 }
 
 impl NpuBackend {
     pub fn new(config: NpuConfig) -> Self {
-        Self { config, conn: None }
+        Self {
+            config,
+            conn: None,
+            last: BackendTiming::default(),
+        }
     }
 
     fn open(&self, deadline: Instant) -> Result<Conn, EngineError> {
@@ -234,15 +246,20 @@ impl Backend for NpuBackend {
     }
 
     fn detect(&mut self, input: &[f32], deadline: Instant) -> Result<Vec<f32>, EngineError> {
-        self.with(deadline, |c| {
-            run(&mut c.stream, &mut c.det, input, "detector")?;
+        let (prob, timing) = self.with(deadline, |c| {
+            let mut timing = run(&mut c.stream, &mut c.det, input, "detector")?;
             let out = c
                 .det
                 .outputs
                 .first_mut()
                 .ok_or_else(|| EngineError::Failed("detector has no output".into()))?;
-            Ok(out.read_f64()?.into_iter().map(|v| v as f32).collect())
-        })
+            let at = Instant::now();
+            let prob = out.read_f32()?;
+            timing.read = at.elapsed();
+            Ok((prob, timing))
+        })?;
+        self.last = timing;
+        Ok(prob)
     }
 
     fn recognise(
@@ -251,26 +268,24 @@ impl Backend for NpuBackend {
         input: &[f32],
         deadline: Instant,
     ) -> Result<(Vec<i64>, Vec<f32>), EngineError> {
-        self.with(deadline, |c| {
+        let (out, timing) = self.with(deadline, |c| {
             let (_, _, ctx) =
                 c.recs.iter_mut().find(|r| r.0 == width).ok_or_else(|| {
                     EngineError::Failed(format!("no recogniser for width {width}"))
                 })?;
-            run(&mut c.stream, ctx, input, "recogniser")?;
-            let idx = ctx
-                .output("idx")?
-                .read_f64()?
-                .into_iter()
-                .map(|v| v as i64)
-                .collect();
-            let conf = ctx
-                .output("conf")?
-                .read_f64()?
-                .into_iter()
-                .map(|v| v as f32)
-                .collect();
-            Ok((idx, conf))
-        })
+            let mut timing = run(&mut c.stream, ctx, input, "recogniser")?;
+            let at = Instant::now();
+            let idx = ctx.output("idx")?.read_i64()?;
+            let conf = ctx.output("conf")?.read_f32()?;
+            timing.read = at.elapsed();
+            Ok(((idx, conf), timing))
+        })?;
+        self.last = timing;
+        Ok(out)
+    }
+
+    fn last_timing(&self) -> BackendTiming {
+        self.last
     }
 }
 

@@ -50,14 +50,44 @@ pub fn preprocess(img: &RgbaImage, h: usize, w: usize) -> (Vec<f32>, f32) {
     };
     let plane = w * h;
     let mut out = vec![0f32; 3 * plane];
-    for (x, y, p) in src.enumerate_pixels() {
-        let i = y as usize * w + x as usize;
-        // Channel c of the tensor is B, G, R for c = 0, 1, 2.
-        for c in 0..3 {
-            let v = p.0[2 - c] as f32 / 255.0;
-            out[c * plane + i] = (v - MEAN[c]) / STD[c];
+    // A lookup per channel and byte value: one load per sample.
+    let lut: [[f32; 256]; 3] =
+        std::array::from_fn(|c| std::array::from_fn(|v| (v as f32 / 255.0 - MEAN[c]) / STD[c]));
+    // Rows in bands, one thread each: this step is the largest CPU cost
+    // of a read (about 30-100 ms on the phone in one thread).
+    let (b, rest) = out.split_at_mut(plane);
+    let (g, r) = rest.split_at_mut(plane);
+    let threads = std::thread::available_parallelism()
+        .map_or(4, |n| n.get())
+        .clamp(1, 8);
+    let band = src.height().div_ceil(threads as u32).max(1) as usize;
+    let (sw, sh) = (src.width() as usize, src.height() as usize);
+    let raw = src.as_raw();
+    std::thread::scope(|s| {
+        let bands = b
+            .chunks_mut(band * w)
+            .zip(g.chunks_mut(band * w))
+            .zip(r.chunks_mut(band * w));
+        for (n, ((b, g), r)) in bands.enumerate() {
+            let lut = &lut;
+            let y0 = n * band;
+            if y0 >= sh {
+                break;
+            }
+            s.spawn(move || {
+                for y in y0..(y0 + band).min(sh) {
+                    let row = &raw[y * sw * 4..(y + 1) * sw * 4];
+                    let o = (y - y0) * w;
+                    for (x, p) in row.as_chunks::<4>().0.iter().enumerate() {
+                        // Channel c of the tensor is B, G, R for c = 0, 1, 2.
+                        b[o + x] = lut[0][p[2] as usize];
+                        g[o + x] = lut[1][p[1] as usize];
+                        r[o + x] = lut[2][p[0] as usize];
+                    }
+                }
+            });
         }
-    }
+    });
     (out, scale)
 }
 

@@ -20,9 +20,7 @@ pub struct Crop {
 /// Warps the quad to an upright rectangle (PaddleOCR's rotate crop), with
 /// bilinear sampling and clamped edges.
 pub fn crop_quad(img: &RgbaImage, q: &Quad) -> Crop {
-    let w = dist(q[0], q[1]).max(dist(q[2], q[3])) as u32;
-    let h = dist(q[0], q[3]).max(dist(q[1], q[2])) as u32;
-    let (w, h) = (w.max(1), h.max(1));
+    let (w, h) = crop_size(q);
     let mut out = RgbaImage::new(w, h);
     let lerp = |a: Pt, b: Pt, t: f32| [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
     for y in 0..h {
@@ -46,6 +44,31 @@ pub fn crop_quad(img: &RgbaImage, q: &Quad) -> Crop {
             rotated: false,
         }
     }
+}
+
+/// The crop's size before any turn: the quad's longer opposite sides.
+pub fn crop_size(q: &Quad) -> (u32, u32) {
+    let w = dist(q[0], q[1]).max(dist(q[2], q[3])) as u32;
+    let h = dist(q[0], q[3]).max(dist(q[1], q[2])) as u32;
+    (w.max(1), h.max(1))
+}
+
+/// The bucket a line's crop goes to, from its quad alone, so batches can be
+/// planned before any pixel is copied: the same choice as `pick_bucket` on
+/// the crop `crop_quad` makes.
+pub fn bucket_for(q: &Quad, buckets: &[usize]) -> usize {
+    let (w, h) = crop_size(q);
+    let (w, h) = if h as f32 / w as f32 >= 1.5 {
+        (h, w)
+    } else {
+        (w, h)
+    };
+    let need = REC_H as f32 * w as f32 / h as f32;
+    buckets
+        .iter()
+        .copied()
+        .find(|&b| need <= b as f32)
+        .unwrap_or(*buckets.last().expect("no buckets"))
 }
 
 fn sample(img: &RgbaImage, x: f32, y: f32) -> Rgba<u8> {
