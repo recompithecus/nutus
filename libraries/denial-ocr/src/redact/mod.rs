@@ -35,8 +35,12 @@ pub struct Rect {
     pub h: f32,
 }
 
-/// Box padding as a share of the word's height: phase 1's 2 px left the tail
-/// of a last letter visible; about 15% of the line height covers it.
+/// Box padding above and below, as a share of the word's height: covers
+/// ascenders, descenders and accents the line box may clip. There is none
+/// sideways: a word box already reaches the middle of the spaces beside it
+/// (`pipeline::rec::words`), and padding past that covered the edge of the
+/// next word. (Phase 1 padded sideways too, to hide a last letter its word
+/// boxes cut off; the word boxes no longer do.)
 pub const PAD: f32 = 0.15;
 
 /// Every hit on the page, line by line, in rule priority within a line.
@@ -83,16 +87,16 @@ fn word_spans(line: &Line) -> Vec<Option<(usize, usize)>> {
 }
 
 /// The boxes for a hit: each word's bounds, padded by `PAD` of its height
-/// on every side, clipped to the image.
+/// above and below, clipped to the image.
 pub fn boxes(hit: &Hit, img_w: u32, img_h: u32) -> Vec<Rect> {
     hit.words
         .iter()
         .map(|q| {
             let (x, y, w, h) = quad_bounds(q);
             let p = PAD * h;
-            let x0 = (x - p).max(0.0);
+            let x0 = x.max(0.0);
             let y0 = (y - p).max(0.0);
-            let x1 = (x + w + p).min(img_w as f32);
+            let x1 = (x + w).min(img_w as f32);
             let y1 = (y + h + p).min(img_h as f32);
             Rect {
                 x: x0,

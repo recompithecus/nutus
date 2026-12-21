@@ -184,20 +184,33 @@ fn checks() {
 }
 
 #[test]
-fn boxes_are_padded_by_fifteen_percent_of_the_height_and_clipped() {
+fn boxes_are_padded_above_and_below_and_clipped() {
     let hit = Hit {
         kind: Kind::Email,
         text: "a@b.co".into(),
-        words: vec![[[10.0, 100.0], [110.0, 100.0], [110.0, 140.0], [10.0, 140.0]]],
+        words: vec![
+            [[10.0, 100.0], [110.0, 100.0], [110.0, 140.0], [10.0, 140.0]],
+            [[100.0, 0.0], [130.0, 0.0], [130.0, 20.0], [100.0, 20.0]],
+        ],
     };
     let b = boxes(&hit, 112, 1000);
+    // 15% of 40 above and below; nothing sideways; the second word clipped
+    // at the image's right edge and its top.
     assert_eq!(
         b,
-        [Rect {
-            x: 4.0,
-            y: 94.0,
-            w: 108.0,
-            h: 52.0
-        }]
+        [
+            Rect {
+                x: 10.0,
+                y: 94.0,
+                w: 100.0,
+                h: 52.0
+            },
+            Rect {
+                x: 100.0,
+                y: 0.0,
+                w: 12.0,
+                h: 23.0
+            }
+        ]
     );
 }
