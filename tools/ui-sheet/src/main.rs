@@ -1,13 +1,13 @@
 //! The apps' themes as JSON for the UI sheet (denial `tools/ui-sheet`):
-//! every value read from `denial_look::theme::THEMES` and `Look`, nothing
+//! every value read from `denial_look::theme::themes()` and `Look`, nothing
 //! typed in by hand.
 //!
-//! `cargo run --manifest-path tools/ui-sheet/Cargo.toml -- CATALOG OUT.json`
-//! CATALOG is Settings' `apps/settings/src/catalog.rs`, whose `ACCENTS`
-//! are the presets the accent choice offers; OUT gets the JSON.
+//! `cargo run --manifest-path tools/ui-sheet/Cargo.toml -- [CATALOG] OUT.json`
+//! The presets are the accent colours the last theme offers (`Theme::accents`):
+//! the build's contributed theme when it has one, else Denial's. OUT gets the JSON.
 
 use denial_look::palette::Palette;
-use denial_look::theme::{Fill, Input, Metric, THEMES, Theme};
+use denial_look::theme::{Fill, Input, Metric, Theme, themes};
 use denial_look::{APP_ZOOM, Look, contrast};
 use serde_json::{Value, json};
 
@@ -162,31 +162,24 @@ fn theme_json(theme: &Theme, chosen: &[(String, u32)]) -> Value {
     })
 }
 
-/// The `ACCENTS` table of Settings' catalog: `("Name", 0xAARRGGBB),` lines.
-fn presets(catalog: &str) -> Vec<(String, u32)> {
-    let start = catalog.find("pub const ACCENTS").expect("catalog has no ACCENTS");
-    let block = &catalog[start..];
-    let block = &block[..block.find("];").expect("ACCENTS is not closed")];
-    block
-        .lines()
-        .filter_map(|line| {
-            let line = line.trim().strip_prefix("(\"")?;
-            let (name, rest) = line.split_once("\",")?;
-            let digits = rest.trim().trim_end_matches("),").trim_start_matches("0x");
-            Some((name.to_owned(), u32::from_str_radix(digits, 16).ok()?))
-        })
-        .collect()
-}
-
 fn main() {
+    // `[CATALOG] OUT.json`: CATALOG, Settings' catalog, is no longer read;
+    // denial's build.sh still passes it.
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let [catalog, out] = args.as_slice() else {
-        eprintln!("usage: ui_sheet_tokens CATALOG OUT.json");
+    let Some(out) = args.last().filter(|_| args.len() <= 2) else {
+        eprintln!("usage: ui_sheet_tokens [CATALOG] OUT.json");
         std::process::exit(2);
     };
-    let catalog = std::fs::read_to_string(catalog).expect("read the catalog");
-    let presets = presets(&catalog);
-    assert!(presets.len() >= 6, "found {} presets in ACCENTS", presets.len());
+    let themes: Vec<&Theme> = themes().collect();
+    // The presets of the last theme, the build's own when it has one: the
+    // sheet is that theme's.
+    let presets: Vec<(String, u32)> = themes
+        .last()
+        .expect("Denial's theme")
+        .accents
+        .iter()
+        .map(|&(name, argb)| (name.to_owned(), argb))
+        .collect();
     let mut chosen = vec![("Your accent".to_owned(), USER_ACCENT)];
     chosen.extend(presets.iter().cloned());
     let json = json!({
@@ -195,7 +188,7 @@ fn main() {
                  "transparencyMode": "off"},
         "presets": presets.iter().map(|(name, argb)| json!({"name": name, "argb": format!("#{argb:08x}")}))
             .collect::<Vec<_>>(),
-        "themes": THEMES.iter().map(|theme| theme_json(theme, &chosen)).collect::<Vec<_>>(),
+        "themes": themes.iter().map(|theme| theme_json(theme, &chosen)).collect::<Vec<_>>(),
     });
     std::fs::write(out, serde_json::to_string_pretty(&json).unwrap()).expect("write the JSON");
 }
