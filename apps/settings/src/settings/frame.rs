@@ -54,34 +54,7 @@ impl Settings {
         match screen {
             Screen::Home => self.home(None, layer, cx),
             Screen::Page(page) => match page.content {
-                Content::Settings(sections) if page.id == "sound" => {
-                    let mut parts = self.page(sections, layer, cx);
-                    parts
-                        .push(self.heading_row("Application audio", self.audio_actions(layer, cx)));
-                    parts.push(self.application_audio(layer, cx));
-                    parts
-                }
-                Content::Settings(sections) if page.id == "layout" => {
-                    let mut parts = self.system_bar_displays(layer, cx);
-                    parts.extend(self.page(sections, layer, cx));
-                    parts
-                }
-                Content::Settings(sections) if page.id == "power" => {
-                    let mut parts = self.charging_link(false, layer, cx);
-                    parts.extend(self.page(sections, layer, cx));
-                    parts
-                }
-                Content::Settings(sections) if page.id == "security" => {
-                    let mut parts = self.encryption_islands(layer, cx);
-                    parts.extend(self.page(sections, layer, cx));
-                    parts
-                }
-                Content::Settings(sections) if page.id == "remote-control" => {
-                    let mut parts = self.page(sections, layer, cx);
-                    parts.extend(self.remote_control_apps(layer, cx));
-                    parts
-                }
-                Content::Settings(sections) => self.page(sections, layer, cx),
+                Content::Settings(sections) => self.settings_page(page.id, sections, layer, cx),
                 Content::Wifi => self.wifi_page(layer, cx),
                 Content::Mobile => self.mobile_page(layer, cx),
                 Content::Location => self.location_page(layer, cx),

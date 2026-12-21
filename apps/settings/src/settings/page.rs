@@ -590,3 +590,46 @@ impl Settings {
             .children(segments)
     }
 }
+
+impl Settings {
+    /// A page of settings in sections, with what some pages show beside
+    /// them: the audio of each app, the system bar's displays, the charging
+    /// link, encryption, the apps that may control the desktop.
+    pub(super) fn settings_page(
+        &self,
+        id: &str,
+        sections: &'static [Section],
+        layer: Layer,
+        cx: &mut Context<Self>,
+    ) -> Vec<Div> {
+        match id {
+            "sound" => {
+                let mut parts = self.page(sections, layer, cx);
+                parts.push(self.heading_row("Application audio", self.audio_actions(layer, cx)));
+                parts.push(self.application_audio(layer, cx));
+                parts
+            }
+            "layout" => {
+                let mut parts = self.system_bar_displays(layer, cx);
+                parts.extend(self.page(sections, layer, cx));
+                parts
+            }
+            "power" => {
+                let mut parts = self.charging_link(false, layer, cx);
+                parts.extend(self.page(sections, layer, cx));
+                parts
+            }
+            "security" => {
+                let mut parts = self.encryption_islands(layer, cx);
+                parts.extend(self.page(sections, layer, cx));
+                parts
+            }
+            "remote-control" => {
+                let mut parts = self.page(sections, layer, cx);
+                parts.extend(self.remote_control_apps(layer, cx));
+                parts
+            }
+            _ => self.page(sections, layer, cx),
+        }
+    }
+}
