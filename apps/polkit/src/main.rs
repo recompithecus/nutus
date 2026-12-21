@@ -20,6 +20,9 @@ mod glibc;
 mod identity;
 mod words;
 
+#[cfg(test)]
+mod action_names_tests;
+
 const USAGE: &str =
     "denial-polkit-agent [--prompt | --access | --app-chooser | --file-chooser | --denial-files]
   (none)          Register as the session's Polkit agent; open the dialog on demand
