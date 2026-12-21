@@ -37,6 +37,19 @@ pub struct BuiltIn {
 /// `cpuFallback` for the float models).
 pub const SYSTEM_OCR: &str = "/run/current-system/sw/share/ocr/ppocrv6s";
 
+/// Where the CPU set is looked for, in order: `DENIAL_OCR_CPU_MODELS`, the
+/// user's folder under `data` (XDG_DATA_HOME), then the system folder.
+fn cpu_candidates(env: Option<std::ffi::OsString>, data: &std::path::Path) -> Vec<PathBuf> {
+    env.filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .into_iter()
+        .chain([
+            data.join("denial-ai/models/ppocrv6-small"),
+            SYSTEM_OCR.into(),
+        ])
+        .collect()
+}
+
 /// The first folder that holds a CPU set (`det.onnx`), else the first.
 fn cpu_folder(candidates: &[PathBuf]) -> PathBuf {
     candidates
@@ -55,10 +68,10 @@ impl Default for BuiltIn {
         Self {
             npu: NpuConfig::default(),
             npu_dict: PathBuf::from(SYSTEM_OCR).join("rec.yml"),
-            cpu_models: cpu_folder(&[
-                data.join("denial-ai/models/ppocrv6-small"),
-                SYSTEM_OCR.into(),
-            ]),
+            cpu_models: cpu_folder(&cpu_candidates(
+                std::env::var_os("DENIAL_OCR_CPU_MODELS"),
+                &data,
+            )),
             #[cfg(feature = "cpu")]
             cpu_library: crate::cpu::default_library_paths(),
             #[cfg(not(feature = "cpu"))]
@@ -126,6 +139,43 @@ fn built_in(b: &BuiltIn) -> Vec<Entry> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_variable_then_the_user_then_the_system() {
+        let dir = std::env::temp_dir().join(format!("denial-ocr-cand-{}", std::process::id()));
+        let data = dir.join("data");
+        let user = data.join("denial-ai/models/ppocrv6-small");
+        let env = dir.join("env");
+        let set = |d: &PathBuf| {
+            std::fs::create_dir_all(d).unwrap();
+            std::fs::write(d.join("det.onnx"), b"").unwrap();
+        };
+        let order = cpu_candidates(Some(env.clone().into()), &data);
+        assert_eq!(
+            order,
+            [env.clone(), user.clone(), PathBuf::from(SYSTEM_OCR)]
+        );
+        // An empty variable is no variable.
+        assert_eq!(
+            cpu_candidates(Some("".into()), &data),
+            [user.clone(), PathBuf::from(SYSTEM_OCR)]
+        );
+        assert_eq!(cpu_candidates(None, &data).len(), 2);
+        // Nothing anywhere: the system folder is not on this host either,
+        // so the variable's folder is named (the entry then says no-model).
+        if !PathBuf::from(SYSTEM_OCR).join("det.onnx").exists() {
+            assert_eq!(cpu_folder(&order), env);
+            set(&user);
+            assert_eq!(
+                cpu_folder(&order),
+                user,
+                "the user's set when the variable's folder has none"
+            );
+            set(&env);
+            assert_eq!(cpu_folder(&order), env, "the variable wins");
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn the_user_set_wins_then_the_system_one() {
