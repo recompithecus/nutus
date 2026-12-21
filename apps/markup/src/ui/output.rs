@@ -122,6 +122,7 @@ fn finished(editor: &mut Editor, then: Then, outcome: Outcome, cx: &mut Context<
 
 impl Host for Markup {
     const NAME: &'static str = "Markup";
+    const FIND_PRIVATE: bool = true;
 
     fn plan(w: f32, h: f32, editing_text: bool, k: &K) -> Plan {
         crate::plan::plan(w, h, editing_text, k)

@@ -37,6 +37,7 @@ from source, see [build](docs/build.md).
 | ✅ | **Done** saves and copies the picture; Copy and Share also work on their own |
 | ✅ | Touch layout on the phone; rails, mouse and keys when the phone is docked at a desk |
 | ✅ | Back keeps your marks as a draft for 7 days |
+| ✅ | [Find private info](docs/find-private-info.md): reads the text on the phone's NPU and hides what it finds, in one step you can undo |
 
 ## Docs
 
@@ -45,6 +46,7 @@ from source, see [build](docs/build.md).
 | [layout](docs/layout.md) | How the bars and rails follow the window's size |
 | [marks](docs/marks.md) | How marks are kept, drawn and undone, and how redaction works |
 | [saving](docs/saving.md) | Done, Copy, Share, Back, and the clipboard |
+| [find private info](docs/find-private-info.md) | What Find reads, where it runs and what it finds |
 | [keys](docs/keys.md) | Keys, the mouse and touch gestures |
 | [shell contract](docs/shell-contract.md) | The command line Denial's shell calls, and what Markup prints |
 | [design](docs/design.md) | How Markup follows Denial's look |

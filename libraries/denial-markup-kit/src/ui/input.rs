@@ -106,6 +106,13 @@ impl<H: Host> Editor<H> {
             cx.notify();
             return;
         }
+        // Auto-redact's review: a tap keeps or hides a find; nothing draws.
+        if self.find_panel_up() {
+            if button == MouseButton::Left {
+                self.toggle_find_at(p, source, cx);
+            }
+            return;
+        }
         if std::mem::take(&mut self.fingers) {
             // The fingers' end never came: hold the view they left.
             self.view = self.clamp(self.view);

@@ -46,6 +46,9 @@ pub struct Frame {
     img_w: f32,
     morph: f32,
     preview: Option<(Rect, Arc<RenderImage>)>,
+    /// Auto-redact's finds: each box, and whether it stays hidden.
+    finds: Vec<(Rect, bool)>,
+    find_previews: Vec<(Rect, Arc<RenderImage>)>,
     cursor: CursorStyle,
     position: Option<f32>,
     edge: u32,
@@ -99,6 +102,8 @@ impl<H: Host> Editor<H> {
             img_w: self.doc.width as f32,
             morph: self.straighten_progress(now),
             preview: self.preview.clone(),
+            finds: self.find_boxes(),
+            find_previews: self.find_previews.clone(),
             cursor,
             position: (tall && zooming).then(|| {
                 let c = self.canvas_rect();
@@ -159,7 +164,12 @@ fn paint(f: &Frame, window: &mut Window) {
             if let Some((r, rgb)) = f.caret {
                 window.paint_quad(fill(bounds(r), hsla(rgb, 1.0)));
             }
+            for (rect, image) in &f.find_previews {
+                let at = bounds(f.view.rect_to_u(rect));
+                let _ = window.paint_image(at, at, Corners::default(), image.clone(), 0, false);
+            }
         });
+        paint_finds(window, f);
         // The image's bounds, so a dark capture reads on the backing.
         let edge = f.view.rect_to_u(&shown).outset(0.25);
         window.paint_quad(outline(bounds(edge), hsla(f.edge, f.edge_alpha), BorderStyle::default()));
@@ -177,6 +187,20 @@ fn paint(f: &Frame, window: &mut Window) {
             paint_position(window, f, at);
         }
     });
+}
+
+/// Auto-redact's finds: a hidden one with a solid white edge over its
+/// redaction, a kept one with a faint dashed edge over its own pixels.
+fn paint_finds(window: &mut Window, f: &Frame) {
+    for (rect, on) in &f.finds {
+        let r = f.view.rect_to_u(rect).outset(1.0);
+        let corners = [pt([r.x, r.y]), pt([r.right(), r.y]), pt([r.right(), r.bottom()]), pt([r.x, r.bottom()])];
+        let (mut path, alpha) = if *on { (PathBuilder::stroke(px(1.5)), 0.92) } else { (dashed(1.0), 0.6) };
+        path.add_polygon(&corners, true);
+        if let Ok(path) = path.build() {
+            window.paint_path(path, hsla(0xFFFFFF, alpha));
+        }
+    }
 }
 
 fn dashed(width: f32) -> PathBuilder {
