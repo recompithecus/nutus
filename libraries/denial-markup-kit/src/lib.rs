@@ -4,6 +4,7 @@
 //! shell's command line.
 
 pub mod apps;
+pub mod auto;
 pub mod cli;
 pub mod clipboard;
 pub mod crop;

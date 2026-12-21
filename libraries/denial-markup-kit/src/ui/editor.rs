@@ -164,6 +164,9 @@ pub struct Editor<H: Host> {
     /// The readers, kept between reads so the NPU keeps its models loaded.
     pub reader: Option<super::find::Reader>,
     pub find_task: Option<Task<()>>,
+    /// The automatic private-details check: on open, in Share, and a file
+    /// hidden earlier.
+    pub auto: super::auto::AutoUi,
     _blink: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
@@ -271,6 +274,7 @@ impl<H: Host> Editor<H> {
             find_layout: None,
             reader: None,
             find_task: None,
+            auto: Default::default(),
             _blink: blink,
             args,
             _subscriptions: subscriptions,
@@ -340,6 +344,7 @@ impl<H: Host> Editor<H> {
             self.open_sheet(super::sheets::Sheet::Share, cx);
         }
         H::opened(self, opened, cx);
+        self.auto_on_open(cx);
         #[cfg(debug_assertions)]
         self.debug_find_start(cx);
         self.sync_layer(cx);

@@ -121,6 +121,7 @@ impl<H: Host> Render for Editor<H> {
                     .child(self.chrome(now, cx))
                     .children(self.popover(now, cx))
                     .children(self.chips(now))
+                    .children(self.auto_chips(now, cx))
                     .children(H::overlay(self, now, cx))
                     .children(self.sheet_layer(window, now, cx));
             }

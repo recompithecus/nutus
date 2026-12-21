@@ -172,6 +172,7 @@ impl<H: Host> Editor<H> {
                 groups = groups.child(self.item(group, placed, shift(placed.rect), now, cx));
             }
         }
+        groups = groups.children(self.auto_badge(now));
         layer.child(groups).children(panel).into_any_element()
     }
 
