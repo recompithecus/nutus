@@ -398,6 +398,7 @@ impl Settings {
                 | "language.layout"
                 | "language.suggestions"
                 | "display.schedule"
+                | "privacy.lookFor"
         ) || key.starts_with("plugin:")
     }
 }

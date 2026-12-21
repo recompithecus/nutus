@@ -1202,6 +1202,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "denial-privacy"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+]
+
+[[package]]
 name = "deranged"
 version = "0.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4892,6 +4902,7 @@ dependencies = [
  "denial-look-gpui",
  "denial-packages",
  "denial-plugins",
+ "denial-privacy",
  "futures-lite",
  "gpui",
  "gpui_platform",

@@ -95,6 +95,8 @@ impl Settings {
                     parts.extend(self.remote_control_apps(layer, cx));
                     parts
                 }
+                Content::Settings(sections) if page.id == "privacy" => self.privacy_page(sections, layer, cx),
+                Content::Settings(sections) if page.id == "privacy-details" => self.look_for_page(sections, layer, cx),
                 Content::Settings(sections) => self.page(sections, layer, cx),
                 Content::Wifi => self.wifi_page(layer, cx),
                 Content::Mobile => self.mobile_page(layer, cx),

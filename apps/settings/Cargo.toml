@@ -14,6 +14,8 @@ denial-plugins = { path = "../../libraries/denial-plugins" }
 denial-look-gpui = { path = "../../libraries/denial-look-gpui" }
 # Packages' service: which package installed an app, and when it went.
 denial-packages = { path = "../../libraries/denial-packages" }
+# Private details in images: the switches' meaning and the record of checks.
+denial-privacy = { path = "../../libraries/denial-privacy", default-features = false }
 futures-lite = "2.6"
 image = { version = "0.25", default-features = false, features = ["ico", "jpeg", "png", "webp"] }
 libc = "0.2"

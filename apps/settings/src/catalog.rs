@@ -6,6 +6,7 @@
 //! Settings itself, or made up for now, kept by the app (`values`) and
 //! reaching nothing on the phone.
 
+pub mod privacy;
 mod style;
 
 use denial_look_gpui::Icon;
@@ -815,29 +816,8 @@ pub static GROUPS: &[Group] = &[
                 id: "privacy",
                 title: "Privacy",
                 icon: Icon::Shield,
-                summary: "Camera, microphone",
-                content: Content::Settings(&[
-                    section(
-                        "Access",
-                        &[
-                            item("privacy.camera", "Camera", Kind::Toggle(true))
-                                .detail("For all apps")
-                                .fixed(),
-                            item("privacy.microphone", "Microphone", Kind::Toggle(true))
-                                .detail("For all apps")
-                                .fixed(),
-                        ],
-                    ),
-                    section(
-                        "Passwords",
-                        &[item(
-                            "privacy.reveal",
-                            "Show letters as you type",
-                            Kind::Toggle(true),
-                        )
-                        .fixed()],
-                    ),
-                ]),
+                summary: "Camera, microphone, private details in images",
+                content: Content::Settings(privacy::PRIVACY),
             },
             Page {
                 id: "location",
@@ -1197,7 +1177,15 @@ pub fn listed() -> impl Iterator<Item = &'static Page> {
 
 /// The page with id `id`, if it opens.
 pub fn page(id: &str) -> Option<&'static Page> {
-    listed().find(|page| page.id == id && !matches!(page.content, Content::Unavailable))
+    listed()
+        .find(|page| page.id == id && !matches!(page.content, Content::Unavailable))
+        .or_else(|| (id == privacy::LOOK_FOR.id).then_some(&privacy::LOOK_FOR))
+}
+
+/// The page Back goes to from page `id`: the page that opened it, else none
+/// (the home screen).
+pub fn parent(id: &str) -> Option<&'static Page> {
+    (id == privacy::LOOK_FOR.id).then(|| page("privacy")).flatten()
 }
 
 /// The setting with key `key`.
