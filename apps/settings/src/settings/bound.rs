@@ -594,8 +594,10 @@ impl Settings {
         edit(document);
         cx.notify();
         let link = self.denial.link.clone();
+        // Who wrote it, for the journal: the control, and the screen it is on.
+        let by = format!("\"{what}\" on {}", self.screen.key());
         cx.spawn(async move |this, cx| {
-            if let Err(Refusal(said)) = link.edit(&edit).await {
+            if let Err(Refusal(said)) = link.edit(&by, &edit).await {
                 let _ = this.update(cx, |view, cx| {
                     view.note(
                         fill(
