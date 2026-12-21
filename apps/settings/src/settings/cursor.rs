@@ -304,7 +304,7 @@ impl Settings {
         let link = self.denial.link.clone();
         cx.spawn(async move |this, cx| {
             let reset = link
-                .edit(|document| {
+                .edit("Remove cursor theme on style", |document| {
                     if denial::at(document, THEME) == &json!(id) {
                         denial::put(document, THEME, json!(cursor_theme::DEFAULT));
                     }
