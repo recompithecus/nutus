@@ -142,8 +142,9 @@ impl Settings {
         }
         cx.notify();
         let link = self.denial.link.clone();
+        let by = format!("Lights on {}", self.screen.key());
         cx.spawn(async move |this, cx| {
-            if let Err(error) = link.edit(&edit).await {
+            if let Err(error) = link.edit(&by, &edit).await {
                 let _ = this.update(cx, |view, cx| view.note(error.0, cx));
             }
         })
