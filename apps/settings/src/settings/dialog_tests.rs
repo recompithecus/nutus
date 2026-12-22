@@ -78,7 +78,7 @@ fn a_click_on_the_dialogs_answer_answers_it(cx: &mut TestAppContext) {
     cx.simulate_click(answer.center(), Modifiers::none());
     cx.run_until_parked();
     assert!(done.get(), "the answer did not confirm the dialog");
-    view.read_with(cx, |this, _| assert!(this.dialog.is_none()));
+    view.read_with(cx, |this, _| assert!(!this.dialog.is_open()));
 }
 
 #[gpui::test]
@@ -90,7 +90,7 @@ fn a_tap_on_the_dialogs_answer_answers_it(cx: &mut TestAppContext) {
         .expect("the dialog's answer is drawn");
     tap(answer.center(), cx);
     assert!(done.get(), "the tap did not confirm the dialog");
-    view.read_with(cx, |this, _| assert!(this.dialog.is_none()));
+    view.read_with(cx, |this, _| assert!(!this.dialog.is_open()));
 }
 
 #[gpui::test]
@@ -99,7 +99,7 @@ fn a_tap_beside_the_dialog_only_closes_it(cx: &mut TestAppContext) {
     let (view, cx) = shown(confirm(&done), cx);
     tap(point(px(20.), px(20.)), cx);
     assert!(!done.get(), "a tap beside the dialog confirmed it");
-    view.read_with(cx, |this, _| assert!(this.dialog.is_none()));
+    view.read_with(cx, |this, _| assert!(!this.dialog.is_open()));
 }
 
 #[gpui::test]
@@ -111,5 +111,5 @@ fn cancel_closes_the_dialog_without_its_action(cx: &mut TestAppContext) {
         .expect("the dialog's Cancel is drawn");
     tap(cancel.center(), cx);
     assert!(!done.get(), "Cancel confirmed the dialog");
-    view.read_with(cx, |this, _| assert!(this.dialog.is_none()));
+    view.read_with(cx, |this, _| assert!(!this.dialog.is_open()));
 }

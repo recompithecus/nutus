@@ -24,12 +24,12 @@ pub(super) fn task_glyph(task: Capability) -> Icon {
     match task {
         Capability::Speech => Icon::Mic,
         Capability::Ocr => Icon::Scan,
-        Capability::PrivateDetails => Icon::EyeOff,
+        Capability::PrivateDetails => Icon::PrivateDetails,
         Capability::Assistant => Icon::Message,
         Capability::PhotoSearch => Icon::Photos,
         Capability::Translation => Icon::Language,
         Capability::NoiseRemoval => Icon::Wave,
-        Capability::ScanCleanup => Icon::Document,
+        Capability::ScanCleanup => Icon::ScanCleanup,
     }
 }
 

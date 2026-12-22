@@ -4,6 +4,7 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use denial_look_gpui::motion::ContentEnter;
 use gpui::{Context, SharedString, Task, Window};
 
 use super::{Settings, wallpapers};
@@ -40,7 +41,7 @@ pub(super) enum Dialog {
     /// the dialog any way stops it.
     RecordShortcut {
         existing: Option<(String, serde_json::Value)>,
-        _recording: Rc<Task<()>>,
+        _recording: Option<Rc<Task<()>>>,
     },
     Pick {
         title: SharedString,
@@ -247,6 +248,8 @@ pub(super) struct Wallpapers {
     pub(super) reading: Option<Task<()>>,
     /// The tab the pictures come from.
     pub(super) tab: wallpapers::Tab,
+    pub(super) target_enter: ContentEnter,
+    pub(super) tab_enter: ContentEnter,
     pub(super) lock_screen: bool,
     pub(super) status: Option<Vec<String>>,
     pub(super) status_task: Option<Task<()>>,
