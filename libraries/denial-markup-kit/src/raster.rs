@@ -168,10 +168,7 @@ fn apply_redaction(pixmap: &mut Pixmap, canvas: &Canvas, mark: &Mark, area: &Rec
 /// The redacted pixels of `pixels` (x, y, w, h) of the capture.
 pub fn redaction_patch(base: &RgbaImage, pixels: (u32, u32, u32, u32), mode: RedactMode, strength: usize, px_per_lp: f32) -> RgbaImage {
     match mode {
-        RedactMode::Pixelate => {
-            let cell = redact::cell_for(strength, px_per_lp, pixels.2.min(pixels.3) as f32);
-            redact::pixelate(base, pixels, cell)
-        }
+        RedactMode::Pixelate => redact::pixelate_patch(base, pixels, strength, px_per_lp),
         RedactMode::Blur => redact::blur(base, pixels, redact::sigma_for(strength, px_per_lp)),
     }
 }
