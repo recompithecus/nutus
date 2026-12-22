@@ -292,6 +292,8 @@ pub(super) struct Installed {
     pub(super) apps: Vec<apps::App>,
     /// Droidloom starts with the session.
     pub(super) droidloom: bool,
+    /// The file pickers apps can use, and the one they do.
+    pub(super) file_pickers: crate::file_picker::Pickers,
 }
 
 /// The battery as Settings knows it.
