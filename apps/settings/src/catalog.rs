@@ -524,13 +524,15 @@ pub static GROUPS: &[Group] = &[
                             "layout.windowLayout",
                             &["stacking", "dwindle", "scrolling"],
                         )),
-                        item("monitor.phoneScreen", "Phone screen", Kind::Toggle(true))
-                            .detail("Stays on beside the monitor, or turns off while it is connected")
-                            .denial("power.phoneScreenWithMonitor"),
                         item("monitor.wallpaper", "Wallpaper", Kind::Opens)
                             .icon(Icon::Photos)
                             .from(Source::Own),
                     ],
+                ), section(
+                    "Phone",
+                    &[item("monitor.phoneScreen", "Phone screen", Kind::Toggle(true))
+                        .detail("Off, it turns off while the monitor shows the desktop")
+                        .denial("power.phoneScreenWithMonitor")],
                 )]),
             },
             Page {
