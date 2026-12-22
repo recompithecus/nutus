@@ -85,6 +85,16 @@ impl Link {
         })
     }
 
+    /// Sends a keyring password the user chose themselves, typed twice, as
+    /// the reply to `prompt`; cleared as `respond` clears it.
+    pub fn chosen(&self, prompt: u64, text: &str) -> io::Result<()> {
+        self.write(&Response {
+            kind: "chosen",
+            prompt,
+            text,
+        })
+    }
+
     fn write(&self, message: &impl Serialize) -> io::Result<()> {
         let mut bytes = Zeroizing::new(Vec::with_capacity(256));
         serde_json::to_writer(&mut *bytes, message)?;

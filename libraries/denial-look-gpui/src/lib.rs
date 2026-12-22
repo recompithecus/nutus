@@ -8,8 +8,10 @@ mod icons;
 pub mod input;
 mod list;
 pub mod motion;
+pub mod sheet;
 
-use denial_look::{CONTROL_FILL, INSET, Look, floating, mobile, nested_radius};
+use denial_look::theme::Fill;
+use denial_look::{Look, floating, mobile};
 use gpui::{BoxShadow, Div, Hsla, Pixels, Styled, div, point, prelude::*, px, relative, rgba};
 
 pub use icons::{Assets, Icon, icon};
@@ -123,9 +125,14 @@ pub fn island_run(look: &Look) -> Div {
     }
 }
 
-/// An island on its own: a run's island with the floating shadow.
+/// An island on its own: a run's island with the floating shadow, where
+/// the theme lifts islands; without it, told apart by its fill alone.
 pub fn island(look: &Look) -> Div {
-    island_run(look).shadow(shadow(look))
+    if look.theme.elevation.island_shadow {
+        island_run(look).shadow(shadow(look))
+    } else {
+        island_run(look)
+    }
 }
 
 /// A dialog or a sheet: an island on its own over the backdrop blur, as
@@ -142,7 +149,8 @@ pub fn modal_island(look: &Look) -> Div {
 /// anchored to that edge, the whole width, its top corners rounded and its
 /// edge only along the top. It runs under the gesture zone, so what it
 /// shows keeps `mobile::GESTURE_INSET` clear at its bottom. Put it on a
-/// [`modal_layer`] with its content at the bottom.
+/// [`modal_layer`] with its content at the bottom; [`sheet`] slides it in
+/// and out and lets a finger drag it away by its grab handle.
 pub fn modal_sheet(look: &Look) -> Div {
     let sheet = div()
         .bg(island_fill(look))
@@ -223,13 +231,20 @@ pub fn chip(look: &Look) -> Div {
         .whitespace_nowrap()
 }
 
-/// The fill of a control inside an island or group: the foreground at
-/// `CONTROL_FILL`, so it takes the tint of what it sits on.
+/// The fill of a control inside an island or group, as the theme draws
+/// it: in Denial's own look the foreground, faint, so it takes the tint of
+/// what it sits on.
 pub fn control_fill(look: &Look) -> Hsla {
-    color(look.palette.foreground, CONTROL_FILL)
+    fill(look, look.theme.states.control)
 }
 
-/// Radius of a control inset by `INSET` inside an island or group.
+/// A state's fill from the theme, in the look's palette.
+pub fn fill(look: &Look, fill: Fill) -> Hsla {
+    let (rgb, alpha) = fill.resolve(&look.palette, look.accent);
+    color(rgb, alpha)
+}
+
+/// Radius of a control inset by the gutter inside an island or group.
 pub fn control_radius(look: &Look) -> Pixels {
-    px(nested_radius(look.group_radius(), INSET))
+    px(look.nested(look.group_radius(), look.theme.space.gutter))
 }

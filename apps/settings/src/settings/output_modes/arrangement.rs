@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use denial_look::words::tr;
 use denial_look::{Appearance, INSET, PRESSED_FILL};
-use denial_look_gpui::{Icon, color, control_fill, control_radius, icon, island, solid};
+use denial_look_gpui::{Icon, color, control_fill, control_radius, icon, solid};
 use gpui::{
     Context, CursorStyle, Div, Focusable, HitboxBehavior, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, Stateful, TouchDragEvent, TouchPhase,
@@ -203,7 +203,7 @@ impl Settings {
     ) -> Div {
         let mut tiles: Vec<_> = configuration.outputs.iter().filter_map(Tile::of).collect();
         if tiles.is_empty() {
-            return island(&self.look);
+            return self.group();
         }
         // Off displays draw under the lit ones, and the selected monitor of
         // each draws last, as if raised above any overlapping tile.
@@ -328,7 +328,7 @@ impl Settings {
                 },
             ),
         ]);
-        island(&self.look)
+        self.group()
             .p(px(PAD))
             .flex()
             .flex_col()
