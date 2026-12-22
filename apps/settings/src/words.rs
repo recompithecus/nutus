@@ -697,6 +697,12 @@ pub static CHINESE: &[(&str, &str)] = &[
     ("Android said: {why}", "安卓回复：{why}"),
     ("Installed apps", "已安装的应用"),
     ("Clear default apps", "清除默认应用"),
+    ("File picker", "文件选择器"),
+    ("No file pickers are installed", "未安装文件选择器"),
+    (
+        "Could not change the file picker: {why}",
+        "无法更改文件选择器：{why}",
+    ),
     ("Ask again which app opens links and files", "重新询问用哪个应用打开链接和文件"),
     ("No default apps to clear", "没有可清除的默认应用"),
     ("Default apps cleared", "已清除默认应用"),
