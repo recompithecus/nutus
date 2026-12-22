@@ -80,12 +80,12 @@ fn shown(
 /// Runs the test scheduler and draws until nothing moves.
 fn settle(cx: &mut VisualTestContext) {
     for _ in 0..40 {
-        cx.run_until_parked();
+        super::test_window::frame(cx);
         cx.update(|window, _| window.refresh());
         cx.executor()
             .advance_clock(std::time::Duration::from_millis(50));
     }
-    cx.run_until_parked();
+    super::test_window::frame(cx);
 }
 
 fn style() -> Screen {
