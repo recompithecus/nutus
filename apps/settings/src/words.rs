@@ -900,17 +900,12 @@ pub static CHINESE: &[(&str, &str)] = &[
     ("Tiling", "平铺"),
     ("Scrolling", "滚动"),
     ("Phone screen", "手机屏幕"),
-    (
-        "Stays on beside the monitor, or turns off while it is connected",
-        "在显示器旁保持亮屏，或在连接显示器时关闭",
-    ),
     ("Scale", "缩放"),
     (
         "Larger text and windows on the monitor",
         "让显示器上的文字和窗口更大",
     ),
     ("Monitor wallpaper", "显示器壁纸"),
-    ("Phone screen", "手机屏幕"),
     (
         "Off, it turns off while the monitor shows the desktop",
         "关闭后，显示器显示桌面时手机屏幕熄灭",
