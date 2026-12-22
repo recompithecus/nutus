@@ -52,6 +52,8 @@ impl<H: Host> Editor<H> {
         }
         if self.text.is_some() {
             self.end_text(cx);
+        } else if self.find.is_some() {
+            self.cancel_find(cx);
         } else if let Some(kind) = self.sheet.as_ref().filter(|sheet| !sheet.leaving).map(|sheet| sheet.kind) {
             match kind {
                 Sheet::App(app) if H::sheet_back(self, app, cx) => {}
