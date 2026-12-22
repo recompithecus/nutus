@@ -206,6 +206,7 @@ pub fn items() -> impl Iterator<Item = (&'static Page, &'static Section, &'stati
             | Content::Environment
             | Content::Shortcuts
             | Content::Plugins
+            | Content::AiProviders
             | Content::Developer
             | Content::About
             | Content::AboutDenial

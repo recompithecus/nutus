@@ -68,6 +68,16 @@ pub(super) enum Dialog {
         action: &'static str,
         confirm: OnConfirm,
     },
+    /// Sending something off the phone that stayed on it: says what and
+    /// where, its go-ahead in the control tier, and only a tap on it goes
+    /// ahead; Cancel is the default.
+    #[cfg_attr(not(feature = "ai-providers"), allow(dead_code))]
+    Widen {
+        title: SharedString,
+        consequence: SharedString,
+        action: &'static str,
+        confirm: OnConfirm,
+    },
     /// The password of a network, to join it; `error` says why it is asked
     /// again.
     Password {

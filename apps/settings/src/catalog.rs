@@ -54,6 +54,9 @@ pub enum Content {
     Shortcuts,
     /// The plugins the desktop is built from, through Denial's plugin
     /// manager. Listed only where it is installed.
+    /// The AI providers, each task's order and where its data may go,
+    /// through Phonewave's denial-ai-providers (feature ai-providers).
+    AiProviders,
     Plugins,
     /// The Flutter shell run live from its source, and the ways back to
     /// one that works. Listed only where Denial has something of it.
@@ -265,6 +268,16 @@ pub static FINGERPRINT_UNLOCK: Item = item(
 )
 .icon(Icon::Fingerprint)
 .denial("lockScreen.fingerprintUnlock");
+
+/// The switch on the Keyring screen: after the first PIN since a restart,
+/// Denial asks for the keyring password too.
+pub static KEYRING_AFTER_RESTART: Item = item(
+    "keyring.afterRestart",
+    "Ask after a restart",
+    Kind::Toggle(true),
+)
+.detail("At the first unlock after a restart, ask for the password after your PIN")
+.denial("lockScreen.keyringAfterRestart");
 
 /// The accent colours to pick besides the wallpaper's, as Denial keeps
 /// them: ARGB. Denial's own theme holds them.
@@ -1090,6 +1103,9 @@ pub static GROUPS: &[Group] = &[
                             item("security.fingerprint", "Fingerprint", Kind::Opens)
                                 .icon(Icon::Fingerprint)
                                 .from(Source::Own),
+                            item("security.keyring", "Keyring", Kind::Opens)
+                                .icon(Icon::Key)
+                                .from(Source::Own),
                             item(
                                 "security.after",
                                 "Lock after the screen goes off",
@@ -1151,6 +1167,13 @@ pub static GROUPS: &[Group] = &[
     Group {
         title: "System",
         pages: &[
+            Page {
+                id: "ai-providers",
+                title: "AI providers",
+                icon: Icon::Server,
+                summary: "Where each task runs, keys",
+                content: Content::AiProviders,
+            },
             Page {
                 id: "environment",
                 title: "Application environment",
