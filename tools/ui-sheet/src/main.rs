@@ -7,7 +7,7 @@
 //! the build's contributed theme when it has one, else Denial's. OUT gets the JSON.
 
 use denial_look::palette::Palette;
-use denial_look::theme::{Fill, Input, Metric, Theme, themes};
+use denial_look::theme::{Fill, Input, Metric, Theme, as_shell_length, themes};
 use denial_look::{APP_ZOOM, Look, contrast};
 use serde_json::{Value, json};
 
@@ -23,11 +23,12 @@ fn round3(value: f32) -> f64 {
     (value as f64 * 1000.0).round() / 1000.0
 }
 
-/// A length in app units and in shell lp, for both inputs.
+/// A length in app units and in the spec's shell lp (at the reference App
+/// size), for both inputs.
 fn metric(m: Metric) -> Value {
     json!({
         "touch": round3(m.touch), "pointer": round3(m.pointer),
-        "touchLp": round3(m.touch * APP_ZOOM), "pointerLp": round3(m.pointer * APP_ZOOM),
+        "touchLp": round3(as_shell_length(m.touch)), "pointerLp": round3(as_shell_length(m.pointer)),
     })
 }
 
@@ -95,13 +96,13 @@ fn radii(theme: &Theme) -> Value {
     let pointer = look.group_radius_for(Input::Pointer);
     let r = &theme.radii;
     json!({
-        "base": round3(r.base), "baseLp": round3(r.base * APP_ZOOM),
+        "base": round3(r.base), "baseLp": round3(as_shell_length(r.base)),
         "groupInset": round3(r.group_inset), "groupShare": round3(r.group_share),
         "nestedShare": round3(r.nested_share), "min": round3(r.min),
         "pointerShare": round3(r.pointer_share),
-        "groupTouchLp": round3(touch * APP_ZOOM), "groupPointerLp": round3(pointer * APP_ZOOM),
-        "nestedTouchLp": round3(look.nested(touch, touch) * APP_ZOOM),
-        "nestedPointerLp": round3(look.nested(pointer, pointer) * APP_ZOOM),
+        "groupTouchLp": round3(as_shell_length(touch)), "groupPointerLp": round3(as_shell_length(pointer)),
+        "nestedTouchLp": round3(as_shell_length(look.nested(touch, touch))),
+        "nestedPointerLp": round3(as_shell_length(look.nested(pointer, pointer))),
     })
 }
 
