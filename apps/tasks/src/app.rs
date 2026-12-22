@@ -364,7 +364,7 @@ impl Tasks {
 }
 /// Figures of one width, so a value that changes does not move its row.
 pub(super) fn figures(mut font: gpui::Font) -> gpui::Font {
-    font.features = gpui::FontFeatures(Arc::new(vec![("tnum".into(), 1)]));
+    font.features = gpui::FontFeatures::new([(gpui::FontFeatureTag::expect_valid(*b"tnum"), 1)]);
     font
 }
 impl Render for Tasks {
