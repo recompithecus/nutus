@@ -23,12 +23,12 @@ fn round3(value: f32) -> f64 {
     (value as f64 * 1000.0).round() / 1000.0
 }
 
-/// A length in app units and in the spec's shell lp (at the reference App
-/// size), for both inputs.
-fn metric(m: Metric) -> Value {
+/// A length in app units and in the spec's shell lp (at the theme's app
+/// text ratio, `ratio`), for both inputs.
+fn metric(m: Metric, ratio: f32) -> Value {
     json!({
         "touch": round3(m.touch), "pointer": round3(m.pointer),
-        "touchLp": round3(as_shell_length(m.touch)), "pointerLp": round3(as_shell_length(m.pointer)),
+        "touchLp": round3(as_shell_length(m.touch, ratio)), "pointerLp": round3(as_shell_length(m.pointer, ratio)),
     })
 }
 
@@ -91,26 +91,29 @@ fn chroma(argb: u32) -> f32 {
 }
 
 fn radii(theme: &Theme) -> Value {
+    let ratio = theme.app_text_ratio;
     let look = Look::from_settings(&settings(theme, false, USER_ACCENT));
     let touch = look.group_radius_for(Input::Touch);
     let pointer = look.group_radius_for(Input::Pointer);
     let r = &theme.radii;
     json!({
-        "base": round3(r.base), "baseLp": round3(as_shell_length(r.base)),
+        "base": round3(r.base), "baseLp": round3(as_shell_length(r.base, ratio)),
         "groupInset": round3(r.group_inset), "groupShare": round3(r.group_share),
         "nestedShare": round3(r.nested_share), "min": round3(r.min),
         "pointerShare": round3(r.pointer_share),
-        "groupTouchLp": round3(as_shell_length(touch)), "groupPointerLp": round3(as_shell_length(pointer)),
-        "nestedTouchLp": round3(as_shell_length(look.nested(touch, touch))),
-        "nestedPointerLp": round3(as_shell_length(look.nested(pointer, pointer))),
+        "groupTouchLp": round3(as_shell_length(touch, ratio)), "groupPointerLp": round3(as_shell_length(pointer, ratio)),
+        "nestedTouchLp": round3(as_shell_length(look.nested(touch, touch), ratio)),
+        "nestedPointerLp": round3(as_shell_length(look.nested(pointer, pointer), ratio)),
     })
 }
 
 fn theme_json(theme: &Theme, chosen: &[(String, u32)]) -> Value {
+    let metric = |m: Metric| metric(m, theme.app_text_ratio);
     let (s, z, t) = (&theme.states, &theme.sizes, &theme.timing);
     let sp = &theme.space;
     json!({
         "id": theme.id,
+        "appTextRatio": round3(theme.app_text_ratio),
         "palettes": {"dark": palette(&theme.dark), "light": palette(&theme.light)},
         "states": {
             "control": fill(s.control), "pressed": fill(s.pressed), "hover": fill(s.hover),
