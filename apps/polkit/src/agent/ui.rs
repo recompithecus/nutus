@@ -27,14 +27,27 @@ pub struct Config {
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Input {
-    Hello { token: String },
-    Select { uid: u32 },
-    Response { prompt: u64, text: String },
+    Hello {
+        token: String,
+    },
+    Select {
+        uid: u32,
+    },
+    Response {
+        prompt: u64,
+        text: String,
+    },
+    /// A keyring password the user chose themselves, typed twice, rather
+    /// than their account password: the keyring prompter sends it as it is.
+    Chosen {
+        prompt: u64,
+        text: String,
+    },
     Cancel,
 }
 impl Drop for Input {
     fn drop(&mut self) {
-        if let Self::Response { text, .. } = self {
+        if let Self::Response { text, .. } | Self::Chosen { text, .. } = self {
             text.zeroize();
         }
     }
@@ -48,8 +61,40 @@ pub struct Ui {
     _directory: tempfile::TempDir,
 }
 
+/// Which dialog a `Ui` starts, and the variables that name its socket.
+#[derive(Clone, Copy)]
+pub struct Dialog {
+    pub flag: &'static str,
+    pub socket: &'static str,
+    pub token: &'static str,
+}
+
+/// The authentication dialog.
+pub const PROMPT: Dialog = Dialog {
+    flag: "--prompt",
+    socket: "DENIAL_POLKIT_SOCKET",
+    token: "DENIAL_POLKIT_TOKEN",
+};
+
 impl Ui {
     pub fn spawn(config: &Config, id: u64, events: Sender<Event>) -> Result<Self, String> {
+        Self::start(config, PROMPT, move |input| {
+            events
+                .send(match input {
+                    Some(input) => Event::Ui(id, input),
+                    None => Event::UiClosed(id),
+                })
+                .is_ok()
+        })
+    }
+
+    /// Starts `dialog`; each message it sends goes to `deliver`, then `None`
+    /// once it is gone. `deliver` returns false when nobody listens any more.
+    pub fn start(
+        config: &Config,
+        dialog: Dialog,
+        deliver: impl Fn(Option<Input>) -> bool + Send + 'static,
+    ) -> Result<Self, String> {
         let runtime = std::env::var_os("XDG_RUNTIME_DIR").ok_or("XDG_RUNTIME_DIR is required")?;
         let directory = tempfile::Builder::new()
             .prefix("denial-polkit-")
@@ -69,9 +114,9 @@ impl Ui {
         // A centered, undecorated overlay with exclusive keyboard focus; the
         // dialog draws its card inside it.
         let child = Command::new(&config.program)
-            .arg("--prompt")
-            .env("DENIAL_POLKIT_SOCKET", &path)
-            .env("DENIAL_POLKIT_TOKEN", &token)
+            .arg(dialog.flag)
+            .env(dialog.socket, &path)
+            .env(dialog.token, &token)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::inherit())
@@ -81,8 +126,8 @@ impl Ui {
         let stop = Arc::new(AtomicBool::new(false));
         let stopped = stop.clone();
         let thread = std::thread::spawn(move || {
-            let _ = serve(listener, token, id, &events, receiver, &stopped);
-            let _ = events.send(Event::UiClosed(id));
+            let _ = serve(listener, token, &deliver, receiver, &stopped);
+            deliver(None);
         });
         Ok(Self {
             child,
@@ -116,8 +161,7 @@ impl Drop for Ui {
 fn serve(
     listener: UnixListener,
     token: String,
-    id: u64,
-    events: &Sender<Event>,
+    deliver: &impl Fn(Option<Input>) -> bool,
     outgoing: Receiver<Value>,
     stop: &AtomicBool,
 ) -> io::Result<()> {
@@ -158,7 +202,7 @@ fn serve(
                         return Err(io::Error::other("Invalid UI handshake"));
                     }
                 } else if !matches!(input, Input::Hello { .. }) {
-                    if events.send(Event::Ui(id, input)).is_err() {
+                    if !deliver(Some(input)) {
                         return Ok(());
                     }
                 } else {
