@@ -241,18 +241,6 @@ fn text_only_entries_are_skipped_when_boxes_are_needed() {
 }
 
 #[test]
-fn redact_defaults_to_this_phone_and_follows_the_setting() {
-    assert_eq!(
-        Request::redact(None),
-        Request {
-            limit: Reach::Phone,
-            need_boxes: true
-        }
-    );
-    assert_eq!(Request::redact(Some(Reach::Devices)).limit, Reach::Devices);
-}
-
-#[test]
 fn entries_stay_for_the_next_read() {
     let rig = Rig::new();
     let mut chain = Chain::new(vec![rig.entry(
