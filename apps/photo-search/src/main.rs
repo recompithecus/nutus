@@ -5,6 +5,7 @@ mod rank;
 mod store;
 #[cfg(test)]
 mod tests;
+mod timing;
 mod worker;
 fn main() {
     if bus::serve().is_err() {

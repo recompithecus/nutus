@@ -2,6 +2,7 @@ use crate::{
     provider::Text,
     rank::{self, Reply, empty},
     store::{Db, Result, State},
+    timing::MODEL_IDLE,
     worker,
 };
 use denial_ocr::priority;
@@ -17,7 +18,6 @@ use std::{
 use zbus::{message::Header, object_server::SignalEmitter};
 pub const NAME: &str = "org.denialwm.PhotoSearch1";
 pub const PATH: &str = "/org/denialwm/PhotoSearch1";
-use worker::IDLE;
 #[derive(Default)]
 pub struct Pending(Mutex<HashMap<String, Arc<AtomicBool>>>);
 impl Pending {
@@ -52,7 +52,7 @@ pub struct Api {
 impl Api {
     pub fn expire(&self) {
         if let Ok(mut slot) = self.text.try_lock()
-            && slot.0.elapsed() >= IDLE
+            && slot.0.elapsed() >= MODEL_IDLE
         {
             slot.1 = Text::default()
         }

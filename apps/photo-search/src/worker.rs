@@ -1,7 +1,7 @@
-pub const IDLE: std::time::Duration = std::time::Duration::from_secs(30);
 use crate::{
     provider::{Background, charging, enabled},
     store::{Data, Db, Result},
+    timing,
 };
 use denial_ocr::priority;
 use notify::{EventKind, RecursiveMode, Watcher};
@@ -35,10 +35,10 @@ fn step(db: &Db, models: &mut Background, power: bool) -> Result<Duration> {
         power,
         priority::available(),
     ) else {
-        return Ok(Duration::from_secs(2));
+        return Ok(timing::POLL);
     };
     if !enabled() {
-        return Ok(Duration::from_secs(5));
+        return Ok(timing::BACKOFF);
     }
     let f = clip.or(words).unwrap();
     let data = match f.decode() {
@@ -49,14 +49,14 @@ fn step(db: &Db, models: &mut Background, power: bool) -> Result<Duration> {
     match data {
         Ok(d) => {
             db.save(&f, d)?;
-            Ok(Duration::from_millis(40))
+            Ok(timing::NEXT_FILE)
         }
         Err("invalid") => {
             db.save(&f, Data::Bad)?;
-            Ok(Duration::from_millis(40))
+            Ok(timing::NEXT_FILE)
         }
-        Err("busy") => Ok(Duration::from_secs(1)),
-        Err(_) => Ok(Duration::from_secs(5)),
+        Err("busy") => Ok(timing::RETRY_BUSY),
+        Err(_) => Ok(timing::BACKOFF),
     }
 }
 pub fn watch(
@@ -90,7 +90,7 @@ pub fn watch(
     let mut watched = false;
     loop {
         let mut changed = false;
-        if scan || refresh.elapsed() >= Duration::from_secs(60) {
+        if scan || refresh.elapsed() >= timing::RESCAN {
             if !root.is_dir() {
                 watched = false
             } else if !watched && root.canonicalize().ok().as_ref() == Some(&root) {
@@ -102,16 +102,16 @@ pub fn watch(
         let power = charging();
         let state = db.state(power)?;
         publish(state, changed)?;
-        if last.elapsed() >= IDLE {
+        if last.elapsed() >= timing::MODEL_IDLE {
             models = Background::default()
         }
         let wait = step(&db, &mut models, power)?;
-        if wait < Duration::from_secs(1) {
+        if wait < timing::RETRY_BUSY {
             last = Instant::now()
         }
         scan = rx.recv_timeout(wait).is_ok();
         if scan {
-            std::thread::sleep(Duration::from_millis(75));
+            std::thread::sleep(timing::WATCH_DEBOUNCE);
             let _ = rx.try_recv();
         }
     }

@@ -11,7 +11,7 @@ use denial_ocr::{
 use std::{
     os::unix::net::UnixStream,
     path::Path,
-    time::{Duration, Instant},
+    time::Instant,
 };
 
 pub const MODEL: &str = "clip-vit-base-patch32";
@@ -101,7 +101,7 @@ fn encode(
     x: &[f32],
     background: bool,
 ) -> Result<Vec<f32>, Failure> {
-    let end = Instant::now() + Duration::from_millis(1500);
+    let end = Instant::now() + crate::timing::ENCODE_TIMEOUT;
     let call = || {
         if slot.is_none() {
             *slot = Some(Graph::load(&format!("{MODEL}-{kind}"), end)?)
@@ -169,7 +169,7 @@ impl Background {
             )
         });
         engine
-            .recognise(&image.to_rgba8(), Instant::now() + Duration::from_secs(3))
+            .recognise(&image.to_rgba8(), Instant::now() + crate::timing::OCR_TIMEOUT)
             .map(|p| p.text())
             .map_err(|_| "busy")
     }
