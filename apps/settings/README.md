@@ -269,8 +269,9 @@ keeping its `secret-service:` reference. Settings edits the file through
 the crate's `doc` module, which checks every save against the registry.
 
 The keyring (`src/keyring.rs`, `src/settings/keyring.rs`) is Lock screen and
-security › Keyring, through the Secret Service: Unlocked or Locked with Lock
-now or Unlock, Ask after a restart (`lockScreen.keyringAfterRestart` in
+security › Keyring, through the Secret Service: Create keyring while there is
+none (the account password, checked by the prompter with PAM, as the first
+saved key does), then Unlocked or Locked with Lock now or Unlock, Ask after a restart (`lockScreen.keyringAfterRestart` in
 Denial's document), the password, and the keys saved. A key goes to the
 daemon sealed in the `dh-ietf1024-sha256-aes128-cbc-pkcs7` session
 (`libraries/denial-keyring`); Settings shows its last four from the item's

@@ -1,4 +1,5 @@
-//! Lock screen and security › Keyring: whether the keyring is unlocked,
+//! Lock screen and security › Keyring: Create keyring while there is none
+//! (as the first saved key does), whether the keyring is unlocked,
 //! with Lock now or Unlock; Ask after a restart (Denial asks for the
 //! keyring password after the first PIN since a restart: its
 //! `lockScreen.keyringAfterRestart`); the password the keyring takes; and
@@ -17,6 +18,14 @@ use crate::keyring::{self, Outcome, Saved, State};
 
 /// The page reads again after this long while it shows.
 const STALE: Duration = Duration::from_secs(2);
+
+/// What the page's button does.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Act {
+    Create,
+    Unlock,
+    Lock,
+}
 
 #[derive(Default)]
 pub(super) struct KeyringPage {
@@ -71,18 +80,19 @@ impl Settings {
     /// marker and asks for the password through the prompter.
     #[cfg_attr(not(feature = "ai-providers"), allow(dead_code))]
     pub(super) fn keyring_unlock(&mut self, cx: &mut Context<Self>) {
-        self.keyring_act(true, cx);
+        self.keyring_act(Act::Unlock, cx);
     }
 
-    fn keyring_act(&mut self, unlock: bool, cx: &mut Context<Self>) {
+    fn keyring_act(&mut self, act: Act, cx: &mut Context<Self>) {
         self.keyring.busy = true;
         self.keyring.said = None;
         cx.notify();
         let acting = cx.background_spawn(async move {
-            if unlock {
-                keyring::unlock("denial:app=org.denialwm.Settings;for=Keyring")
-            } else {
-                keyring::lock().map(|_| Outcome::Done)
+            let window = "denial:app=org.denialwm.Settings;for=Keyring";
+            match act {
+                Act::Unlock => keyring::unlock(window),
+                Act::Create => keyring::create(window),
+                Act::Lock => keyring::lock().map(|_| Outcome::Done),
             }
         });
         cx.spawn(async move |this, cx| {
@@ -90,12 +100,18 @@ impl Settings {
             let _ = this.update(cx, |this, cx| {
                 this.keyring.busy = false;
                 this.keyring.said = match result {
-                    Ok(Outcome::Done) if unlock => {
+                    Ok(Outcome::Done) if act != Act::Lock => {
                         this.keyring.since = Some(now());
                         None
                     }
                     Ok(Outcome::Done) => None,
+                    Ok(Outcome::Dismissed) if act == Act::Create => {
+                        Some("Not created: the password was not given")
+                    }
                     Ok(Outcome::Dismissed) => Some("Still locked: the password was not given"),
+                    Err(_) if act == Act::Create => {
+                        Some("The keyring could not be created; the journal says why")
+                    }
                     Err(_) => Some("The keyring did not answer"),
                 };
                 this.keyring_read(true, cx);
@@ -112,7 +128,7 @@ impl Settings {
         let page = &self.keyring;
         let live = layer.live() && !page.busy;
         let twenty_four = crate::catalog::find("time.24").is_some_and(|item| self.on(item));
-        let (glyph, title, line, action): (Icon, String, &str, Option<(&'static str, bool)>) =
+        let (glyph, title, line, action): (Icon, String, &str, Option<(&'static str, Act)>) =
             match page.state {
                 None => (Icon::Lock, "Reading…".into(), "", None),
                 Some(State::Unavailable) => (
@@ -124,14 +140,14 @@ impl Settings {
                 Some(State::Missing) => (
                     Icon::Lock,
                     "No keyring yet".into(),
-                    "The first key you save creates it, with your account password.",
-                    None,
+                    "Create it with your account password. Saving a key creates it too.",
+                    Some(("Create keyring", Act::Create)),
                 ),
                 Some(State::Locked) => (
                     Icon::Lock,
                     "Locked".into(),
                     "An app that needs a key asks for the password. Background jobs skip what needs a key.",
-                    Some(("Unlock", true)),
+                    Some(("Unlock", Act::Unlock)),
                 ),
                 Some(State::Unlocked) => (
                     Icon::Unlock,
@@ -146,10 +162,10 @@ impl Settings {
                         None => "Unlocked".into(),
                     },
                     "Stays unlocked until you restart. Locking the screen does not lock it.",
-                    Some(("Lock now", false)),
+                    Some(("Lock now", Act::Lock)),
                 ),
             };
-        let button = action.map(|(label, unlock)| {
+        let button = action.map(|(label, act)| {
             div()
                 .flex_none()
                 .child(
@@ -159,7 +175,7 @@ impl Settings {
                         crate::settings::parts::Fill::Control,
                         live,
                         cx,
-                        move |this, _, cx| this.keyring_act(unlock, cx),
+                        move |this, _, cx| this.keyring_act(act, cx),
                     )
                     .flex_none(),
                 )
@@ -201,7 +217,13 @@ impl Settings {
             .saved
             .iter()
             .filter(|s| s.service == keyring::AI_SERVICE)
-            .map(|s| if s.label.is_empty() { s.account.as_str() } else { s.label.as_str() })
+            .map(|s| {
+                if s.label.is_empty() {
+                    s.account.as_str()
+                } else {
+                    s.label.as_str()
+                }
+            })
             .collect();
         let count = match ai.len() {
             0 => "None".to_owned(),

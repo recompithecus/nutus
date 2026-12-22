@@ -180,13 +180,28 @@ fn ensure_default(bus: &Connection, window: &str) -> Result<OwnedObjectPath> {
         run_prompt(bus, &prompt, window).map_err(|e| fail("keyring create: prompt", e))?;
     say(&format!("keyring create: prompt result {outcome:?}"));
     if outcome == Outcome::Dismissed {
-        return Err("The keyring was not created".into());
+        return Err(NOT_CREATED.into());
     }
     let created = default(bus)?
         .ok_or_else(|| fail("keyring create", "no default collection after the prompt"))?;
     say(&format!("keyring create: done, {created}"));
     Ok(created)
 }
+
+/// Creates the default collection: Create keyring on the Keyring page, the
+/// same way the first saved key does. The daemon asks for its password
+/// through the keyring prompter (the account password, checked with PAM,
+/// or one of its own).
+pub fn create(window: &str) -> Result<Outcome> {
+    let bus = bus().map_err(|e| fail("keyring create: session bus", e))?;
+    match ensure_default(&bus, window) {
+        Ok(_) => Ok(Outcome::Done),
+        Err(e) if e == NOT_CREATED => Ok(Outcome::Dismissed),
+        Err(e) => Err(e),
+    }
+}
+
+const NOT_CREATED: &str = "The keyring was not created";
 
 fn say(message: &str) {
     crate::journal::log(crate::journal::Priority::Info, message);
