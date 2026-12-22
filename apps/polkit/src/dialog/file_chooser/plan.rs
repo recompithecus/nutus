@@ -99,31 +99,34 @@ pub fn row_height(theme: &Theme, input: Input) -> f32 {
 /// How the picker lays itself out in a `width` × `height` surface.
 pub fn plan(width: f32, height: f32, input: Input, need: Need, theme: &Theme) -> Plan {
     let at = |metric: Metric| metric.at(input);
+    // Thresholds given for Denial's own look, in this theme.
+    let spec = |metric: Metric| theme.spec(metric).at(input);
     let space = &theme.space;
     let edge = if width < at(space.narrow) {
         at(space.edge_tight)
     } else {
         at(space.edge)
     };
-    let two_panes = fits(width, at(LIST_MIN) + at(PAGE_MIN)) && fits(height, at(PANES_MIN_HEIGHT));
+    let two_panes =
+        fits(width, spec(LIST_MIN) + spec(PAGE_MIN)) && fits(height, spec(PANES_MIN_HEIGHT));
     let side = if two_panes {
         (width * at(LIST_SHARE))
             .round()
-            .clamp(at(LIST_MIN), at(LIST_MAX))
+            .clamp(spec(LIST_MIN), spec(LIST_MAX))
     } else {
         0.0
     };
     let main = width - side;
     let content = (main - 2.0 * edge).max(0.0);
-    let head = if fits(height, at(TALL_MIN)) {
+    let head = if fits(height, spec(TALL_MIN)) {
         Head::Bar
     } else {
         Head::Strip
     };
-    let foot_inline = head == Head::Strip && fits(width, at(FOOT_INLINE_MIN)) && need.act;
+    let foot_inline = head == Head::Strip && fits(width, spec(FOOT_INLINE_MIN)) && need.act;
     let choices = need.choice_rows as f32 * row_height(theme, input);
     let choices_fold = choices > 0.0 && !fits(at(CHOICES_SHARE) * height, choices);
-    let tile_columns = tiles_in(content, at(TILE_MIN)).max(2);
+    let tile_columns = tiles_in(content, spec(TILE_MIN)).max(2);
     Plan {
         input,
         edge,
@@ -134,7 +137,7 @@ pub fn plan(width: f32, height: f32, input: Input, need: Need, theme: &Theme) ->
         head,
         foot_inline,
         choices_fold,
-        columns: fits(content, at(COLUMNS_MIN)),
+        columns: fits(content, spec(COLUMNS_MIN)),
         tile_columns,
         tile: content / tile_columns as f32,
     }
