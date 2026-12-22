@@ -337,7 +337,7 @@ impl Settings {
                     .bg(solid(self.look.accent)),
             );
         let mut slider = div().relative().h(px(hit)).child(drawn);
-        if live && self.dialog.is_none() {
+        if live && !self.dialog.is_open() {
             slider = slider.child(self.slider_input(ElementId::from(key), thumb / 2.0, cx, slide));
         }
         self.frame_lit(key, false)
