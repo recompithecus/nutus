@@ -9,15 +9,12 @@ use denial_look_gpui::say;
 use std::future::Future;
 use std::rc::Rc;
 
-use denial_look_gpui::{Icon, icon, island, solid};
-use gpui::{Context, Div, FontWeight, SharedString, Window, div, prelude::*, px};
+use denial_look_gpui::{Icon, icon, solid};
+use gpui::{Context, Div, SharedString, Window, div, prelude::*, px};
 
-use super::parts::{Fill, ROW_GAP, ROW_PAD, TILE};
+use super::parts::Fill;
 use super::{Dialog, Layer, Screen, Settings};
 use crate::wifi::{self, Address, Metered, Phase, Security};
-
-/// Where a row's separator starts: after its icon tile.
-const SEPARATOR: f32 = ROW_PAD + TILE + ROW_GAP;
 
 const METERED: [(Metered, &str); 3] = [
     (Metered::Auto, "Detect automatically"),
@@ -153,14 +150,18 @@ impl Settings {
             })
         });
         let mut parts = vec![
-            island(&self.look)
+            self.group()
                 .child(switch)
-                .children(
-                    current.map(|current| div().child(self.separator(SEPARATOR)).child(current)),
-                )
-                .children(
-                    sign_in.map(|sign_in| div().child(self.separator(SEPARATOR)).child(sign_in)),
-                ),
+                .children(current.map(|current| {
+                    div()
+                        .child(self.separator(self.row_indent()))
+                        .child(current)
+                }))
+                .children(sign_in.map(|sign_in| {
+                    div()
+                        .child(self.separator(self.row_indent()))
+                        .child(sign_in)
+                })),
         ];
 
         if enabled {
@@ -172,11 +173,11 @@ impl Settings {
                 }));
             } else {
                 parts.push(self.chip_row("Networks"));
-                parts.push(
-                    self.rows_island(state.networks.iter(), SEPARATOR, |network, ends| {
-                        self.network_row(network, ends, live, cx)
-                    }),
-                );
+                parts.push(self.rows_island(
+                    state.networks.iter(),
+                    self.row_indent(),
+                    |network, ends| self.network_row(network, ends, live, cx),
+                ));
             }
         }
 
@@ -209,11 +210,9 @@ impl Settings {
                 this.ask_hidden(None, window, cx)
             })
         });
-        parts.push(
-            island(&self.look).child(saved).children(
-                hidden.map(|hidden| div().child(self.separator(SEPARATOR)).child(hidden)),
-            ),
-        );
+        parts.push(self.group().child(saved).children(
+            hidden.map(|hidden| div().child(self.separator(self.row_indent())).child(hidden)),
+        ));
         parts
     }
 
@@ -260,7 +259,7 @@ impl Settings {
 
     /// An island that says why there is nothing to set.
     pub(super) fn missing(&self, glyph: Icon, title: &str, why: impl Into<SharedString>) -> Div {
-        island(&self.look).child(self.row(
+        self.group().child(self.row(
             "missing",
             Some(glyph),
             title.to_owned(),
@@ -283,7 +282,7 @@ impl Settings {
             (!current, !near, saved.name.to_lowercase())
         });
         vec![
-            self.rows_island(saved.into_iter(), SEPARATOR, |saved, ends| {
+            self.rows_island(saved.into_iter(), self.row_indent(), |saved, ends| {
                 let (glyph, status) = self.standing(&saved.id);
                 let mut detail = format!("{} · {}", say(status), say(saved.security.label()));
                 if !saved.autoconnect {
@@ -398,19 +397,20 @@ impl Settings {
                 move |this, _, cx| this.ask_forget(saved.clone(), cx),
             )
         };
-        let hero = island(&self.look)
+        let hero = self
+            .group()
             .flex()
             .flex_col()
             .items_center()
             .gap(px(6.))
-            .p(px(ROW_PAD))
+            .p(px(self.row_pad()))
             .pt(px(22.))
             .child(self.tile(glyph, 56.))
             .child(
                 div()
                     .pt(px(6.))
                     .text_size(px(20.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(self.strong())
                     .child(saved.name.clone()),
             )
             .child(
@@ -555,7 +555,7 @@ impl Settings {
                     (false, false),
                 )
                 .text_color(solid(self.look.accent_text))
-                .font_weight(FontWeight::SEMIBOLD);
+                .font_weight(self.strong());
             rows.push(self.live(row, live, cx, move |this, window, cx| {
                 this.ask_password(network.clone(), None, window, cx)
             }));

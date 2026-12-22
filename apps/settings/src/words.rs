@@ -697,6 +697,12 @@ pub static CHINESE: &[(&str, &str)] = &[
     ("Android said: {why}", "安卓回复：{why}"),
     ("Installed apps", "已安装的应用"),
     ("Clear default apps", "清除默认应用"),
+    ("File picker", "文件选择器"),
+    ("No file pickers are installed", "未安装文件选择器"),
+    (
+        "Could not change the file picker: {why}",
+        "无法更改文件选择器：{why}",
+    ),
     ("Ask again which app opens links and files", "重新询问用哪个应用打开链接和文件"),
     ("No default apps to clear", "没有可清除的默认应用"),
     ("Default apps cleared", "已清除默认应用"),
@@ -899,6 +905,11 @@ pub static CHINESE: &[(&str, &str)] = &[
     ("Show window frames", "显示窗口边框"),
     ("Tiling", "平铺"),
     ("Scrolling", "滚动"),
+    ("Phone screen", "手机屏幕"),
+    (
+        "Stays on beside the monitor, or turns off while it is connected",
+        "在显示器旁保持亮屏，或在连接显示器时关闭",
+    ),
     ("Scale", "缩放"),
     (
         "Larger text and windows on the monitor",
@@ -1949,6 +1960,13 @@ pub static CHINESE: &[(&str, &str)] = &[
     ("Could not save your profile", "无法保存个人资料"),
     ("e.g. MOZ_ENABLE_WAYLAND", "例如 MOZ_ENABLE_WAYLAND"),
     ("e.g. 1", "例如 1"),
+    ("Controller wakes the screen", "手柄唤醒屏幕"),
+    (
+        "Controller input keeps the screen on. Once it is off, only this turns it on.",
+        "手柄输入会让屏幕保持开启。屏幕关闭后，只有此项能将其打开。",
+    ),
+    ("Home button", "主页键"),
+    ("Any button", "任意按键"),
 ];
 
 #[cfg(test)]

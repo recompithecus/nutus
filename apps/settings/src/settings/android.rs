@@ -11,14 +11,13 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use denial_look::words::{fill, tr};
-use denial_look_gpui::{Icon, island, solid};
+use denial_look_gpui::{Icon, solid};
 use gpui::{
-    Context, Div, FontWeight, ObjectFit, SharedString, Stateful, StyledImage, Task, div, img,
-    prelude::*, px,
+    Context, Div, ObjectFit, SharedString, Stateful, StyledImage, Task, div, img, prelude::*, px,
 };
 
 use super::page::FAINT;
-use super::parts::{Fill, ROW_GAP, ROW_PAD};
+use super::parts::Fill;
 use super::system::APP_ICON;
 use super::{Dialog, Layer, Screen, Settings};
 use crate::apps::{self, App};
@@ -366,7 +365,7 @@ impl Settings {
         cx: &mut Context<Self>,
     ) -> Vec<Div> {
         if !droidloom::installed() {
-            return vec![island(&self.look).child(self.row(
+            return vec![self.group().child(self.row(
                 "android-missing",
                 Some(Icon::Android),
                 "Droidloom is not installed",
@@ -406,13 +405,13 @@ impl Settings {
             );
             let failure = self.android_failure().map(|why| {
                 div()
-                    .px(px(ROW_PAD))
-                    .pb(px(ROW_GAP))
+                    .px(px(self.row_pad()))
+                    .pb(px(self.row_gap()))
                     .text_color(solid(self.look.palette.secondary))
                     .child(SharedString::from(why.to_owned()))
             });
             parts.push(
-                island(&self.look)
+                self.group()
                     .child(self.row(
                         "android-state",
                         Some(Icon::Android),
@@ -423,8 +422,8 @@ impl Settings {
                     .children(failure)
                     .child(
                         div()
-                            .px(px(ROW_PAD))
-                            .pb(px(ROW_PAD))
+                            .px(px(self.row_pad()))
+                            .pb(px(self.row_pad()))
                             .child(self.buttons([restart])),
                     ),
             );
@@ -442,7 +441,7 @@ impl Settings {
                 .unwrap_or(SIZES.len());
             parts.push(self.chip_row("Display"));
             parts.push(
-                island(&self.look).child(
+                self.group().child(
                     self.options_row(
                         "android.size",
                         "Display size",
@@ -471,7 +470,7 @@ impl Settings {
                 .unwrap_or(DRIVERS.len());
             parts.push(self.chip_row("Games"));
             parts.push(
-                island(&self.look).child(
+                self.group().child(
                     self.options_row(
                         "android.games-driver",
                         "Graphics driver",
@@ -547,7 +546,7 @@ impl Settings {
         parts.push(self.chip_row("Apps"));
         parts.push(self.rows_island(
             android.apps.iter(),
-            ROW_PAD + APP_ICON + ROW_GAP,
+            self.row_pad() + APP_ICON + self.row_gap(),
             |app, ends| {
                 let package: SharedString = app
                     .android
@@ -571,21 +570,6 @@ impl Settings {
             self.row(title, None, tr(title), None, ends)
                 .child(self.value(value))
         })
-    }
-
-    /// Android's line under its title on the home screen.
-    pub(super) fn android_summary(&self) -> SharedString {
-        let summary = match (
-            droidloom::installed(),
-            self.installed.droidloom,
-            self.android_failed(),
-        ) {
-            (false, _, _) => "Droidloom is not installed",
-            (true, false, _) => "Off",
-            (true, true, false) => "On",
-            (true, true, true) => "On – failed",
-        };
-        summary.into()
     }
 
     /// The app with `package`, while the launcher lists it.
@@ -654,19 +638,20 @@ impl Settings {
                 .into_any_element(),
             None => self.tile(Icon::Android, 56.).into_any_element(),
         };
-        let hero = island(&self.look)
+        let hero = self
+            .group()
             .flex()
             .flex_col()
             .items_center()
             .gap(px(6.))
-            .p(px(ROW_PAD))
+            .p(px(self.row_pad()))
             .pt(px(22.))
             .child(div().size(px(56.)).child(picture))
             .child(
                 div()
                     .pt(px(6.))
                     .text_size(px(20.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(self.strong())
                     .child(app.name.clone()),
             )
             .child(
@@ -714,7 +699,7 @@ impl Settings {
         );
         parts.push(self.chip_row("Storage"));
         parts.push(
-            island(&self.look)
+            self.group()
                 .children(sizes.into_iter().enumerate().map(|(ix, (title, bytes))| {
                     div()
                         .when(ix > 0, |row| row.child(self.separator(0.)))
@@ -725,8 +710,8 @@ impl Settings {
                 }))
                 .child(
                     div()
-                        .px(px(ROW_PAD))
-                        .pb(px(ROW_PAD))
+                        .px(px(self.row_pad()))
+                        .pb(px(self.row_pad()))
                         .child(self.buttons([clear_cache, clear_data])),
                 ),
         );
@@ -761,9 +746,10 @@ impl Settings {
             .child(self.chevron());
         let package_owned = package.to_string();
         parts.push(
-            island(&self.look).child(self.live(more, live, cx, move |this, _, cx| {
-                this.android_action(package_owned.clone(), Action::Settings, "Opening…", cx)
-            })),
+            self.group()
+                .child(self.live(more, live, cx, move |this, _, cx| {
+                    this.android_action(package_owned.clone(), Action::Settings, "Opening…", cx)
+                })),
         );
 
         if !details.system {
@@ -777,8 +763,8 @@ impl Settings {
                 |this, package, cx| this.ask_uninstall_android_app(package, cx),
             );
             parts.push(
-                island(&self.look)
-                    .p(px(ROW_PAD))
+                self.group()
+                    .p(px(self.row_pad()))
                     .child(self.buttons([uninstall])),
             );
         }
@@ -810,17 +796,18 @@ impl Settings {
             )
             .child(self.toggle(on));
         if fixed {
-            return island(&self.look).child(row.opacity(FAINT));
+            return self.group().child(row.opacity(FAINT));
         }
         let package = package.to_string();
-        island(&self.look).child(self.live(row, live, cx, move |this, _, cx| {
-            let action = if on {
-                Action::RestrictBackground
-            } else {
-                Action::AllowBackground
-            };
-            this.android_action(package.clone(), action, "Changing…", cx)
-        }))
+        self.group()
+            .child(self.live(row, live, cx, move |this, _, cx| {
+                let action = if on {
+                    Action::RestrictBackground
+                } else {
+                    Action::AllowBackground
+                };
+                this.android_action(package.clone(), action, "Changing…", cx)
+            }))
     }
 
     /// A button on an app's screen that acts on its package.
