@@ -14,6 +14,16 @@ denial-plugins = { path = "../../libraries/denial-plugins" }
 denial-look-gpui = { path = "../../libraries/denial-look-gpui" }
 # Packages' service: which package installed an app, and when it went.
 denial-packages = { path = "../../libraries/denial-packages" }
+# The keyring's encrypted session, to save a key, and the declined marker.
+denial-keyring = { path = "../../libraries/denial-keyring" }
+# Phonewave's shared AI providers: the providers file, each task's order and
+# limits, and the runtime history. Off by default: Denial builds Settings from
+# this repository and gpui, and this pulls Phonewave in (feature ai-providers).
+# Pinned to the integration tag integration/2026-12-22-0e0bb4930131. Its doc
+# module writes the providers file.
+denial-ai-providers = { git = "https://github.com/recompithecus/phonewave", rev = "0e0bb4930131b5021bad30db84c2a7783ada1f8b", optional = true }
+# Where an address sends data, as the crate classifies it, with the feature.
+url = { version = "2", optional = true }
 futures-lite = "2.6"
 image = { version = "0.25", default-features = false, features = ["ico", "jpeg", "png", "webp"] }
 libc = "0.2"
@@ -28,12 +38,20 @@ gpui = { path = "../../../gpui/crates/gpui" }
 gpui_platform = { path = "../../../gpui/crates/gpui_platform", features = ["wayland"] }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 
+[features]
+# Settings › AI providers. Without it the page says it is not built in.
+ai-providers = ["dep:denial-ai-providers", "dep:url"]
+
+[dev-dependencies]
+# GPUI's test window, for the dialog tests (settings/dialog_tests.rs).
+gpui = { path = "../../../gpui/crates/gpui", features = ["test-support"] }
+
 # A workspace of its own: Denial builds Settings and the Polkit agent from
 # this repository and gpui alone, where the other apps' workspace also
 # needs Phonewave. What follows is that workspace's, kept the same as the
 # repository root's.
 [workspace]
-members = [".", "../polkit", "../../libraries/denial-plugins"]
+members = [".", "../polkit", "../../libraries/denial-keyring", "../../libraries/denial-plugins"]
 
 [profile.release]
 lto = "thin"

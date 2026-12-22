@@ -1,39 +1,24 @@
-//! A page: its sections as islands of setting rows, a chip over each titled
-//! one, and the controls the rows hold: toggles, sliders and segmented
-//! choices. A setting the phone cannot change yet shows faint and still.
+//! A page: its sections as groups of setting rows, each titled one under
+//! its name, and the controls the rows hold: switches, sliders and
+//! segmented choices. A setting the phone cannot change yet shows faint and
+//! still. A choice shows its value and opens a menu at the row; only a row
+//! that opens another screen has a chevron.
 
 use std::rc::Rc;
 
-use denial_look::mobile::TOUCH;
-use denial_look::{INSET, nested_radius};
-use denial_look_gpui::{Icon, control_fill, control_radius, icon, island, say, solid};
-use gpui::{
-    Context, DispatchPhase, Div, ElementId, FontWeight, HitboxBehavior, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, SharedString, Stateful, TouchDragEvent,
-    TouchPhase, Transformation, canvas, div, prelude::*, px, relative,
-};
+use denial_look_gpui::{Icon, say};
+use gpui::{Context, Div, ElementId, SharedString, Stateful, Transformation, div, prelude::*, px};
 
-use super::parts::{CARD_INSET, ROW_GAP, ROW_PAD, TILE};
 use super::{Layer, OnPick, Settings};
 use crate::catalog::{Item, Kind, Section};
 
-/// A setting that cannot be changed is drawn at this opacity.
-pub(super) const FAINT: f32 = 0.5;
-
-/// Around and between the options of a segmented choice.
-const SEGMENT_GAP: f32 = 3.0;
+/// A setting that cannot be changed is drawn at the theme's disabled
+/// opacity; this is Denial's own.
+pub(super) const FAINT: f32 = denial_look::theme::DENIAL.states.disabled;
 
 /// What a slider does with each new level, and whether the finger has let
 /// go.
 pub(super) type OnSlide = Rc<dyn Fn(&mut Settings, f32, bool, &mut Context<Settings>)>;
-
-/// A slider's bar, as the shell's sliders are: filled in the accent up to
-/// its handle, a thin line that stays `HANDLE_PAD` inside the bar's ends.
-const BAR: f32 = 26.0;
-const HANDLE: f32 = 3.0;
-const HANDLE_PAD: f32 = 6.0;
-/// Between the fill's end and the handle.
-const HANDLE_GAP: f32 = 2.0;
 
 impl Settings {
     /// The page's islands, top to bottom: each section's chip, then its
@@ -47,6 +32,7 @@ impl Settings {
     ) -> Vec<Div> {
         let mut parts = Vec::new();
         for group in sections.chunk_by(|a, b| a.disclosure == b.disclosure) {
+            let first = parts.is_empty();
             let visible = group.iter().filter(|section| {
                 section.pending.is_some() || section.items.iter().any(|item| self.applies(item))
             });
@@ -73,7 +59,7 @@ impl Settings {
                     this.follow_cursors(cx);
                     cx.notify();
                 });
-                let card = island(&self.look).child(header);
+                let card = self.group().child(header);
                 if !expanded {
                     parts.push(card);
                     continue;
@@ -81,15 +67,19 @@ impl Settings {
                 let mut opened = div()
                     .flex()
                     .flex_col()
-                    .gap(px(CARD_INSET))
-                    .px(px(CARD_INSET))
-                    .pb(px(CARD_INSET));
+                    .gap(px(self.card_inset()))
+                    .px(px(self.card_inset()))
+                    .pb(px(self.card_inset()));
                 self.nested.set(true);
                 for section in visible {
                     if let Some(named) = section.title
                         && named != title
                     {
-                        opened = opened.child(self.caption(named).px(px(CARD_INSET)).pt(px(4.)));
+                        opened = opened.child(
+                            self.caption(named)
+                                .px(px(self.card_inset()))
+                                .pt(px(self.card_inset())),
+                        );
                     }
                     if section.title == Some("Lock screen") && title == "Lock screen" {
                         opened = opened.child(self.lock_screen_preview());
@@ -101,18 +91,9 @@ impl Settings {
                 continue;
             }
             for section in visible {
-                let rows = self.section_in(island(&self.look), section, layer, cx);
-                // A caption keeps the gutter to the island it names; the
-                // gap is between sections.
-                parts.push(match section.title {
-                    Some(title) => div()
-                        .flex()
-                        .flex_col()
-                        .gap(px(INSET))
-                        .child(self.chip_row(title))
-                        .child(rows),
-                    None => rows,
-                });
+                let rows = self.section_in(self.group(), section, layer, cx);
+                let first = first && parts.is_empty();
+                parts.push(self.named(section.title.map(SharedString::from), first, rows));
             }
         }
         parts
@@ -134,13 +115,9 @@ impl Settings {
                 )
                 .flex()
                 .items_center()
-                .gap(px(ROW_GAP))
-                .child(self.tile(Icon::Info, TILE))
-                .child(
-                    div()
-                        .text_color(solid(self.look.palette.secondary))
-                        .child(said),
-                ),
+                .gap(px(self.row_gap()))
+                .child(self.tile(Icon::Info, self.tile_size()))
+                .child(self.body_text(said, self.ink2())),
             );
         }
         let items: Vec<&'static Item> = section
@@ -159,16 +136,10 @@ impl Settings {
             })
     }
 
-    /// A setting row's frame, rounded as its island is when first or last,
-    /// so its press fills the island's corner.
-    fn frame(&self, key: impl Into<ElementId>, (first, last): (bool, bool)) -> Stateful<Div> {
-        let radius = self.row_radius();
-        div()
-            .id(key)
-            .px(px(ROW_PAD))
-            .py(px(12.))
-            .when(first, |row| row.rounded_t(radius))
-            .when(last, |row| row.rounded_b(radius))
+    /// A setting row's frame: its highlight, its content inset on every
+    /// side.
+    fn frame(&self, key: impl Into<ElementId>, _ends: (bool, bool)) -> Stateful<Div> {
+        self.frame_lit(key, false)
     }
 
     /// A setting row's line: its icon tile, title and detail.
@@ -176,8 +147,8 @@ impl Settings {
         div()
             .flex()
             .items_center()
-            .gap(px(ROW_GAP))
-            .children(glyph.map(|glyph| self.tile(glyph, TILE)))
+            .gap(px(self.row_gap()))
+            .children(glyph.map(|glyph| self.tile(glyph, self.tile_size())))
             .child(self.text_column(title, detail))
     }
 
@@ -228,20 +199,51 @@ impl Settings {
         cx: &mut Context<Self>,
         slide: OnSlide,
     ) -> Stateful<Div> {
+        self.marked_slider_row(
+            key,
+            glyph,
+            title,
+            detail,
+            shown,
+            (level, None),
+            live,
+            ends,
+            cx,
+            slide,
+        )
+    }
+
+    /// As [`Self::slider_row`], with a mark across the bar at `level.1`
+    /// (0 to 1): where one range of the level ends and the next begins.
+    #[expect(clippy::too_many_arguments)]
+    pub(super) fn marked_slider_row(
+        &self,
+        key: impl Into<ElementId>,
+        glyph: Option<Icon>,
+        title: impl Into<SharedString>,
+        detail: Option<SharedString>,
+        shown: SharedString,
+        (level, mark): (f32, Option<f32>),
+        live: bool,
+        ends: (bool, bool),
+        cx: &mut Context<Self>,
+        slide: OnSlide,
+    ) -> Stateful<Div> {
         let key = key.into();
         self.frame(key.clone(), ends)
             .flex()
             .flex_col()
-            .gap(px(4.))
             .child(
-                self.line(glyph, title.into(), detail).child(
-                    div()
-                        .flex_none()
-                        .text_color(solid(self.look.palette.secondary))
-                        .child(say(shown)),
-                ),
+                self.line(glyph, title.into(), detail)
+                    .child(self.value(shown)),
             )
-            .child(self.slider(key, level, live && self.dialog.is_none(), cx, slide))
+            .child(
+                self.slider(key, (level, mark), live && self.dialog.is_none(), cx, slide)
+                    .mt(px(self.slider_reach(self.m(self.theme().space.gap_control)))),
+            )
+            // The thumb, not its hit band, keeps the inset to the group's
+            // edge.
+            .mb(px(self.slider_reach(0.0)))
     }
 
     /// A row with a few short options side by side under its title. `pick`
@@ -263,7 +265,7 @@ impl Settings {
         self.frame(key, ends)
             .flex()
             .flex_col()
-            .gap(px(10.))
+            .gap(px(self.m(self.theme().space.gap_control)))
             .children(
                 (!title.is_empty() || detail.is_some())
                     .then(|| self.line(None, title.into(), detail)),
@@ -285,7 +287,6 @@ impl Settings {
         if item.key == "style.cursorTheme" {
             return self.cursor_cards(item.key, (first, last), live, cx);
         }
-        let palette = &self.look.palette;
         let detail = self.detail(item);
         let row = self
             .frame(item.key, (first, last))
@@ -330,11 +331,12 @@ impl Settings {
                 )
                 .when(!changes, |row| row.opacity(FAINT)),
             Kind::Choice(..) | Kind::Opens => {
-                let row = row.child(line(item.title.into(), Some(self.shown(item))).child(icon(
-                    Icon::Chevron,
-                    px(20.),
-                    solid(palette.secondary),
-                )));
+                let screen = matches!(item.kind, Kind::Opens) && self.opens_screen(item.key);
+                let row = row.child(
+                    line(item.title.into(), detail)
+                        .child(self.choice_value(item))
+                        .children(screen.then(|| self.chevron())),
+                );
                 self.live(row, live, cx, move |this, window, cx| {
                     if matches!(item.kind, Kind::Opens) {
                         this.act(item, window, cx)
@@ -345,22 +347,11 @@ impl Settings {
             }
             Kind::Info(value) => {
                 let text = self.own_shown(item).unwrap_or_else(|| say(value));
-                row.child(
-                    line(item.title.into(), detail).child(
-                        div()
-                            .flex_none()
-                            .max_w(relative(0.5))
-                            .text_color(solid(palette.secondary))
-                            .child(text),
-                    ),
-                )
+                row.child(line(item.title.into(), detail).child(self.value(text)))
             }
             Kind::Action(_) => {
-                let row = row.child(
-                    line(item.title.into(), detail)
-                        .text_color(solid(self.look.accent_text))
-                        .font_weight(FontWeight::SEMIBOLD),
-                );
+                // An action is ink at medium weight, never the accent.
+                let row = row.child(line(item.title.into(), detail));
                 self.live(row, live, cx, move |this, window, cx| {
                     this.act(item, window, cx)
                 })
@@ -368,225 +359,46 @@ impl Settings {
         }
     }
 
-    /// A slider across the row: a bar in the control fill, the accent up
-    /// to the level, and the handle at its end. A touch on it claims the
-    /// drag, so the page does not scroll under the finger.
-    fn slider(
-        &self,
-        key: ElementId,
-        level: f32,
-        live: bool,
-        cx: &mut Context<Self>,
-        slide: OnSlide,
-    ) -> Div {
-        let level = level.clamp(0.0, 1.0);
-        let radius = control_radius(&self.look);
-        let top = px((TOUCH - BAR) / 2.);
-        let bar = div()
-            .absolute()
-            .left_0()
-            .right_0()
-            .top(top)
-            .h(px(BAR))
-            .rounded(radius)
-            .bg(control_fill(&self.look));
-        // Where the handle's centre goes: the bar less `HANDLE_PAD` at each
-        // end. The fill reaches from the bar's start to just before it.
-        let travel = div()
-            .absolute()
-            .top(top)
-            .h(px(BAR))
-            .left(px(HANDLE_PAD))
-            .right(px(HANDLE_PAD))
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
-                    .left_0()
-                    .w(relative(level))
-                    .child(
-                        div()
-                            .absolute()
-                            .top_0()
-                            .bottom_0()
-                            .left(-px(HANDLE_PAD))
-                            .right(px(HANDLE / 2. + HANDLE_GAP))
-                            .rounded_l(radius)
-                            .bg(solid(self.look.accent)),
-                    ),
-            )
-            .child(
-                div()
-                    .absolute()
-                    .left(relative(level))
-                    .ml(-px(HANDLE / 2.))
-                    .top(px(4.))
-                    .bottom(px(4.))
-                    .w(px(HANDLE))
-                    .rounded_full()
-                    .bg(solid(self.look.palette.foreground)),
-            );
-        let slider = div().relative().h(px(TOUCH)).child(bar).child(travel);
-        if !live {
-            return slider;
+    /// What a choice row shows at its end: its value, and for the accent a
+    /// dot of the colour beside its name.
+    fn choice_value(&self, item: &Item) -> Div {
+        if item.key != "style.accent" {
+            return self.value(self.shown(item));
         }
-        let view = cx.weak_entity();
-        slider.child(
-            canvas(
-                |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
-                move |bounds, hitbox, window, _| {
-                    let pad = px(HANDLE_PAD);
-                    let level_at =
-                        move |x: Pixels| (x - bounds.left() - pad) / (bounds.size.width - pad * 2.);
-                    let touch_view = view.clone();
-                    let touch_hitbox = hitbox.clone();
-                    let (touch_slide, down_slide, move_slide) =
-                        (slide.clone(), slide.clone(), slide.clone());
-                    let touch_key = key.clone();
-                    window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
-                        if phase != DispatchPhase::Bubble {
-                            return;
-                        }
-                        let started = event.phase == TouchPhase::Started;
-                        if started && !touch_hitbox.is_hovered(window) {
-                            return;
-                        }
-                        let done = matches!(event.phase, TouchPhase::Ended | TouchPhase::Cancelled);
-                        let taken = touch_view.update(cx, |this, cx| {
-                            if started {
-                                this.sliding = Some(touch_key.clone());
-                            } else if this.sliding.as_ref() != Some(&touch_key) {
-                                return false;
-                            }
-                            if done {
-                                this.sliding = None;
-                            }
-                            touch_slide(this, level_at(event.position.x), done, cx);
-                            true
-                        });
-                        if started && taken.unwrap_or(false) {
-                            // Claims the touch: the page does not scroll.
-                            window.prevent_default();
-                            cx.stop_propagation();
-                        }
-                    });
-                    let down_view = view.clone();
-                    let down_key = key.clone();
-                    window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-                        if phase.bubble()
-                            && event.button == MouseButton::Left
-                            && hitbox.is_hovered(window)
-                        {
-                            let _ = down_view.update(cx, |this, cx| {
-                                this.sliding = Some(down_key.clone());
-                                down_slide(this, level_at(event.position.x), false, cx);
-                            });
-                        }
-                    });
-                    let move_view = view.clone();
-                    let move_key = key.clone();
-                    window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                        if phase.bubble() && event.pressed_button == Some(MouseButton::Left) {
-                            let _ = move_view.update(cx, |this, cx| {
-                                if this.sliding.as_ref() == Some(&move_key) {
-                                    move_slide(this, level_at(event.position.x), false, cx);
-                                }
-                            });
-                        }
-                    });
-                    let up_key = key.clone();
-                    window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-                        if phase.bubble() && event.button == MouseButton::Left {
-                            let _ = view.update(cx, |this, cx| {
-                                if this.sliding.as_ref() == Some(&up_key) {
-                                    this.sliding = None;
-                                    slide(this, level_at(event.position.x), true, cx);
-                                }
-                            });
-                        }
-                    });
-                },
-            )
-            .absolute()
-            .inset_0(),
-        )
+        let value = self
+            .body_text(self.shown(item), self.ink2())
+            .min_w_0()
+            .truncate();
+        div()
+            .flex_none()
+            .max_w(gpui::relative(self.plan.value_share))
+            .flex()
+            .items_center()
+            .gap(px(self.m(self.theme().space.gap_control)))
+            .child(super::parts::dot(
+                self.look.accent,
+                self.m(self.theme().sizes.dot),
+            ))
+            .child(value)
     }
 
-    /// The options side by side, the picked one in the accent. Named by its
-    /// options: two on one page keep their taps and markers apart.
-    pub(super) fn segmented(
-        &self,
-        options: &'static [&'static str],
-        picked: usize,
-        live: bool,
-        cx: &mut Context<Self>,
-        pick: OnPick,
-    ) -> Stateful<Div> {
-        let radius = px(nested_radius(control_radius(&self.look).as_f32(), 3.0));
-        let count = options.len().max(1) as f32;
-        let accent = solid(self.look.accent);
-        // The accent under the picked option; it slides when another is
-        // picked. Its box is an option and the gap after it wide.
-        let marker = (picked < options.len()).then(|| {
-            div()
-                .absolute()
-                .top(px(SEGMENT_GAP))
-                .bottom(px(SEGMENT_GAP))
-                .left(px(SEGMENT_GAP))
-                .right_0()
-                .child(self.sprung("picked", picked as f32, move |at| {
-                    div()
-                        .absolute()
-                        .top_0()
-                        .bottom_0()
-                        .left(relative(at.clamp(0.0, count - 1.0) / count))
-                        .w(relative(1.0 / count))
-                        .child(
-                            div()
-                                .absolute()
-                                .top_0()
-                                .bottom_0()
-                                .left_0()
-                                .right(px(SEGMENT_GAP))
-                                .rounded(radius)
-                                .bg(accent),
-                        )
-                }))
-        });
-        let segments = options.iter().enumerate().map(|(ix, option)| {
-            let segment = div()
-                .id(ix)
-                .flex_1()
-                .min_w_0()
-                .h(px(36.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(radius)
-                .truncate()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(say(*option));
-            if ix == picked {
-                segment.text_color(solid(self.look.on_accent))
-            } else if live {
-                let pick = pick.clone();
-                self.tappable(segment, cx, move |this, window, cx| {
-                    pick(this, ix, window, cx)
-                })
-            } else {
-                segment
-            }
-        });
-        div()
-            .id(ElementId::Name(options.join("/").into()))
-            .relative()
-            .flex()
-            .p(px(SEGMENT_GAP))
-            .gap(px(SEGMENT_GAP))
-            .rounded(control_radius(&self.look))
-            .bg(control_fill(&self.look))
-            .children(marker)
-            .children(segments)
+    /// Whether the row `key` opens another screen, and so takes a chevron;
+    /// a row that asks in place (a menu, a dialog) shows only its value.
+    pub(super) fn opens_screen(&self, key: &str) -> bool {
+        matches!(
+            key,
+            "style.wallpaper"
+                | "style.lockLayout"
+                | "monitor.wallpaper"
+                | "security.fingerprint"
+                | "time.zone"
+                | "time.country"
+                | "time.weatherCountry"
+                | "notifications.pushApps"
+                | "language.layout"
+                | "language.suggestions"
+                | "display.schedule"
+                | "security.keyring"
+        ) || key.starts_with("plugin:")
     }
 }

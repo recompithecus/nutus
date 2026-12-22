@@ -54,6 +54,9 @@ pub enum Content {
     Shortcuts,
     /// The plugins the desktop is built from, through Denial's plugin
     /// manager. Listed only where it is installed.
+    /// The AI providers, each task's order and where its data may go,
+    /// through Phonewave's denial-ai-providers (feature ai-providers).
+    AiProviders,
     Plugins,
     /// The Flutter shell run live from its source, and the ways back to
     /// one that works. Listed only where Denial has something of it.
@@ -266,16 +269,19 @@ pub static FINGERPRINT_UNLOCK: Item = item(
 .icon(Icon::Fingerprint)
 .denial("lockScreen.fingerprintUnlock");
 
+/// The switch on the Keyring screen: after the first PIN since a restart,
+/// Denial asks for the keyring password too.
+pub static KEYRING_AFTER_RESTART: Item = item(
+    "keyring.afterRestart",
+    "Ask after a restart",
+    Kind::Toggle(true),
+)
+.detail("At the first unlock after a restart, ask for the password after your PIN")
+.denial("lockScreen.keyringAfterRestart");
+
 /// The accent colours to pick besides the wallpaper's, as Denial keeps
-/// them: ARGB.
-pub const ACCENTS: [(&str, u32); 6] = [
-    ("Lavender", 0xFFD0BCFF),
-    ("Blue", 0xFF8AB4F8),
-    ("Teal", 0xFF5EC4C0),
-    ("Green", 0xFF8FD9A8),
-    ("Amber", 0xFFF2B35E),
-    ("Rose", 0xFFF28AA8),
-];
+/// them: ARGB. Denial's own theme holds them.
+pub const ACCENTS: &[(&str, u32)] = denial_look::theme::DENIAL.accents;
 
 /// How long the session stays open once the screen goes dark, in seconds;
 /// "Never" follows them in the choice.
@@ -681,6 +687,9 @@ pub static GROUPS: &[Group] = &[
                             .from(Source::Own),
                         item("power.suspendMode", "Suspend mode", Kind::Opens)
                             .from(Source::Own),
+                        item("power.gamepad", "Controller wakes the screen", Kind::Choice(&["Home button", "Never", "Any button"], 0))
+                            .detail("Controller input keeps the screen on. Once it is off, only this turns it on.")
+                            .from(Source::Words("power.gamepadWakesDisplay", &["home", "never", "any"])),
                         item("power.idleInhibit", "Idle inhibition", Kind::Info(""))
                             .icon(Icon::Info)
                             .detail("Application activity such as video playback can temporarily pause these timers."),
@@ -769,6 +778,9 @@ pub static GROUPS: &[Group] = &[
                             "Accent colour",
                             Kind::Choice(
                                 &[
+                                    // Denial's own presets; the menu
+                                    // shows the look's theme's
+                                    // (settings/accent.rs).
                                     "From wallpaper",
                                     "Lavender",
                                     "Blue",
@@ -776,16 +788,14 @@ pub static GROUPS: &[Group] = &[
                                     "Green",
                                     "Amber",
                                     "Rose",
+                                    "Custom",
                                 ],
                                 0,
                             ),
                         )
+                        .detail("Switches that are on, Shift, Undo and the focused window's border")
                         .icon(Icon::Palette)
                         .from(Source::Own),
-                        item("style.customAccent", "Custom accent colour", Kind::Opens)
-                            .detail("The focused-window border follows the accent.")
-                            .from(Source::Own),
-                        item("style.resetAccent", "Reset custom accent colour", Kind::Action("")).from(Source::Own),
                     ]),
                     section(
                         "Application appearance",
@@ -1095,6 +1105,9 @@ pub static GROUPS: &[Group] = &[
                             item("security.fingerprint", "Fingerprint", Kind::Opens)
                                 .icon(Icon::Fingerprint)
                                 .from(Source::Own),
+                            item("security.keyring", "Keyring", Kind::Opens)
+                                .icon(Icon::Key)
+                                .from(Source::Own),
                             item(
                                 "security.after",
                                 "Lock after the screen goes off",
@@ -1156,6 +1169,13 @@ pub static GROUPS: &[Group] = &[
     Group {
         title: "System",
         pages: &[
+            Page {
+                id: "ai-providers",
+                title: "AI providers",
+                icon: Icon::Server,
+                summary: "Where each task runs, keys",
+                content: Content::AiProviders,
+            },
             Page {
                 id: "environment",
                 title: "Application environment",
@@ -1427,297 +1447,8 @@ pub static GROUPS: &[Group] = &[
     },
 ];
 
-/// Whether a monitor is plugged in beside the phone, as Settings last
-/// found: its page is listed only then.
-static MONITOR: AtomicBool = AtomicBool::new(false);
-
-pub fn set_monitor(plugged: bool) {
-    MONITOR.store(plugged, Ordering::Relaxed);
-}
-
-/// Whether Denial has something for a developer, as Settings last found:
-/// live development installed or set up, or a shell other than the
-/// packaged one.
-static DEVELOPER: AtomicBool = AtomicBool::new(false);
-
-pub fn set_developer(offered: bool) {
-    DEVELOPER.store(offered, Ordering::Relaxed);
-}
-
-/// Whether this machine has Wi-Fi hardware, as Settings last found; so
-/// until it has looked.
-static WIFI: AtomicBool = AtomicBool::new(true);
-
-pub fn set_wifi(present: bool) {
-    WIFI.store(present, Ordering::Relaxed);
-}
-
-/// Whether the modem service runs here, as Settings last found; so until
-/// it has looked.
-static MOBILE: AtomicBool = AtomicBool::new(true);
-
-static LIGHTS: AtomicBool = AtomicBool::new(false);
-
-/// Whether the device has lights of its own, for the Lights page.
-pub fn set_lights(present: bool) {
-    LIGHTS.store(present, Ordering::Relaxed);
-}
-
-pub fn set_mobile(present: bool) {
-    MOBILE.store(present, Ordering::Relaxed);
-}
-
-/// Whether BlueZ runs here with an adapter, as Settings last found; so
-/// until it has looked. An adapter that is off or blocked counts.
-static BLUETOOTH: AtomicBool = AtomicBool::new(true);
-
-pub fn set_bluetooth(present: bool) {
-    BLUETOOTH.store(present, Ordering::Relaxed);
-}
-
-/// Whether the home screen lists `page` now.
-pub fn shown(page: &Page) -> bool {
-    match page.content {
-        Content::Hidden(_) => false,
-        Content::Wifi => WIFI.load(Ordering::Relaxed),
-        Content::Mobile => MOBILE.load(Ordering::Relaxed),
-        Content::Bluetooth => BLUETOOTH.load(Ordering::Relaxed),
-        // A hotspot shares over Wi-Fi.
-        Content::Unavailable if page.id == "hotspot" => WIFI.load(Ordering::Relaxed),
-        Content::Monitor(_) => MONITOR.load(Ordering::Relaxed),
-        Content::Plugins => crate::plugins::available(),
-        Content::Lights => LIGHTS.load(Ordering::Relaxed),
-        Content::Developer => DEVELOPER.load(Ordering::Relaxed),
-        _ => true,
-    }
-}
-
-/// The pages the home screen lists, in their groups' order.
-pub fn listed() -> impl Iterator<Item = &'static Page> {
-    GROUPS
-        .iter()
-        .flat_map(|group| group.pages)
-        .filter(|page| shown(page))
-}
-
-/// The page with id `id`, if it opens.
-pub fn page(id: &str) -> Option<&'static Page> {
-    listed().find(|page| page.id == id && !matches!(page.content, Content::Unavailable))
-}
-
-/// The setting with key `key`.
-pub fn find(key: &str) -> Option<&'static Item> {
-    items()
-        .map(|(_, _, item)| item)
-        .find(|item| item.key == key)
-}
-
-/// The hours night light's set times can start and end on, as Denial keeps
-/// them.
-const HOURS: &[&str] = &[
-    "00:00", "01:00", "02:00", "03:00", "04:00", "05:00", "06:00", "07:00", "08:00", "09:00",
-    "10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00",
-    "20:00", "21:00", "22:00", "23:00",
-];
-
-/// The Display page's settings under its screen controls, each only on a
-/// device that has what it needs: a light sensor, the home screen, or a panel
-/// that keeps a picture while off. More of the dark screen's options go last.
-pub static DISPLAY_SETTINGS: &[Section] = &[
-    section(
-        "Automatic brightness",
-        &[
-            item("display.autoBrightness", "Follow the light around you", Kind::Toggle(false))
-                .detail("Setting the brightness yourself makes it brighter or darker in every light")
-                .denial("display.automaticBrightness"),
-        ],
-    ),
-    section(
-        "Night light",
-        &[
-            item("display.nightLight", "Warmer screen at night", Kind::Toggle(false))
-                .detail("Takes blue out of the picture. While an app such as wlsunset tints the screen, this shows or hides its tint instead")
-                .denial("display.nightLight.enabled"),
-            measured("display.nightWarmth", "Warmth", "display.nightLight.warmth", 0.4, 0.0, 1.0, SliderUnit::Percent),
-            item(
-                "display.nightSchedule",
-                "When",
-                Kind::Choice(&["Whenever it is on", "Sunset to sunrise", "Set times"], 0),
-            )
-            .from(Source::Words("display.nightLight.schedule", &["always", "sun", "times"])),
-            item("display.nightFrom", "From", Kind::Choice(HOURS, 21))
-                .from(Source::Words("display.nightLight.from", HOURS))
-                .only("display.nightSchedule", &[2]),
-            item("display.nightTo", "Until", Kind::Choice(HOURS, 7))
-                .from(Source::Words("display.nightLight.to", HOURS))
-                .only("display.nightSchedule", &[2]),
-        ],
-    ),
-    section(
-        "Home screen",
-        &[
-            measured("display.homeLabels", "App name size", "appearance.homeLabelSize", 13.0, 11.0, 18.0, SliderUnit::Count),
-        ],
-    ),
-    section(
-        "Gestures",
-        &[
-            item("display.hidePills", "Hide gesture pills", Kind::Toggle(false))
-                .detail("The swipes still work where the pills were")
-                .denial("appearance.hideGesturePills"),
-        ],
-    ),
-    section(
-        "Always-on display",
-        &[
-            item("display.aod", "Show the clock while locked", Kind::Toggle(true))
-                .detail("The time and date stay on the dark screen. Over a moving wallpaper they stay on black")
-                .denial("lockScreen.alwaysOnDisplay"),
-            item("display.fingerprintDark", "Show the fingerprint sensor", Kind::Toggle(true))
-                .icon(Icon::Fingerprint)
-                .detail("Only the sensor's ring stays on the dark screen, so you know where to touch")
-                .denial("lockScreen.fingerprintWhileDark")
-                .only("display.aod", &[0]),
-        ],
-    ),
-];
-
-pub static INPUT_DECK_CONTROLS: &[Section] = &[lead(&[
-    measured(
-        "displays.deck-keyboard",
-        "Keyboard height",
-        "inputDeck.keyboardHeight",
-        0.48,
-        0.30,
-        0.65,
-        SliderUnit::Percent,
-    ),
-    measured(
-        "displays.deck-width",
-        "Touchpad width",
-        "inputDeck.touchpadWidth",
-        0.62,
-        0.35,
-        1.0,
-        SliderUnit::Percent,
-    ),
-    measured(
-        "displays.deck-height",
-        "Touchpad height",
-        "inputDeck.touchpadHeight",
-        1.0,
-        0.35,
-        1.0,
-        SliderUnit::Percent,
-    ),
-    measured(
-        "displays.deck-speed",
-        "Pointer speed",
-        "inputDeck.pointerSpeed",
-        1.5,
-        0.25,
-        4.0,
-        SliderUnit::Multiplier,
-    ),
-    item(
-        "displays.deck-scroll",
-        "Natural scrolling",
-        Kind::Toggle(true),
-    )
-    .denial("inputDeck.naturalScroll"),
-    item("displays.deck-cpu", "Show CPU chart", Kind::Toggle(false)).denial("inputDeck.showCpu"),
-    item("displays.deck-gpu", "Show GPU charts", Kind::Toggle(false)).denial("inputDeck.showGpu"),
-])];
-
-/// Every setting on a listed page, with its page and section.
-pub fn items() -> impl Iterator<Item = (&'static Page, &'static Section, &'static Item)> {
-    listed().flat_map(|page| {
-        let sections = match page.content {
-            Content::Settings(sections)
-            | Content::Apps(sections)
-            | Content::Android(sections)
-            | Content::Monitor(sections) => sections,
-            Content::OutputConfiguration => INPUT_DECK_CONTROLS,
-            Content::Display => DISPLAY_SETTINGS,
-            Content::Wifi
-            | Content::Mobile
-            | Content::Location
-            | Content::Bluetooth
-            | Content::Battery
-            | Content::Lights
-            | Content::Color
-            | Content::Input
-            | Content::Permissions
-            | Content::Profile
-            | Content::Environment
-            | Content::Shortcuts
-            | Content::Plugins
-            | Content::Developer
-            | Content::About
-            | Content::AboutDenial
-            | Content::Storage
-            | Content::Hidden(_)
-            | Content::Unavailable => &[],
-        };
-        sections
-            .iter()
-            .filter(|section| section.pending.is_none())
-            .flat_map(move |section| section.items.iter().map(move |item| (page, section, item)))
-    })
-}
+mod lookup;
+pub use lookup::*;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn keys_are_unique_and_start_with_their_page() {
-        set_monitor(true);
-        let mut keys = std::collections::HashSet::new();
-        for (page, _, item) in items() {
-            assert!(keys.insert(item.key), "{} twice", item.key);
-            assert_eq!(item.key.split('.').next(), Some(page.id), "{}", item.key);
-        }
-    }
-
-    #[test]
-    fn defaults_are_options() {
-        set_monitor(true);
-        for (_, _, item) in items() {
-            match item.kind {
-                Kind::Segmented(options, start) | Kind::Choice(options, start) => {
-                    assert!(start < options.len(), "{}", item.key)
-                }
-                Kind::Slider(start) => assert!((0.0..=1.0).contains(&start), "{}", item.key),
-                _ => {}
-            }
-            if let (
-                Source::Words(_, words),
-                Kind::Segmented(options, _) | Kind::Choice(options, _),
-            ) = (item.source, &item.kind)
-            {
-                assert_eq!(words.len(), options.len(), "{}", item.key);
-            }
-        }
-    }
-
-    #[test]
-    fn own_choices_match_their_tables() {
-        let options = |key: &str| match items().find(|(_, _, item)| item.key == key) {
-            Some((
-                _,
-                _,
-                Item {
-                    kind: Kind::Choice(options, _),
-                    ..
-                },
-            )) => options.to_vec(),
-            _ => panic!("{key}"),
-        };
-        let accents: Vec<&str> = ACCENTS.iter().map(|(name, _)| *name).collect();
-        assert_eq!(options("style.accent")[1..], accents[..]);
-        let delays: Vec<&str> = LOCK_DELAYS.iter().map(|(name, _)| *name).collect();
-        assert_eq!(options("security.after")[..delays.len()], delays[..]);
-        assert_eq!(options("security.after")[delays.len()..], ["Never"]);
-    }
-}
+mod tests;

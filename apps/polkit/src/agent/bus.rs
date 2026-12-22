@@ -365,8 +365,17 @@ pub fn run(
             return Err("Polkit authority restarted".into());
         }
         let value = is_locked()?;
-        if locked.swap(value, Ordering::AcqRel) != value && value {
+        let was = locked.swap(value, Ordering::AcqRel);
+        if was != value && value {
             events.send(Event::Lock)?;
+        }
+        if was && !value {
+            // A screen unlock lets the keyring ask again after a Cancel.
+            if let Err(error) = denial_keyring::declined::clear() {
+                eprintln!(
+                    "denial-polkit-agent: could not clear the keyring's declined marker: {error}"
+                );
+            }
         }
         woken.recv()?;
     }
