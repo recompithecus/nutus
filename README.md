@@ -27,6 +27,8 @@ profile changes.
 | [`messages`](apps/messages) | SMS app, on Phonewave's dmail, and its notifier |
 | [`calls`](apps/calls) | Phone and contacts app, on Phonewave's dmail |
 | [`camera`](apps/camera) | Camera app: our own raw pipeline, burst photos, front and back cameras |
+| [`markup`](apps/markup) | `denial-markup`: marks up and redacts screenshots, opened by the shell's preview card |
+| [`clip`](apps/clip) | `denial-clip`: trims, marks up and redacts screen recordings, opened by the shell's card after a recording |
 | [`settings`](apps/settings) | Denial's Settings and Welcome, on the desktop and the phones; Denial builds and packages it |
 | [`polkit`](apps/polkit) | Denial's Polkit agent, its password and PIN dialog, and denial-portal's Access dialog; Denial builds and packages it |
 | [`packages`](apps/packages) | Denial's package manager: search, install, update and remove the repositories' packages, apps named and drawn from AppStream |
@@ -41,6 +43,8 @@ profile changes.
 | [`denial-look`](libraries/denial-look) | Denial's application look: dark and light palettes, floors, radii, motion timings, curves and springs, mobile layout tokens, live settings |
 | [`denial-packages`](libraries/denial-packages) | What `denial-packages` says over D-Bus and its client proxy, for Packages and the notifier |
 | [`denial-look-gpui`](libraries/denial-look-gpui) | The mobile materials as GPUI elements: island, glass group, chip, the text field, shared icons, `motion`, and `island_list`, the virtual list every screen scrolls with |
+| [`denial-markup-kit`](libraries/denial-markup-kit) | The editor Markup and Clip share: marks, tools, the layout's parts, drawing, drafts, the Share list, the recent files' grid |
+| [`denial-ocr`](libraries/denial-ocr) | Text in images: PP-OCR on the phone's NPU (npud) or CPU behind a fallback order, and the auto-redact rules |
 
 ### Motion
 
@@ -83,8 +87,8 @@ Each app's launcher icon, `apps/<name>/org.denialwm.<Name>.png`, comes from
 the [Yaru](https://github.com/ubuntu/yaru) icon theme (commit `7f18973e`),
 whose icons are under
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). They retain
-that license. Calls, Camera, Messages, Packages, Settings
-and Sensors are Yaru's `calls-app`, `camera-app`, `messaging-app`,
+that license. Calls, Camera, Clip, Markup, Messages, Packages, Settings
+and Sensors are Yaru's `calls-app`, `camera-app`, `mediaplayer-app`, `screenshot-app`, `messaging-app`,
 `packages-app`, `settings-app` and `system-monitor-app` from `icons/src/fullcolor/default/apps/`. Each is the 256-unit drawing of its
 source sheet, with the viewBox cropped to the drawing so it fills its square
 as Android's icons do, rendered at 512 px with `rsvg-convert`. Messages and
