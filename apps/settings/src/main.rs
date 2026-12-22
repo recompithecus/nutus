@@ -14,6 +14,7 @@ mod denial;
 mod developer;
 mod diagnostics;
 mod droidloom;
+mod file_picker;
 mod fingerprint;
 mod glibc;
 mod instance;
