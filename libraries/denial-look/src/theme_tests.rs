@@ -88,7 +88,48 @@ fn steps_are_shares_of_one_unit() {
     assert_eq!(steps.xs, Metric::new(5.5, 3.0));
     assert_eq!(steps.s.at(Input::Pointer), 6.0);
     assert_eq!(steps.xl.at(Input::Touch), 44.0);
-    assert_eq!(Metric::shell(9.0, 18.0), Metric::new(10.0, 20.0));
+    let lengths = Metric::shell(9.0, 18.0);
+    assert!((theme::as_shell_length(lengths.touch) - 9.0).abs() < 1e-4);
+    assert!((theme::as_shell_length(lengths.pointer) - 18.0).abs() < 1e-4);
+}
+
+/// Shell lp on screen of a length in an app's own units, at App size
+/// `apps_scale`: the app's zoom, and Denial's scale where it applies it.
+fn on_screen(units: f32, surface: crate::Surface, apps_scale: f32) -> f32 {
+    let denial = match surface {
+        crate::Surface::Window => apps_scale,
+        crate::Surface::Layer => 1.0,
+    };
+    units * crate::zoom_for(surface, apps_scale) * denial
+}
+
+#[test]
+fn a_spec_title_is_as_large_as_a_web_title_at_every_app_size() {
+    // The spec's row title, 20 shell lp, beside a web page's 16 px title,
+    // which Denial draws at App size times 16 shell lp.
+    let title = Metric::shell(20.0, 14.0).at(Input::Touch);
+    for apps_scale in [1.0, 1.25, 1.5, 2.0, 3.0] {
+        let web = 16.0 * apps_scale;
+        for surface in [crate::Surface::Window, crate::Surface::Layer] {
+            let app = on_screen(title, surface, apps_scale);
+            assert!(
+                (app - web).abs() < 1e-3,
+                "{surface:?} at {apps_scale}: {app} lp, web {web} lp"
+            );
+        }
+    }
+}
+
+#[test]
+fn spec_lengths_show_at_their_size_at_the_reference_app_size() {
+    // A conversion that leaves the reference App size out draws the spec
+    // 1.25 times too large here.
+    let reference = theme::REFERENCE_APP_SCALE;
+    for lp in [1.0, 20.0, 72.0, 760.0] {
+        let shown = on_screen(theme::shell_length(lp), crate::Surface::Window, reference);
+        assert!((shown - lp).abs() < 1e-3, "{lp} lp shows as {shown} lp");
+    }
+    assert_eq!(reference, 1.25);
 }
 
 #[test]
