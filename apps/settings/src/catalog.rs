@@ -511,6 +511,9 @@ pub static GROUPS: &[Group] = &[
                             "layout.windowLayout",
                             &["stacking", "dwindle", "scrolling"],
                         )),
+                        item("monitor.phoneScreen", "Phone screen", Kind::Toggle(true))
+                            .detail("Stays on beside the monitor, or turns off while it is connected")
+                            .denial("power.phoneScreenWithMonitor"),
                         item("monitor.wallpaper", "Wallpaper", Kind::Opens)
                             .icon(Icon::Photos)
                             .from(Source::Own),
@@ -669,6 +672,9 @@ pub static GROUPS: &[Group] = &[
                             .from(Source::Own),
                         item("power.suspendMode", "Suspend mode", Kind::Opens)
                             .from(Source::Own),
+                        item("power.gamepad", "Controller wakes the screen", Kind::Choice(&["Home button", "Never", "Any button"], 0))
+                            .detail("Controller input keeps the screen on. Once it is off, only this turns it on.")
+                            .from(Source::Words("power.gamepadWakesDisplay", &["home", "never", "any"])),
                         item("power.idleInhibit", "Idle inhibition", Kind::Info(""))
                             .icon(Icon::Info)
                             .detail("Application activity such as video playback can temporarily pause these timers."),
@@ -757,6 +763,9 @@ pub static GROUPS: &[Group] = &[
                             "Accent colour",
                             Kind::Choice(
                                 &[
+                                    // Denial's own presets; the menu
+                                    // shows the look's theme's
+                                    // (settings/accent.rs).
                                     "From wallpaper",
                                     "Lavender",
                                     "Blue",
@@ -764,16 +773,14 @@ pub static GROUPS: &[Group] = &[
                                     "Green",
                                     "Amber",
                                     "Rose",
+                                    "Custom",
                                 ],
                                 0,
                             ),
                         )
+                        .detail("Switches that are on, Shift, Undo and the focused window's border")
                         .icon(Icon::Palette)
                         .from(Source::Own),
-                        item("style.customAccent", "Custom accent colour", Kind::Opens)
-                            .detail("The focused-window border follows the accent.")
-                            .from(Source::Own),
-                        item("style.resetAccent", "Reset custom accent colour", Kind::Action("")).from(Source::Own),
                     ]),
                     section(
                         "Application appearance",
@@ -1189,6 +1196,10 @@ pub static GROUPS: &[Group] = &[
                         item("apps.phone", "Phone", Kind::Choice(&["Calls"], 0))
                             .icon(Icon::Phone)
                             .fixed(),
+                        // Which portal backend opens and saves files for apps.
+                        item("apps.filePicker", "File picker", Kind::Opens)
+                            .icon(Icon::Folder)
+                            .from(Source::Own),
                         item("apps.clearDefaults", "Clear default apps", Kind::Action(""))
                             .detail("Ask again which app opens links and files")
                             .from(Source::Own),
@@ -1668,6 +1679,20 @@ mod tests {
     }
 
     #[test]
+    fn the_monitor_page_keeps_the_phone_screen_on_by_default() {
+        set_monitor(true);
+        let (page, _, item) = items()
+            .find(|(_, _, item)| item.key == "monitor.phoneScreen")
+            .expect("monitor.phoneScreen");
+        assert!(matches!(page.content, Content::Monitor(_)));
+        assert!(matches!(item.kind, Kind::Toggle(true)));
+        assert!(matches!(
+            item.source,
+            Source::Denial("power.phoneScreenWithMonitor")
+        ));
+    }
+
+    #[test]
     fn own_choices_match_their_tables() {
         let options = |key: &str| match items().find(|(_, _, item)| item.key == key) {
             Some((
@@ -1681,9 +1706,27 @@ mod tests {
             _ => panic!("{key}"),
         };
         let accents: Vec<&str> = ACCENTS.iter().map(|(name, _)| *name).collect();
-        assert_eq!(options("style.accent")[1..], accents[..]);
+        assert_eq!(options("style.accent")[1..=ACCENTS.len()], accents[..]);
+        assert_eq!(options("style.accent").last(), Some(&"Custom"));
         let delays: Vec<&str> = LOCK_DELAYS.iter().map(|(name, _)| *name).collect();
         assert_eq!(options("security.after")[..delays.len()], delays[..]);
         assert_eq!(options("security.after")[delays.len()..], ["Never"]);
+    }
+
+    #[test]
+    fn a_controller_wakes_the_screen_on_its_home_button_unless_told_otherwise() {
+        let (page, section, item) = items()
+            .find(|(_, _, item)| item.key == "power.gamepad")
+            .expect("power.gamepad");
+        assert_eq!(page.id, "power");
+        assert_eq!(section.title, Some("Automatic idle actions"));
+        assert!(matches!(
+            item.kind,
+            Kind::Choice(&["Home button", "Never", "Any button"], 0)
+        ));
+        assert!(matches!(
+            item.source,
+            Source::Words("power.gamepadWakesDisplay", &["home", "never", "any"])
+        ));
     }
 }
