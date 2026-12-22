@@ -16,6 +16,7 @@ pub mod geom;
 pub mod marks;
 pub mod plan;
 pub mod raster;
+pub mod recent;
 // Hiding in pixels lives in denial-privacy, shared with denial-redact.
 pub use denial_privacy::pixels as redact;
 pub mod save;

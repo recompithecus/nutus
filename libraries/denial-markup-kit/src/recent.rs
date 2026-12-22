@@ -1,5 +1,5 @@
-//! The recent screenshots Markup shows when it opens with no file: the
-//! screenshot folder's images, newest first, by the day they were taken.
+//! The recent files an editor shows when it opens with no file: a folder's
+//! screenshots or recordings, newest first, by the day they were made.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -20,13 +20,19 @@ pub fn is_image(path: &Path) -> bool {
 
 /// The images in `dir` with when each was last written, newest first.
 pub fn scan(dir: &Path) -> Vec<(PathBuf, SystemTime)> {
+    scan_for(dir, is_image)
+}
+
+/// The files in `dir` that `wanted` takes, with when each was last
+/// written, newest first.
+pub fn scan_for(dir: &Path, wanted: fn(&Path) -> bool) -> Vec<(PathBuf, SystemTime)> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
     let mut shots: Vec<(PathBuf, SystemTime)> = entries
         .flatten()
         .map(|entry| entry.path())
-        .filter(|path| is_image(path) && path.is_file())
+        .filter(|path| wanted(path) && path.is_file())
         .filter_map(|path| {
             let modified = std::fs::metadata(&path).and_then(|meta| meta.modified()).ok()?;
             Some((path, modified))
