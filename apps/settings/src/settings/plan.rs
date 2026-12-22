@@ -103,7 +103,7 @@ mod tests {
     };
 
     fn shell(lp: f32) -> f32 {
-        lp / denial_look::APP_ZOOM
+        denial_look::theme::shell_length(lp)
     }
 
     #[test]
