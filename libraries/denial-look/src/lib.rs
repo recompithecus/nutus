@@ -15,6 +15,7 @@
 
 mod accent;
 mod color;
+pub mod contributed;
 mod easing;
 mod files;
 pub mod floating;
