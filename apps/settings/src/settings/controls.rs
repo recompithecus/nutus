@@ -140,6 +140,7 @@ impl Settings {
         slide: OnSlide,
     ) -> impl IntoElement {
         let view = cx.weak_entity();
+        let momentum = self.slider_momentum.clone();
         canvas(
             |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
             move |bounds, hitbox, window, _| {
@@ -150,12 +151,34 @@ impl Settings {
                 let pan_hitbox = hitbox.clone();
                 let (pan_slide, down_slide, move_slide) =
                     (slide.clone(), slide.clone(), slide.clone());
+                // Catching a fling sends Ended. A fresh down also clears
+                // a release that GPUI never followed with momentum.
+                let reset = momentum.clone();
+                window.on_mouse_event(move |event: &TouchDragEvent, phase, _, _| {
+                    if phase == DispatchPhase::Capture && event.phase == TouchPhase::Started {
+                        reset.set(false);
+                    }
+                });
                 let pan_key = key.clone();
                 window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
-                    if phase != DispatchPhase::Bubble || event.source != ScrollSource::Touch {
+                    if event.source != ScrollSource::Touch {
                         return;
                     }
                     let step = event.delta.pixel_delta(window.line_height());
+                    if phase == DispatchPhase::Capture {
+                        // A slider can move away from the pan's origin during
+                        // page arrival. Never hit-test its fling again.
+                        let swallow = momentum.get()
+                            && event.touch_phase != TouchPhase::Started
+                            && step.x.abs() > step.y.abs();
+                        if event.touch_phase != TouchPhase::Moved {
+                            momentum.set(false);
+                        }
+                        if swallow {
+                            cx.stop_propagation();
+                        }
+                        return;
+                    }
                     let ours = pan_view
                         .read_with(cx, |this, _| this.sliding.as_ref() == Some(&pan_key))
                         .unwrap_or(false);
@@ -183,6 +206,7 @@ impl Settings {
                         let done = matches!(phase, TouchPhase::Ended | TouchPhase::Cancelled);
                         if done {
                             this.sliding = None;
+                            momentum.set(phase == TouchPhase::Ended);
                         }
                         pan_slide(this, level_at(this.slid_to), done, cx);
                     });
