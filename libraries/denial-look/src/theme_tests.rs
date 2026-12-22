@@ -88,9 +88,9 @@ fn steps_are_shares_of_one_unit() {
     assert_eq!(steps.xs, Metric::new(5.5, 3.0));
     assert_eq!(steps.s.at(Input::Pointer), 6.0);
     assert_eq!(steps.xl.at(Input::Touch), 44.0);
-    let lengths = Metric::shell(9.0, 18.0);
-    assert!((theme::as_shell_length(lengths.touch) - 9.0).abs() < 1e-4);
-    assert!((theme::as_shell_length(lengths.pointer) - 18.0).abs() < 1e-4);
+    let lengths = Metric::shell_at(9.0, 18.0, 1.25);
+    assert!((theme::as_shell_length(lengths.touch, 1.25) - 9.0).abs() < 1e-4);
+    assert!((theme::as_shell_length(lengths.pointer, 1.25) - 18.0).abs() < 1e-4);
 }
 
 /// Shell lp on screen of a length in an app's own units, at App size
@@ -104,12 +104,13 @@ fn on_screen(units: f32, surface: crate::Surface, apps_scale: f32) -> f32 {
 }
 
 #[test]
-fn a_spec_title_is_as_large_as_a_web_title_at_every_app_size() {
-    // The spec's row title, 20 shell lp, beside a web page's 16 px title,
-    // which Denial draws at App size times 16 shell lp.
-    let title = Metric::shell(20.0, 14.0).at(Input::Touch);
+fn a_spec_title_is_a_web_title_over_the_ratio_at_every_app_size() {
+    // A spec's row title of 20 shell lp at a ratio of 20/16 beside a web
+    // page's 16 px title, which Denial draws at App size times 16 shell lp.
+    let ratio = 20.0 / 16.0;
+    let title = Metric::shell_at(20.0, 14.0, ratio).at(Input::Touch);
     for apps_scale in [1.0, 1.25, 1.5, 2.0, 3.0] {
-        let web = 16.0 * apps_scale;
+        let web = 20.0 / ratio * apps_scale;
         for surface in [crate::Surface::Window, crate::Surface::Layer] {
             let app = on_screen(title, surface, apps_scale);
             assert!(
@@ -121,18 +122,40 @@ fn a_spec_title_is_as_large_as_a_web_title_at_every_app_size() {
 }
 
 #[test]
-fn spec_lengths_show_at_their_size_at_the_reference_app_size() {
-    // A conversion that leaves the reference App size out draws the spec
-    // 1.25 times too large here.
-    let reference = theme::REFERENCE_APP_SCALE;
-    for lp in [1.0, 20.0, 72.0, 760.0] {
-        let shown = on_screen(theme::shell_length(lp), crate::Surface::Window, reference);
-        assert!((shown - lp).abs() < 1e-3, "{lp} lp shows as {shown} lp");
+fn every_theme_s_lengths_take_its_own_ratio() {
+    // A conversion that leaves the ratio out draws a theme's spec that many
+    // times too large; at App size `ratio` a spec length shows at its size.
+    for theme in theme::themes() {
+        let ratio = theme.app_text_ratio;
+        assert!((1.0..=2.0).contains(&ratio), "{}: {ratio}", theme.id);
+        for lp in [1.0, 20.0, 72.0, 760.0] {
+            let units = theme::shell_length(lp, ratio);
+            let shown = on_screen(units, crate::Surface::Window, ratio);
+            assert!(
+                (shown - lp).abs() < 1e-3,
+                "{}: {lp} lp shows as {shown}",
+                theme.id
+            );
+        }
+        let spec = theme.spec(Metric::shell(340.0, 232.0));
+        assert!((theme::as_shell_length(spec.touch, ratio) - 340.0).abs() < 1e-3);
     }
-    assert_eq!(reference, 1.25);
 }
 
 #[test]
+fn denial_s_own_lengths_are_as_before() {
+    // Denial's own look keeps upstream's conversion: a spec lp over
+    // APP_ZOOM alone, so every threshold and size is what it was.
+    assert_eq!(DENIAL.app_text_ratio, 1.0);
+    for lp in [1.0, 22.0, 340.0, 760.0] {
+        assert_eq!(Metric::shell(lp, lp).touch, theme::shell_length(lp, 1.0));
+        assert!((Metric::shell(lp, lp).touch - lp / 0.9).abs() < 1e-4);
+        assert_eq!(DENIAL.spec(Metric::shell(lp, lp)), Metric::shell(lp, lp));
+    }
+    assert_eq!(DENIAL.type_scale.title, Metric::same(16.0));
+    assert_eq!(DENIAL.type_scale.body, Metric::same(14.0));
+}
+
 fn a_set_accent_follows_the_theme() {
     let mut look = Look::from_settings(&json!({}));
     look.set_accent(0x112233);
