@@ -57,6 +57,8 @@ mod scroll_tests;
 mod shortcuts;
 mod state;
 mod system;
+#[cfg(test)]
+mod test_window;
 mod wallpapers;
 mod welcome;
 
