@@ -1,4 +1,4 @@
-//! Markup opened with no file: the recent screenshots, a grid by day as
+//! An editor opened with no file: its recent files, a grid by day as
 //! Camera's All photos, newest first, with an empty state. A tap opens one.
 
 use std::collections::{HashMap, HashSet};
@@ -15,13 +15,33 @@ use gpui::{
 };
 use image::Frame;
 
-use denial_markup_kit::ui::Back;
-use crate::shots::{self, Row};
+use super::keys::Back;
+use crate::recent::{self as shots, Row};
 
 const TILE_GAP: f32 = 1.5;
 const TILES_A_ROW: usize = 3;
 /// Thumbnails are decoded about twice the size they are drawn.
 const THUMBNAIL: u32 = 256;
+
+/// A tile's picture and the word on it.
+pub type Thumbnail = (image::RgbaImage, Option<String>);
+
+/// What a grid shows: whose files, and the words for them.
+#[derive(Clone, Copy)]
+pub struct Source {
+    /// The app's key context.
+    pub context: &'static str,
+    pub title: &'static str,
+    /// "1 screenshot", and the noun for more.
+    pub one: &'static str,
+    pub many: &'static str,
+    pub empty: &'static str,
+    pub dir: fn() -> Option<PathBuf>,
+    pub wanted: fn(&std::path::Path) -> bool,
+    /// A file's picture, about `side` px on its longer side, straight
+    /// RGBA, and a word to show on it, as a recording's length.
+    pub thumbnail: fn(&std::path::Path, u32) -> Option<Thumbnail>,
+}
 
 /// What the grid asks of the app.
 pub enum Pick {
@@ -32,24 +52,25 @@ pub enum Pick {
 impl EventEmitter<Pick> for Shots {}
 
 pub struct Shots {
+    source: Source,
     look: Look,
     font: gpui::Font,
     focus: gpui::FocusHandle,
-    pub(super) status_top: f32,
+    pub status_top: f32,
     shots: Vec<PathBuf>,
     rows: Vec<Row>,
     loaded: bool,
     list: ListState,
-    thumbnails: HashMap<PathBuf, Arc<RenderImage>>,
+    thumbnails: HashMap<PathBuf, (Arc<RenderImage>, Option<String>)>,
     asked: HashSet<PathBuf>,
 }
 
 impl Shots {
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    pub fn new(source: Source, cx: &mut Context<Self>) -> Self {
         let look = Look::load();
         let font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
         let scan = cx.background_spawn(async move {
-            let found = shots::dir().map(|dir| shots::scan(&dir)).unwrap_or_default();
+            let found = (source.dir)().map(|dir| shots::scan_for(&dir, source.wanted)).unwrap_or_default();
             let now = SystemTime::now();
             let (today, yesterday) = (shots::local_date(now), shots::local_date(now - Duration::from_secs(86_400)));
             let labels: Vec<String> = found.iter().map(|(_, at)| shots::day_label(shots::local_date(*at), today, yesterday)).collect();
@@ -67,6 +88,7 @@ impl Shots {
         })
         .detach();
         Self {
+            source,
             look,
             font,
             focus: cx.focus_handle(),
@@ -88,14 +110,15 @@ impl Shots {
         if !self.asked.insert(path.clone()) {
             return;
         }
-        let source = path.clone();
+        let file = path.clone();
+        let thumbnail = self.source.thumbnail;
         let decode = cx.background_spawn(async move {
-            let image = image::open(&source).ok()?.thumbnail(THUMBNAIL, THUMBNAIL).to_rgba8();
+            let (image, word) = thumbnail(&file, THUMBNAIL)?;
             let bgra = image::RgbaImage::from_fn(image.width(), image.height(), |x, y| {
                 let [r, g, b, a] = image.get_pixel(x, y).0;
                 image::Rgba([b, g, r, a])
             });
-            Some(Arc::new(RenderImage::new([Frame::new(bgra)])))
+            Some((Arc::new(RenderImage::new([Frame::new(bgra)])), word))
         });
         cx.spawn(async move |this, cx| {
             if let Some(thumbnail) = decode.await {
@@ -146,7 +169,11 @@ impl Shots {
                     .bg(raised)
                     .cursor_pointer()
                     .active(|tile| tile.opacity(0.7))
-                    .children(self.thumbnails.get(&path).map(|t| img(t.clone()).size_full().rounded(radius).object_fit(ObjectFit::Cover)))
+                    .relative()
+                    .children(self.thumbnails.get(&path).map(|(t, _)| img(t.clone()).size_full().rounded(radius).object_fit(ObjectFit::Cover)))
+                    .children(self.thumbnails.get(&path).and_then(|(_, word)| word.clone()).map(|word| {
+                        div().absolute().left(px(6.)).bottom(px(6.)).child(denial_look_gpui::chip(&self.look).child(word))
+                    }))
                     .on_click(cx.listener(move |_, _, _, cx| cx.emit(Pick::Open(path.clone()))))
             })))
             .into_any_element()
@@ -157,8 +184,8 @@ impl Shots {
         // With none, the empty state says so; the count would say it twice.
         let count = match self.shots.len() {
             0 => None,
-            1 => Some("1 screenshot".to_owned()),
-            n => Some(format!("{n} screenshots")),
+            1 => Some(self.source.one.to_owned()),
+            n => Some(format!("{n} {}", self.source.many)),
         };
         let pressed = color(look.palette.foreground, PRESSED_FILL);
         glass_group(look)
@@ -190,7 +217,7 @@ impl Shots {
                     .flex_1()
                     .flex()
                     .flex_col()
-                    .child(div().text_size(px(17.)).font_weight(FontWeight::SEMIBOLD).child("Screenshots"))
+                    .child(div().text_size(px(17.)).font_weight(FontWeight::SEMIBOLD).child(self.source.title))
                     .children(count.filter(|_| self.loaded).map(|count| div().text_size(px(13.)).text_color(solid(look.palette.secondary)).child(count))),
             )
     }
@@ -205,14 +232,14 @@ impl Render for Shots {
                 .inset_0()
                 .px(px(CONTENT_EDGE))
                 .pt(px(self.status_top + INSET + GROUP_HEIGHT + 16.))
-                .child(island(look).p(px(16.)).text_size(px(15.)).child("No screenshots yet. The ones you take appear here."))
+                .child(island(look).p(px(16.)).text_size(px(15.)).child(self.source.empty))
                 .into_any_element()
         } else {
             list(self.list.clone(), cx.processor(|this, ix: usize, window, cx| this.row(ix, window, cx))).absolute().inset_0().into_any_element()
         };
         div()
             .id("shots")
-            .key_context("Markup")
+            .key_context(self.source.context)
             .track_focus(&self.focus)
             .size_full()
             .relative()

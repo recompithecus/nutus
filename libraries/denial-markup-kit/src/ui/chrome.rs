@@ -205,7 +205,7 @@ impl<H: Host> Editor<H> {
         let own = H::item_look(self, item);
         let on = own.map_or_else(|| self.is_on(item), |(_, on, _)| on);
         let enabled = own.map_or_else(|| self.enabled(item), |(_, _, enabled)| enabled);
-        let ink = solid(if on || matches!(item, Item::Tool) { look.palette.foreground } else { look.palette.secondary });
+        let ink = solid(if on || matches!(item, Item::Tool | Item::Play) { look.palette.foreground } else { look.palette.secondary });
         let pressed = color(look.palette.foreground, PRESSED_FILL);
         let hover = color(look.palette.foreground, HOVER_FILL);
         let content: AnyElement = match item {
