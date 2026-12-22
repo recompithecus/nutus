@@ -21,7 +21,7 @@ impl<H: Host> Editor<H> {
         }
         if self.sheet.is_some() {
             if key.key == "escape" {
-                self.close_sheet(cx);
+                self.back(cx);
                 cx.stop_propagation();
             }
             return;
