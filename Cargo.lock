@@ -808,6 +808,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "clip"
+version = "0.1.0"
+dependencies = [
+ "denial-look",
+ "denial-look-gpui",
+ "denial-markup-kit",
+ "gpui",
+ "gpui_platform",
+ "image",
+ "libc",
+ "serde",
+ "serde_json",
+ "tiny-skia",
+]
+
+[[package]]
 name = "cmov"
 version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3078,7 +3094,6 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "image",
- "libc",
 ]
 
 [[package]]
