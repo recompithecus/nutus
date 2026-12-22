@@ -679,7 +679,7 @@ impl Settings {
             width,
             f32::from(viewport.height),
             self.device_input,
-            &self.theme().space,
+            self.theme(),
         );
         self.wide = self.plan.two_panes;
         let root = div()
