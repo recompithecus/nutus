@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use denial_look::words::{fill, tr};
-use denial_look_gpui::{Icon, island, solid};
+use denial_look_gpui::{Icon, solid};
 use gpui::{AsyncWindowContext, Context, Div, SharedString, WeakEntity, div, prelude::*};
 
 use super::android::{DEFAULT_DPI, SIZE_SCALES, SIZES};
@@ -68,21 +68,6 @@ impl Settings {
         .detach();
     }
 
-    /// The home row's line: the monitor's size, scale and refresh rate.
-    pub(super) fn monitor_summary(&self) -> Option<SharedString> {
-        let monitor = self.monitor.as_ref()?;
-        Some(
-            format!(
-                "{} × {} · {} · {}",
-                monitor.size.0,
-                monitor.size.1,
-                percent(monitor.scale),
-                hertz(monitor.rate)
-            )
-            .into(),
-        )
-    }
-
     pub(super) fn read_monitor_wallpaper(&mut self) {
         let output = self.monitor.as_ref().map(|monitor| monitor.name.as_str());
         self.wallpapers.monitor = output.and_then(|name| wallpaper::current(Some(name)));
@@ -109,9 +94,9 @@ impl Settings {
             )
             .child(self.value(percent(monitor.scale)))
             .child(self.chevron());
-        let mut screen =
-            island(&self.look)
-                .child(self.live(scale, layer.live(), cx, |this, _, cx| this.choose_scale(cx)));
+        let mut screen = self
+            .group()
+            .child(self.live(scale, layer.live(), cx, |this, _, cx| this.choose_scale(cx)));
         if monitor.rates.len() > 1 {
             let rate = self
                 .row("monitor.rate", None, "Refresh rate", None, (false, true))
@@ -154,7 +139,7 @@ impl Settings {
             let dpi = (f64::from(per_scale) * monitor.scale).round();
             fill("{dpi} dpi", &[("dpi", &dpi.to_string())]).into()
         });
-        island(&self.look).child(
+        self.group().child(
             self.options_row(
                 "monitor.android",
                 "Android apps",
