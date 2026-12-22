@@ -1044,11 +1044,14 @@ version = "0.1.0"
 dependencies = [
  "async-io",
  "futures-lite",
+ "oo7",
  "serde",
  "serde_json",
+ "tempfile",
  "toml 0.8.23",
  "url",
  "zbus 5.19.0",
+ "zeroize",
 ]
 
 [[package]]
