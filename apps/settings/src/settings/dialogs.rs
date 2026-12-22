@@ -570,8 +570,11 @@ impl Settings {
 
     /// Picks option `option` of the pick dialog, which closes.
     pub(super) fn pick(&mut self, option: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(Dialog::Pick { pick, .. } | Dialog::PickColour { pick, .. } | Dialog::PickApp { pick, .. }) =
-            self.dialog.active().cloned()
+        if let Some(
+            Dialog::Pick { pick, .. }
+            | Dialog::PickColour { pick, .. }
+            | Dialog::PickApp { pick, .. },
+        ) = self.dialog.active().cloned()
         {
             self.close_dialog();
             window.focus(&self.focus_handle, cx);

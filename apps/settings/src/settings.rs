@@ -60,7 +60,7 @@ use std::time::{Duration, Instant};
 use futures_lite::FutureExt;
 
 use denial_look::mobile::{GROUP_HEIGHT, ScrollAway, bottom_inset, content_bottom};
-use denial_look::{INSET, Look, SettingsWatch, Tween, motion};
+use denial_look::{INSET, Look, SettingsWatch, motion};
 use denial_look_gpui::input::{Submitted, TextInput};
 use denial_look_gpui::motion::{Notice, Overlay};
 use denial_look_gpui::{

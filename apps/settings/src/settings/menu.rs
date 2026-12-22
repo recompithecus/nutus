@@ -37,22 +37,22 @@ impl Settings {
     fn menu_options(&self) -> Option<Options<'_>> {
         match self.dialog.shown() {
             Some(Dialog::Pick {
-                    title,
-                    options,
-                    picked,
-                    ..
-                }) => Some(Options {
+                title,
+                options,
+                picked,
+                ..
+            }) => Some(Options {
                 title,
                 names: options.iter().collect(),
                 dots: None,
                 picked: *picked,
             }),
             Some(Dialog::PickColour {
-                    title,
-                    options,
-                    picked,
-                    ..
-                }) => Some(Options {
+                title,
+                options,
+                picked,
+                ..
+            }) => Some(Options {
                 title,
                 names: options.iter().map(|(name, _)| name).collect(),
                 dots: Some(options.iter().map(|(_, rgb)| *rgb).collect()),
