@@ -25,6 +25,7 @@ mod choice;
 mod chooser;
 mod file_chooser;
 mod files;
+mod keyring;
 mod link;
 mod prompt;
 
@@ -72,6 +73,8 @@ pub enum Kind {
     /// Which files an app opens or saves, in the Denial Files picker;
     /// denial-portal's denial-files backend started it.
     DenialFiles,
+    /// The keyring's password; the agent's keyring prompter started it.
+    Keyring,
 }
 
 pub fn run(kind: Kind) {
@@ -99,6 +102,14 @@ pub fn run(kind: Kind) {
             "DENIAL_ACCESS_TOKEN",
             "dev.denial.FileChooser",
             "Files",
+        ),
+        Kind::Keyring => (
+            "DENIAL_KEYRING_SOCKET",
+            "DENIAL_KEYRING_TOKEN",
+            // The shell knows the password card by this name: it sets it on
+            // the keyboard and a stray tap around it does not dismiss it.
+            "dev.denial.Polkit",
+            "Keyring",
         ),
     };
     let (link, incoming) = match link::Link::connect(socket, token) {
@@ -152,8 +163,13 @@ pub fn run(kind: Kind) {
                     file_chooser::bind_keys(cx);
                     file_chooser::window_options(phone)
                 }
-                Kind::FileChooser => frame.window_options(namespace, title, files::DESKTOP_WIDTH),
-                _ => frame.window_options(namespace, title, DESKTOP_SIZE.0),
+                Kind::FileChooser => {
+                    frame.window_options(namespace, title, files::DESKTOP_WIDTH, false)
+                }
+                // The keyring card takes the keyboard as it opens, so the
+                // on-screen keyboard comes up for its field (denial#482).
+                Kind::Keyring => frame.window_options(namespace, title, DESKTOP_SIZE.0, true),
+                _ => frame.window_options(namespace, title, DESKTOP_SIZE.0, false),
             };
             // The window never asks to be activated: it waits to be clicked.
             match kind {
@@ -184,6 +200,12 @@ pub fn run(kind: Kind) {
                 Kind::DenialFiles => open(
                     options,
                     |window, cx| file_chooser::FileChooser::new(frame, link, window, cx),
+                    incoming,
+                    cx,
+                ),
+                Kind::Keyring => open(
+                    options,
+                    |window, cx| keyring::Keyring::new(frame, link, window, cx),
                     incoming,
                     cx,
                 ),
@@ -284,7 +306,15 @@ pub struct Frame {
 
 impl Frame {
     /// `width` is the desktop window's.
-    fn window_options(&self, namespace: &str, title: &str, width: f32) -> WindowOptions {
+    /// `grab`: the window takes the keyboard as it opens, for a card that
+    /// must be answered before anything else.
+    fn window_options(
+        &self,
+        namespace: &str,
+        title: &str,
+        width: f32,
+        grab: bool,
+    ) -> WindowOptions {
         // Both take the card's height once it is laid out.
         let (bounds, kind) = if self.phone {
             // A sheet across the whole screen.
@@ -299,7 +329,11 @@ impl Frame {
                     margin: None,
                     // On top, but never a keyboard grab: an exclusive layer
                     // takes every key, wherever the user is typing.
-                    keyboard_interactivity: KeyboardInteractivity::OnDemand,
+                    keyboard_interactivity: if grab {
+                        KeyboardInteractivity::Exclusive
+                    } else {
+                        KeyboardInteractivity::OnDemand
+                    },
                 }),
             )
         } else {
@@ -317,7 +351,7 @@ impl Frame {
             }),
             app_id: Some(namespace.to_owned()),
             kind,
-            focus: false,
+            focus: grab,
             show: true,
             is_movable: true,
             is_resizable: false,
