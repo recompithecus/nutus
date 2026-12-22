@@ -43,14 +43,10 @@ fn no_buses() {
 fn shown(
     dialog: Dialog,
     cx: &mut TestAppContext,
-) -> (gpui::Entity<Settings>, &mut VisualTestContext) {
+) -> (gpui::Entity<Settings>, VisualTestContext) {
     no_buses();
-    // The followers still do real I/O, which wakes the test scheduler from
-    // other threads (zbus connects on `blocking`'s pool); GPUI's tests
-    // allow that with parking.
-    cx.executor().allow_parking();
-    let (view, cx) = cx.add_window_view(|window, cx| Settings::new(None, false, None, window, cx));
-    view.update(cx, |this, cx| this.show(dialog, cx));
+    let (view, mut cx) = super::test_window::open(cx);
+    view.update(&mut cx, |this, cx| this.show(dialog, cx));
     cx.run_until_parked();
     (view, cx)
 }
@@ -71,7 +67,7 @@ fn tap(at: gpui::Point<gpui::Pixels>, cx: &mut VisualTestContext) {
 #[gpui::test]
 fn a_click_on_the_dialogs_answer_answers_it(cx: &mut TestAppContext) {
     let done = Rc::new(Cell::new(false));
-    let (view, cx) = shown(confirm(&done), cx);
+    let (view, ref mut cx) = shown(confirm(&done), cx);
     let answer = cx
         .debug_bounds("button-answer")
         .expect("the dialog's answer is drawn");
@@ -84,7 +80,7 @@ fn a_click_on_the_dialogs_answer_answers_it(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_tap_on_the_dialogs_answer_answers_it(cx: &mut TestAppContext) {
     let done = Rc::new(Cell::new(false));
-    let (view, cx) = shown(confirm(&done), cx);
+    let (view, ref mut cx) = shown(confirm(&done), cx);
     let answer = cx
         .debug_bounds("button-answer")
         .expect("the dialog's answer is drawn");
@@ -96,7 +92,7 @@ fn a_tap_on_the_dialogs_answer_answers_it(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_tap_beside_the_dialog_only_closes_it(cx: &mut TestAppContext) {
     let done = Rc::new(Cell::new(false));
-    let (view, cx) = shown(confirm(&done), cx);
+    let (view, ref mut cx) = shown(confirm(&done), cx);
     tap(point(px(20.), px(20.)), cx);
     assert!(!done.get(), "a tap beside the dialog confirmed it");
     view.read_with(cx, |this, _| assert!(!this.dialog.is_open()));
@@ -105,7 +101,7 @@ fn a_tap_beside_the_dialog_only_closes_it(cx: &mut TestAppContext) {
 #[gpui::test]
 fn cancel_closes_the_dialog_without_its_action(cx: &mut TestAppContext) {
     let done = Rc::new(Cell::new(false));
-    let (view, cx) = shown(confirm(&done), cx);
+    let (view, ref mut cx) = shown(confirm(&done), cx);
     let cancel = cx
         .debug_bounds("button-cancel")
         .expect("the dialog's Cancel is drawn");
