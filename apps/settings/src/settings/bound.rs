@@ -526,6 +526,7 @@ impl Settings {
             }
             Kind::Opens if item.key == "security.fingerprint" => self.open_fingers(window, cx),
             Kind::Opens if item.key == "security.pin" => self.ask_change_pin(None, window, cx),
+            Kind::Opens if item.key == "security.keyring" => self.open(Screen::Keyring, window, cx),
             Kind::Opens => self.own_open(item, window, cx),
             _ => {}
         }

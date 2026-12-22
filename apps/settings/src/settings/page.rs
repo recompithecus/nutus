@@ -398,6 +398,7 @@ impl Settings {
                 | "language.layout"
                 | "language.suggestions"
                 | "display.schedule"
+                | "security.keyring"
         ) || key.starts_with("plugin:")
     }
 }

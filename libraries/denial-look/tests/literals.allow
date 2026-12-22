@@ -52,12 +52,14 @@
 2 apps/sensors/src/main.rs
 25 apps/sensors/src/sensors.rs
 2 apps/sensors/src/steiner.rs
+1 apps/settings/src/ai/probe.rs
 2 apps/settings/src/battery.rs
 4 apps/settings/src/bluetooth.rs
 1 apps/settings/src/cursor_theme.rs
 2 apps/settings/src/denial.rs
 2 apps/settings/src/droidloom.rs
 1 apps/settings/src/fingerprint.rs
+1 apps/settings/src/keyring.rs
 9 apps/settings/src/lights.rs
 2 apps/settings/src/location.rs
 1 apps/settings/src/lock.rs
@@ -67,6 +69,7 @@
 1 apps/settings/src/presence.rs
 3 apps/settings/src/settings.rs
 2 apps/settings/src/settings/accent.rs
+1 apps/settings/src/settings/ai/state.rs
 8 apps/settings/src/settings/android.rs
 8 apps/settings/src/settings/app_info.rs
 2 apps/settings/src/settings/bound.rs
@@ -82,6 +85,7 @@
 3 apps/settings/src/settings/extra_dim.rs
 8 apps/settings/src/settings/fingers.rs
 2 apps/settings/src/settings/input.rs
+1 apps/settings/src/settings/keyring.rs
 1 apps/settings/src/settings/kit.rs
 3 apps/settings/src/settings/layout.rs
 4 apps/settings/src/settings/lights.rs

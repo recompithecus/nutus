@@ -64,6 +64,10 @@ pub(super) enum Screen {
     Charging {
         from_battery: bool,
     },
+    /// AI providers' screens: a task, a context, a provider, Add provider.
+    Ai(super::ai::AiScreen),
+    /// Lock screen and security › Keyring.
+    Keyring,
 }
 
 impl PartialEq for Screen {
@@ -81,7 +85,9 @@ impl PartialEq for Screen {
             | (Screen::PushApps, Screen::PushApps)
             | (Screen::SuggestionLanguages, Screen::SuggestionLanguages)
             | (Screen::KeyboardLayouts, Screen::KeyboardLayouts)
+            | (Screen::Keyring, Screen::Keyring)
             | (Screen::Charging { .. }, Screen::Charging { .. }) => true,
+            (Screen::Ai(a), Screen::Ai(b)) => a == b,
             (Screen::Page(a), Screen::Page(b)) => std::ptr::eq(*a, *b),
             (Screen::Network { id: a, .. }, Screen::Network { id: b, .. }) => a == b,
             (Screen::Device { path: a }, Screen::Device { path: b }) => a == b,
@@ -116,6 +122,8 @@ impl Screen {
             Screen::App { .. } => "app",
             Screen::PluginOptions { .. } => "plugin-options",
             Screen::Charging { .. } => "charging",
+            Screen::Ai(ai) => ai.key(),
+            Screen::Keyring => "keyring",
         }
     }
 
@@ -150,7 +158,10 @@ impl Screen {
                 from_battery: false,
             }),
             "accent-custom" => Some(Screen::AccentCustom),
-            _ => catalog::page(id).map(Screen::Page),
+            "keyring" => Some(Screen::Keyring),
+            _ => super::ai::AiScreen::named(id)
+                .map(Screen::Ai)
+                .or_else(|| catalog::page(id).map(Screen::Page)),
         }
     }
 

@@ -153,6 +153,16 @@ impl Settings {
                 .child(self.dialog_title(title.clone()))
                 .child(self.said(consequence.clone(), false))
                 .child(self.answers(action, Fill::Destructive, true, cx)),
+            Dialog::Widen {
+                title,
+                consequence,
+                action,
+                ..
+            } => self
+                .form(island)
+                .child(self.dialog_title(title.clone()))
+                .child(self.said(consequence.clone(), false))
+                .child(self.answers(action, Fill::Control, true, cx)),
             Dialog::Password { network, error } => {
                 let typed = self.password.read(cx).text().chars().count();
                 let said: SharedString = match error {
@@ -611,7 +621,7 @@ impl Settings {
             Dialog::OutputPosition { name } => self.set_output_position(&name, window, cx),
             Dialog::OutputScale { name } => self.set_custom_output_scale(&name, window, cx),
             Dialog::Pick { .. } | Dialog::PickColour { .. } | Dialog::PickApp { .. } => {}
-            Dialog::Confirm { confirm, .. } => {
+            Dialog::Confirm { confirm, .. } | Dialog::Widen { confirm, .. } => {
                 self.dismiss(window, cx);
                 confirm(self, window, cx);
             }

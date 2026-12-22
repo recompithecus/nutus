@@ -112,6 +112,7 @@ impl Settings {
                 Content::Input => self.input_page(layer, cx),
                 Content::Permissions => self.permissions_page(layer, cx),
                 Content::Plugins => self.plugins_page(layer, cx),
+                Content::AiProviders => self.ai_page(layer, cx),
                 Content::Developer => self.developer_page(layer, cx),
                 Content::Profile => self.profile_page(layer, cx),
                 Content::Environment => self.environment_page(width, layer, cx),
@@ -142,6 +143,8 @@ impl Settings {
             Screen::PluginOptions { page } => self.plugin_options_screen(page, layer, cx),
             Screen::Charging { from_battery } => self.charging_screen(*from_battery, layer, cx),
             Screen::AccentCustom => self.accent_custom_screen(layer, cx),
+            Screen::Ai(ai) => self.ai_screen(ai, layer, cx),
+            Screen::Keyring => self.keyring_screen(layer, cx),
         }
     }
 
@@ -399,10 +402,17 @@ impl Settings {
                 .map(|app| app.name.clone().into())
                 .unwrap_or_default(),
             Screen::App { id } => self.app_title(id),
+            Screen::Ai(ai) => self.ai_title(ai),
+            Screen::Keyring => "Keyring".into(),
+        };
+        let action = match screen {
+            Screen::Ai(ai) => self.ai_top_action(ai, layer, cx),
+            _ => None,
         };
         self.top_row()
             .when(show_back, |row| row.child(self.back_button(layer, cx)))
             .child(self.title(title))
+            .children(action)
     }
 
     /// The sidebar selection stays on the parent page while a subpage is open.
