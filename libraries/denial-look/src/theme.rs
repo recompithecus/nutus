@@ -21,6 +21,30 @@ pub enum Input {
     Pointer,
 }
 
+/// The App size (`apps.scale`) at which Denial's design documents give
+/// their lengths in the shell's logical pixels. They were drawn beside
+/// shell surfaces on asama, whose App size default is 1.25 (mountainous,
+/// `lib/nx809j/system/denial/settings-defaults.json`; deniald's own
+/// default is 1.0, so there is no constant to share). Denial then draws
+/// every window at the App size the user chose, so a spec length divided
+/// by this comes out at the spec's size at that App size and scales with
+/// it from there: a spec title of 20 lp shows as large as a web page's
+/// 16 px title at every App size.
+pub const REFERENCE_APP_SCALE: f32 = 1.25;
+
+/// A length the spec gives in the shell's logical pixels, in an app's own
+/// units: the one conversion from the spec's lengths. Never divide by
+/// [`APP_ZOOM`] alone; that leaves the App size in and draws the spec
+/// [`REFERENCE_APP_SCALE`] times too large.
+pub const fn shell_length(lp: f32) -> f32 {
+    lp / (APP_ZOOM * REFERENCE_APP_SCALE)
+}
+
+/// [`shell_length`] back: an app's length in the spec's shell lp.
+pub const fn as_shell_length(units: f32) -> f32 {
+    units * APP_ZOOM * REFERENCE_APP_SCALE
+}
+
 /// A length for each input.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Metric {
@@ -39,9 +63,9 @@ impl Metric {
     }
 
     /// A length given in the shell's logical pixels, as Denial's design
-    /// documents give them, in an app's own units.
+    /// documents give them, in an app's own units ([`shell_length`]).
     pub const fn shell(touch: f32, pointer: f32) -> Self {
-        Self::new(touch / APP_ZOOM, pointer / APP_ZOOM)
+        Self::new(shell_length(touch), shell_length(pointer))
     }
 
     pub const fn at(self, input: Input) -> f32 {
