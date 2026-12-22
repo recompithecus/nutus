@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use denial_look::mobile::GESTURE_INSET;
-use denial_look::{Appearance, INSET, Look, SettingsWatch, Tween, decelerate, floating, motion, palette};
+use denial_look::{Appearance, INSET, Look, SettingsWatch, Tween, decelerate, floating, motion};
 use denial_look_gpui::{Icon, chip, color, icon, island, solid};
 use gpui::{
     App, AsyncApp, AsyncWindowContext, ClickEvent, Context, FocusHandle, Focusable, Font, FontWeight, ListState,
@@ -174,7 +174,7 @@ impl Focusable for Camera {
 fn camera_look() -> Look {
     let mut look = Look::load();
     look.appearance = Appearance::Dark;
-    look.palette = palette::DARK;
+    look.palette = look.theme.dark;
     look.window_alpha = 1.0;
     look.panel_alpha = 1.0;
     look

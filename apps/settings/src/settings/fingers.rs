@@ -11,12 +11,10 @@ use denial_look::words::fill;
 use denial_look_gpui::say;
 use std::rc::Rc;
 
-use denial_look_gpui::{Icon, island, solid};
-use gpui::{
-    AppContext, Context, Div, Focusable, FontWeight, SharedString, Window, div, prelude::*, px,
-};
+use denial_look_gpui::{Icon, solid};
+use gpui::{AppContext, Context, Div, Focusable, SharedString, Window, div, prelude::*, px};
 
-use super::parts::{Fill, ROW_PAD};
+use super::parts::Fill;
 use super::{Adding, Dialog, Layer, Settings};
 use crate::catalog::FINGERPRINT_UNLOCK;
 use crate::fingerprint::{self, Event, Progress, SLOTS, Session};
@@ -27,7 +25,8 @@ impl Settings {
             return vec![self.adding_island(adding, layer, cx)];
         }
         let mut parts = vec![
-            island(&self.look).child(self.setting(&FINGERPRINT_UNLOCK, true, true, layer, cx)),
+            self.group()
+                .child(self.setting(&FINGERPRINT_UNLOCK, true, true, layer, cx)),
             self.chip_row("Fingerprints"),
         ];
         let Some(enrolled) = &self.fingers.enrolled else {
@@ -36,7 +35,7 @@ impl Settings {
             } else {
                 "Reading the reader…"
             };
-            parts.push(island(&self.look).child(self.row(
+            parts.push(self.group().child(self.row(
                 "none",
                 Some(Icon::Info),
                 said,
@@ -144,19 +143,19 @@ impl Settings {
                 cx.notify();
             },
         );
-        island(&self.look)
+        self.group()
             .flex()
             .flex_col()
             .items_center()
             .gap(px(6.))
-            .p(px(ROW_PAD))
+            .p(px(self.row_pad()))
             .pt(px(22.))
             .child(self.tile(Icon::Fingerprint, 56.))
             .child(
                 div()
                     .pt(px(6.))
                     .text_size(px(20.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(self.strong())
                     .child(fill("Adding {name}", &[("name", &adding.name)])),
             )
             .child(

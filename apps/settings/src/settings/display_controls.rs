@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use denial_look::words::fill;
-use denial_look_gpui::{Icon, island};
+use denial_look_gpui::Icon;
 use gpui::{Context, Div, Task, prelude::*};
 use serde_json::{Value, json};
 
@@ -18,7 +18,7 @@ enum Page {
 }
 
 #[derive(Clone, Copy)]
-enum Control {
+pub(super) enum Control {
     Brightness,
     Dimming,
 }
@@ -96,6 +96,9 @@ impl Settings {
         }
         if self.display_controls.page != Some(page) && page == Page::Display {
             self.display_controls.levels = None;
+            if Self::shows_recents() {
+                self.read_apps(cx);
+            }
         }
         self.display_controls.page = Some(page);
         let link = self.denial.link.clone();
@@ -191,10 +194,27 @@ impl Settings {
             )
             .child(self.value(output.label.clone()))
             .child(self.chevron());
-        let mut group = island(&self.look).child(self.live(row, live, cx, |this, _, cx| {
+        let mut group = self.group().child(self.live(row, live, cx, |this, _, cx| {
             this.choose_brightness_display(cx)
         }));
         let panel = self.uses_panel_brightness();
+        // With extra dim, one slider holds the panel's backlight and its
+        // dimming.
+        if panel
+            && self.extra_dim()
+            && let Some(backlight) = self.denial.brightness
+            && let Some((_, _, Some(dimming))) = self
+                .display_controls
+                .levels
+                .filter(|(id, ..)| *id == output.id)
+        {
+            let live = live && !self.display_controls.writing;
+            let row = self.extra_dim_row(output, backlight, dimming, live, cx);
+            return vec![
+                self.chip_row("Display brightness"),
+                group.child(self.separator(0.)).child(row),
+            ];
+        }
         if panel && let Some(row) = self.panel_brightness_row(live, cx) {
             group = group.child(self.separator(0.)).child(row);
         }
@@ -303,7 +323,7 @@ impl Settings {
         )
     }
 
-    fn adjust_display_level(
+    pub(super) fn adjust_display_level(
         &mut self,
         output: &DisplayTarget,
         control: Control,
