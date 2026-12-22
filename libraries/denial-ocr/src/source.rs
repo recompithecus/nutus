@@ -1,9 +1,4 @@
 //! The config seam: where the ordered entry list comes from.
-//!
-//! Today one source: the built-in order, This phone (NPU) then This phone
-//! (CPU). When the shared AI-providers file and crate exist, they become one
-//! more `Source` variant here and nothing else changes: the chain, the
-//! engines and the callers keep their shape (as speechd's `config::Source`).
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -93,13 +88,11 @@ impl Default for Source {
 }
 
 impl Source {
-    /// The ordered entries for OCR that `limit` allows. The chain checks the
-    /// limit again; a source filters so nothing out of reach is even built.
-    pub fn entries(&self, limit: Reach) -> Vec<Entry> {
-        let all = match self {
+    /// Cache engines, not permission. Resolve the order on every read.
+    pub fn engines(&self) -> Vec<Entry> {
+        match self {
             Self::BuiltIn(b) => built_in(b),
-        };
-        all.into_iter().filter(|e| e.reach <= limit).collect()
+        }
     }
 }
 
@@ -135,6 +128,12 @@ fn built_in(b: &BuiltIn) -> Vec<Entry> {
     ));
     v
 }
+
+/// Seed only when the shared file is absent. An explicit empty order disables OCR.
+pub const DEFAULT_ORDER: &str = r#"version=1
+[capability.ocr]
+routes=[{provider="phone-npu",model="ppocrv6-small"},{provider="phone-cpu",model="ppocrv6-small"}]
+"#;
 
 #[cfg(test)]
 mod tests {
@@ -196,7 +195,7 @@ mod tests {
 
     #[test]
     fn built_in_order_is_npu_then_cpu_both_on_the_phone() {
-        let e = Source::default().entries(Reach::Phone);
+        let e = Source::default().engines();
         let routes: Vec<&str> = e.iter().map(|e| e.route.as_str()).collect();
         #[cfg(feature = "cpu")]
         assert_eq!(routes, [ROUTE_NPU, ROUTE_CPU]);
@@ -206,7 +205,5 @@ mod tests {
             e.iter()
                 .all(|e| e.reach == Reach::Phone && e.engine.boxes())
         );
-        // A wider limit adds nothing today: there is no remote entry yet.
-        assert_eq!(Source::default().entries(Reach::Cloud).len(), e.len());
     }
 }
