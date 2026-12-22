@@ -28,9 +28,9 @@ impl SettingsWatch {
     /// session, and the wallpaper's accent when its folder is there; fails
     /// when the settings' folder does not exist.
     pub fn new() -> io::Result<Self> {
-        let path = crate::runtime_settings_path()
+        let path = crate::files::runtime_settings_path()
             .filter(|path| path.parent().is_some_and(Path::is_dir))
-            .or_else(crate::settings_path)
+            .or_else(crate::files::settings_path)
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "no home folder"))?;
         // SAFETY: inotify_init1 takes flags only and returns a new descriptor.
         let fd = unsafe { libc::inotify_init1(libc::IN_CLOEXEC | libc::IN_NONBLOCK) };
@@ -40,7 +40,7 @@ impl SettingsWatch {
         // SAFETY: fd is a fresh descriptor nothing else owns.
         let fd = unsafe { OwnedFd::from_raw_fd(fd) };
         let mut names = vec![watch(&fd, &path)?];
-        if let Some(accent) = crate::wallpaper_accent_path() {
+        if let Some(accent) = crate::files::wallpaper_accent_path() {
             // Denial makes the folder once it has taken an accent; until
             // then there is none to follow.
             names.extend(watch(&fd, &accent).ok());
