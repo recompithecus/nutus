@@ -6,8 +6,8 @@
 //! drag and a tap on a slider still move it.
 
 use gpui::{
-    Bounds, Pixels, Point, TestAppContext, TouchEvent, TouchId, TouchPhase, VisualTestContext,
-    point, px, size,
+    Bounds, Pixels, Point, TestAppContext, TestBackgroundExecutorExt, TouchEvent, TouchId, TouchPhase,
+    VisualTestContext, point, px, size,
 };
 use serde_json::{Value, json};
 
@@ -61,12 +61,11 @@ fn shown(
     screen: Screen,
     (width, height): (f32, f32),
     cx: &mut TestAppContext,
-) -> (gpui::Entity<Settings>, &mut VisualTestContext) {
+) -> (gpui::Entity<Settings>, VisualTestContext) {
     no_buses();
-    cx.executor().allow_parking();
-    let (view, cx) = cx.add_window_view(|window, cx| Settings::new(None, false, None, window, cx));
+    let (view, mut cx) = super::test_window::open(cx);
     cx.simulate_resize(size(px(width), px(height)));
-    view.update_in(cx, |this, window, cx| {
+    view.update_in(&mut cx, |this, window, cx| {
         this.device_input = denial_look::Input::Touch;
         this.denial.document = Some(document());
         // Liquid animations is under the Motion disclosure.
@@ -74,7 +73,7 @@ fn shown(
         this.open(screen, window, cx);
     });
     // Lets the page's arrival finish, so what is drawn stays put.
-    settle(cx);
+    settle(&mut cx);
     (view, cx)
 }
 
@@ -152,7 +151,7 @@ fn scroll_changes_nothing(
     at: impl Fn(Bounds<Pixels>) -> Point<Pixels>,
     cx: &mut TestAppContext,
 ) {
-    let (view, cx) = shown(screen, TALL, cx);
+    let (view, ref mut cx) = shown(screen, TALL, cx);
     let before = kept(&view, cx);
     let start = at(bounds(selector, cx));
     scroll_up_from(start, cx);
@@ -208,7 +207,7 @@ fn a_scroll_from_a_segmented_choice_changes_nothing(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_scroll_on_the_accent_menu_picks_nothing(cx: &mut TestAppContext) {
-    let (view, cx) = shown(style(), TALL, cx);
+    let (view, ref mut cx) = shown(style(), TALL, cx);
     let before = kept(&view, cx);
     // A tap on the accent's row opens its menu there.
     let row = bounds("row-style.accent", cx);
@@ -231,7 +230,7 @@ fn a_scroll_on_the_accent_menu_picks_nothing(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_sideways_drag_on_a_slider_moves_it(cx: &mut TestAppContext) {
-    let (view, cx) = shown(style(), TALL, cx);
+    let (view, ref mut cx) = shown(style(), TALL, cx);
     let row = bounds("row-style.corners", cx);
     let start = on_slider(row);
     // To the slider's far end; it keeps 2, its most.
@@ -251,7 +250,7 @@ fn a_sideways_drag_on_a_slider_moves_it(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_tap_on_a_slider_sets_it(cx: &mut TestAppContext) {
-    let (view, cx) = shown(style(), TALL, cx);
+    let (view, ref mut cx) = shown(style(), TALL, cx);
     let row = bounds("row-style.corners", cx);
     // Past the thumb's last place, inside the row's padding: the end.
     let at = point(row.right() - px(25.0), on_slider(row).y);
@@ -270,7 +269,7 @@ fn a_tap_on_a_slider_sets_it(cx: &mut TestAppContext) {
 #[gpui::test]
 fn a_scroll_from_a_slider_scrolls_the_page(cx: &mut TestAppContext) {
     // A phone's window: the style page runs past its bottom.
-    let (_, cx) = shown(style(), (430.0, 900.0), cx);
+    let (_, ref mut cx) = shown(style(), (430.0, 900.0), cx);
     let row = bounds("row-style.accent", cx);
     let slider = bounds("row-style.windowCorners", cx);
     assert!(
@@ -289,7 +288,7 @@ fn a_scroll_from_a_slider_scrolls_the_page(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_sideways_fling_on_a_slider_leaves_the_page_still(cx: &mut TestAppContext) {
-    let (_, cx) = shown(style(), (430.0, 900.0), cx);
+    let (_, ref mut cx) = shown(style(), (430.0, 900.0), cx);
     let row = bounds("row-style.accent", cx);
     let slider = bounds("row-style.windowCorners", cx);
     let start = point(slider.right() - px(40.0), on_slider(slider).y);
@@ -346,14 +345,14 @@ fn only_two_way_controls_take_a_touch_as_it_lands() {
 }
 
 /// The Colour page with a neutral grade, as Denial would give it.
-fn colour_page(cx: &mut TestAppContext) -> (gpui::Entity<Settings>, &mut VisualTestContext) {
+fn colour_page(cx: &mut TestAppContext) -> (gpui::Entity<Settings>, VisualTestContext) {
     let page = catalog::page("color").expect("the colour page is listed");
-    let (view, cx) = shown(Screen::Page(page), TALL, cx);
-    view.update(cx, |this, cx| {
+    let (view, mut cx) = shown(Screen::Page(page), TALL, cx);
+    view.update(&mut cx, |this, cx| {
         this.color.target = Some(crate::color::Target::default());
         cx.notify();
     });
-    settle(cx);
+    settle(&mut cx);
     (view, cx)
 }
 
@@ -372,7 +371,7 @@ fn off_the_puck(wheel: Bounds<Pixels>) -> Point<Pixels> {
 
 #[gpui::test]
 fn a_scroll_from_a_colour_wheel_changes_nothing(cx: &mut TestAppContext) {
-    let (view, cx) = colour_page(cx);
+    let (view, ref mut cx) = colour_page(cx);
     let before = grade(&view, cx);
     for selector in ["wheel-Lift", "wheel-Gamma", "wheel-Gain"] {
         let start = off_the_puck(bounds(selector, cx));
@@ -387,7 +386,7 @@ fn a_scroll_from_a_colour_wheel_changes_nothing(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_drag_from_the_puck_moves_it(cx: &mut TestAppContext) {
-    let (view, cx) = colour_page(cx);
+    let (view, ref mut cx) = colour_page(cx);
     let before = grade(&view, cx);
     let start = bounds("wheel-Gamma", cx).center();
     let points: Vec<_> = (0..=8)
@@ -404,7 +403,7 @@ fn a_drag_from_the_puck_moves_it(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_tap_on_a_colour_wheel_puts_the_puck_there(cx: &mut TestAppContext) {
-    let (view, cx) = colour_page(cx);
+    let (view, ref mut cx) = colour_page(cx);
     let before = grade(&view, cx);
     let at = off_the_puck(bounds("wheel-Gain", cx));
     touch(&[at, at], cx);
@@ -431,7 +430,7 @@ fn wait_for_note(words: &[&str], cx: &mut VisualTestContext) -> bool {
 
 #[gpui::test]
 fn a_slid_setting_is_noted_with_its_control(cx: &mut TestAppContext) {
-    let (_, cx) = shown(style(), TALL, cx);
+    let (_, ref mut cx) = shown(style(), TALL, cx);
     let row = bounds("row-style.corners", cx);
     let start = on_slider(row);
     let end = point(row.right() + px(40.0), start.y);
@@ -453,7 +452,7 @@ fn a_slid_setting_is_noted_with_its_control(cx: &mut TestAppContext) {
 
 #[gpui::test]
 fn a_flipped_switch_is_noted_with_its_control(cx: &mut TestAppContext) {
-    let (_, cx) = shown(style(), TALL, cx);
+    let (_, ref mut cx) = shown(style(), TALL, cx);
     let at = on_row(bounds("row-style.liquid", cx));
     touch(&[at, at], cx);
     settle(cx);
