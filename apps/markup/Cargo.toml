@@ -16,7 +16,6 @@ denial-markup-kit = { path = "../../libraries/denial-markup-kit" }
 # The private-details check: kept originals and the record of shares.
 denial-privacy = { path = "../../libraries/denial-privacy" }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
-libc = "0.2"
 # The local denialwm/gpui checkout, as Messages builds against; see
 # apps/messages/Cargo.toml for what it carries beyond upstream GPUI.
 gpui = { path = "../../../gpui/crates/gpui" }
