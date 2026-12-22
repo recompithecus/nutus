@@ -1,0 +1,16 @@
+[package]
+name = "redact"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "denial-redact"
+path = "src/main.rs"
+
+[dependencies]
+denial-ocr = { path = "../../libraries/denial-ocr" }
+denial-privacy = { path = "../../libraries/denial-privacy" }
+serde = "1"
+serde_json = "1"
