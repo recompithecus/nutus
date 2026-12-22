@@ -1,0 +1,10 @@
+# Session bus v1
+The shell calls `org.denialwm.PhotoSearch1` at `/org/denialwm/PhotoSearch1`, interface `org.denialwm.PhotoSearch1`. Activate `denial-photo-search` on demand. A user unit also starts it on login to watch Pictures. Models unload after 30 seconds without work. Do not call from a lock screen or log requests or replies.
+
+- `Search(s text, u limit) → (s status, a(sdss) hits)` — English, trim whitespace, at most 256 UTF-8 bytes. Empty or invalid requests return `invalid` with no hits. Caller chooses a positive limit; server caps at 50. Zero is invalid.
+- `Similar(s path, u limit) → (s status, a(sdss) hits)` — absolute indexed path, never upload bytes. Excludes itself. Missing or stale source: `not-found`.
+- Hit fields in order: absolute path, double score, kind (`description`, `text`, `similar`), matched word (original OCR token for text, empty otherwise). Best first. OCR hits score 1. Split English text on non-ASCII-alphanumeric separators, fold ASCII case. Require every query token, any order, with at least two characters in the last token. Only that token can be a prefix. Return its original matched word. Whole words before prefixes, then newest file modification first, then path. Cosine hits follow. One hit per path. Scores are not probabilities.
+- `State() → (u done, u total, u textPending, b charging)` — indexed images, known candidates, images still awaiting OCR (paused unless charging), external power. Partial search during indexing is normal. `Changed()` carries no data. Refresh State and the still-current search after this signal, coalescing bursts.
+- `Cancel() → ()` cancels outstanding requests from the same unique bus sender. New Search or Similar supersedes that sender's previous call. `cancelled` has no hits. Also discard late replies by local generation. Debounce typing, suggested 150 ms.
+- `ok` includes zero hits. `busy` (npud occupied or timeout) and `unavailable` (models, daemon backend, or local route missing) can still contain OCR hits. No CPU or network fallback. Similar uses stored vectors. A bus error means service unavailable. Never use query text in diagnostics.
+
