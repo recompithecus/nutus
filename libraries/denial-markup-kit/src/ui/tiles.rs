@@ -173,3 +173,11 @@ impl Layer {
             .collect()
     }
 }
+
+impl Layer {
+    /// Every image the layer holds or has replaced, for the window to let
+    /// go of when the layer is dropped.
+    pub fn into_images(self) -> Vec<Arc<RenderImage>> {
+        self.images.into_iter().flatten().chain(self.retired).collect()
+    }
+}
