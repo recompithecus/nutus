@@ -1055,6 +1055,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
+name = "denial-ai-providers"
+version = "0.1.0"
+dependencies = [
+ "async-io",
+ "futures-lite",
+ "oo7",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml 0.8.23",
+ "url",
+ "zbus 5.19.0",
+ "zeroize",
+]
+
+[[package]]
 name = "denial-contacts"
 version = "0.1.0"
 dependencies = [
@@ -1106,6 +1122,7 @@ dependencies = [
 name = "denial-ocr"
 version = "0.1.0"
 dependencies = [
+ "denial-ai-providers",
  "image",
  "libc",
  "ort",
@@ -1132,6 +1149,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "tempfile",
 ]
 
 [[package]]
@@ -3103,6 +3121,7 @@ dependencies = [
  "denial-look",
  "denial-look-gpui",
  "denial-markup-kit",
+ "denial-privacy",
  "gpui",
  "gpui_platform",
  "image",
