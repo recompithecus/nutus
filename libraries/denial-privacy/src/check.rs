@@ -2,7 +2,7 @@
 //! looks for, or say why it did not read.
 //!
 //! An automatic check (after a screenshot, before sharing, when Markup
-//! opens an image) honours the context's switch and the skip rules, and
+//! opens an image) honours the context's switch and the battery rule, and
 //! reads with This phone (NPU) only, within 1 s: never the CPU, which would
 //! take 1-3 s and heat a phone that is already working. An interactive
 //! check (the user asked: Check now, Hide without boxes) takes the normal

@@ -3,8 +3,9 @@
 With Settings › Privacy › "Private details in images" on (all three by
 default), Markup checks a picture for private details by itself, with
 `libraries/denial-privacy`, the code `denial-redact` runs for the shell:
-This phone (NPU) only, within 1 s, never the CPU; a busy NPU, a battery
-under 15 % that is not charging, or a hot phone skip it.
+This phone (NPU) only, within 1 s, never the CPU; a busy NPU or a battery
+under 15 % that is not charging skips it. A hot phone is checked all the
+same.
 
 - **On open**: "3 private details found · Review" at the canvas's bottom,
   nothing drawn or changed. Review opens Find's review with those finds (no

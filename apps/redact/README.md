@@ -35,11 +35,9 @@ Reads the image and reports what to hide. Never changes a file.
 
 Automatic (the default, used by the shell card and by Markup on open):
 - The context's switch is off: no read, `status: "off"`.
-- Skip rules, tested in this order before any read: battery under 15 % and
-  not charging (`battery-low`); the phone hot (`hot`: a thermal zone whose
-  type holds `skin` or `bat` at or above 45 °C, or a `cpufreq-*` cooling
-  device above state 0, a throttled CPU). A skip: no read,
-  `status: "skipped"`.
+- Skip rule, tested before any read: battery under 15 % and not charging
+  (`battery-low`). A skip: no read, `status: "skipped"`. A hot phone is
+  checked all the same.
 - Reads with **This phone (NPU) only**, deadline **1 s**, never the CPU.
   npud busy (a game holds the NPU, `EBUSY`) or the deadline passed:
   `skipped`, `npu-busy`. npud not answering or no model: `skipped`,
@@ -130,7 +128,6 @@ Skip codes and their `reason` (the words Recent and Share show):
 | `npu-busy` | `This phone (NPU) was busy: a game was using it` (EBUSY) or `This phone (NPU) was busy` (deadline) |
 | `npu-unavailable` | `This phone (NPU) is not available` |
 | `battery-low` | `Battery at 12%, not charging` |
-| `hot` | `The phone was hot` |
 
 Share's line is "Not checked for private details" with the reason's first
 clause: "This phone (NPU) was busy."

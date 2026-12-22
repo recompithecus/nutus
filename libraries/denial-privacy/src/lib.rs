@@ -7,7 +7,7 @@
 //! - `settings`: the user's switches and What to look for, read from
 //!   Denial's settings document by one loader.
 //! - `check` (feature `check`): read, find, or say why not.
-//! - `conditions`: the skip rules (battery, heat).
+//! - `conditions`: the skip rule (a low battery that is not charging).
 //! - `report`: the JSON `denial-redact` prints.
 //! - `originals`: the unhidden file kept 24 h for Undo.
 //! - `recent`: the record Settings › Privacy › Recent shows.
