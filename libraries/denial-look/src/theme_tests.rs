@@ -36,9 +36,10 @@ fn an_unknown_theme_falls_back_to_denial() {
 
 #[test]
 fn every_theme_has_its_own_id_and_reads() {
-    for (ix, theme) in theme::THEMES.iter().enumerate() {
+    let all: Vec<_> = theme::themes().collect();
+    for (ix, theme) in all.iter().enumerate() {
         assert!(
-            theme::THEMES[..ix].iter().all(|other| other.id != theme.id),
+            all[..ix].iter().all(|other| other.id != theme.id),
             "{} twice",
             theme.id
         );
@@ -97,4 +98,19 @@ fn a_set_accent_follows_the_theme() {
     assert_eq!(look.chosen_accent, 0x112233);
     assert_eq!(look.accent, 0x112233);
     assert_eq!(look.on_accent, crate::on(0x112233));
+}
+
+#[test]
+fn every_theme_offers_accents_with_names_of_their_own() {
+    for theme in theme::themes() {
+        assert!(!theme.accents.is_empty(), "{}", theme.id);
+        for (ix, (name, _)) in theme.accents.iter().enumerate() {
+            assert!(
+                theme.accents[..ix].iter().all(|(other, _)| other != name),
+                "{}: {name} twice",
+                theme.id
+            );
+        }
+    }
+    assert_eq!(DENIAL.accents.len(), 6);
 }
