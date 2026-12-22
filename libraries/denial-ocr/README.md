@@ -36,13 +36,19 @@ Rules the chain keeps:
   auto-redact asks for This phone unless the user widened it.
 - `Event::Failover` and `Chain::notice` give the caller one line when it fell
   back ("This phone (NPU) was busy, so This phone (CPU) is reading it").
-- `recent::Use` records route, time and codes for Settings, never text or
+- The shared registry records route, time and codes for Settings, never text or
   the image.
 
-`error.rs` holds speechd's failure kinds and codes word for word, so a
-shared AI-providers crate can take it whole. `source.rs` is the one seam that
-decides the entry list (`Source::entries(limit)`); the shared providers file
-becomes one more `Source` variant there.
+`Source::entries` resolves the shared OCR order on every read. Markup Find,
+Check now and the automatic checks name `markup-redact`. This defaults to
+This phone. A missing file keeps NPU then CPU. A malformed policy allows
+no read. Automatic checks still have only the one-second NPU entry.
+A text-only remote model cannot return word boxes, so no remote transport
+is installed. Settings reads shared history instead of `recent-ocr.json`.
+
+Stage Phonewave beside the apps workspace, including
+`phonewave/services/ai/denial-ai-providers`. Use a Phonewave integration
+tag containing `local/ai-secret-service`.
 
 ## Files on the phone
 
