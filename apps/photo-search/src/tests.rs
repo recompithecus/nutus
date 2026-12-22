@@ -161,3 +161,44 @@ fn real_bpe_when_assets_are_present() {
     assert_eq!(&v[..7], &[49406., 320., 1125., 539., 320., 2368., 49407.]);
     assert_eq!(v.len(), 77);
 }
+#[test]
+fn weak_matches_are_bounded_and_never_mixed() {
+    let t = tempdir().unwrap();
+    let db = t.path().join("private/index");
+    let mut index = Db::open(&db).unwrap();
+    for i in 0..10 {
+        fs::write(t.path().join(format!("{i}.png")), b"x").unwrap()
+    }
+    index.reconcile(t.path()).unwrap();
+    let mut i = 0;
+    while let Some(f) = index.next(false).unwrap() {
+        let mut v = vec![0.; 512];
+        v[i] = 1.;
+        i += 1;
+        index.save(&f, Data::Vector(v)).unwrap();
+    }
+    let weak = |limit| {
+        rank::query(
+            &db,
+            "calendar",
+            limit,
+            false,
+            || Ok(vec![0.1; 512]),
+            || false,
+        )
+        .unwrap()
+        .1
+    };
+    assert_eq!(weak(50).len(), 6);
+    assert_eq!(weak(2).len(), 2);
+    assert!(weak(50).iter().all(|h| h.2 == "closest"));
+    let f = index.next(true).unwrap().unwrap();
+    let similar = rank::query(&db, &f.path, 50, true, || unreachable!(), || false)
+        .unwrap()
+        .1;
+    assert_eq!(similar.len(), 6);
+    assert!(similar.iter().all(|h| h.2 == "closest" && h.0 != f.path));
+    index.save(&f, Data::Words("Calendar".into())).unwrap();
+    assert_eq!(weak(50).len(), 1);
+    assert_eq!(weak(50)[0].2, "text");
+}

@@ -137,7 +137,7 @@ pub fn query(
         } else {
             None
         };
-        let mut score = -1.;
+        let mut score = f64::NEG_INFINITY;
         if vector.len() == 512
             && let Ok(bytes) = r.get_ref(3)?.as_blob()
             && bytes.len() == 2048
@@ -145,14 +145,14 @@ pub fn query(
             score = floats(bytes).zip(&vector).map(|(a, b)| a * b).sum::<f32>() as f64;
             scores.add(score);
         }
-        if word.is_some() || score >= 0.23 {
+        if word.is_some() || score.is_finite() {
             list.push(Candidate { file, score, word })
         }
     }
     drop(rows);
     drop(stmt);
     let floor = if similar { 0.60 } else { scores.floor() };
-    list.retain(|c| c.word.is_some() || c.score >= floor);
+
     list.sort_by(|a, b| {
         let key = |c: &Candidate| c.word.as_ref().map_or(2, |w| u8::from(w.0));
         key(a)
@@ -166,16 +166,48 @@ pub fn query(
             })
             .then_with(|| a.file.path.cmp(&b.file.path))
     });
-    let hits = list
+    // Only check paths that could be returned. A deleted top hit must not mask the fallback.
+    let mut clear = Vec::new();
+    let mut closest = Vec::new();
+    for c in list {
+        if cancel() {
+            return Ok(empty("cancelled"));
+        }
+        let strong = c.word.is_some() || c.score >= floor;
+        if !strong && !clear.is_empty() {
+            break;
+        }
+        if !c.file.current() {
+            continue;
+        }
+        if strong {
+            clear.push(c);
+            if clear.len() >= limit.min(50) as usize {
+                break;
+            }
+        } else {
+            closest.push(c);
+            if closest.len() >= limit.min(6) as usize {
+                break;
+            }
+        }
+    }
+    let weak = clear.is_empty();
+    let hits = (if weak { closest } else { clear })
         .into_iter()
-        .filter(|c| c.file.current())
-        .take(limit.min(50) as usize)
         .map(|c| match c.word {
             Some((_, w)) => (c.file.path, 1., "text".into(), w),
             None => (
                 c.file.path,
                 c.score.clamp(0., 1.),
-                if similar { "similar" } else { "description" }.into(),
+                if weak {
+                    "closest"
+                } else if similar {
+                    "similar"
+                } else {
+                    "description"
+                }
+                .into(),
                 String::new(),
             ),
         })
