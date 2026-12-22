@@ -23,7 +23,8 @@ const USAGE: &str = "denial-polkit-agent [--prompt | --access | --app-chooser | 
   --prompt        The authentication dialog, started by the agent
   --access        denial-portal's Access dialog, started by the portal
   --app-chooser   denial-portal's app chooser, started by the portal
-  --file-chooser  denial-portal's file chooser, started by the portal";
+  --file-chooser  denial-portal's file chooser, started by the portal
+  --keyring       The keyring's password card, started by the agent";
 
 fn main() {
     let mut arguments = std::env::args().skip(1);
@@ -43,6 +44,7 @@ fn main() {
         Some("--access") => dialog::run(dialog::Kind::Access),
         Some("--app-chooser") => dialog::run(dialog::Kind::AppChooser),
         Some("--file-chooser") => dialog::run(dialog::Kind::FileChooser),
+        Some("--keyring") => dialog::run(dialog::Kind::Keyring),
         Some("--help" | "-h") => println!("{USAGE}"),
         Some(other) => {
             eprintln!("denial-polkit-agent: unknown option {other}\n{USAGE}");

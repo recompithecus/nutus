@@ -3993,6 +3993,7 @@ name = "polkit"
 version = "0.1.0"
 dependencies = [
  "async-channel",
+ "denial-keyring",
  "denial-look",
  "denial-look-gpui",
  "futures-lite",
