@@ -94,7 +94,9 @@ impl Settings {
         );
         let edge = self.plan.edge;
         let wide = 2.0 * inset + glyph + gap + words + if dots { glyph + gap } else { 0.0 };
-        let width = wide.max(self.m(LEAST)).min(window_w - 2.0 * edge);
+        let width = wide
+            .max(self.m(self.theme().spec(LEAST)))
+            .min(window_w - 2.0 * edge);
         let count = options.names.len() as f32;
         let height = (count * option + 2.0 * pad).min(window_h - 2.0 * edge);
         // The picked option under the finger; the panel inside the window.
