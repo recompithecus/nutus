@@ -145,6 +145,8 @@ impl Settings {
             Screen::AccentCustom => self.accent_custom_screen(layer, cx),
             Screen::Ai(ai) => self.ai_screen(ai, layer, cx),
             Screen::Keyring => self.keyring_screen(layer, cx),
+            Screen::SpeechModels => self.speech_models_screen(layer, cx),
+            Screen::SpeechModel { id } => self.speech_model_screen(id, layer, cx),
         }
     }
 
@@ -404,6 +406,8 @@ impl Settings {
             Screen::App { id } => self.app_title(id),
             Screen::Ai(ai) => self.ai_title(ai),
             Screen::Keyring => "Keyring".into(),
+            Screen::SpeechModels => "Speech models".into(),
+            Screen::SpeechModel { id } => self.speech_model_title(id),
         };
         let action = match screen {
             Screen::Ai(ai) => self.ai_top_action(ai, layer, cx),

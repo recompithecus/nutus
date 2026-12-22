@@ -285,6 +285,9 @@ impl Settings {
 
     /// What a row Settings works out itself shows under its title.
     pub(super) fn own_shown(&self, item: &Item) -> Option<SharedString> {
+        if let Some(value) = self.dictation_value(item.key) {
+            return Some(value);
+        }
         let now = clock::now();
         let twenty_four = self.on(catalog::find("time.24")?);
         match item.key {
@@ -401,6 +404,8 @@ impl Settings {
                 self.prediction_languages = language::prediction_languages();
                 self.open(Screen::SuggestionLanguages, window, cx);
             }
+            "language.speechModels" => self.open_speech_models(window, cx),
+            "language.dictationLanguage" => self.choose_dictation_language(cx),
             "style.lockLayout" => self.edit_lock_screen(cx),
             _ => {}
         }

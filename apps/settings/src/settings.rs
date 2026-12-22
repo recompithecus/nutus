@@ -19,6 +19,8 @@ mod cursor;
 mod default_apps;
 mod developer;
 mod devices;
+mod dictation;
+mod dictation_screens;
 #[cfg(test)]
 mod dialog_tests;
 mod dialogs;
@@ -223,6 +225,7 @@ pub struct Settings {
     ai: ai::Ai,
     /// Lock screen and security › Keyring.
     keyring: keyring::KeyringPage,
+    dictation: dictation::Dictation,
     wallpapers: Wallpapers,
     bluetooth: Bluetooth,
     android: android::Android,
@@ -558,6 +561,7 @@ impl Settings {
             installed: Installed::default(),
             ai,
             keyring: keyring::KeyringPage::default(),
+            dictation: dictation::Dictation::default(),
             wallpapers: Wallpapers {
                 current: wallpaper::current(None),
                 ..Wallpapers::default()
@@ -1015,6 +1019,8 @@ impl Settings {
             }
             Screen::Ai(ai) => ai.parent(),
             Screen::Keyring => catalog::page("security").map_or(Screen::Home, Screen::Page),
+            Screen::SpeechModels => catalog::page("language").map_or(Screen::Home, Screen::Page),
+            Screen::SpeechModel { .. } => Screen::SpeechModels,
             Screen::Home | Screen::Page(_) => Screen::Home,
         }
     }
