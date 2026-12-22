@@ -2,7 +2,8 @@
 //! colours of each appearance, the type scale, the spacing roles, the sizes
 //! of controls, the radius base, how states are drawn, elevation, timing,
 //! the accent's rule and the fonts. [`DENIAL`] is Denial's own look and the
-//! default; the user picks another by its id in `appearance.theme`.
+//! default; the user picks another by its id in `appearance.theme`. The
+//! others are the build's: [`crate::contributed`] holds them.
 //!
 //! Lengths are in an app's own units ([`crate::APP_ZOOM`]). A length that a
 //! finger needs larger than a pointer is a [`Metric`]; an app says which
@@ -18,6 +19,21 @@ pub enum Input {
     #[default]
     Touch,
     Pointer,
+}
+
+/// A length the spec gives in the shell's logical pixels, in an app's own
+/// units, for a theme whose app text ratio ([`Theme::app_text_ratio`]) is
+/// `app_text_ratio`: the one conversion from a spec's lengths. Denial
+/// draws every window at the App size, so the length then shows at the
+/// spec's size divided by the ratio, times the App size, as web pages do.
+/// Never divide by [`APP_ZOOM`] alone; that leaves the ratio out.
+pub const fn shell_length(lp: f32, app_text_ratio: f32) -> f32 {
+    lp / (APP_ZOOM * app_text_ratio)
+}
+
+/// [`shell_length`] back: an app's length in the spec's shell lp.
+pub const fn as_shell_length(units: f32, app_text_ratio: f32) -> f32 {
+    units * APP_ZOOM * app_text_ratio
 }
 
 /// A length for each input.
@@ -38,9 +54,21 @@ impl Metric {
     }
 
     /// A length given in the shell's logical pixels, as Denial's design
-    /// documents give them, in an app's own units.
+    /// documents give them, in an app's own units at Denial's own app text
+    /// ratio, 1 ([`shell_length`]). A theme with another ratio gives its
+    /// lengths with [`Metric::shell_at`]; code that holds a length for every
+    /// theme, such as a layout's threshold, takes it through [`Theme::spec`].
     pub const fn shell(touch: f32, pointer: f32) -> Self {
-        Self::new(touch / APP_ZOOM, pointer / APP_ZOOM)
+        Self::shell_at(touch, pointer, 1.0)
+    }
+
+    /// [`Metric::shell`] for a theme whose app text ratio is
+    /// `app_text_ratio`.
+    pub const fn shell_at(touch: f32, pointer: f32, app_text_ratio: f32) -> Self {
+        Self::new(
+            shell_length(touch, app_text_ratio),
+            shell_length(pointer, app_text_ratio),
+        )
     }
 
     pub const fn at(self, input: Input) -> f32 {
@@ -338,8 +366,25 @@ pub struct Theme {
     pub elevation: Elevation,
     pub timing: Timing,
     pub accent: AccentRule,
+    /// The accent colours Settings offers besides the wallpaper's and a
+    /// custom one: each its name and ARGB, as Denial keeps it.
+    pub accents: &'static [(&'static str, u32)],
     /// Font families in the order they are tried after the user's own.
     pub fonts: &'static [&'static str],
+    /// How many of the shell's logical pixels in the theme's spec make one
+    /// CSS pixel of a web page's text at the same App size: an app title of
+    /// `title` spec lp is as large as a web title of `title / ratio` px.
+    /// Its lengths go through [`shell_length`] with it. Denial's own is 1.
+    pub app_text_ratio: f32,
+}
+
+impl Theme {
+    /// `spec`, a length given for Denial's own ratio ([`Metric::shell`]),
+    /// in this theme: a layout's threshold grows and shrinks with the
+    /// theme's lengths.
+    pub fn spec(&self, spec: Metric) -> Metric {
+        spec.times(1.0 / self.app_text_ratio)
+    }
 }
 
 /// Denial's own look: the values its apps have always had.
@@ -442,13 +487,29 @@ pub const DENIAL: Theme = Theme {
         control: SpringParams::new(900.0, 60.0),
     },
     accent: AccentRule::Readable,
+    accents: &DENIAL_ACCENTS,
     fonts: &crate::look::FALLBACK_FONTS,
+    app_text_ratio: 1.0,
 };
 
-/// Every theme an app knows, by id. The first is the default.
-pub const THEMES: &[&Theme] = &[&DENIAL];
+/// The accent colours Settings has always offered.
+const DENIAL_ACCENTS: [(&str, u32); 6] = [
+    ("Lavender", 0xFFD0BCFF),
+    ("Blue", 0xFF8AB4F8),
+    ("Teal", 0xFF5EC4C0),
+    ("Green", 0xFF8FD9A8),
+    ("Amber", 0xFFF2B35E),
+    ("Rose", 0xFFF28AA8),
+];
 
-/// The theme named `id`; `None` for an id no theme has.
+/// Every theme an app knows: Denial's own first, the default, then the
+/// build's contributed ones.
+pub fn themes() -> impl Iterator<Item = &'static Theme> {
+    std::iter::once(&DENIAL).chain(crate::contributed::THEMES.iter().copied())
+}
+
+/// The theme named `id`; `None` for an id no theme has. Denial's own wins
+/// over a contributed theme with its id.
 pub fn by_id(id: &str) -> Option<&'static Theme> {
-    THEMES.iter().copied().find(|theme| theme.id == id)
+    themes().find(|theme| theme.id == id)
 }

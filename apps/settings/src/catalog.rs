@@ -267,15 +267,8 @@ pub static FINGERPRINT_UNLOCK: Item = item(
 .denial("lockScreen.fingerprintUnlock");
 
 /// The accent colours to pick besides the wallpaper's, as Denial keeps
-/// them: ARGB.
-pub const ACCENTS: [(&str, u32); 6] = [
-    ("Lavender", 0xFFD0BCFF),
-    ("Blue", 0xFF8AB4F8),
-    ("Teal", 0xFF5EC4C0),
-    ("Green", 0xFF8FD9A8),
-    ("Amber", 0xFFF2B35E),
-    ("Rose", 0xFFF28AA8),
-];
+/// them: ARGB. Denial's own theme holds them.
+pub const ACCENTS: &[(&str, u32)] = denial_look::theme::DENIAL.accents;
 
 /// How long the session stays open once the screen goes dark, in seconds;
 /// "Never" follows them in the choice.
