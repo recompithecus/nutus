@@ -25,6 +25,7 @@ pub mod error;
 pub mod npu;
 pub mod page;
 pub mod pipeline;
+pub mod priority;
 mod routing;
 pub mod redact;
 pub mod source;
