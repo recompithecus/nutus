@@ -11,10 +11,10 @@ use denial_look::Look;
 use gpui::{
     App, AvailableSpace, Bounds, ClipboardItem, Context, CursorStyle, ElementId,
     ElementInputHandler, EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId,
-    KeyBinding, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad,
-    Pixels, Point, ScrollHandle, SharedString, Style, TextInputConfiguration, TextRun,
-    UTF16Selection, UnderlineStyle, Window, WrappedLine, actions, div, fill, point, prelude::*, px,
-    relative, size,
+    Hitbox, HitboxBehavior, KeyBinding, LayoutId, LongPressEvent, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ScrollHandle, SharedString, Style,
+    TextInputConfiguration, TextRun, TouchPhase, UTF16Selection, UnderlineStyle, Window,
+    WrappedLine, actions, div, fill, point, prelude::*, px, relative, size,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -194,6 +194,8 @@ pub struct TextInput {
     last_layout: Option<Shaped>,
     last_bounds: Option<Bounds<Pixels>>,
     is_selecting: bool,
+    /// The word a finger rests on: its selection grows from it.
+    held: Option<Range<usize>>,
     scroll: ScrollHandle,
     /// The text or the cursor changed: the next paint scrolls the cursor into
     /// view.
@@ -228,6 +230,7 @@ impl TextInput {
             last_layout: None,
             last_bounds: None,
             is_selecting: false,
+            held: None,
             scroll: ScrollHandle::new(),
             reveal: false,
             secret: false,
@@ -311,6 +314,15 @@ impl TextInput {
         cx.notify();
     }
 
+    /// Selects all of the text and shows its start, for typing to replace.
+    /// The primary selection stays as it is: nobody chose this one.
+    pub fn select_text(&mut self, cx: &mut Context<Self>) {
+        self.selected_range = 0..self.content.len();
+        self.selection_reversed = true;
+        self.reveal = true;
+        cx.notify();
+    }
+
     fn multiline(&self) -> bool {
         self.lines > 1
     }
@@ -370,15 +382,18 @@ impl TextInput {
 
     fn select_left(&mut self, _: &SelectLeft, _: &mut Window, cx: &mut Context<Self>) {
         self.select_to(self.previous_boundary(self.cursor_offset()), cx);
+        self.publish_primary_selection(cx);
     }
 
     fn select_right(&mut self, _: &SelectRight, _: &mut Window, cx: &mut Context<Self>) {
         self.select_to(self.next_boundary(self.cursor_offset()), cx);
+        self.publish_primary_selection(cx);
     }
 
     fn select_all(&mut self, _: &SelectAll, _: &mut Window, cx: &mut Context<Self>) {
         self.move_to(0, cx);
-        self.select_to(self.content.len(), cx)
+        self.select_to(self.content.len(), cx);
+        self.publish_primary_selection(cx);
     }
 
     fn home(&mut self, _: &Home, _: &mut Window, cx: &mut Context<Self>) {
@@ -391,10 +406,12 @@ impl TextInput {
 
     fn select_home(&mut self, _: &SelectHome, _: &mut Window, cx: &mut Context<Self>) {
         self.select_to(0, cx);
+        self.publish_primary_selection(cx);
     }
 
     fn select_end(&mut self, _: &SelectEnd, _: &mut Window, cx: &mut Context<Self>) {
         self.select_to(self.content.len(), cx);
+        self.publish_primary_selection(cx);
     }
 
     fn word_left(&mut self, _: &WordLeft, _: &mut Window, cx: &mut Context<Self>) {
@@ -407,10 +424,12 @@ impl TextInput {
 
     fn select_word_left(&mut self, _: &SelectWordLeft, _: &mut Window, cx: &mut Context<Self>) {
         self.select_to(self.previous_word_start(self.cursor_offset()), cx);
+        self.publish_primary_selection(cx);
     }
 
     fn select_word_right(&mut self, _: &SelectWordRight, _: &mut Window, cx: &mut Context<Self>) {
         self.select_to(self.next_word_end(self.cursor_offset()), cx);
+        self.publish_primary_selection(cx);
     }
 
     fn delete_word_left(
@@ -482,13 +501,68 @@ impl TextInput {
         }
     }
 
-    fn on_mouse_up(&mut self, _: &MouseUpEvent, _: &mut Window, _: &mut Context<Self>) {
+    fn on_mouse_up(&mut self, _: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let was_selecting = self.is_selecting;
         self.is_selecting = false;
+        if was_selecting {
+            self.publish_primary_selection(cx);
+        }
     }
 
     fn on_mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
         if self.is_selecting {
             self.select_to(self.index_for_mouse_position(event.position), cx);
+        }
+    }
+
+    /// A finger that rests on a word selects it, or takes the selection it
+    /// rests on, and goes on to select what it moves over. Denial then offers what can be done with it.
+    fn on_long_press(
+        &mut self,
+        event: &LongPressEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event.phase {
+            TouchPhase::Started => {
+                window.focus(&self.focus_handle, cx);
+                let at = self.index_for_mouse_position(event.start_position);
+                let word = if self.secret {
+                    0..self.content.len()
+                } else if self.selected_range.contains(&at) {
+                    self.selected_range.clone()
+                } else {
+                    word_at(&self.content, at)
+                };
+                self.select_over(word.clone(), at, cx);
+                self.held = Some(word);
+            }
+            TouchPhase::Moved => {
+                if let Some(word) = self.held.clone() {
+                    let at = self.index_for_mouse_position(event.position);
+                    self.select_over(word, at, cx);
+                }
+            }
+            TouchPhase::Ended | TouchPhase::Cancelled => {
+                if self.held.take().is_some() {
+                    self.publish_primary_selection(cx);
+                }
+            }
+        }
+    }
+
+    /// Selects `word` and on to `at`. What is selected already stays as it is,
+    /// and the field where it is scrolled to.
+    fn select_over(&mut self, word: Range<usize>, at: usize, cx: &mut Context<Self>) {
+        let all = word.start.min(at)..word.end.max(at);
+        if self.selected_range != all {
+            let (from, to) = if at < word.start {
+                (all.end, all.start)
+            } else {
+                (all.start, all.end)
+            };
+            self.move_to(from, cx);
+            self.select_to(to, cx);
         }
     }
 
@@ -500,6 +574,14 @@ impl TextInput {
                 text.replace('\n', " ")
             };
             self.replace_text_in_range(None, &text, window, cx);
+        }
+    }
+
+    fn publish_primary_selection(&self, cx: &mut Context<Self>) {
+        if !self.secret && !self.selected_range.is_empty() {
+            cx.write_to_primary(ClipboardItem::new_string(
+                self.content[self.selected_range.clone()].to_string(),
+            ));
         }
     }
 
@@ -927,6 +1009,7 @@ struct PrepaintState {
     layout: Option<Shaped>,
     cursor: Option<PaintQuad>,
     selection: Vec<PaintQuad>,
+    hitbox: Hitbox,
 }
 
 impl Element for TextElement {
@@ -1023,6 +1106,7 @@ impl Element for TextElement {
             layout: Some(layout),
             cursor,
             selection,
+            hitbox: window.insert_hitbox(bounds, HitboxBehavior::Normal),
         }
     }
 
@@ -1042,6 +1126,21 @@ impl Element for TextElement {
             ElementInputHandler::new(bounds, self.input.clone()),
             cx,
         );
+        let input = self.input.clone();
+        let hitbox = prepaint.hitbox.clone();
+        window.on_mouse_event(move |event: &LongPressEvent, phase, window, cx| {
+            if !phase.bubble() {
+                return;
+            }
+            if event.phase == TouchPhase::Started {
+                if window.default_prevented() || !hitbox.is_hovered(window) {
+                    return;
+                }
+                window.prevent_default();
+                cx.stop_propagation();
+            }
+            input.update(cx, |input, cx| input.on_long_press(event, window, cx));
+        });
         for selection in prepaint.selection.drain(..) {
             window.paint_quad(selection)
         }
@@ -1153,9 +1252,35 @@ fn next_word_end(text: &str, offset: usize) -> usize {
         .unwrap_or(text.len())
 }
 
+/// The word at `offset` or nearest to it, or all of a text without words.
+fn word_at(text: &str, offset: usize) -> Range<usize> {
+    text.split_word_bound_indices()
+        .filter(|(_, segment)| is_word(segment))
+        .map(|(index, segment)| index..index + segment.len())
+        .min_by_key(|word| {
+            let away = word.start.saturating_sub(offset) + offset.saturating_sub(word.end);
+            (away, !word.contains(&offset))
+        })
+        .unwrap_or(0..text.len())
+}
+
 #[cfg(test)]
 mod word_tests {
-    use super::{next_word_end, previous_word_start};
+    use super::{next_word_end, previous_word_start, word_at};
+
+    #[test]
+    fn finds_the_word_under_a_finger() {
+        let text = "connect to my-wifi";
+        assert_eq!(word_at(text, 0), 0..7);
+        assert_eq!(word_at(text, 9), 8..10);
+        assert_eq!(word_at(text, text.len()), 14..18);
+        assert_eq!(word_at("", 0), 0..0);
+        let url = "https://www";
+        assert_eq!(word_at(url, 5), 0..5);
+        assert_eq!(word_at(url, 6), 0..5);
+        assert_eq!(word_at(url, 8), 8..11);
+        assert_eq!(word_at("//", 1), 0..2);
+    }
 
     #[test]
     fn moves_by_word() {
