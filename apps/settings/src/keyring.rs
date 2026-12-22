@@ -106,6 +106,7 @@ pub fn state() -> State {
 
 /// Locks the default collection: Lock now.
 pub fn lock() -> Result<()> {
+    say("keyring lock: Lock now");
     let bus = bus()?;
     let path = default(&bus)?.ok_or("There is no keyring yet")?;
     let (_, prompt): (Vec<OwnedObjectPath>, OwnedObjectPath) = service(&bus)?
@@ -118,6 +119,7 @@ pub fn lock() -> Result<()> {
 /// first, as the decision says: Unlock in Settings lets the keyring ask
 /// again after a Cancel.
 pub fn unlock(window: &str) -> Result<Outcome> {
+    say("keyring unlock: start");
     let _ = denial_keyring::declined::clear();
     let bus = bus()?;
     let path = default(&bus)?.ok_or("There is no keyring yet")?;
@@ -161,20 +163,40 @@ fn ensure_default(bus: &Connection, window: &str) -> Result<OwnedObjectPath> {
     if let Some(path) = default(bus)? {
         return Ok(path);
     }
+    say("keyring create: start (no default collection)");
     let properties = HashMap::from([(
         "org.freedesktop.Secret.Collection.Label",
         Value::from("Login"),
     )]);
     let (path, prompt): (OwnedObjectPath, OwnedObjectPath) = service(bus)?
         .call("CreateCollection", &(properties, "default"))
-        .map_err(error)?;
+        .map_err(|e| fail("keyring create: CreateCollection", e))?;
     if path.as_str() != "/" {
+        say(&format!("keyring create: created {path} without a prompt"));
         return Ok(path);
     }
-    if run_prompt(bus, &prompt, window)? == Outcome::Dismissed {
+    say(&format!("keyring create: prompt {prompt}"));
+    let outcome =
+        run_prompt(bus, &prompt, window).map_err(|e| fail("keyring create: prompt", e))?;
+    say(&format!("keyring create: prompt result {outcome:?}"));
+    if outcome == Outcome::Dismissed {
         return Err("The keyring was not created".into());
     }
-    default(bus)?.ok_or_else(|| "The keyring was not created".into())
+    let created = default(bus)?
+        .ok_or_else(|| fail("keyring create", "no default collection after the prompt"))?;
+    say(&format!("keyring create: done, {created}"));
+    Ok(created)
+}
+
+fn say(message: &str) {
+    crate::journal::log(crate::journal::Priority::Info, message);
+}
+
+/// Logs a failed step and gives its error back.
+fn fail(step: &str, e: impl std::fmt::Display) -> String {
+    let e = e.to_string();
+    crate::journal::log(crate::journal::Priority::Warning, &format!("{step}: {e}"));
+    e
 }
 
 /// The last four characters of a key: what Settings shows of it.

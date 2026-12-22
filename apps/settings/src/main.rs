@@ -17,6 +17,7 @@ mod droidloom;
 mod fingerprint;
 mod glibc;
 mod instance;
+mod journal;
 mod keyring;
 mod language;
 mod light_sensor;
