@@ -44,6 +44,7 @@
 11 apps/polkit/src/dialog/access.rs
 8 apps/polkit/src/dialog/choice.rs
 14 apps/polkit/src/dialog/chooser.rs
+29 apps/polkit/src/dialog/files.rs
 18 apps/polkit/src/dialog/mod.rs
 45 apps/polkit/src/dialog/prompt.rs
 1 apps/sensors/src/draw.rs

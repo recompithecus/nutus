@@ -1,6 +1,8 @@
 //! The dialogs, drawn with GPUI: the authentication prompt (`prompt`),
-//! denial-portal's Access request (`access`), its app chooser (`chooser`)
-//! and its file chooser (`file_chooser`).
+//! denial-portal's Access request (`access`), its app chooser (`chooser`),
+//! its file chooser (`files`) and the Denial Files file chooser
+//! (`file_chooser`), which denial-portal's second backend,
+//! `org.freedesktop.impl.portal.desktop.denial-files`, starts.
 //!
 //! Each is named `dev.denial.Polkit`, `dev.denial.Access`,
 //! `dev.denial.AppChooser` or `dev.denial.FileChooser` and takes the
@@ -22,6 +24,7 @@ mod access;
 mod choice;
 mod chooser;
 mod file_chooser;
+mod files;
 mod keyring;
 mod link;
 mod prompt;
@@ -67,6 +70,9 @@ pub enum Kind {
     AppChooser,
     /// Which files an app opens or saves; denial-portal started it.
     FileChooser,
+    /// Which files an app opens or saves, in the Denial Files picker;
+    /// denial-portal's denial-files backend started it.
+    DenialFiles,
     /// The keyring's password; the agent's keyring prompter started it.
     Keyring,
 }
@@ -91,7 +97,7 @@ pub fn run(kind: Kind) {
             "dev.denial.AppChooser",
             "Open with",
         ),
-        Kind::FileChooser => (
+        Kind::FileChooser | Kind::DenialFiles => (
             "DENIAL_ACCESS_SOCKET",
             "DENIAL_ACCESS_TOKEN",
             "dev.denial.FileChooser",
@@ -120,7 +126,7 @@ pub fn run(kind: Kind) {
     // scale: it takes the apps scale itself, as large as an app's dialog.
     if phone {
         denial_look_gpui::zoom_app(denial_look::Surface::Layer);
-    } else if matches!(kind, Kind::FileChooser) {
+    } else if matches!(kind, Kind::DenialFiles) {
         // The picker is laid out from the theme's sizes, which are an app's.
         denial_look_gpui::zoom_app(denial_look::Surface::Window);
     }
@@ -136,6 +142,9 @@ pub fn run(kind: Kind) {
                 KeyBinding::new("back", Cancel, None),
                 KeyBinding::new("enter", Confirm, Some("Dialog")),
             ]);
+            if let Kind::FileChooser = kind {
+                files::bind_keys(cx);
+            }
             let names = cx.text_system().all_font_names();
             let font = gpui::font(look.font_family(&names));
             let mono = MONOSPACE
@@ -150,9 +159,12 @@ pub fn run(kind: Kind) {
                 mono,
             };
             let options = match kind {
-                Kind::FileChooser => {
+                Kind::DenialFiles => {
                     file_chooser::bind_keys(cx);
                     file_chooser::window_options(phone)
+                }
+                Kind::FileChooser => {
+                    frame.window_options(namespace, title, files::DESKTOP_WIDTH, false)
                 }
                 // The keyring card takes the keyboard as it opens, so the
                 // on-screen keyboard comes up for its field (denial#482).
@@ -180,6 +192,12 @@ pub fn run(kind: Kind) {
                     cx,
                 ),
                 Kind::FileChooser => open(
+                    options,
+                    |window, cx| files::Files::new(frame, link, window, cx),
+                    incoming,
+                    cx,
+                ),
+                Kind::DenialFiles => open(
                     options,
                     |window, cx| file_chooser::FileChooser::new(frame, link, window, cx),
                     incoming,

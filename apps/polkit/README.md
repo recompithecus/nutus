@@ -11,7 +11,8 @@ with the `denial` package as `/usr/lib/denial-apps/polkit`, with the command
 | `denial-polkit-agent --prompt` | The authentication dialog: the password or PIN prompt. The agent starts it |
 | `denial-polkit-agent --access` | denial-portal's Access request: whether an app may have the camera, the microphone, the location or all keyboard shortcuts. The portal starts it |
 | `denial-polkit-agent --app-chooser` | denial-portal's app chooser: which app opens a link or file, once or always. The portal starts it |
-| `denial-polkit-agent --file-chooser` | denial-portal's file chooser: the files or the folder an app opens, the file it saves, or the folder it saves several files into. The portal starts it. A drawer on the phone, a resizable 880 × 600 lp window on the desk |
+| `denial-polkit-agent --file-chooser` | denial-portal's file chooser: the files or the folder an app opens, the file it saves, or the folder it saves several files into. The portal starts it |
+| `denial-polkit-agent --denial-files` | Denial Files, a second file chooser for the same request: a drawer on the phone, a resizable 880 × 600 lp window on the desk. denial-portal's `denial-files` backend starts it |
 | `denial-polkit-agent --keyring` | The keyring's password card. The agent's keyring prompter starts it |
 
 The agent starts the dialog as `/proc/self/exe`: when a package update
@@ -27,8 +28,9 @@ never lands in it. Escape, Back and Enter work once it has the keyboard. Its
 window opens once the request is in (at most 0.9 s after it starts), so it
 never shows empty, and takes the card's height.
 
-- **Desktop.** A 520 lp wide app window (the file chooser's is its own,
-  below), as Settings is: the window backing
+- **Desktop.** A 520 lp wide app window (the file chooser's is 640,
+  Denial Files' its own, below), as
+  Settings is: the window backing
   at the user's window opacity, which Denial frosts, the reply field and the
   buttons glass groups on it. Denial knows the dialogs by their program
   (`own_dialogs` in its compositor) and opens their windows pinned above
@@ -61,8 +63,27 @@ choice, buttons for the others), and the answers. When the caller offers to
 remember the answer, the answers are Always allow, Allow once (the colored
 one), Never allow and Decline once. Enter never grants.
 
-The file chooser (`dialog/file_chooser/`) is laid out as a pure function
-of its size (`plan.rs`). On the phone it is a drawer: a `modal_sheet` on a
+The file chooser card shows the caller's title and the app's name, Home and
+the user folders (`user-dirs.dirs`) as places, the folder it is in with a
+button to its parent, and the folder's list, folders first. The list is
+virtual and read off the main thread; hidden files show with Ctrl+H, the
+parent with Backspace or Alt+Up. A folder opens with a click; a file is
+picked with one and taken with two. Opening files lists only those the
+app's filter fits (its globs, case-sensitive, or its MIME types by the
+shared MIME database's names); several filters bring a row to pick one.
+Saving a file adds the name field and asks once before replacing a file
+the folder has; choosing a folder or saving several files lists folders
+only and takes the folder shown, and a name the folder already has is
+saved as `name (1).ext`. The app's choices show as Access's do. The dialog
+never writes a file: it answers with paths, and the app writes.
+
+Denial Files (`dialog/file_chooser/`, `--denial-files`) answers the same
+request with another dialog. denial-portal serves it as a second portal
+backend, `org.freedesktop.impl.portal.desktop.denial-files`
+(`denial-files.portal`), which xdg-desktop-portal uses when the
+`FileChooser` line of the user's `portals.conf` names it; Settings > Apps >
+File picker writes that line. It is laid out as a pure function of its
+size (`plan.rs`). On the phone it is a drawer: a `modal_sheet` on a
 `modal_layer` that rises from the bottom edge, with a grab handle; dragged
 down, or tapped around, it cancels, and Back steps back (a panel, search,
 Replace, the folder before) before it cancels. Its layer namespace,
@@ -80,15 +101,13 @@ Backspace or Alt+Up. Folders where most files are pictures show as tiles,
 their thumbnails decoded off the main thread and kept in the freedesktop
 cache. Each folder's order and view are kept across calls in
 `$XDG_STATE_HOME/denial/file-chooser.json` (the 500 most recent folders).
-Opening files lists only those the app's filter fits (its globs,
-case-sensitive, or its MIME types by the shared MIME database's names). On
-the phone a tap on a file answers. Saving a file opens with the name's
-stem selected and arms Save to Replace over a file the folder has; the
-filter's extension follows the name. The app's yes-or-no choices are check
-rows, its other choices rows that open a panel; past 40 % of the height
-they fold into Options. Saving several files lists the new names a taken
-one gets (`name (1).ext`) before you confirm. The dialog never writes a
-file: it answers with paths, and the app writes.
+Filters match as the file chooser's do. On the phone a tap on a file
+answers. Saving a file opens with the name's stem selected and arms Save to
+Replace over a file the folder has; the filter's extension follows the
+name. The app's yes-or-no choices are check rows, its other choices rows
+that open a panel; past 40 % of the height they fold into Options. Saving
+several files lists the new names a taken one gets (`name (1).ext`) before
+you confirm.
 
 ## Authentication and lifecycle
 
@@ -195,10 +214,11 @@ denial-portal's `compositor/denial-portal/src/access.rs`:
 
 A choice without options is a boolean, `"true"` or `"false"`.
 
-File chooser (`DENIAL_ACCESS_SOCKET`, `DENIAL_ACCESS_TOKEN`), served by
-denial-portal's `compositor/denial-portal/src/file_chooser.rs`, which
-describes each field. The dialog reads folders itself; only the question
-and the answer cross the socket, and a line may be up to 1 MiB:
+File chooser and Denial Files (`DENIAL_ACCESS_SOCKET`,
+`DENIAL_ACCESS_TOKEN`), served by denial-portal's
+`compositor/denial-portal/src/file_chooser.rs`, which describes each field.
+The dialog reads folders itself; only the question and the answer cross the
+socket, and a line may be up to 1 MiB:
 
 | Direction | Type | Fields |
 | --- | --- | --- |
