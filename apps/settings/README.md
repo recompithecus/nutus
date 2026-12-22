@@ -265,8 +265,8 @@ first, Cancel the default), Recent from the runtime history, and Reset to
 suggested order. A provider's page has Test, its connection, its place in
 each task and Skip on mobile data. Add provider tests the address
 (`/models`, no redirects) and saves the key only in the keyring, the file
-keeping its `secret-service:` reference. Settings edits a mirror of the
-file (`src/ai/doc.rs`), and every save is parsed by the crate first.
+keeping its `secret-service:` reference. Settings edits the file through
+the crate's `doc` module, which checks every save against the registry.
 
 The keyring (`src/keyring.rs`, `src/settings/keyring.rs`) is Lock screen and
 security › Keyring, through the Secret Service: Unlocked or Locked with Lock

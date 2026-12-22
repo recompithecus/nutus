@@ -1164,15 +1164,18 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 [[package]]
 name = "denial-ai-providers"
 version = "0.1.0"
-source = "git+https://github.com/recompithecus/phonewave?rev=bf347c8500c08caed7616acd431b5aba845173ed#bf347c8500c08caed7616acd431b5aba845173ed"
+source = "git+https://github.com/recompithecus/phonewave?rev=0e0bb4930131b5021bad30db84c2a7783ada1f8b#0e0bb4930131b5021bad30db84c2a7783ada1f8b"
 dependencies = [
  "async-io",
  "futures-lite",
+ "oo7",
  "serde",
  "serde_json",
+ "tempfile",
  "toml 0.8.23",
  "url",
  "zbus 5.19.0",
+ "zeroize",
 ]
 
 [[package]]
@@ -4932,7 +4935,6 @@ dependencies = [
  "log",
  "serde",
  "serde_json",
- "toml 0.8.23",
  "ureq",
  "url",
  "zbus 5.19.0",

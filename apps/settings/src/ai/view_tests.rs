@@ -4,11 +4,55 @@
 use denial_ai_providers::Record;
 
 use super::*;
-use crate::ai::doc::Doc;
+const STORY: &str = r#"
+version = 1
+
+[[provider]]
+id = "aka"
+name = "aka"
+kind = "openai-compatible"
+base_url = "http://aka.hummingbird-lake.ts.net:8000/v1"
+key = "secret-service:denial-ai/aka"
+reach = "devices"
+offers.speech = ["whisper-large-v3-turbo"]
+offers.assistant = ["qwen3-32b"]
+offers.ocr = ["olmocr-7b"]
+
+[[provider]]
+id = "phone-cpu"
+kind = "on-device"
+runtime = "cpu"
+offers.speech = ["Moonshine Medium Streaming"]
+offers.ocr = ["PP-OCRv5"]
+
+[[provider]]
+id = "phone-npu"
+kind = "on-device"
+runtime = "npu"
+offers.speech = ["Live speech"]
+offers.ocr = ["PP-OCRv5"]
+
+[[provider]]
+id = "openai"
+name = "OpenAI (personal)"
+kind = "openai-compatible"
+base_url = "https://api.openai.com/v1"
+key = "secret-service:denial-ai/openai"
+offers.speech = ["gpt-4o-mini-transcribe"]
+offers.assistant = ["gpt-5-mini"]
+
+[capability.speech]
+ceiling = "devices"
+routes = [
+  { provider = "aka", model = "whisper-large-v3-turbo", timeout_ms = 8000 },
+  { provider = "phone-cpu", model = "Moonshine Medium Streaming" },
+  { provider = "phone-npu", model = "Live speech" },
+  { provider = "openai", model = "gpt-4o-mini-transcribe" },
+]
+"#;
 
 fn registry() -> Registry {
-    let doc: Doc = toml::from_str(crate::ai::doc::tests::STORY).unwrap();
-    doc.registry(std::env::temp_dir()).unwrap()
+    Registry::parse(STORY, std::env::temp_dir()).unwrap()
 }
 
 fn clock(at: u64) -> String {

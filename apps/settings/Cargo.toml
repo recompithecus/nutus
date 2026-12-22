@@ -19,10 +19,9 @@ denial-keyring = { path = "../../libraries/denial-keyring" }
 # Phonewave's shared AI providers: the providers file, each task's order and
 # limits, and the runtime history. Off by default: Denial builds Settings from
 # this repository and gpui, and this pulls Phonewave in (feature ai-providers).
-# Pinned to the integration tag integration/2026-12-22-bf347c8500c0.
-denial-ai-providers = { git = "https://github.com/recompithecus/phonewave", rev = "bf347c8500c08caed7616acd431b5aba845173ed", optional = true }
-# Writing the providers file back, with the feature.
-toml = { version = "0.8", default-features = false, features = ["parse", "display"], optional = true }
+# Pinned to the integration tag integration/2026-12-22-0e0bb4930131. Its doc
+# module writes the providers file.
+denial-ai-providers = { git = "https://github.com/recompithecus/phonewave", rev = "0e0bb4930131b5021bad30db84c2a7783ada1f8b", optional = true }
 # Where an address sends data, as the crate classifies it, with the feature.
 url = { version = "2", optional = true }
 futures-lite = "2.6"
@@ -41,7 +40,7 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [features]
 # Settings › AI providers. Without it the page says it is not built in.
-ai-providers = ["dep:denial-ai-providers", "dep:toml", "dep:url"]
+ai-providers = ["dep:denial-ai-providers", "dep:url"]
 
 [dev-dependencies]
 # GPUI's test window, for the dialog tests (settings/dialog_tests.rs).
