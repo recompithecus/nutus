@@ -349,3 +349,32 @@ fn a_new_prompt_from_the_same_daemon_ends_its_answered_one() {
     assert_eq!(log.done.last(), Some(&daemon.caller));
     assert_eq!(log.ready.last().unwrap().0, next);
 }
+
+#[test]
+fn after_a_restart_the_card_says_so_and_later_holds_nothing_back() {
+    let log = Record::default();
+    let marker = marker();
+    let hint = marker.parent().unwrap().join("after-restart");
+    denial_keyring::declined::set_at(&hint).unwrap();
+    let mut prompter = Prompter::new(log.clone(), Some(marker.clone()));
+    let mut daemon = Daemon::begin(&mut prompter, &log, ":1.5");
+    daemon.perform(&mut prompter, "password", &[]).unwrap();
+    assert_eq!(log.0.borrow().sent[0]["restart"], true);
+    assert!(!hint.exists(), "the hint is used up");
+    let card = log.0.borrow().shown[0];
+    prompter
+        .command(Command::Ui(card, ui::Input::Cancel))
+        .unwrap();
+    assert_eq!(daemon.answer(&log), ("no".into(), None));
+    assert!(
+        !denial_keyring::declined::is_set_at(&marker),
+        "Later is not Cancel"
+    );
+    prompter
+        .command(Command::Stop(daemon.caller.clone()))
+        .unwrap();
+    // The next prompt is an app's: no hint, the usual words.
+    let next = Daemon::begin(&mut prompter, &log, ":1.6");
+    next.perform(&mut prompter, "password", &[]).unwrap();
+    assert_eq!(log.0.borrow().sent.last().unwrap()["restart"], false);
+}

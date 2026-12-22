@@ -147,6 +147,12 @@ The password goes back sealed in gcr's secret exchange, `sx-aes-1`
   `denial:app=<id>;for=<provider>` hint, if one ever arrives, puts the
   app's name and the provider in the words, only for Denial's own app ids;
   it is never taken as proof of who asks.
+- **After a restart**: Denial asks to unlock the keyring right after the
+  first PIN since the phone started (`lockScreen.keyringAfterRestart`), and
+  leaves `$XDG_RUNTIME_DIR/denial-ai/after-restart` just before. A fresh hint
+  (under two minutes) makes the card say "Unlock your keyring too" with
+  Later instead of Cancel; Later leaves later prompts free. The hint only
+  changes words.
 - **Create**: the account password, checked with PAM (the lock screen's
   service, `DENIAL_PAM_SERVICE`, else `login`) before the daemon gets it,
   so the lock screen's password and the keyring's are one. "Use a

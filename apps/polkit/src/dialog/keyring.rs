@@ -29,6 +29,8 @@ use super::{Cancel, Confirm, Frame, Receive};
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Asked {
     Unlock,
+    /// Unlock, right after the first PIN since a restart: Denial asked.
+    Restart,
     /// A new keyring, with the account password.
     Create,
     /// A new keyring, with a password of its own, typed twice.
@@ -43,6 +45,8 @@ pub struct Words {
     pub what: String,
     pub fields: Vec<&'static str>,
     pub go: &'static str,
+    /// What turns the card down: Cancel, or Later after a restart.
+    pub cancel: &'static str,
     pub other: Option<&'static str>,
     pub note: Option<&'static str>,
 }
@@ -65,6 +69,16 @@ pub fn words(asked: Asked, app: Option<&str>, target: Option<&str>, message: &st
             ),
             fields: vec!["Keyring password"],
             go: "Unlock",
+            cancel: "Cancel",
+            other: None,
+            note: None,
+        },
+        Asked::Restart => Words {
+            who: "Unlock your keyring too".to_owned(),
+            what: "Your saved keys stay locked after a restart. Type your account password once; your PIN works for every unlock after it.".to_owned(),
+            fields: vec!["Account password"],
+            go: "Unlock",
+            cancel: "Later",
             other: None,
             note: None,
         },
@@ -75,6 +89,7 @@ pub fn words(asked: Asked, app: Option<&str>, target: Option<&str>, message: &st
             ),
             fields: vec!["Account password"],
             go: "Create",
+            cancel: "Cancel",
             other: Some("Use a different password"),
             note: None,
         },
@@ -83,6 +98,7 @@ pub fn words(asked: Asked, app: Option<&str>, target: Option<&str>, message: &st
             what: format!("{keeps} Choose a password for the keyring alone."),
             fields: vec!["New password", "Repeat it"],
             go: "Create",
+            cancel: "Cancel",
             other: None,
             note: Some("You will type it once after each restart, when an app first needs a key."),
         },
@@ -98,6 +114,7 @@ pub fn words(asked: Asked, app: Option<&str>, target: Option<&str>, message: &st
             },
             fields: vec![],
             go: "Continue",
+            cancel: "Cancel",
             other: None,
             note: None,
         },
@@ -199,8 +216,8 @@ impl Keyring {
         let first = self.fields[0].read(cx).text().to_owned();
         let sent = match self.asked {
             Asked::Confirm => self.link.respond(prompt, ""),
-            Asked::Unlock | Asked::Create if first.is_empty() => return,
-            Asked::Unlock | Asked::Create => self.link.respond(prompt, &first),
+            Asked::Unlock | Asked::Restart | Asked::Create if first.is_empty() => return,
+            Asked::Unlock | Asked::Restart | Asked::Create => self.link.respond(prompt, &first),
             Asked::CreateOwn => {
                 let second = self.fields[1].read(cx).text().to_owned();
                 if first.is_empty() {
@@ -232,6 +249,7 @@ impl Receive for Keyring {
             Some("request") => {
                 let asked = match message["kind"].as_str() {
                     Some("create") => Asked::Create,
+                    _ if message["restart"].as_bool() == Some(true) => Asked::Restart,
                     Some("confirm") => Asked::Confirm,
                     _ => Asked::Unlock,
                 };
@@ -293,7 +311,11 @@ impl Keyring {
                     .items_center()
                     .justify_center()
                     .child(icon(
-                        Icon::Key,
+                        if self.asked == Asked::Restart {
+                            Icon::Lock
+                        } else {
+                            Icon::Key
+                        },
                         px(self.m(theme.sizes.glyph)),
                         solid(look.palette.secondary),
                     )),
@@ -446,7 +468,7 @@ impl Render for Keyring {
             .gap(px(gap))
             .ml_auto()
             .child(
-                self.text_button("cancel", if self.failed { "Close" } else { "Cancel" })
+                self.text_button("cancel", if self.failed { "Close" } else { words.cancel })
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.cancel(cx))),
             )
             .when(!self.failed, |row| {
@@ -527,6 +549,15 @@ mod tests {
         assert_eq!(
             words(Asked::CreateOwn, None, None, "").fields,
             ["New password", "Repeat it"]
+        );
+    }
+
+    #[test]
+    fn after_a_restart_the_card_offers_later() {
+        let w = words(Asked::Restart, None, None, "");
+        assert_eq!(
+            (w.who.as_str(), w.cancel, w.go),
+            ("Unlock your keyring too", "Later", "Unlock")
         );
     }
 

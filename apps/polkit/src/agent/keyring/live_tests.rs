@@ -219,5 +219,26 @@ fn gnome_keyring_through_the_prompter() {
         service.call("Unlock", &(vec![&collection],)).unwrap();
     assert!(complete(&bus, &prompt), "cancel dismisses");
     assert!(denial_keyring::declined::is_set_at(&marker));
-    eprintln!("live: create, unlock, three wrong, held back, cancel: all as expected");
+    // After a restart: Denial leaves its hint and unlocks; the screen unlock
+    // cleared the marker. Later dismisses and holds nothing back.
+    eprintln!("live: After a restart, Later.");
+    denial_keyring::declined::clear_at(&marker).unwrap();
+    denial_keyring::declined::set_at(&marker.with_file_name("after-restart")).unwrap();
+    let (_, prompt): (Vec<OwnedObjectPath>, OwnedObjectPath) =
+        service.call("Unlock", &(vec![&collection],)).unwrap();
+    assert!(complete(&bus, &prompt), "Later dismisses");
+    assert!(
+        !denial_keyring::declined::is_set_at(&marker),
+        "Later holds nothing back"
+    );
+    // And with the account password it unlocks.
+    denial_keyring::declined::set_at(&marker.with_file_name("after-restart")).unwrap();
+    script.typed.lock().unwrap().push_back(ACCOUNT);
+    let (_, prompt): (Vec<OwnedObjectPath>, OwnedObjectPath) =
+        service.call("Unlock", &(vec![&collection],)).unwrap();
+    assert!(!complete(&bus, &prompt));
+    assert!(!locked(&bus, &collection), "the restart step unlocks");
+    eprintln!(
+        "live: create, unlock, three wrong, held back, cancel, after a restart: all as expected"
+    );
 }

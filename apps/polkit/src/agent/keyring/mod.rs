@@ -127,6 +127,9 @@ struct Active {
     waiting: Waiting,
     card: Option<(u64, Box<dyn Card>)>,
     failures: u8,
+    /// Denial asked right after the first PIN since a restart (its hint
+    /// file): the card says so, and Later leaves later prompts free.
+    restart: bool,
 }
 
 pub struct Prompter<E: Effects> {
@@ -234,6 +237,7 @@ impl<E: Effects> Prompter<E> {
                 waiting: Waiting::Caller,
                 card: None,
                 failures: 0,
+                restart: false,
             });
         }
     }
@@ -265,9 +269,16 @@ impl<E: Effects> Prompter<E> {
             _ => return Err("Invalid type argument".into()),
         };
         if asked == Asked::Unlock {
-            if declined
-                .as_deref()
-                .is_some_and(denial_keyring::declined::is_set_at)
+            if active.card.is_none() && active.failures == 0 {
+                active.restart = declined
+                    .as_deref()
+                    .and_then(|marker| marker.parent())
+                    .is_some_and(|folder| take_hint(&folder.join(HINT)));
+            }
+            if !active.restart
+                && declined
+                    .as_deref()
+                    .is_some_and(denial_keyring::declined::is_set_at)
             {
                 // Cancelled before: no card until the next screen unlock.
                 self.answer(false, None);
@@ -318,6 +329,7 @@ impl<E: Effects> Prompter<E> {
             "message": active.props.message,
             "description": active.props.description,
             "wrong": !active.props.warning.is_empty() && asked == Asked::Unlock,
+            "restart": active.restart && asked == Asked::Unlock,
             "triesLeft": ATTEMPTS - active.failures.min(ATTEMPTS),
             "choice": (!active.props.choice_label.is_empty()).then(|| active.props.choice_label.clone()),
             "continueLabel": active.props.continue_label,
@@ -341,7 +353,8 @@ impl<E: Effects> Prompter<E> {
         };
         match input {
             ui::Input::Cancel => {
-                if asked == Asked::Unlock {
+                let restart = self.active.as_ref().is_some_and(|a| a.restart);
+                if asked == Asked::Unlock && !restart {
                     self.decline();
                 }
                 self.answer(false, None);
@@ -436,4 +449,22 @@ impl<E: Effects> Prompter<E> {
         }
         self.next();
     }
+}
+
+/// The hint Denial leaves beside the declined marker just before it asks to
+/// unlock the keyring after the first PIN since a restart.
+const HINT: &str = "after-restart";
+/// A hint older than this is stale: it was not for this prompt.
+const HINT_FRESH: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Whether a fresh hint is there; it is used up either way. Words only:
+/// any app of the user could leave it.
+fn take_hint(path: &std::path::Path) -> bool {
+    let fresh = std::fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|at| at.elapsed().ok())
+        .is_some_and(|age| age < HINT_FRESH);
+    let _ = std::fs::remove_file(path);
+    fresh
 }
