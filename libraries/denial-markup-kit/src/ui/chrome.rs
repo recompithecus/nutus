@@ -4,8 +4,8 @@
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use denial_look::{HOVER_FILL, Look, PRESSED_FILL, motion};
-use denial_look_gpui::{Icon, chip, color, control_radius, glass_group, solid};
+use denial_look::{Look, motion};
+use denial_look_gpui::{Icon, chip, control_radius, glass_group, hover_fill, pressed_fill, solid};
 use gpui::{AnyElement, AnyView, App, Context, IntoElement, Render, SharedString, Stateful, Window, div, prelude::*, px};
 
 use super::host::Host;
@@ -201,8 +201,8 @@ impl<H: Host> Editor<H> {
         let on = own.map_or_else(|| self.is_on(item), |(_, on, _)| on);
         let enabled = own.map_or_else(|| self.enabled(item), |(_, _, enabled)| enabled);
         let ink = solid(if on || matches!(item, Item::Tool | Item::Play) { look.palette.foreground } else { look.palette.secondary });
-        let pressed = color(look.palette.foreground, PRESSED_FILL);
-        let hover = color(look.palette.foreground, HOVER_FILL);
+        let pressed = pressed_fill(look);
+        let hover = hover_fill(look);
         let content: AnyElement = match item {
             Item::Done => {
                 let shake = self.shake.offset(now);
@@ -310,8 +310,8 @@ impl<H: Host> Editor<H> {
         let travelling = self.pill.is_some_and(|(_, t)| t.running(Instant::now()));
         let ink = solid(if on { look.palette.foreground } else { look.palette.secondary });
         let pill = self.k.pill(r);
-        let hover = color(look.palette.foreground, HOVER_FILL);
-        let pressed = color(look.palette.foreground, PRESSED_FILL);
+        let hover = hover_fill(look);
+        let pressed = pressed_fill(look);
         let group = item_name(item);
         let face = div()
             .id(("face", item as usize))
@@ -383,8 +383,8 @@ impl<H: Host> Editor<H> {
     pub fn option_button(&self, item: OptItem, r: Rect, id: (&'static str, usize), cx: &mut Context<Self>) -> AnyElement {
         let look = &self.look;
         let v = self.values();
-        let pressed = color(look.palette.foreground, PRESSED_FILL);
-        let hover = color(look.palette.foreground, HOVER_FILL);
+        let pressed = pressed_fill(look);
+        let hover = hover_fill(look);
         let pill = item.on && !matches!(item.opt, Opt::Swatch(_));
         let face = self.k.pill(r);
         let named = item.wide && self.k.label_fits(face.w, self.k.opt_label_w);

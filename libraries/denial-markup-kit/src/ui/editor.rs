@@ -7,8 +7,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use denial_look::mobile::{GESTURE_INSET, KEYBOARD_GAP};
-use denial_look::{Look, Tween, decelerate, motion};
+use denial_look::mobile::{GESTURE_INSET, group_height, touch_size};
+use denial_look::{Look, Tween, decelerate, gutter, motion};
 use denial_look_gpui::motion::Shake;
 use gpui::{AppContext, Context, FocusHandle, ListState, Subscription, Task, Window};
 use image::RgbaImage;
@@ -165,7 +165,14 @@ pub struct Editor<H: Host> {
 /// harness draws the three candidates from one build.
 fn constants() -> K {
     #[allow(unused_mut)]
-    let mut k = K::default();
+    let mut k = K {
+        gut: gutter(),
+        btn: touch_size(),
+        bar: group_height(),
+        opt_row: group_height(),
+        label_inset: gutter(),
+        ..K::default()
+    };
     #[cfg(debug_assertions)]
     match std::env::var("MARKUP_LABELS").as_deref() {
         Ok("always") => k.labels = crate::plan::Labels::Always,
@@ -199,7 +206,7 @@ impl<H: Host> Editor<H> {
             .filter(|_| window_full_screen)
             .map(|[x, y, w, h]| Rect::new(x / app_unit, y / app_unit, w / app_unit, h / app_unit));
         let user_font = look.font.clone();
-        let ui_font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+        let ui_font = denial_look_gpui::ui_font(&look, cx);
         let blink = denial_look_gpui::motion::keep_blinking(cx, |editor: &Editor<H>| editor.text.as_ref().map(|session| session.blink));
         let mut editor = Self {
             plan: host.plan(360.0, 726.0, false, &constants()),
@@ -269,8 +276,12 @@ impl<H: Host> Editor<H> {
 
     /// Denial's settings changed. The marks keep the font they were drawn in.
     fn take_look(&mut self, look: Look, cx: &mut Context<Self>) {
-        self.ui_font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+        self.ui_font = denial_look_gpui::ui_font(&look, cx);
         self.look = Rc::new(look);
+        self.share_list.remeasure();
+        // The layout is planned with the theme's lengths.
+        self.k = constants();
+        self.planned_for = Default::default();
         cx.notify();
     }
 
@@ -357,7 +368,7 @@ impl<H: Host> Editor<H> {
     /// the keyboard is up, else the gesture zone where the shell has one.
     pub fn bottom_reserve(&self, window: &Window) -> f32 {
         if self.keyboard > 0.0 {
-            self.keyboard + KEYBOARD_GAP
+            self.keyboard + gutter()
         } else if f32::from(window.system_insets().bottom) > 0.0 {
             GESTURE_INSET
         } else {

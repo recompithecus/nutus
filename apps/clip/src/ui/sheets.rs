@@ -3,9 +3,9 @@
 
 use std::time::Instant;
 
-use denial_look::INSET;
-use denial_look::mobile::TOUCH;
-use denial_look_gpui::{Icon, color, control_fill, solid};
+use denial_look::gutter;
+use denial_look::mobile::touch_size;
+use denial_look_gpui::{Icon, color, control_fill, pressed_fill, solid};
 use gpui::{AnyElement, Context, FontWeight, IntoElement, div, list, prelude::*, px};
 
 use denial_markup_kit::ui::icons::{Glyph, glyph};
@@ -17,8 +17,12 @@ use crate::media::export::{Job, Kind, estimate_bytes, estimate_seconds};
 use crate::timeline::clock;
 
 /// As the editor's own sheets: the rows reach the sheet's sides.
-const SIDE: f32 = INSET + 20.0;
-const ROW_SPACE: f32 = INSET;
+fn side() -> f32 {
+    gutter() + 20.0
+}
+fn row_space() -> f32 {
+    gutter()
+}
 const ROWS_SHOWN: f32 = 5.5;
 
 /// A size as the line says it: "about 1.5 MB".
@@ -54,7 +58,7 @@ fn kind_switch(editor: &Editor, cx: &mut Context<Editor>) -> impl IntoElement {
         div()
             .id(label)
             .flex_1()
-            .h(px(TOUCH - 8.0))
+            .h(px(touch_size() - 8.0))
             .rounded_full()
             .flex()
             .items_center()
@@ -76,7 +80,7 @@ fn kind_switch(editor: &Editor, cx: &mut Context<Editor>) -> impl IntoElement {
                 }
             }))
     };
-    div().h(px(TOUCH)).p(px(4.)).rounded_full().bg(control_fill(look)).flex().gap(px(4.)).child(choice(ShareKind::Video, "Video")).child(choice(ShareKind::Gif, "GIF"))
+    div().h(px(touch_size())).p(px(4.)).rounded_full().bg(control_fill(look)).flex().gap(px(4.)).child(choice(ShareKind::Video, "Video")).child(choice(ShareKind::Gif, "GIF"))
 }
 
 pub fn share_body(editor: &Editor, cx: &mut Context<Editor>) -> AnyElement {
@@ -87,7 +91,7 @@ pub fn share_body(editor: &Editor, cx: &mut Context<Editor>) -> AnyElement {
     let rows: Option<AnyElement> = match &editor.apps {
         Some(apps) if apps.is_empty() => Some(
             div()
-                .h(px(TOUCH))
+                .h(px(touch_size()))
                 .flex()
                 .items_center()
                 .text_size(px(15.))
@@ -96,22 +100,22 @@ pub fn share_body(editor: &Editor, cx: &mut Context<Editor>) -> AnyElement {
                 .into_any_element(),
         ),
         Some(apps) => {
-            let height = (apps.len() as f32).min(ROWS_SHOWN) * (TOUCH + ROW_SPACE);
-            Some(list(editor.share_list.clone(), cx.processor(|editor: &mut Editor, ix: usize, _, cx| editor.app_row(ix, cx))).mx(px(-SIDE)).h(px(height)).into_any_element())
+            let height = (apps.len() as f32).min(ROWS_SHOWN) * (touch_size() + row_space());
+            Some(list(editor.share_list.clone(), cx.processor(|editor: &mut Editor, ix: usize, _, cx| editor.app_row(ix, cx))).mx(px(-side())).h(px(height)).into_any_element())
         }
         None => None,
     };
     div()
         .flex()
         .flex_col()
-        .gap(px(ROW_SPACE))
+        .gap(px(row_space()))
         .child(editor.sheet_title("Share"))
         .child(kind_switch(editor, cx))
         .child(div().text_size(px(14.)).text_color(secondary).child(line))
         .child(
             editor
                 .sheet_row("copy-clip")
-                .mx(px(-SIDE))
+                .mx(px(-side()))
                 .child(glyph(Glyph::Shared(Icon::Copy), 24.0, secondary))
                 .child(if gif { "Copy GIF" } else { "Copy video" })
                 .on_click(cx.listener(|editor, _, _, cx| super::output::share_copy(editor, cx))),
@@ -132,7 +136,7 @@ pub fn saving_body(editor: &Editor, cx: &mut Context<Editor>) -> AnyElement {
     div()
         .flex()
         .flex_col()
-        .gap(px(ROW_SPACE))
+        .gap(px(row_space()))
         .child(editor.sheet_title(if saving.kind == Kind::Gif { "Making GIF" } else { "Saving video" }))
         .child(
             // The accent is ✓ Done's alone: the bar fills in the foreground.
@@ -143,7 +147,7 @@ pub fn saving_body(editor: &Editor, cx: &mut Context<Editor>) -> AnyElement {
             div()
                 .id("cancel-save")
                 .mt(px(14.))
-                .h(px(TOUCH))
+                .h(px(touch_size()))
                 .rounded_full()
                 .flex()
                 .items_center()
@@ -152,7 +156,7 @@ pub fn saving_body(editor: &Editor, cx: &mut Context<Editor>) -> AnyElement {
                 .font_weight(FontWeight::SEMIBOLD)
                 .cursor_pointer()
                 .bg(control_fill(look))
-                .active(|button| button.bg(color(look.palette.foreground, denial_look::PRESSED_FILL)))
+                .active(|button| button.bg(pressed_fill(look)))
                 .child("Cancel")
                 .on_click(cx.listener(|editor, _, _, _| super::output::cancel(editor))),
         )
