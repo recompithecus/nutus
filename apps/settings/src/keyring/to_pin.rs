@@ -346,6 +346,9 @@ pub fn restore_copy() -> Result<()> {
         delete(&bus, &target).map_err(|e| fail("keyring restore: remove the PIN keyring", e))?;
     }
     paths.took_account_password().map_err(error)?;
+    // The copy is the keyring again: no second one to keep. A copy left
+    // with no PIN record would read as a move that stopped.
+    copy.discard().map_err(error)?;
     say("keyring restore: done");
     Ok(())
 }

@@ -239,6 +239,10 @@ fn live_change_follows_the_pin() {
 fn live_forgotten_pin() {
     live();
     restore_copy().unwrap();
+    assert!(
+        !Backup::in_state(Paths::current().unwrap().state_dir()).exists(),
+        "the copy is the keyring again"
+    );
     let bus = bus().unwrap();
     assert_eq!(default(&bus).unwrap(), Some(collection_path("Login")));
     assert!(!exists(&bus, &collection_path(PIN_ID)).unwrap());
