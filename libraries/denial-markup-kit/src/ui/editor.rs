@@ -156,6 +156,7 @@ pub struct Editor<H: Host> {
     /// The interface's font: the user's, else Denial's fallbacks.
     pub ui_font: gpui::Font,
     _blink: Task<()>,
+    _look: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -258,11 +259,19 @@ impl<H: Host> Editor<H> {
             retired: Vec::new(),
             ui_font,
             _blink: blink,
+            _look: super::follow::follow_look(cx, Self::take_look),
             args,
             _subscriptions: subscriptions,
         };
         editor.start_loading(path, user_font, cx);
         editor
+    }
+
+    /// Denial's settings changed. The marks keep the font they were drawn in.
+    fn take_look(&mut self, look: Look, cx: &mut Context<Self>) {
+        self.ui_font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+        self.look = Rc::new(look);
+        cx.notify();
     }
 
     /// Decodes the image and finds the font off the main thread.

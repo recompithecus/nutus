@@ -7,6 +7,7 @@ pub mod editor;
 pub mod grid;
 pub mod host;
 pub mod icons;
+mod follow;
 pub mod input;
 pub mod keys;
 pub mod leave;
