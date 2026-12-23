@@ -54,7 +54,9 @@ impl FileChooser {
         Some((screen - self.sheet_top()).max(self.kit.row() * 3.0))
     }
 
-    /// Keeps the surface at the screen's height.
+    /// Keeps the surface at the screen's height. Its width is left to Denial,
+    /// always: until Denial first answers the window is one pixel wide, and
+    /// GPUI keeps a width the app asked for.
     pub(super) fn fit_surface(&self, window: &Window, cx: &gpui::App) -> Option<AnyElement> {
         let height = self.screen_height(window, cx)?;
         let viewport = window.viewport_size();
@@ -62,7 +64,7 @@ impl FileChooser {
             canvas(
                 move |_, window, _| {
                     if (f32::from(viewport.height) - height).abs() > 0.5 {
-                        window.resize(size(viewport.width, px(height)));
+                        window.resize(size(px(0.), px(height)));
                     }
                 },
                 |_, _, _, _| {},
