@@ -304,6 +304,12 @@ where its value lives (`src/settings/bound.rs`):
   offers it second (`appearance.accentSource`: `theme`); under a theme that
   suggests none, that source gives the custom colour, and the menu checks
   that one.
+- What a theme takes over (`src/settings/surfaces.rs`): under a theme that
+  sets `surfaces`, the Surfaces row shows the theme's pick, faint and still,
+  with "<Name> sets this", and the glass and blur rows it has no use for say
+  "Not used with <Name>". The user's values stay as saved and apply again
+  under a theme that leaves `surfaces` out. A new glass or blur setting
+  belongs here once the catalog gives it `.only("style.material", ...)`.
 - The wallpaper (`src/wallpaper.rs`): Denial's own and the pictures in the
   wallpaper folder (`$DENIAL_WALLPAPER_DIR`, else `~/Pictures/Wallpapers`, as
   the shell has it), three to a row on a screen of their own, from

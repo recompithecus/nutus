@@ -24,11 +24,12 @@ use gpui::{
 };
 use serde_json::{Value, json};
 
+use super::surfaces::Reasons;
 use super::{Layer, Screen, Settings};
 use crate::denial;
 
 /// How often the folders are read while a theme's name or row shows.
-const READ: Duration = Duration::from_secs(2);
+pub(super) const READ: Duration = Duration::from_secs(2);
 /// Denial's own theme: also what a missing `appearance.theme` means.
 const DENIAL: &str = "denial";
 /// The row on Wallpaper and style that opens the page.
@@ -139,7 +140,7 @@ pub(super) struct Themes {
     /// The installed themes, as last read; none before the first time.
     installed: Option<Vec<ThemeRow>>,
     /// What the page lists: those, and the one in use if it is gone.
-    rows: Vec<ThemeRow>,
+    pub(super) rows: Vec<ThemeRow>,
     /// What each theme seen was called, for one that goes.
     names: HashMap<String, SharedString>,
     /// Where a new theme goes, as the page writes it.
@@ -148,10 +149,12 @@ pub(super) struct Themes {
     /// The rows the keyboard stops at, by theme, and [`DOOR`].
     stops: HashMap<String, FocusHandle>,
     /// The stop the keyboard is on, while the keyboard is what is used.
-    on: Option<String>,
+    pub(super) on: Option<String>,
     /// Where each stop was last drawn, in the window.
     drawn: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
     fade: Option<Fade>,
+    /// Why the rows the look's theme took over are still (`surfaces`).
+    pub(super) reasons: Reasons,
 }
 
 /// A change of theme on its way: the old look leaves, then the new arrives.
@@ -238,8 +241,16 @@ impl Settings {
         }
         if self.themes.rows != rows {
             self.themes.rows = rows;
+            self.settle_theme();
             cx.notify();
         }
+    }
+
+    /// Works out what follows from the look's theme and the themes' names, so
+    /// a render only reads it.
+    pub(super) fn settle_theme(&mut self) {
+        let name = self.themes.names.get(self.look.theme.id);
+        self.themes.reasons = Reasons::of(name);
     }
 
     /// The page's parts: the list with its line under it.

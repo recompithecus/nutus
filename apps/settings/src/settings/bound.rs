@@ -202,6 +202,9 @@ impl Settings {
                     _ => self.picked(each),
                 })
                 .is_some_and(|picked| options.contains(&picked))
+                // What the theme picked over the user's Surfaces shows its own too.
+                || (key == super::surfaces::MATERIAL
+                    && self.theme_material().is_some_and(|picked| options.contains(&picked)))
         })
     }
 
@@ -293,6 +296,9 @@ impl Settings {
 
     /// The line under a row's title.
     pub(super) fn detail(&self, item: &Item) -> Option<SharedString> {
+        if let Some(why) = self.taken_over(item) {
+            return Some(why);
+        }
         if self.held_opaque(item) {
             return Some("Stays at 100% until you allow transparent windows".into());
         }

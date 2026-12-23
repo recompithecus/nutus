@@ -277,7 +277,7 @@ impl Settings {
             .child(self.segmented(options, picked, live, cx, pick))
     }
 
-    /// One setting's row.
+    /// One setting's row; one the theme took over is read out as such.
     pub(super) fn setting(
         &self,
         item: &'static Item,
@@ -286,7 +286,24 @@ impl Settings {
         layer: Layer,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let changes = item.source.changes() && !self.held_opaque(item);
+        let row = self.setting_row(item, first, last, layer, cx);
+        match self.taken_over(item) {
+            Some(why) => self.read_out(row, item, why),
+            None => row,
+        }
+    }
+
+    fn setting_row(
+        &self,
+        item: &'static Item,
+        first: bool,
+        last: bool,
+        layer: Layer,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let changes = item.source.changes()
+            && !self.held_opaque(item)
+            && self.taken_over(item).is_none();
         let live = layer.live() && changes;
         if item.key == "style.cursorTheme" {
             return self.cursor_cards(item.key, (first, last), live, cx);
@@ -325,7 +342,7 @@ impl Settings {
                     item.title,
                     detail,
                     options,
-                    self.picked(item).unwrap_or(options.len()),
+                    self.picked_now(item).unwrap_or(options.len()),
                     live,
                     (first, last),
                     cx,

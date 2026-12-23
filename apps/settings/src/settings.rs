@@ -50,7 +50,10 @@ mod schedule;
 mod screen;
 mod shortcuts;
 mod state;
+mod surfaces;
 mod system;
+#[cfg(test)]
+mod page_tests;
 #[cfg(test)]
 mod test_window;
 mod themes;
@@ -642,6 +645,7 @@ impl Settings {
         self.search
             .update(cx, |search, cx| search.set_text_size(size, cx));
         self.look = look;
+        self.settle_theme();
         cx.notify();
     }
 
