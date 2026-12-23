@@ -52,7 +52,7 @@ impl Tasks {
             .justify_start()
             .px(px(PAD))
             .gap(px(GAP))
-            .h(px(if pointer { 36. } else { TOUCH }))
+            .h(px(if pointer { 36. } else { touch_size() }))
             .text_size(px(if pointer { 14. } else { 16. }))
             .whitespace_nowrap()
             .children(face.glyph.map(|glyph| icon(glyph, px(20.), self.dim())))
@@ -274,9 +274,9 @@ impl Tasks {
         }
         let p = &self.p;
         let top = if p.shape == Shape::Full {
-            p.top + GROUP_HEIGHT + INSET
+            p.top + group_height() + gutter()
         } else {
-            INSET
+            gutter()
         };
         // Glass on a phone, as Calls' menu; opaque raised under a pointer.
         let ground = if p.mouse {
@@ -290,8 +290,8 @@ impl Tasks {
             .cull_offscreen()
             .replay_scroll(|_, _, _| false)
             .id("menu")
-            .min_w(px(MENU_MIN.min(p.w - 2. * INSET)))
-            .max_w(px(p.w - 2. * INSET))
+            .min_w(px(MENU_MIN.min(p.w - 2. * gutter())))
+            .max_w(px(p.w - 2. * gutter()))
             .overflow_y_scroll()
             .p(px(4.))
             .on_click(|_, _, cx| cx.stop_propagation())
@@ -304,27 +304,29 @@ impl Tasks {
                 let (above, under) = (f32::from(row.top()), f32::from(row.bottom()));
                 let ground = ground
                     .absolute()
-                    .right(px((p.w - f32::from(row.right())).max(INSET)))
+                    .right(px((p.w - f32::from(row.right())).max(gutter())))
                     .opacity(lift.actions(now));
                 if (above + under) / 2. < (p.top + p.bars) / 2. {
-                    ground
-                        .top(px(under + INSET))
-                        .max_h(px((p.h - p.zone - under - 2. * INSET).max(TOUCH)))
+                    ground.top(px(under + gutter())).max_h(px((p.h
+                        - p.zone
+                        - under
+                        - 2. * gutter())
+                    .max(touch_size())))
                 } else {
                     ground
-                        .bottom(px(p.h - above + INSET))
-                        .max_h(px((above - p.top - 2. * INSET).max(TOUCH)))
+                        .bottom(px(p.h - above + gutter()))
+                        .max_h(px((above - p.top - 2. * gutter()).max(touch_size())))
                 }
             }
             None => ground
                 .when(!keys, |d| {
                     d.absolute().top(px(top)).right(px(if p.wide {
-                        p.w - SIDEBAR + INSET
+                        p.w - SIDEBAR + gutter()
                     } else {
-                        INSET
+                        gutter()
                     }))
                 })
-                .max_h(px(p.h - if keys { 2. * INSET } else { top + INSET }))
+                .max_h(px(p.h - if keys { 2. * gutter() } else { top + gutter() }))
                 .opacity(self.moves.menu(now)),
         };
         ui::modal_layer(lift.map_or(0., |lift| motion::DIM_ALPHA * lift.dim(now)))

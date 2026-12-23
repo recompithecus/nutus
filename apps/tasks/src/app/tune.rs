@@ -115,7 +115,7 @@ impl Tasks {
             .flex()
             .items_center()
             .flex_wrap()
-            .gap(px(INSET))
+            .gap(px(gutter()))
             .child(self.label(d.label, 15.).flex_1().min_w(px(94.)));
         for plus in [false, true] {
             let next = if plus {
@@ -145,7 +145,7 @@ impl Tasks {
                         v.apply(s, cx);
                     }
                 })
-                .size(px(TOUCH))
+                .size(px(touch_size()))
                 .bg(control_fill(&self.look))
                 .opacity(if enabled { 1. } else { 0.45 })
                 .child(icon(
@@ -159,7 +159,7 @@ impl Tasks {
             .flex_none()
             .flex()
             .flex_col()
-            .gap(px(INSET))
+            .gap(px(gutter()))
             .child(row)
             .child(
                 div()

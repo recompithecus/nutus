@@ -114,10 +114,10 @@ impl Tasks {
             return Some(
                 ui::glass_group(&self.look)
                     .absolute()
-                    .left(px(CONTENT_EDGE))
-                    .right(px(CONTENT_EDGE))
-                    .bottom(px(INSET))
-                    .h(px(p.footer - 2. * INSET))
+                    .left(px(content_edge()))
+                    .right(px(content_edge()))
+                    .bottom(px(gutter()))
+                    .h(px(p.footer - 2. * gutter()))
                     .opacity(shown)
                     .flex()
                     .items_center()
@@ -164,9 +164,9 @@ impl Tasks {
         Some(
             div()
                 .absolute()
-                .left(px(CONTENT_EDGE))
-                .right(px(CONTENT_EDGE))
-                .bottom(px(p.h - p.bars + INSET))
+                .left(px(content_edge()))
+                .right(px(content_edge()))
+                .bottom(px(p.h - p.bars + gutter()))
                 .flex()
                 .justify_center()
                 .opacity(shown)
@@ -193,7 +193,7 @@ impl Tasks {
             .flex()
             .justify_end()
             .flex_wrap()
-            .gap(px(INSET))
+            .gap(px(gutter()))
             .child(
                 self.filled("cancel", Fill::Control, cx, |v, _, _| v.confirm = None)
                     .child("Cancel"),
@@ -240,7 +240,7 @@ impl Tasks {
             .child(buttons);
         // What the sheet shows stays above the gesture zone, the keys
         // (`mobile::bottom_inset`) or a desk's footer.
-        let under = (self.keyboard + KEYBOARD_GAP).max(self.p.zone).max(INSET);
+        let under = (self.keyboard + gutter()).max(self.p.zone).max(gutter());
         ui::modal_layer(motion::DIM_ALPHA * rise.opacity)
             .id("confirmation")
             .flex()
@@ -262,7 +262,7 @@ impl Tasks {
                     .max_h(px(self.p.h))
                     .overflow_y_scroll()
                     .on_click(|_, _, cx| cx.stop_propagation())
-                    .px(px(INSET))
+                    .px(px(gutter()))
                     .pb(px(under))
                     .child(dialog),
             )

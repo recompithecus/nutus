@@ -10,9 +10,7 @@ impl Tasks {
                 let look = Look::load();
                 if this
                     .update(cx, |v, cx| {
-                        v.font = super::figures(gpui::font(
-                            look.font_family(&cx.text_system().all_font_names()),
-                        ));
+                        v.font = super::figures(ui::ui_font(&look, cx));
                         v.field.update(cx, |f, cx| f.restyle(&look, cx));
                         v.look = look;
                         // Read here, off the frame: the settings changed.
@@ -20,6 +18,8 @@ impl Tasks {
                         v.compositor_scale = denial_look::app_zoom(denial_look::Surface::Layer)
                             / denial_look::APP_ZOOM;
                         v.layout_key = None;
+                        v.list.remeasure();
+                        v.detail_list.remeasure();
                         cx.notify();
                     })
                     .is_err()

@@ -1,6 +1,6 @@
 use crate::{model::*, plan::*};
-use denial_look::{INSET, Look, floating, mobile::*, motion, nested_radius, palette};
-use denial_look_gpui::{
+use denial_look::{gutter, Look, floating, mobile::*, motion, nested_radius, palette};
+use denial_look_gpui::{hover_fill, pressed_fill, 
     self as ui, Icon, Item, Segment, color, control_fill, control_radius, icon, input::TextInput,
     island, solid,
 };
@@ -130,7 +130,7 @@ impl Tasks {
     fn new(preview: Option<Preview>, window: &mut Window, cx: &mut Cx) -> Self {
         let look = Look::load();
         let installed = cx.text_system().all_font_names();
-        let font = figures(gpui::font(look.font_family(&installed)));
+        let font = figures(ui::ui_font(&look, cx));
         let mono = ["DejaVu Sans Mono", "Noto Sans Mono", "Adwaita Mono"]
             .into_iter()
             .find(|family| installed.iter().any(|name| name == family))
@@ -355,8 +355,8 @@ impl Tasks {
         cx: &mut Cx,
         action: impl Fn(&mut Self, &mut Window, &mut Cx) + 'static,
     ) -> Button {
-        let pressed = color(self.look.palette.foreground, denial_look::PRESSED_FILL);
-        let hover = color(self.look.palette.foreground, denial_look::HOVER_FILL);
+        let pressed = pressed_fill(&self.look);
+        let hover = hover_fill(&self.look);
         self.pressable(id, cx, action)
             .hover(move |s| s.bg(hover))
             .active(move |s| s.bg(pressed))
@@ -450,7 +450,7 @@ impl Tasks {
         } else if p.wide {
             (0., p.h - p.footer)
         } else {
-            (p.top + (GROUP_HEIGHT - self.top_away()).max(0.), p.bars)
+            (p.top + (group_height() - self.top_away()).max(0.), p.bars)
         };
         self.fills.borrow_mut().begin(free);
         let body = self.body(small, cx);

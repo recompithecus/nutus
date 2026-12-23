@@ -272,7 +272,7 @@ impl Tasks {
             return div();
         };
         let p = &self.p;
-        let edge = if p.wide { INSET } else { CONTENT_EDGE };
+        let edge = if p.wide { gutter() } else { content_edge() };
         let column = if inline { p.main_x } else { p.main_w };
         let inner = (column - 2. * edge).min(COLUMN) - 2. * GRAPH_PAD;
         let gpu = self
@@ -305,7 +305,7 @@ impl Tasks {
                 .flex()
                 .flex_col()
                 .items_center()
-                .gap(px(ISLAND_GAP))
+                .gap(px(island_gap()))
                 .px(px(edge))
                 .pt(px(p.content_top - p.top))
                 .pb(px(p.pad_bottom))
