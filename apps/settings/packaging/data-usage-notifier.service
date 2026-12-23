@@ -1,0 +1,12 @@
+[Unit]
+Description=Settings: the mobile data warning and limit notifications
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/lib/denial-apps/data-usage-notifier
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target
