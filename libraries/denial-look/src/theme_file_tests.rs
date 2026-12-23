@@ -281,3 +281,10 @@ fn a_whole_number_may_have_a_point() {
     let file = ThemeFile::parse("dusk", file).unwrap().unwrap();
     assert_eq!(file.leak().timing.slide, 90);
 }
+
+#[test]
+fn unknown_fields_beside_the_sections_are_named_too() {
+    let file = json!({"format": 1, "id": "dusk", "name": "Dusk", "author": "x",
+        "shell": {"glow": 1}, "apps": {"mist": 2}});
+    assert_eq!(parse(&file).unwrap().unknown, ["author", "apps.mist"]);
+}

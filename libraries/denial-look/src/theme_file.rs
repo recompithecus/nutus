@@ -75,12 +75,14 @@ impl ThemeFile {
         let Some(apps) = part("apps")? else {
             return Ok(None);
         };
+        let known = ["format", "id", "name", "shell", "apps"];
+        let beside = file.keys().filter(|key| !known.contains(&key.as_str()));
         let mut theme = Self {
             id: id.to_owned(),
             values: DENIAL,
             accents: owned(DENIAL.accents),
             fonts: DENIAL.fonts.iter().map(|&font| font.to_owned()).collect(),
-            unknown: Vec::new(),
+            unknown: beside.cloned().collect(),
         };
         theme.read(apps)?;
         Ok(Some(theme))
@@ -112,7 +114,7 @@ impl ThemeFile {
             })?;
         }
         self.values.read(&apps, &ANY, &mut reader)?;
-        self.unknown = reader.unknown;
+        self.unknown.extend(reader.unknown);
         Ok(())
     }
 
