@@ -389,6 +389,9 @@ pub static GROUPS: &[Group] = &[
                         item("layout.frames", "Show window frames", Kind::Toggle(false))
                             .denial("layout.windowFrames")
                             .only("layout.windows", &[0]),
+                        item("layout.snapZones", "Snap windows to screen edges", Kind::Toggle(true))
+                            .denial("layout.snapZones")
+                            .only("layout.windows", &[0]),
                         item("layout.focus", "Focus follows the cursor", Kind::Toggle(false))
                             .denial("layout.focusFollowsCursor"),
                         item("layout.minimized", "Minimized windows", Kind::Segmented(&["On desktop", "Off-screen"], 1))
@@ -1235,7 +1238,7 @@ pub static GROUPS: &[Group] = &[
                     section(
                         "Keyboard",
                         &[
-                            item("language.layout", "Keyboard layout", Kind::Opens)
+                            item("language.layout", "Keyboard layouts", Kind::Opens)
                                 .from(Source::Own),
                             item("language.suggestions", "Suggestion languages", Kind::Opens)
                                 .from(Source::Own),
@@ -1257,7 +1260,15 @@ pub static GROUPS: &[Group] = &[
                             item("language.split", "Split keyboard", Kind::Toggle(true))
                                 .detail("On a wide screen, the keys part in two halves, one under each thumb")
                                 .denial("osk.split"),
-                            item("language.height", "Keyboard height", Kind::Slider(0.5)).fixed(),
+                            measured(
+                                "language.height",
+                                "Keyboard height",
+                                "osk.height",
+                                1.0,
+                                0.8,
+                                1.3,
+                                SliderUnit::Percent,
+                            ),
                         ],
                     ),
                 ]),
