@@ -263,6 +263,93 @@ pub fn create_with_pin(pin: &str) -> Result<()> {
     Ok(())
 }
 
+/// Reset keyring: the default keyring and its saved keys go. The backup,
+/// if any, stays: it may be the only way back to the keys.
+pub fn reset() -> Result<()> {
+    say("keyring reset: start");
+    let bus = bus()?;
+    if let Some(d) = default(&bus)? {
+        delete(&bus, &d).map_err(|e| fail("keyring reset", e))?;
+    }
+    Paths::current()
+        .ok_or("No home folder")?
+        .took_account_password()
+        .map_err(error)?;
+    say("keyring reset: done");
+    Ok(())
+}
+
+/// How often a wait for the keyring service looks again.
+const POLL: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// Stops the Secret Service daemon when it is gnome-keyring's and ours,
+/// and waits for its name to go; the next call starts it again.
+fn restart_daemon(bus: &Connection) -> Result<()> {
+    let dbus = zbus::blocking::fdo::DBusProxy::new(bus).map_err(error)?;
+    let name = zbus::names::BusName::try_from(NAME).map_err(error)?;
+    let pid = dbus
+        .get_connection_unix_process_id(name.clone())
+        .map_err(error)?;
+    // Its program, as the kernel names it (Nix wraps it as .gnome-keyring-daemon-wrapped).
+    let exe = std::fs::read_link(format!("/proc/{pid}/exe")).unwrap_or_default();
+    if !exe.to_string_lossy().contains("gnome-keyring-daemon") {
+        return Err(fail(
+            "keyring restore",
+            "the keyring service is not gnome-keyring",
+        ));
+    }
+    // SAFETY: kill sends a signal; the process is the user's own keyring daemon.
+    unsafe { libc::kill(pid as libc::pid_t, libc::SIGTERM) };
+    for _ in 0..50 {
+        if !dbus.name_has_owner(name.clone()).map_err(error)? {
+            return Ok(());
+        }
+        std::thread::sleep(POLL);
+    }
+    Err(fail("keyring restore", "the keyring service did not stop"))
+}
+
+/// Bring back the copy: the keyring as it was before the move, under the
+/// account password, made the default again; the keyring the old PIN
+/// opens goes. For a forgotten PIN.
+pub fn restore_copy() -> Result<()> {
+    say("keyring restore: start");
+    let bus = bus()?;
+    let paths = Paths::current().ok_or("No home folder")?;
+    let copy = Backup::in_state(paths.state_dir());
+    let old = collection_path("Login");
+    if !exists(&bus, &old)? {
+        let dir = keyrings_dir().ok_or("No data folder")?;
+        let file = dir.join("Login.keyring");
+        std::fs::copy(copy.file(), &file).map_err(|e| fail("keyring restore: copy", e))?;
+        // gnome-keyring reads its folder when it starts, not after: it
+        // starts again (D-Bus activation), its keyrings locked.
+        restart_daemon(&bus)?;
+        let mut tries = 0;
+        loop {
+            if exists(&bus, &old)? {
+                break;
+            }
+            tries += 1;
+            if tries > 30 {
+                return Err(fail(
+                    "keyring restore",
+                    "the keyring service did not load the copy",
+                ));
+            }
+            std::thread::sleep(POLL);
+        }
+    }
+    set_default(&bus, &old)?;
+    let target = collection_path(PIN_ID);
+    if exists(&bus, &target)? {
+        delete(&bus, &target).map_err(|e| fail("keyring restore: remove the PIN keyring", e))?;
+    }
+    paths.took_account_password().map_err(error)?;
+    say("keyring restore: done");
+    Ok(())
+}
+
 #[cfg(test)]
 #[path = "to_pin_tests.rs"]
 mod tests;

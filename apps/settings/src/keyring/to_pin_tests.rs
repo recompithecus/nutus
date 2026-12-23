@@ -231,3 +231,29 @@ fn live_change_follows_the_pin() {
     assert_eq!(rule(), denial_keyring::rule::Keyring::Account);
     assert_eq!(default_items(ACCOUNT), expected());
 }
+
+/// A forgotten PIN: the copy comes back under the account password, then
+/// Reset removes the keyring.
+#[test]
+#[ignore = "live: tests/keyring-pin.sh"]
+fn live_forgotten_pin() {
+    live();
+    restore_copy().unwrap();
+    let bus = bus().unwrap();
+    assert_eq!(default(&bus).unwrap(), Some(collection_path("Login")));
+    assert!(!exists(&bus, &collection_path(PIN_ID)).unwrap());
+    let dir = keyrings_dir().unwrap();
+    assert!(
+        !dir.join("login.keyring").exists(),
+        "the PIN keyring file is gone"
+    );
+    assert_eq!(default_items(ACCOUNT), expected());
+    let d = default(&bus).unwrap().unwrap();
+    lock_one(&bus, &d).unwrap();
+    reset().unwrap();
+    assert_eq!(default(&bus).unwrap(), None, "reset, even while locked");
+    assert!(
+        !dir.join("Login.keyring").exists(),
+        "the reset keyring file is gone"
+    );
+}

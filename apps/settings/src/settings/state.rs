@@ -118,6 +118,12 @@ pub(super) enum Dialog {
     ChangePin {
         error: Option<&'static str>,
     },
+    /// The keyring and the PIN: the move, Create keyring with the PIN, and
+    /// the keyring following a changed or removed PIN (`keyring_pin`).
+    KeyringPin {
+        ask: super::keyring_pin::Ask,
+        error: Option<&'static str>,
+    },
     /// The lock PIN, before the fingerprints open.
     CheckPin {
         error: Option<&'static str>,

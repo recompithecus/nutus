@@ -33,6 +33,7 @@ done
 t "$1" live_move
 t "$1" live_moved
 t "$1" live_change_follows_the_pin
+t "$1" live_forgotten_pin
 ls -l "$XDG_STATE_HOME/denial/keyring-backup" "$XDG_DATA_HOME/keyrings" | grep -v "^total"
 sleep 0.3; kill %1 2>/dev/null || :
 for s in account-pass 2580 1357 sk-test-9c1e sk-test-4f2a; do grep -q -- "\"$s" "$HOME/bus.log" && echo "LEAK: $s on the bus as text"; done

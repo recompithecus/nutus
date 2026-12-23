@@ -115,8 +115,8 @@ impl Drop for Channel<'_> {
 
 /// The error a caller can show: a refused password, or a daemon without
 /// gnome-keyring's own calls.
-pub(super) const REFUSED: &str = "The password was refused";
-pub(super) const UNSUPPORTED: &str = "This keyring service cannot change its password";
+pub const REFUSED: &str = "The password was refused";
+pub const UNSUPPORTED: &str = "This keyring service cannot change its password";
 
 fn missing(e: zbus::Error) -> String {
     match &e {

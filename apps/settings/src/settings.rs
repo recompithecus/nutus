@@ -32,6 +32,7 @@ mod home;
 mod idle_power;
 mod input;
 mod keyring;
+mod keyring_pin;
 mod kit;
 mod layout;
 mod lights;

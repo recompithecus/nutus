@@ -264,6 +264,18 @@ impl Settings {
                     .child(self.dialog_field(&self.pin_again, false, cx))
                     .child(self.answers("Change", Fill::Accent, ready && !self.lock.busy, cx))
             }
+            Dialog::KeyringPin { ask, error } => {
+                let (title, said, fields, action) = self.keyring_pin_dialog(*ask, *error);
+                let ready = self.keyring_pin_ready(*ask, cx) && !self.keyring_is_busy();
+                let mut form = self
+                    .form(island)
+                    .child(self.dialog_title(title))
+                    .child(self.said(said, error.is_some()));
+                for field in fields {
+                    form = form.child(self.dialog_field(field, true, cx));
+                }
+                form.child(self.answers(action, Fill::Control, ready, cx))
+            }
             Dialog::CheckPin { error } => {
                 let ready = lock::may_be_pin(self.current_pin.read(cx).text());
                 let said = error.unwrap_or("Fingerprints change only after the PIN");
@@ -670,6 +682,11 @@ impl Settings {
                     Err(differ) => self.ask_change_pin(Some(differ), window, cx),
                 }
             }
+            Dialog::KeyringPin { ask, .. } => {
+                if self.keyring_pin_ready(ask, cx) {
+                    self.submit_keyring_pin(ask, window, cx);
+                }
+            }
             Dialog::CheckPin { .. } => {
                 let pin = self.current_pin.read(cx).text().to_owned();
                 if lock::may_be_pin(&pin) {
@@ -772,6 +789,8 @@ impl Settings {
     /// Empties the password and PIN fields and hides what they hold.
     pub(super) fn clear_secrets(&mut self, cx: &mut Context<Self>) {
         self.revealed = false;
+        self.pin_again
+            .update(cx, |field, cx| field.set_placeholder("New PIN again", cx));
         for field in [
             &self.password,
             &self.pin,

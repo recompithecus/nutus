@@ -937,10 +937,14 @@ impl Settings {
         cx.notify();
         let after = request.after();
         cx.spawn_in(window, async move |this, cx| {
-            let (outcome, opened) = cx.background_spawn(async move { request.send() }).await;
+            let (outcome, opened, keyring) =
+                cx.background_spawn(async move { request.send() }).await;
             let _ = this.update_in(cx, |view, window, cx| {
                 view.lock.busy = false;
                 view.pin_sent(after, outcome, window, cx);
+                if let Some(said) = keyring {
+                    view.note(said, cx);
+                }
                 if let Some(opened) = opened {
                     view.session_opened(opened, window, cx);
                 }
@@ -1066,7 +1070,7 @@ impl Settings {
 }
 
 /// What goes to Denial's PIN helper.
-pub(super) enum PinRequest {
+pub(in crate::settings) enum PinRequest {
     /// A first PIN, or one forgotten, behind the account password.
     Set {
         password: String,
@@ -1106,20 +1110,31 @@ impl PinRequest {
 
     /// The helper's answer and, for a first PIN the fingerprints asked
     /// for, their session, opened with it.
-    fn send(self) -> (Outcome, Option<Opened>) {
+    /// The request, then the keyring's password where it follows the PIN
+    /// (`keyring_follows`): what to say about the keyring, if anything.
+    fn send(self) -> (Outcome, Option<Opened>, Option<&'static str>) {
+        let was = denial_keyring::rule::keyring();
+        let (outcome, opened) = self.send_lock();
+        let keyring = (outcome == Outcome::Saved || outcome == Outcome::Cleared)
+            .then(|| super::keyring_pin::keyring_follows(was, &self))
+            .flatten();
+        (outcome, opened, keyring)
+    }
+
+    fn send_lock(&self) -> (Outcome, Option<Opened>) {
         match self {
             PinRequest::Set {
                 password,
                 pin,
                 fingers,
             } => {
-                let outcome = lock::set_pin(&password, &pin);
-                let opened = (fingers && outcome == Outcome::Saved)
-                    .then(|| fingerprint::Session::open(&pin));
+                let outcome = lock::set_pin(password, pin);
+                let opened = (*fingers && outcome == Outcome::Saved)
+                    .then(|| fingerprint::Session::open(pin));
                 (outcome, opened)
             }
-            PinRequest::Change { current, pin } => (lock::change_pin(&current, &pin), None),
-            PinRequest::Clear { password } => (lock::clear_pin(&password), None),
+            PinRequest::Change { current, pin } => (lock::change_pin(current, pin), None),
+            PinRequest::Clear { password } => (lock::clear_pin(password), None),
         }
     }
 }

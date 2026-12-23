@@ -20,6 +20,7 @@
 
 mod sealed;
 pub mod to_pin;
+pub use sealed::{REFUSED, UNSUPPORTED};
 
 use std::collections::HashMap;
 use std::time::Duration;
