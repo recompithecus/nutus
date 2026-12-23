@@ -283,3 +283,27 @@ fn welcome_leaves_the_surfaces_to_a_theme_that_sets_them(cx: &mut TestAppContext
         json!({"transparencyMode": "blur"})
     );
 }
+
+#[gpui::test]
+fn a_theme_for_the_shell_only_takes_them_over_by_its_own_name(cx: &mut TestAppContext) {
+    let mut page = shown("glass", cx);
+    let file = json!({"format": 1, "id": "tin", "name": "Tin", "surfaces": "opaque", "shell": {}});
+    page.put("tin", &file.to_string());
+    page.read_again();
+    let look = Look::from_settings(&json!({"appearance": {"theme": "tin"}}));
+    page.view.update(&mut page.cx, |this, cx| {
+        this.change(
+            "Theme",
+            |document| crate::denial::put(document, "appearance.theme", json!("tin")),
+            cx,
+        );
+        this.list_themes(cx);
+        this.receive_look(look, cx);
+    });
+    test_window::frame(&page.cx);
+    page.view.read_with(&page.cx, |this, _| {
+        assert_eq!(this.look.theme.id, "denial");
+        assert_eq!(this.picked_now(surfaces()), Some(SOLID));
+        assert_eq!(this.taken_over(surfaces()).unwrap(), "Tin sets this");
+    });
+}

@@ -253,6 +253,7 @@ impl Settings {
         let Some(installed) = self.themes.installed.clone() else {
             return;
         };
+        self.settle_reasons();
         let rows = with_missing(installed, self.theme_in_use(), &self.themes.names);
         for id in rows.iter().filter(|row| row.usable).map(|row| &row.id) {
             self.themes
@@ -270,8 +271,7 @@ impl Settings {
     /// Works out what follows from the look's theme and the themes' names, so
     /// a render only reads it.
     pub(super) fn settle_theme(&mut self, cx: &Context<Self>) {
-        let name = self.themes.names.get(self.look.theme.id);
-        self.themes.reasons = Reasons::of(name, self.look.surfaces);
+        self.settle_reasons();
         let system = cx.text_system();
         let widths = |text, weight, size| {
             let mut font = self.font.clone();
@@ -288,6 +288,16 @@ impl Settings {
             widths(&row.name, self.medium(), title).chain(widths(&row.detail, self.regular(), body))
         });
         self.themes.words = words.collect();
+    }
+
+    /// The reasons by the name of the look's theme. A theme for the shell
+    /// only leaves the apps Denial's look, so there it is the one in use.
+    fn settle_reasons(&mut self) {
+        let id = match self.look.theme.id {
+            DENIAL => self.theme_in_use().unwrap_or(DENIAL),
+            id => id,
+        };
+        self.themes.reasons = Reasons::of(self.themes.names.get(id), self.look.surfaces);
     }
 
     /// Whether the swatches leave the page to the words: where a word would
