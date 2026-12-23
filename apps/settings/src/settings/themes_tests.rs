@@ -333,3 +333,24 @@ fn the_home_folder_is_written_short() {
         "/data/themes"
     );
 }
+
+#[test]
+fn a_swatch_leaves_only_for_a_word_that_then_fits() {
+    let gives = |words: &[f32]| gives_way(words.iter().copied(), 160.0, 210.0);
+    assert!(!gives(&[80.0, 160.0]));
+    assert!(gives(&[80.0, 168.0]));
+    assert!(gives(&[210.0]));
+    // Longer than the row: it breaks either way.
+    assert!(!gives(&[80.0, 211.0]));
+    assert!(gives(&[168.0, 900.0]));
+}
+
+#[test]
+fn a_line_breaks_between_words_hyphens_and_slashes() {
+    let words = |text| super::words(text).collect::<Vec<_>>();
+    assert_eq!(
+        words("From the file design-language.json"),
+        ["From", "the", "file", "design", "language.json"]
+    );
+    assert!(words("来自文件").is_empty());
+}

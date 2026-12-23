@@ -105,6 +105,22 @@ impl ThemeRow {
     }
 }
 
+/// The pieces a line may not break inside: between spaces, hyphens and
+/// slashes, and none of a script written without spaces.
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    let ends = |letter: char| {
+        letter.is_whitespace() || matches!(letter, '-' | '/') || letter >= '\u{2E80}'
+    };
+    text.split(ends).filter(|word| !word.is_empty())
+}
+
+/// Whether room is to be made for the words: one is too wide for `beside`
+/// and fits in `without`. A word too wide for either breaks in both, so it
+/// takes nothing from the page.
+fn gives_way(mut words: impl Iterator<Item = f32>, beside: f32, without: f32) -> bool {
+    words.any(|word| word > beside && word <= without)
+}
+
 /// `path` with `~` for the home folder.
 fn shown_path(path: &std::path::Path, home: Option<&std::path::Path>) -> String {
     match home.and_then(|home| path.strip_prefix(home).ok()) {
@@ -155,6 +171,8 @@ pub(super) struct Themes {
     fade: Option<Fade>,
     /// Why the rows the look's theme took over are still (`surfaces`).
     pub(super) reasons: Reasons,
+    /// How wide each word of the names and of the lines under them is drawn.
+    words: Vec<f32>,
 }
 
 /// A change of theme on its way: the old look leaves, then the new arrives.
@@ -241,16 +259,40 @@ impl Settings {
         }
         if self.themes.rows != rows {
             self.themes.rows = rows;
-            self.settle_theme();
+            self.settle_theme(cx);
             cx.notify();
         }
     }
 
     /// Works out what follows from the look's theme and the themes' names, so
     /// a render only reads it.
-    pub(super) fn settle_theme(&mut self) {
+    pub(super) fn settle_theme(&mut self, cx: &Context<Self>) {
         let name = self.themes.names.get(self.look.theme.id);
         self.themes.reasons = Reasons::of(name);
+        let system = cx.text_system();
+        let widths = |text, weight, size| {
+            let mut font = self.font.clone();
+            font.weight = weight;
+            let font = system.resolve_font(&font);
+            let wide = move |letter| {
+                let advance = system.advance(font, px(size), letter);
+                advance.map_or(size, |advance| f32::from(advance.width))
+            };
+            words(text).map(move |word| word.chars().map(wide).sum::<f32>())
+        };
+        let (title, body) = (self.title_size(), self.body_size());
+        let words = self.themes.rows.iter().flat_map(|row| {
+            widths(&row.name, self.medium(), title).chain(widths(&row.detail, self.regular(), body))
+        });
+        self.themes.words = words.collect();
+    }
+
+    /// Whether the swatches leave the page to the words: where a word would
+    /// break beside them and is whole without.
+    fn words_need_the_swatch(&self) -> bool {
+        let without = self.plan.content - 2.0 * self.row_pad() - self.icon_size() - self.row_gap();
+        let beside = without - self.swatch_side() - self.row_gap();
+        gives_way(self.themes.words.iter().copied(), beside, without)
     }
 
     /// The page's parts: the list with its line under it.
@@ -259,9 +301,14 @@ impl Settings {
             return Vec::new();
         }
         let in_use = self.theme_in_use();
-        let indent = self.row_pad() + self.swatch_side() + self.row_gap();
+        let swatches = !self.words_need_the_swatch();
+        let indent = if swatches {
+            self.row_pad() + self.swatch_side() + self.row_gap()
+        } else {
+            self.row_pad()
+        };
         let rows = self.rows_island(self.themes.rows.iter(), indent, |row, _| {
-            self.theme_row(row, in_use == Some(row.id.as_str()), layer, cx)
+            self.theme_row(row, in_use == Some(row.id.as_str()), swatches, layer, cx)
         });
         let space = &self.theme().space;
         let note = self
@@ -296,6 +343,7 @@ impl Settings {
         &self,
         theme: &ThemeRow,
         in_use: bool,
+        swatches: bool,
         layer: Layer,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
@@ -331,7 +379,7 @@ impl Settings {
             .flex()
             .items_center()
             .gap(px(self.row_gap()))
-            .child(self.swatch(theme))
+            .children(swatches.then(|| self.swatch(theme)))
             .child(words)
             .child(check);
         if !theme.usable {

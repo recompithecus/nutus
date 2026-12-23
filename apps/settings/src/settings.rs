@@ -645,7 +645,7 @@ impl Settings {
         self.search
             .update(cx, |search, cx| search.set_text_size(size, cx));
         self.look = look;
-        self.settle_theme();
+        self.settle_theme(cx);
         cx.notify();
     }
 
