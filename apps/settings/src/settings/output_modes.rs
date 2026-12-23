@@ -9,7 +9,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use denial_look::words::fill;
-use denial_look_gpui::{Icon, island};
+use denial_look_gpui::Icon;
 use gpui::{Context, Div, Focusable, SharedString, Stateful, Task, Window, prelude::*};
 
 use super::monitor::percent;
@@ -233,7 +233,7 @@ impl Settings {
             cx,
             |this, _, cx| this.choose_primary_output(cx),
         );
-        let mut individual = island(&self.look).child(selected);
+        let mut individual = self.group().child(selected);
         let can_toggle = !output.enabled
             || configuration
                 .outputs
@@ -417,7 +417,7 @@ impl Settings {
                 cx,
             ));
         }
-        parts.extend([island(&self.look).child(primary), individual]);
+        parts.extend([self.group().child(primary), individual]);
         if output.enabled {
             parts.extend(self.icc_island(&output.name, live, cx));
         }
