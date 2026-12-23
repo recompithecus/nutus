@@ -6,11 +6,12 @@
 //! roundness and motion come from the settings the running Denial session
 //! publishes in $XDG_RUNTIME_DIR/denial/settings.json, the accent taken from
 //! the wallpaper from Denial's ~/.local/state/denial/accent-color-v1, and
-//! `SettingsWatch` follows both.
+//! `SettingsWatch` follows both, and the file of the chosen theme.
 //! The language the apps' words are in comes from there too (`words`).
 //!
 //! Every value comes from a [`Theme`]: Denial's own look ([`theme::DENIAL`])
-//! unless `appearance.theme` names another. The constants below are Denial's
+//! unless `appearance.theme` names another, a file in the data folders
+//! ([`theme_file`]) or one the build has ([`contributed`]). The constants below are Denial's
 //! own values, kept for apps that do not read the theme yet.
 
 mod accent;
@@ -19,6 +20,7 @@ pub mod contributed;
 mod easing;
 mod files;
 pub mod floating;
+mod installed;
 mod look;
 mod marks;
 pub mod mobile;
@@ -26,6 +28,7 @@ pub mod motion;
 pub mod palette;
 pub mod spring;
 pub mod theme;
+pub mod theme_file;
 mod watch;
 pub mod words;
 

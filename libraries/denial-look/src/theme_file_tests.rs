@@ -1,0 +1,244 @@
+use serde_json::{Value, json};
+
+use super::{ThemeFile, apps_section, camel};
+use crate::contributed;
+use crate::spring::SpringParams;
+use crate::theme::{AccentRule, DENIAL, Fill, Metric, Theme, Tier};
+
+fn parse(file: &Value) -> Result<ThemeFile, String> {
+    ThemeFile::parse("dusk", file.to_string().as_bytes()).map(|file| file.expect("a section"))
+}
+
+fn with_apps(apps: Value) -> Result<ThemeFile, String> {
+    parse(&json!({"format": 1, "id": "dusk", "name": "Dusk", "apps": apps}))
+}
+
+fn theme(apps: Value) -> &'static Theme {
+    with_apps(apps).unwrap().leak()
+}
+
+/// Denial's own values under the test file's id.
+const PLAIN: Theme = Theme {
+    id: "dusk",
+    ..DENIAL
+};
+
+#[test]
+fn what_is_left_out_is_denial_s_at_any_depth() {
+    assert_eq!(theme(json!({})), &PLAIN);
+    let mut expected = PLAIN;
+    expected.space.group_gap.touch = 20.0;
+    expected.timing.control.damping = 50.0;
+    let given = theme(json!({
+        "space": {"groupGap": {"touch": 20}},
+        "timing": {"control": {"damping": 50}},
+    }));
+    assert_eq!(given, &expected);
+}
+
+#[test]
+fn each_kind_of_value_is_read() {
+    let given = theme(json!({
+        "dark": {"canvas": "#14171D", "raised": "#ff22262d"},
+        "states": {
+            "control": {"kind": "tier", "tier": "control"},
+            "pressed": {"kind": "ink"},
+            "hover": {"kind": "ink", "alpha": 0.1},
+            "picked": "clear",
+            "quantity": {"kind": "secondary"},
+        },
+        "sizes": {"target": {"touch": 48, "pointer": 36}, "knob": 24.5},
+        "elevation": {"rowDividers": false},
+        "timing": {"slide": 250},
+        "accent": {"kind": "floor", "ratio": 4.5},
+        "accents": [{"name": "Mist", "color": "#A9BFD8"}],
+        "fonts": ["Inter"],
+    }));
+    assert_eq!((given.dark.canvas, given.dark.raised), (0x14171D, 0x22262D));
+    assert_eq!(given.states.control, Fill::Tier(Tier::Control));
+    assert_eq!(given.states.pressed, DENIAL.states.pressed);
+    assert_eq!(given.states.hover, Fill::Ink(0.1));
+    assert_eq!(given.states.picked, Fill::Clear);
+    assert_eq!(given.states.quantity, Fill::Secondary);
+    assert_eq!(given.sizes.target, Metric::new(48.0, 36.0));
+    assert_eq!(given.sizes.knob, Metric::same(24.5));
+    assert!(!given.elevation.row_dividers);
+    assert_eq!(given.timing.slide, 250);
+    assert_eq!(given.accent, AccentRule::Floor { ratio: 4.5 });
+    assert_eq!(given.accents, [("Mist", 0xFFA9BFD8)]);
+    assert_eq!(given.fonts, ["Inter"]);
+}
+
+#[test]
+fn one_wrong_field_refuses_the_section_and_is_named() {
+    for (apps, field) in [
+        (json!([]), "apps"),
+        (json!(null), "apps"),
+        (json!({"space": 6}), "apps.space"),
+        (json!({"space": {"gutter": "6"}}), "apps.space.gutter"),
+        (json!({"space": {"gutter": null}}), "apps.space.gutter"),
+        (json!({"space": {"gutter": -1}}), "apps.space.gutter"),
+        (
+            json!({"sizes": {"knob": {"touch": -2}}}),
+            "apps.sizes.knob.touch",
+        ),
+        (json!({"sizes": {"knob": true}}), "apps.sizes.knob"),
+        (json!({"typeScale": {"title": 0}}), "apps.typeScale.title"),
+        (json!({"appTextRatio": 0}), "apps.appTextRatio"),
+        (
+            json!({"dark": {"shadowAlpha": 1.5}}),
+            "apps.dark.shadowAlpha",
+        ),
+        (json!({"dark": {"canvas": "22211F"}}), "apps.dark.canvas"),
+        (json!({"dark": {"canvas": "#22211"}}), "apps.dark.canvas"),
+        (json!({"dark": {"canvas": "#+2211F"}}), "apps.dark.canvas"),
+        (json!({"dark": {"canvas": "#8022211F"}}), "apps.dark.canvas"),
+        (json!({"dark": {"canvas": 0x22211F}}), "apps.dark.canvas"),
+        (json!({"timing": {"slide": 2.5}}), "apps.timing.slide"),
+        (json!({"timing": {"slide": -1}}), "apps.timing.slide"),
+        (
+            json!({"elevation": {"rowDividers": 1}}),
+            "apps.elevation.rowDividers",
+        ),
+        (json!({"states": {"hover": "glow"}}), "apps.states.hover"),
+        (
+            json!({"states": {"hover": {"alpha": 0.1}}}),
+            "apps.states.hover",
+        ),
+        // Denial picks with the accent, so there is no ink of its own.
+        (json!({"states": {"picked": "ink"}}), "apps.states.picked"),
+        (json!({"accent": {"kind": "floor"}}), "apps.accent"),
+        (
+            json!({"accent": {"kind": "floor", "ratio": 0}}),
+            "apps.accent.ratio",
+        ),
+        (json!({"accents": [{"name": "Mist"}]}), "apps.accents.0"),
+        (json!({"fonts": "Inter"}), "apps.fonts"),
+        (json!({"fonts": ["Inter", 1]}), "apps.fonts.1"),
+    ] {
+        let error = with_apps(apps.clone()).expect_err(&apps.to_string());
+        assert!(
+            error.starts_with(&format!("{field}: ")),
+            "{apps}: {error:?} does not name {field}"
+        );
+    }
+    let endless = br#"{"format": 1, "id": "dusk", "apps": {"space": {"gutter": 1e999}}}"#;
+    assert!(ThemeFile::parse("dusk", endless).is_err());
+}
+
+#[test]
+fn an_unknown_field_is_named_and_ignored() {
+    let file = with_apps(json!({
+        "glow": 1,
+        "space": {"gutter": 8, "groupgap": 9},
+        "states": {"hover": {"kind": "clear", "soft": true}},
+    }))
+    .unwrap();
+    let mut unknown = file.unknown.clone();
+    unknown.sort();
+    assert_eq!(
+        unknown,
+        ["apps.glow", "apps.space.groupgap", "apps.states.hover.soft"]
+    );
+    assert_eq!(file.leak().space.gutter, 8.0);
+}
+
+#[test]
+fn the_shell_s_section_does_not_matter_here() {
+    for shell in ["null", "[1, 2]", r#"{"gutter": "wrong"}"#, "1e999"] {
+        let file = format!(r#"{{"format": 1, "id": "dusk", "shell": {shell}, "apps": {{}}}}"#);
+        let theme = ThemeFile::parse("dusk", file.as_bytes())
+            .expect(shell)
+            .unwrap();
+        assert_eq!(theme.leak(), &PLAIN);
+    }
+}
+
+#[test]
+fn a_file_without_the_section_is_not_an_empty_one() {
+    let shell_only = br#"{"format": 1, "id": "dusk", "shell": {}}"#;
+    assert!(ThemeFile::parse("dusk", shell_only).unwrap().is_none());
+    assert_eq!(theme(json!({})), &PLAIN);
+}
+
+#[test]
+fn a_file_of_another_format_or_id_is_refused() {
+    for file in [
+        json!({"id": "dusk"}),
+        json!({"format": 2, "id": "dusk"}),
+        json!({"format": "1", "id": "dusk"}),
+        json!({"format": 1}),
+        json!({"format": 1, "id": "dawn"}),
+        json!({"format": 1, "id": 7}),
+        json!([]),
+    ] {
+        assert!(parse(&file).is_err(), "{file}");
+    }
+    assert!(ThemeFile::parse("dusk", b"").is_err());
+    assert!(ThemeFile::parse("dusk", br#"{"format": 1, "id": "dusk""#).is_err());
+}
+
+/// The section `theme` is written as, read back from text.
+fn read_back(theme: &Theme) -> &'static Theme {
+    let section = serde_json::to_string_pretty(&apps_section(theme)).unwrap();
+    let file = format!(
+        r#"{{"format": 1, "id": "{}", "apps": {section}}}"#,
+        theme.id
+    );
+    let file = ThemeFile::parse(theme.id, file.as_bytes())
+        .unwrap()
+        .unwrap();
+    assert!(file.unknown.is_empty(), "{:?}", file.unknown);
+    assert!(file.is(theme));
+    file.leak()
+}
+
+/// Denial's own, and whatever theme this build has compiled in.
+#[test]
+fn a_compiled_theme_written_out_reads_back_the_same() {
+    for theme in std::iter::once(&DENIAL).chain(contributed::THEMES.iter().copied()) {
+        assert_eq!(read_back(theme), theme);
+    }
+    let mut other = Theme {
+        id: "dusk",
+        accent: AccentRule::Floor { ratio: 4.5 },
+        accents: &[("Mist", 0xFFA9BFD8)],
+        fonts: &["Inter"],
+        ..DENIAL
+    };
+    other.space.gutter = crate::theme::shell_length(22.0, 1.25);
+    other.states.picked = Fill::Tier(Tier::Raised);
+    other.states.segment_track = Fill::Clear;
+    other.states.quantity = Fill::Secondary;
+    other.timing.control = SpringParams::new(700.0, 39.0);
+    assert_eq!(read_back(&other), &other);
+}
+
+/// A field a theme gains must be one a file can give: each name `Theme`
+/// prints is in the section it is written as.
+#[test]
+fn every_field_of_a_theme_is_in_the_file() {
+    fn keys(value: &Value, into: &mut Vec<String>) {
+        if let Some(object) = value.as_object() {
+            for (key, value) in object {
+                into.push(key.clone());
+                keys(value, into);
+            }
+        }
+    }
+    let mut written = Vec::new();
+    keys(&apps_section(&DENIAL), &mut written);
+    for line in format!("{DENIAL:#?}").lines() {
+        let Some((name, _)) = line.trim().split_once(": ") else {
+            continue;
+        };
+        // A shadow's and a theme's own; a metric is one number when it can.
+        if ["id", "touch", "pointer"].contains(&name) {
+            continue;
+        }
+        assert!(
+            written.contains(&camel(name)),
+            "{name} is not in the file: add it to tokens!"
+        );
+    }
+}
