@@ -848,6 +848,12 @@ pub static CHINESE: &[(&str, &str)] = &[
     ),
     ("Brightness", "亮度"),
     ("Automatic brightness", "自动亮度"),
+    ("Extra dim on the brightness slider", "亮度滑块上的超暗"),
+    (
+        "Below the dimmest backlight, the slider dims the picture further. Waking in bright light undoes it",
+        "低于最暗背光时，滑块继续调暗画面。在强光下唤醒屏幕时会恢复",
+    ),
+    ("Extra dim {percent}%", "超暗 {percent}%"),
     ("Follow the light around you", "跟随周围光线"),
     (
         "Setting the brightness yourself makes it brighter or darker in every light",
@@ -893,13 +899,13 @@ pub static CHINESE: &[(&str, &str)] = &[
     ("Show window frames", "显示窗口边框"),
     ("Tiling", "平铺"),
     ("Scrolling", "滚动"),
+    ("Phone screen", "手机屏幕"),
     ("Scale", "缩放"),
     (
         "Larger text and windows on the monitor",
         "让显示器上的文字和窗口更大",
     ),
     ("Monitor wallpaper", "显示器壁纸"),
-    ("Phone screen", "手机屏幕"),
     (
         "Off, it turns off while the monitor shows the desktop",
         "关闭后，显示器显示桌面时手机屏幕熄灭",
@@ -1943,6 +1949,13 @@ pub static CHINESE: &[(&str, &str)] = &[
     ("Could not save your profile", "无法保存个人资料"),
     ("e.g. MOZ_ENABLE_WAYLAND", "例如 MOZ_ENABLE_WAYLAND"),
     ("e.g. 1", "例如 1"),
+    ("Controller wakes the screen", "手柄唤醒屏幕"),
+    (
+        "Controller input keeps the screen on. Once it is off, only this turns it on.",
+        "手柄输入会让屏幕保持开启。屏幕关闭后，只有此项能将其打开。",
+    ),
+    ("Home button", "主页键"),
+    ("Any button", "任意按键"),
 ];
 
 #[cfg(test)]
