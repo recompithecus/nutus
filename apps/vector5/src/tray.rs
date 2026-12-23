@@ -7,10 +7,11 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Instant;
 
-use denial_look::mobile::{TOUCH, bottom_inset};
-use denial_look::{Look, PRESSED_FILL, Spring, Tween, decelerate, motion, springs, stagger};
+use denial_look::mobile::{bottom_inset, touch_size};
+use denial_look::{Look, Spring, Tween, decelerate, motion, springs, stagger};
 use denial_look_gpui::{
-    Icon, color, control_fill, control_radius, icon, modal_layer, modal_sheet, say, solid,
+    Icon, color, control_fill, control_radius, icon, modal_layer, modal_sheet, pressed_fill, say,
+    solid,
 };
 use gpui::{
     AnyElement, Bounds, Context, Div, FontWeight, Pixels, SharedString, Stateful, TouchDragEvent,
@@ -243,7 +244,7 @@ impl Browser {
                         foreground
                     };
                     self.tray_choice(choice, true, cx)
-                        .size(px(TOUCH))
+                        .size(px(touch_size()))
                         .bg(control_fill(&self.look))
                         .child(icon(glyph, px(20.), solid(tint)))
                 }));
@@ -259,7 +260,7 @@ impl Browser {
                     let tint = color(foreground, if on { 1.0 } else { 0.35 });
                     self.tray_choice(choice, on, cx)
                         .flex_1()
-                        .h(px(TOUCH))
+                        .h(px(touch_size()))
                         .child(icon(glyph, px(20.), tint))
                 }));
             part(1, row)
@@ -309,7 +310,7 @@ impl Browser {
             |choice: Choice, glyph, label: &'static str, detail: Option<SharedString>| {
                 self.tray_choice(choice, true, cx)
                     .w_full()
-                    .h(px(TOUCH + 4.0))
+                    .h(px(touch_size() + 4.0))
                     .justify_start()
                     .gap(px(GAP))
                     .px(px(14.))
@@ -405,7 +406,7 @@ impl Browser {
 
     /// What of the menu a tap takes, which goes then.
     fn tray_choice(&self, choice: Choice, on: bool, cx: &mut Context<Self>) -> Stateful<Div> {
-        let pressed = color(self.look.palette.foreground, PRESSED_FILL);
+        let pressed = pressed_fill(&self.look);
         let (label, _) = choice.face();
         div()
             .id(label)

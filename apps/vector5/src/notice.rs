@@ -5,8 +5,8 @@
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use denial_look::mobile::{GESTURE_INSET, GROUP_HEIGHT, TOUCH};
-use denial_look::{INSET, Look, PRESSED_FILL, Tween, ease_out_cubic};
+use denial_look::mobile::{GESTURE_INSET, group_height, touch_size};
+use denial_look::{Look, Tween, ease_out_cubic, gutter};
 use denial_look_gpui::{color, control_radius, motion, say, shadow, solid};
 use gpui::{
     AnyWindowHandle, Bounds, Context, Font, FontWeight, SharedString, WeakEntity, Window,
@@ -46,20 +46,20 @@ pub struct Notice {
 /// The window it is in, over whatever is at the bottom of `parent`.
 pub fn window_options(parent: &Window, keyboard: f32) -> WindowOptions {
     let over = parent.viewport_size();
-    let width = (f32::from(over.width) - 2.0 * INSET).min(WIDEST);
+    let width = (f32::from(over.width) - 2.0 * gutter()).min(WIDEST);
     let left = (f32::from(over.width) - width) / 2.0;
     let bottom = if keyboard > 0.0 {
         keyboard
     } else {
         GESTURE_INSET
     };
-    let top = f32::from(over.height) - bottom - INSET - GROUP_HEIGHT;
+    let top = f32::from(over.height) - bottom - gutter() - group_height();
     // The anchor is in the screen's units.
     let zoom = gpui::app_zoom();
     WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::new(
             point(px(0.), px(0.)),
-            size(px(width), px(GROUP_HEIGHT)),
+            size(px(width), px(group_height())),
         ))),
         window_background: WindowBackgroundAppearance::Transparent,
         titlebar: None,
@@ -83,7 +83,7 @@ impl Render for Notice {
         let shown = ease_out_cubic(self.appeared.progress(now));
         motion::drive(window, self.appeared.running(now));
         let palette = &self.look.palette;
-        let pressed = color(palette.foreground, PRESSED_FILL);
+        let pressed = denial_look_gpui::pressed_fill(&self.look);
         div()
             .size_full()
             .font(self.font.clone())
@@ -96,7 +96,7 @@ impl Render for Notice {
                     .items_center()
                     .gap(px(8.))
                     .pl(px(16.))
-                    .pr(px((GROUP_HEIGHT - TOUCH) / 2.0))
+                    .pr(px((group_height() - touch_size()) / 2.0))
                     .opacity(shown)
                     .rounded(px(self.look.group_radius()))
                     .bg(color(palette.glass, 0.97))
@@ -108,7 +108,7 @@ impl Render for Notice {
                         div()
                             .id("act")
                             .flex_none()
-                            .h(px(TOUCH))
+                            .h(px(touch_size()))
                             .px(px(14.))
                             .flex()
                             .items_center()

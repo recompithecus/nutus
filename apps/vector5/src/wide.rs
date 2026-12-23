@@ -2,8 +2,8 @@
 //! side over the address, the buttons beside it, what a page asks at the
 //! pointer, and the keys of a computer.
 
-use denial_look::mobile::TOUCH;
-use denial_look::{HOVER_FILL, INSET, PRESSED_FILL};
+use denial_look::mobile::touch_size;
+use denial_look::gutter;
 use denial_look_gpui::{Icon, color, control_fill, icon, solid};
 use gpui::{
     Action, App, Context, Div, IntoElement, KeyBinding, MouseButton, Stateful, Window, div,
@@ -179,7 +179,7 @@ impl Browser {
 
     /// The tabs side by side, and a button for one more.
     pub(crate) fn tab_strip(&self, window: &Window, cx: &mut Context<Self>) -> Div {
-        let across = f32::from(window.viewport_size().width) - 2.0 * INSET - 2.0 * TAB;
+        let across = f32::from(window.viewport_size().width) - 2.0 * gutter() - 2.0 * TAB;
         let fit = (across / NARROWEST).max(1.0) as usize;
         let count = self.tabs.len();
         let current = self.tabs.iter().position(|tab| tab.id == self.current);
@@ -213,7 +213,8 @@ impl Browser {
     fn strip_tab(&self, tab: &Tab, named: bool, cx: &mut Context<Self>) -> Stateful<Div> {
         let id = tab.id;
         let current = self.current == id;
-        let foreground = self.look.palette.foreground;
+        let pressed = denial_look_gpui::pressed_fill(&self.look);
+        let hover = denial_look_gpui::hover_fill(&self.look);
         let secondary = solid(self.look.palette.secondary);
         div()
             .id(("strip", id as u64))
@@ -233,10 +234,10 @@ impl Browser {
                     face.bg(control_fill(&self.look))
                 } else {
                     face.text_color(secondary)
-                        .hover(move |style| style.bg(color(foreground, HOVER_FILL)))
+                        .hover(move |style| style.bg(hover))
                 }
             })
-            .active(move |style| style.bg(color(foreground, PRESSED_FILL)))
+            .active(move |style| style.bg(pressed))
             .on_mouse_down(
                 MouseButton::Middle,
                 cx.listener(move |this, _, window, cx| this.close_tab(id, window, cx)),
@@ -312,7 +313,7 @@ impl Browser {
                 div()
                     .id(id)
                     .flex_none()
-                    .size(px(TOUCH))
+                    .size(px(touch_size()))
                     .flex()
                     .items_center()
                     .justify_center()

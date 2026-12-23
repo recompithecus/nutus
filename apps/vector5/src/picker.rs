@@ -1,9 +1,8 @@
 //! What a page's date, time and color fields open on the sheet: a month to
 //! pick a day of, the hours and minutes, or colors.
 
-use denial_look::PRESSED_FILL;
-use denial_look::mobile::TOUCH;
-use denial_look_gpui::{Icon, color, control_radius, icon, list_state, solid};
+use denial_look::mobile::touch_size;
+use denial_look_gpui::{Icon, control_radius, icon, list_state, solid};
 use gpui::{
     AnyElement, Context, FontWeight, ListState, SharedString, div, hsla, list, prelude::*, px,
 };
@@ -183,7 +182,7 @@ impl Browser {
         let (year, month) = picker.shown;
         let name = picker.pick.months.get(month as usize - 1);
         let secondary = solid(self.look.palette.secondary);
-        let foreground = self.look.palette.foreground;
+        let pressed = denial_look_gpui::pressed_fill(&self.look);
         let turn = |id, label: Option<&'static str>, months: i64, cx: &mut Context<Self>| {
             let glyph = if months < 0 {
                 Icon::Back
@@ -241,7 +240,7 @@ impl Browser {
                     })
                     .when(allowed, |cell| {
                         cell.cursor_pointer()
-                            .active(move |style| style.bg(color(foreground, PRESSED_FILL)))
+                            .active(move |style| style.bg(pressed))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.pick(|picker| picker.day = at, cx)
                             }))
@@ -337,7 +336,7 @@ impl Browser {
             .gap(px(6.))
             .child(
                 div()
-                    .h(px(TOUCH))
+                    .h(px(touch_size()))
                     .mb(px(4.))
                     .rounded(radius)
                     .bg(solid(picker.color)),

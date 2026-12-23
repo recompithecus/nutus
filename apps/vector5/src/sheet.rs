@@ -4,8 +4,8 @@
 
 use std::time::Instant;
 
-use denial_look::mobile::{TOUCH, bottom_inset};
-use denial_look::{HOVER_FILL, INSET, Look, PRESSED_FILL, Tween, decelerate, motion};
+use denial_look::mobile::{bottom_inset, touch_size};
+use denial_look::{Look, Tween, decelerate, gutter, motion};
 use denial_look_gpui::input::{Submitted, TextInput};
 use denial_look_gpui::{
     Icon, color, control_fill, control_radius, icon, list_state, modal_island, modal_layer,
@@ -24,7 +24,9 @@ use crate::picker::Picker;
 /// How much of the window a sheet may take, and a list on it.
 const HEIGHT: f32 = 0.8;
 const PAD: f32 = 16.0;
-const ROW: f32 = TOUCH;
+fn row_height() -> f32 {
+    touch_size()
+}
 /// A menu's.
 const MENU_ROW: f32 = 34.0;
 const MENU: f32 = 280.0;
@@ -134,7 +136,7 @@ impl Sheet {
         if matches!(self.place, Place::At(_)) {
             MENU_ROW
         } else {
-            ROW
+            row_height()
         }
     }
 
@@ -305,7 +307,7 @@ impl Browser {
                 let focus = field.focus_handle(cx);
                 div()
                     .id(("field", at))
-                    .h(px(TOUCH))
+                    .h(px(touch_size()))
                     .flex()
                     .items_center()
                     .px(px(12.))
@@ -317,7 +319,7 @@ impl Browser {
         let list = (!ask.options.is_empty()).then(|| {
             let tall = ask.options.len() as f32 * sheet.row();
             div()
-                .h(px(tall.min(height * HEIGHT - 2.0 * TOUCH)))
+                .h(px(tall.min(height * HEIGHT - 2.0 * touch_size())))
                 .px(px(PAD - 8.0))
                 .child(
                     list(
@@ -349,7 +351,7 @@ impl Browser {
                 });
             div()
                 .id("check")
-                .min_h(px(TOUCH))
+                .min_h(px(touch_size()))
                 .mx(px(PAD))
                 .flex()
                 .items_center()
@@ -444,7 +446,7 @@ impl Browser {
             Place::At(at) => layer.child(
                 anchored()
                     .position(at)
-                    .snap_to_window_with_margin(px(INSET))
+                    .snap_to_window_with_margin(px(gutter()))
                     .child(face.w(px(MENU)).pb(px(8.))),
             ),
         }
@@ -471,7 +473,7 @@ impl Browser {
             .id(("answer", at))
             .flex_1()
             .min_w_0()
-            .min_h(px(TOUCH))
+            .min_h(px(touch_size()))
             .flex()
             .items_center()
             .justify_center()
@@ -512,7 +514,8 @@ impl Browser {
                 .child(div().truncate().child(option.label.clone()))
                 .into_any_element();
         }
-        let foreground = self.look.palette.foreground;
+        let pressed = denial_look_gpui::pressed_fill(&self.look);
+        let hover = denial_look_gpui::hover_fill(&self.look);
         let chosen = sheet.chosen == Some(option.value);
         let direct = sheet.ask.buttons.is_empty();
         let value = option.value;
@@ -521,7 +524,7 @@ impl Browser {
             .children(
                 option
                     .icon
-                    .map(|glyph| icon(glyph, px(20.), solid(foreground))),
+                    .map(|glyph| icon(glyph, px(20.), solid(self.look.palette.foreground))),
             )
             .child(
                 div()
@@ -537,9 +540,9 @@ impl Browser {
                 }
                 self.hovers(row.cursor_pointer())
                     .when(sheet.at == Some(at), |row| {
-                        row.bg(color(foreground, HOVER_FILL))
+                        row.bg(hover)
                     })
-                    .active(move |style| style.bg(color(foreground, PRESSED_FILL)))
+                    .active(move |style| style.bg(pressed))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
                         if direct {

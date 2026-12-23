@@ -3,10 +3,10 @@
 
 use std::sync::Arc;
 
-use denial_look::PRESSED_FILL;
-use denial_look::mobile::{CONTENT_EDGE, GESTURE_INSET, ISLAND_GAP};
+use denial_look::mobile::{GESTURE_INSET, content_edge, island_gap};
 use denial_look_gpui::{
-    Icon, Item, color, control_fill, control_radius, grid_row, icon, island, island_list, solid,
+    Icon, Item, control_fill, control_radius, grid_row, icon, island, island_list, pressed_fill,
+    solid,
 };
 use gpui::{
     AnyElement, Context, Div, FontWeight, ListOffset, RenderImage, SharedString, Window, canvas,
@@ -33,20 +33,20 @@ const TILE: f32 = 22.0;
 impl Browser {
     /// How many cards are side by side.
     pub(crate) fn columns(window: &Window) -> usize {
-        let across = f32::from(window.viewport_size().width) - 2.0 * CONTENT_EDGE;
+        let across = f32::from(window.viewport_size().width) - 2.0 * content_edge();
         let card = if Self::is_wide(window) {
             WIDE_CARD
         } else {
             CARD
         };
-        (((across + ISLAND_GAP) / (card + ISLAND_GAP)) as usize).max(2)
+        (((across + island_gap()) / (card + island_gap())) as usize).max(2)
     }
 
     /// How high the cards' pictures are.
     pub(crate) fn picture_height(&self, columns: usize, window: &Window) -> f32 {
         let size = window.viewport_size().map(f32::from);
-        let across = size.width - 2.0 * CONTENT_EDGE;
-        let width = (across - ISLAND_GAP * (columns - 1) as f32) / columns as f32;
+        let across = size.width - 2.0 * content_edge();
+        let width = (across - island_gap() * (columns - 1) as f32) / columns as f32;
         let shape = if self.wide {
             ((size.height - self.page_top()) / size.width).clamp(WIDEST_SHAPE, SHAPE)
         } else {
@@ -66,7 +66,7 @@ impl Browser {
             self.tab_list.item_count(),
             HEADER + self.picture_height + EDGE,
             self.screen_top(),
-            GESTURE_INSET + ISLAND_GAP,
+            GESTURE_INSET + island_gap(),
             window.viewport_size().height.into(),
         );
         self.tab_list.scroll_to(ListOffset {
@@ -81,15 +81,15 @@ impl Browser {
             &self.tab_list,
             &self.look,
             self.screen_top(),
-            GESTURE_INSET + ISLAND_GAP,
+            GESTURE_INSET + island_gap(),
             cx,
             move |this, row, window, cx| {
                 let first = row * columns;
                 let last = (first + columns).min(this.tabs.len());
                 // From one card to the next, and from a row to the next.
-                let across = f32::from(window.viewport_size().width) - 2.0 * CONTENT_EDGE;
-                let right = (across + ISLAND_GAP) / columns as f32;
-                let down = HEADER + height + EDGE + ISLAND_GAP;
+                let across = f32::from(window.viewport_size().width) - 2.0 * content_edge();
+                let right = (across + island_gap()) / columns as f32;
+                let down = HEADER + height + EDGE + island_gap();
                 let shuffle = this.shuffle.as_ref();
                 let gone = shuffle.and_then(|shuffle| {
                     let (at, tab) = shuffle
@@ -101,7 +101,7 @@ impl Browser {
                     let place = div()
                         .absolute()
                         .left(px((at % columns) as f32 * right))
-                        .w(px(right - ISLAND_GAP));
+                        .w(px(right - island_gap()));
                     Some(place.opacity(fades).child(card))
                 });
                 if first >= last {
@@ -109,7 +109,7 @@ impl Browser {
                     let Some(shuffle) = shuffle else {
                         return Item::None;
                     };
-                    let high = (down * shuffle.left() - ISLAND_GAP).max(0.0);
+                    let high = (down * shuffle.left() - island_gap()).max(0.0);
                     return Item::apart(div().relative().h(px(high)).children(gone));
                 }
                 let cards: Vec<_> = this.tabs[first..last]
@@ -132,7 +132,7 @@ impl Browser {
                     div()
                         .relative()
                         .children(gone)
-                        .child(grid_row(columns, ISLAND_GAP, cards)),
+                        .child(grid_row(columns, island_gap(), cards)),
                 )
             },
         )
@@ -163,7 +163,7 @@ impl Browser {
     fn card(&self, tab: &Tab, height: f32, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let id = tab.id;
         let current = self.current == id;
-        let pressed = color(self.look.palette.foreground, PRESSED_FILL);
+        let pressed = pressed_fill(&self.look);
         // While it zooms, the zoom draws it.
         let zooming = self.hero.as_ref().is_some_and(|hero| hero.tab == id);
         let radius = self.picture_radius();
@@ -309,8 +309,8 @@ impl Browser {
 /// high for `row` to be in the middle, and how much of that one is above it.
 /// `top` and `bottom` are what the list leaves free at its ends.
 fn middle(row: usize, rows: usize, height: f32, top: f32, bottom: f32, view: f32) -> (usize, f32) {
-    let step = height + ISLAND_GAP;
-    let all = top + rows as f32 * step - ISLAND_GAP + bottom;
+    let step = height + island_gap();
+    let all = top + rows as f32 * step - island_gap() + bottom;
     let wanted = row as f32 * step + (top + height - view) / 2.0;
     let scroll = wanted.min(all - view).max(0.0);
     // The first row has `top` over it, the others the gap.
@@ -328,14 +328,14 @@ mod tests {
 
     #[test]
     fn a_card_is_scrolled_to_the_middle() {
-        let height = 200.0 - ISLAND_GAP;
+        let height = 200.0 - island_gap();
         let at = |row, rows| middle(row, rows, height, 100.0, 20.0, 800.0);
         // All fit, or it is near the start.
         assert_eq!(at(1, 2), (0, 0.0));
         assert_eq!(at(1, 20), (0, 0.0));
         // Its middle is that of what is under the bar.
         let (first, above) = at(10, 20);
-        let place = 100.0 + 10.0 * 200.0 - (100.0 + first as f32 * 200.0 - ISLAND_GAP + above);
+        let place = 100.0 + 10.0 * 200.0 - (100.0 + first as f32 * 200.0 - island_gap() + above);
         assert_eq!(place + height / 2.0, 450.0);
         // The last one is over the end.
         let (first, above) = at(19, 20);

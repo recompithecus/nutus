@@ -4,8 +4,8 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use denial_look::mobile::CONTENT_EDGE;
-use denial_look::{Look, mobile::ISLAND_GAP};
+use denial_look::mobile::content_edge;
+use denial_look::{Look, mobile::island_gap};
 use denial_look_gpui::{control_radius, island, say, solid};
 use gpui::{
     AnyElement, AvailableSpace, Bounds, Div, FontWeight, Image, ImageFormat, Pixels, canvas, div,
@@ -153,7 +153,7 @@ pub fn small(
         move |bounds, window, cx| {
             let place = place(bounds);
             let scale = place.size.width / page.width;
-            let across = (f32::from(page.width) - 2.0 * CONTENT_EDGE).min(COLUMN) * scale;
+            let across = (f32::from(page.width) - 2.0 * content_edge()).min(COLUMN) * scale;
             let mut home = div()
                 .w(px(across))
                 .child(suggestions(&look, &sites, scale, labels, |tile, _| {
@@ -161,7 +161,7 @@ pub fn small(
                 }))
                 .into_any_element();
             let left = (place.size.width - px(across)) / 2.;
-            let top = px((ISLAND_GAP - denial_look::INSET) * scale);
+            let top = px((island_gap() - denial_look::gutter()) * scale);
             home.prepaint_as_root(
                 place.origin + point(left, top),
                 size(

@@ -5,8 +5,8 @@
 use std::rc::Rc;
 use std::time::Instant;
 
-use denial_look::mobile::{GROUP_HEIGHT, TOUCH};
-use denial_look::{HOVER_FILL, INSET, Look, PRESSED_FILL, Tween, ease_out_cubic};
+use denial_look::mobile::{group_height, touch_size};
+use denial_look::{Look, Tween, ease_out_cubic, gutter};
 use denial_look_gpui::{Icon, color, control_radius, icon, motion, say, shadow, solid};
 use gpui::{
     AnyWindowHandle, App, Bounds, Context, Font, MouseButton, SharedString, Stateful, WeakEntity,
@@ -126,7 +126,7 @@ impl Menu {
         let foreground = color(self.look.palette.foreground, if on { 1.0 } else { 0.35 });
         let button = div()
             .id(SharedString::from(label))
-            .size(px(TOUCH))
+            .size(px(touch_size()))
             .flex()
             .items_center()
             .justify_center()
@@ -144,7 +144,7 @@ impl Menu {
         let foreground = solid(self.look.palette.foreground);
         let row = div()
             .id(SharedString::from(label))
-            .h(px(TOUCH))
+            .h(px(touch_size()))
             .flex()
             .items_center()
             .gap(px(14.))
@@ -163,13 +163,14 @@ impl Menu {
         choice: Choice,
         cx: &mut Context<Self>,
     ) -> Stateful<gpui::Div> {
-        let foreground = self.look.palette.foreground;
+        let hover = denial_look_gpui::hover_fill(&self.look);
+        let pressed = denial_look_gpui::pressed_fill(&self.look);
         element
             .cursor_pointer()
             .when(self.wide, |element| {
-                element.hover(move |style| style.bg(color(foreground, HOVER_FILL)))
+                element.hover(move |style| style.bg(hover))
             })
-            .active(move |style| style.bg(color(foreground, PRESSED_FILL)))
+            .active(move |style| style.bg(pressed))
             .on_click(cx.listener(move |_, _, window, cx| {
                 cx.defer_in(window, move |this: &mut Self, _, cx| {
                     this.close(Some(choice), cx)
@@ -195,7 +196,7 @@ impl Render for Menu {
             .into_iter()
             .map(|(choice, on)| self.button(choice, on, cx))
             .collect();
-        let edge = (GROUP_HEIGHT - TOUCH) / 2.0;
+        let edge = (group_height() - touch_size()) / 2.0;
         div()
             .size_full()
             .font(self.font.clone())
@@ -210,8 +211,8 @@ impl Render for Menu {
                 div()
                     .absolute()
                     // Its corner is the button's.
-                    .top(px(self.top + INSET + edge - DROP * (1.0 - shown)))
-                    .right(px(INSET + edge))
+                    .top(px(self.top + gutter() + edge - DROP * (1.0 - shown)))
+                    .right(px(gutter() + edge))
                     .min_w(px(196.))
                     .p(px(6.))
                     .flex()

@@ -19,14 +19,13 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use denial_look::mobile::{CONTENT_EDGE, GROUP_HEIGHT, ISLAND_GAP, TOUCH};
+use denial_look::mobile::{content_edge, group_height, island_gap, touch_size};
 use denial_look::motion as look_motion;
-use denial_look::{
-    HOVER_FILL, INSET, Look, PRESSED_FILL, SettingsWatch, Spring, Tween, decelerate, lerp, springs,
-};
+use denial_look::{Look, SettingsWatch, Spring, Tween, decelerate, gutter, lerp, springs};
 use denial_look_gpui::input::{Submitted, TextInput};
 use denial_look_gpui::{
-    Icon, backing, color, control_fill, control_radius, glass_group, icon, island, say, solid,
+    Icon, backing, color, control_fill, control_radius, glass_group, hover_fill, icon, island,
+    pressed_fill, say, solid,
 };
 use denial_look_gpui::{grid_rows, list_state, motion};
 use futures_lite::future;
@@ -72,7 +71,9 @@ const FRESH: Duration = Duration::from_millis(1000);
 const HANDOVER: Duration = Duration::from_millis(120);
 
 /// How far the bar goes for a page that is scrolled on, which takes its place.
-const BAR: f32 = INSET + GROUP_HEIGHT + INSET;
+fn bar_room() -> f32 {
+    gutter() + group_height() + gutter()
+}
 /// The bar goes once the page has grown by that much, or after this long.
 const GROWS_WITHIN: Duration = Duration::from_millis(120);
 /// How opaque a sheet over the page is while there is nothing blurred to show
@@ -592,6 +593,7 @@ impl Browser {
                 view.font = denial_look_gpui::ui_font(&look, cx);
                 view.search.update(cx, |input, cx| input.restyle(&look, cx));
                 view.look = Rc::new(look);
+                view.remeasure_lists();
                 view.reset_bar();
                 cx.notify();
             });
@@ -1631,7 +1633,7 @@ impl Browser {
     /// whole ones, which is all a surface can be moved by.
     fn bar_shift(&self) -> i32 {
         let away = self.away.value().clamp(0.0, 1.0);
-        -((BAR * away * gpui::app_zoom()).round() as i32)
+        -((bar_room() * away * gpui::app_zoom()).round() as i32)
     }
 
     /// Blurs the newest picture of the current page, for the sheet over it.
@@ -2107,7 +2109,7 @@ impl Browser {
 
     /// How far down a page starts under the address.
     pub(crate) fn page_top(&self) -> f32 {
-        self.status_top + INSET + self.strip() + GROUP_HEIGHT + INSET
+        self.status_top + gutter() + self.strip() + group_height() + gutter()
     }
 
     /// Where the page goes, under the bar and down to the window's edge, in
@@ -2121,7 +2123,7 @@ impl Browser {
             self.page_top()
         };
         let top = (top * zoom).round() as i32;
-        let room = if self.grown { BAR } else { 0.0 };
+        let room = if self.grown { bar_room() } else { 0.0 };
         let bottom = f32::from(size.height) + room - self.keyboard.over_page();
         Rect {
             x: 0,
@@ -2150,18 +2152,18 @@ impl Browser {
         cx: &mut Context<Self>,
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
-        let foreground = self.look.palette.foreground;
+        let pressed = pressed_fill(&self.look);
         div()
             .id(id)
             .flex_none()
-            .size(px(TOUCH))
+            .size(px(touch_size()))
             .flex()
             .items_center()
             .justify_center()
             .rounded(control_radius(&self.look))
             .cursor_pointer()
             .map(|button| self.hovers(button))
-            .active(move |style| style.bg(color(foreground, PRESSED_FILL)))
+            .active(move |style| style.bg(pressed))
             .on_click(cx.listener(move |this, _, window, cx| {
                 // A row's button is not the row.
                 cx.stop_propagation();
@@ -2172,7 +2174,7 @@ impl Browser {
     /// Shows the pointer over it, where there is one. A finger would leave it
     /// so.
     pub(crate) fn hovers(&self, element: Stateful<Div>) -> Stateful<Div> {
-        let under = color(self.look.palette.foreground, HOVER_FILL);
+        let under = hover_fill(&self.look);
         element.when(self.wide, |element| {
             element.hover(move |style| style.bg(under))
         })
@@ -2362,7 +2364,7 @@ impl Browser {
         let field = div()
             .flex_1()
             .min_w_0()
-            .h(px(TOUCH))
+            .h(px(touch_size()))
             .flex()
             .items_center()
             .gap(px(8.))
@@ -2480,10 +2482,10 @@ impl Browser {
         let there = 1.0 - 1.6 * self.away.value().clamp(0.0, 1.0);
         div()
             .absolute()
-            .top(px(self.status_top + INSET + up))
-            .left(px(INSET))
-            .right(px(INSET))
-            .h(px(self.strip() + GROUP_HEIGHT))
+            .top(px(self.status_top + gutter() + up))
+            .left(px(gutter()))
+            .right(px(gutter()))
+            .h(px(self.strip() + group_height()))
             .opacity(there.max(0.0))
             .child(
                 group
@@ -2503,13 +2505,13 @@ impl Browser {
 
     /// Where the first island of a screen that scrolls under the bar starts.
     pub(crate) fn screen_top(&self) -> f32 {
-        self.status_top + INSET + self.strip() + GROUP_HEIGHT + ISLAND_GAP
+        self.status_top + gutter() + self.strip() + group_height() + island_gap()
     }
 
     /// The past searches, each with a button that forgets it.
     fn recent(&self, cx: &mut Context<Self>) -> Div {
         let radius = control_radius(&self.look);
-        let pressed = color(self.look.palette.foreground, PRESSED_FILL);
+        let pressed = pressed_fill(&self.look);
         let secondary = solid(self.look.palette.secondary);
         let rows = self.recent.iter().enumerate().map(|(index, search)| {
             let (again, gone) = (search.clone(), search.clone());
@@ -2521,7 +2523,7 @@ impl Browser {
                         .id(("recent", index))
                         .flex_1()
                         .min_w_0()
-                        .h(px(TOUCH))
+                        .h(px(touch_size()))
                         .flex()
                         .items_center()
                         .gap(px(12.))
@@ -2538,7 +2540,7 @@ impl Browser {
                 .child(
                     div()
                         .id(("forget", index))
-                        .size(px(TOUCH))
+                        .size(px(touch_size()))
                         .flex_none()
                         .flex()
                         .items_center()
@@ -2581,7 +2583,7 @@ impl Browser {
         div()
             .size_full()
             .pt(px(self.screen_top()))
-            .px(px(CONTENT_EDGE))
+            .px(px(content_edge()))
             .flex()
             .justify_center()
             .on_mouse_down(
@@ -2602,7 +2604,7 @@ impl Browser {
             return self.over(cx);
         }
         let radius = control_radius(&self.look);
-        let pressed = color(self.look.palette.foreground, PRESSED_FILL);
+        let pressed = pressed_fill(&self.look);
         let suggestions = home::suggestions(&self.look, &self.sites, 1.0, 1.0, |tile, index| {
             let url = self.sites[index].url;
             tile.id(("site", index))
@@ -2618,7 +2620,7 @@ impl Browser {
             .size_full()
             .opacity(come)
             .pt(px(self.screen_top() + (1.0 - come) * look_motion::IN_RISE))
-            .px(px(CONTENT_EDGE))
+            .px(px(content_edge()))
             .flex()
             .flex_col()
             .items_center()
@@ -2628,7 +2630,7 @@ impl Browser {
                     .max_w(px(COLUMN))
                     .flex()
                     .flex_col()
-                    .gap(px(ISLAND_GAP))
+                    .gap(px(island_gap()))
                     .children(
                         self.failure
                             .clone()
@@ -2804,7 +2806,7 @@ impl Render for Browser {
                 |root| root.child(self.home(cx).opacity(home_fade)),
             )
             .children(
-                (!self.fullscreen && self.bar_shift() > -BAR as i32)
+                (!self.fullscreen && self.bar_shift() > -bar_room() as i32)
                     .then(|| self.bar(tabs, window, cx)),
             )
             .children(

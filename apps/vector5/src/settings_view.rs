@@ -1,11 +1,11 @@
 //! The settings. Firefox keeps them: a change is asked of it, and the screen
 //! shows what it answers.
 
-use denial_look::mobile::{CONTENT_EDGE, GESTURE_INSET, ISLAND_GAP, TOUCH};
-use denial_look::{PRESSED_FILL, motion};
+use denial_look::mobile::{GESTURE_INSET, content_edge, island_gap, touch_size};
+use denial_look::motion;
 use denial_look_gpui::{
     Icon, Segment, chip, color, control_fill, control_radius, icon, island_run, modal_island,
-    modal_layer, say, solid,
+    modal_layer, pressed_fill, say, solid,
 };
 use gpui::{
     AnyElement, Context, Div, ElementId, FontWeight, Hsla, SharedString, Stateful, div, prelude::*,
@@ -165,12 +165,12 @@ impl Browser {
             .overflow_y_scroll()
             .restrict_scroll_to_axis()
             .track_scroll(&self.setting_scroll)
-            .px(px(CONTENT_EDGE))
+            .px(px(content_edge()))
             .pt(px(self.screen_top()))
-            .pb(px(GESTURE_INSET + ISLAND_GAP))
+            .pb(px(GESTURE_INSET + island_gap()))
             .flex()
             .flex_col()
-            .gap(px(ISLAND_GAP))
+            .gap(px(island_gap()))
             .child(section(vec![default_row.into_any_element()], None))
             .child(caption("Search engine"))
             .when(!engine_rows.is_empty(), |col| {
@@ -198,10 +198,10 @@ impl Browser {
         end: Div,
     ) -> Stateful<Div> {
         let radius = px(self.look.group_radius());
-        let pressed = color(self.look.palette.foreground, PRESSED_FILL);
+        let pressed = pressed_fill(&self.look);
         div()
             .id(id)
-            .min_h(px(TOUCH + 6.0))
+            .min_h(px(touch_size() + 6.0))
             .flex()
             .items_center()
             .gap(px(12.))
@@ -251,7 +251,7 @@ impl Browser {
             div()
                 .id(id)
                 .flex_1()
-                .h(px(TOUCH))
+                .h(px(touch_size()))
                 .flex()
                 .items_center()
                 .justify_center()
