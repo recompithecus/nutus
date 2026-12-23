@@ -1,6 +1,6 @@
 use serde_json::{Value, json};
 
-use super::{ThemeFile, apps_section, camel};
+use super::{ThemeFile, apps_section, camel, settles};
 use crate::contributed;
 use crate::spring::SpringParams;
 use crate::theme::{AccentRule, DENIAL, Fill, Metric, Theme, Tier};
@@ -246,15 +246,16 @@ fn every_field_of_a_theme_is_in_the_file() {
 /// The ranges both readers of a theme file share, both ends in them.
 #[test]
 fn a_number_may_be_at_either_end_of_its_range() {
-    let least = f64::from(f32::MIN_POSITIVE);
+    // Denial's spring, 900 and 60, settles down to a stiffness of 59 and with
+    // a damping from 2 to 901; the caps on both are tested below.
     for (name, field, least, most) in [
         ("length", "/space/gutter", 0.0, 10_000.0),
         ("text size", "/typeScale/title", 1.0, 200.0),
         ("share", "/dark/shadowAlpha", 0.0, 1.0),
         ("contrast", "/accent/ratio", 1.0, 21.0),
         ("text ratio", "/appTextRatio", 0.25, 4.0),
-        ("stiffness", "/timing/control/stiffness", least, 100_000.0),
-        ("damping", "/timing/control/damping", least, 100_000.0),
+        ("stiffness", "/timing/control/stiffness", 59.0, 10_000.0),
+        ("damping", "/timing/control/damping", 2.0, 901.0),
         ("duration", "/timing/slide", 0.0, 60_000.0),
         ("weight", "/weights/strong", 1.0, 1_000.0),
     ] {
@@ -335,6 +336,63 @@ fn a_broken_file_is_refused_and_nothing_else() {
             let mut changed = whole.clone();
             changed[at] = byte;
             let _ = ThemeFile::parse("dusk", &changed);
+        }
+    }
+}
+
+#[test]
+fn a_spring_that_does_not_settle_refuses_the_section() {
+    let with = |control: Value| with_apps(json!({"timing": {"control": control}}));
+    for (stiffness, damping, good) in [
+        // Below critical damping the rate is half the damping.
+        (10_000.0, 2.0, true),
+        (10_000.0, 1.999, false),
+        // Critical damping at the rate of 1, and beside it.
+        (1.0, 2.0, true),
+        (1.001, 2.0, true),
+        (0.999, 2.0, false),
+        (1.0, 1.999, false),
+        // Above it, the reviewer's case and the last one that settles.
+        (999.0, 1_000.0, true),
+        (998.999, 1_000.0, false),
+        (1.0, 1_000.0, false),
+        // The caps.
+        (10_000.0, 1_000.0, true),
+        (10_001.0, 1_000.0, false),
+        (10_000.0, 1_001.0, false),
+    ] {
+        let read = with(json!({"stiffness": stiffness, "damping": damping}));
+        assert_eq!(read.is_ok(), good, "{stiffness}, {damping}: {read:?}");
+    }
+    // One of the two, beside Denial's 900 and 60.
+    for (control, good) in [
+        (json!({"damping": 901}), true),
+        (json!({"damping": 902}), false),
+        (json!({"damping": 1}), false),
+        (json!({"stiffness": 59}), true),
+        (json!({"stiffness": 58}), false),
+    ] {
+        assert_eq!(with(control.clone()).is_ok(), good, "{control}");
+    }
+    let refused = with(json!({"stiffness": 1})).unwrap_err();
+    assert!(refused.starts_with("apps.timing.control: "), "{refused}");
+}
+
+/// `settles` against the slowest decay rate itself, with the difference of
+/// c and √(c² - 4k) taken as 4k over their sum.
+#[test]
+fn a_spring_settles_when_its_slowest_rate_is_one() {
+    for damping in 1..=2_000 {
+        let c = f64::from(damping) / 2.0;
+        for off in [-0.25, -0.001, 0.001, 0.25] {
+            for k in [c - 1.0 + off, c * c / 4.0 + off, 10_000.0 + off] {
+                let rate = match c * c < 4.0 * k {
+                    true => c / 2.0,
+                    false => 2.0 * k / (c + (c * c - 4.0 * k).sqrt()),
+                };
+                let spring = SpringParams::new(k as f32, c as f32);
+                assert_eq!(settles(spring), rate >= 1.0, "{k}, {c}: {rate}");
+            }
         }
     }
 }
