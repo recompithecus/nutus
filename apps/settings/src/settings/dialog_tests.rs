@@ -47,7 +47,7 @@ fn shown(
     no_buses();
     let (view, mut cx) = super::test_window::open(cx);
     view.update(&mut cx, |this, cx| this.show(dialog, cx));
-    cx.run_until_parked();
+    super::test_window::frame(&cx);
     (view, cx)
 }
 

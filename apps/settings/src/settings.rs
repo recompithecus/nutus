@@ -189,6 +189,8 @@ pub struct Settings {
     /// Where a finger sliding sideways is across the window: GPUI gives
     /// its pan as steps from where it started.
     slid_to: gpui::Pixels,
+    /// GPUI sends a second stream of scroll steps after a sideways release.
+    slider_momentum: std::rc::Rc<std::cell::Cell<bool>>,
     /// A short note above the gesture zone, until its task hides it.
     notice: Notice<SharedString>,
     notice_seq: u64,
@@ -512,6 +514,7 @@ impl Settings {
             layout_field,
             sliding: None,
             slid_to: gpui::Pixels::ZERO,
+            slider_momentum: Default::default(),
             notice: Notice::default(),
             notice_seq: 0,
             _notice_timer: Task::ready(()),
@@ -803,6 +806,7 @@ impl Settings {
         }
         self.dialog.dismiss_now();
         self.sliding = None;
+        self.slider_momentum.set(false);
         let leaving = std::mem::replace(&mut self.screen, screen);
         if !back {
             self.scrolls.insert(self.screen.key(), ScrollHandle::new());
