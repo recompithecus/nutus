@@ -1,10 +1,10 @@
 //! What every screen of Packages and its sheet draw with: buttons, the
 //! tiles that stand for a package, rows, and how sizes and versions read.
 
-use denial_look::mobile::TOUCH;
+use denial_look::mobile::touch_size;
 use denial_look::words::{fill, tr};
-use denial_look::{Look, PRESSED_FILL, lerp_rgb, on, palette};
-use denial_look_gpui::{Icon, color, control_fill, control_radius, icon, island, solid};
+use denial_look::{Look, on, palette};
+use denial_look_gpui::{Icon, control_fill, control_radius, icon, island, pressed_fill, solid};
 use denial_packages::{Change, OURS};
 use gpui::{
     Context, Div, FontWeight, Hsla, ObjectFit, SharedString, Stateful, Window, div, img,
@@ -70,8 +70,8 @@ pub fn button<V: 'static>(
     let mut button = div()
         .id(id)
         .flex_none()
-        .h(px(TOUCH))
-        .min_w(px(TOUCH))
+        .h(px(touch_size()))
+        .min_w(px(touch_size()))
         .flex()
         .items_center()
         .justify_center()
@@ -93,8 +93,8 @@ pub fn button<V: 'static>(
         return button.opacity(0.45);
     }
     let pressed = match fill_rgb(look, fill) {
-        Some(rgb) => solid(lerp_rgb(rgb, foreground, PRESSED_FILL)),
-        None => color(foreground, PRESSED_FILL),
+        Some(rgb) => denial_look_gpui::pressed_on(look, rgb),
+        None => pressed_fill(look),
     };
     button
         .cursor_pointer()
@@ -112,7 +112,7 @@ pub fn secondary(look: &Look) -> Hsla {
 /// A pressable row's ground: its press fill, with the island's bottom
 /// corners when it is the island's last row.
 pub fn pressable(look: &Look, id: impl Into<gpui::ElementId>, last: bool) -> Stateful<Div> {
-    let pressed = color(look.palette.foreground, PRESSED_FILL);
+    let pressed = pressed_fill(look);
     div()
         .id(id)
         .flex()

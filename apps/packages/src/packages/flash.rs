@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use denial_look::mobile::GESTURE_INSET;
 use denial_look::words::{fill, tr};
-use denial_look::{INSET, Look};
+use denial_look::{Look, gutter};
 use denial_look_gpui::{Icon, control_fill, icon, solid};
 use denial_packages::Packages1Proxy;
 use gpui::{
@@ -384,7 +384,7 @@ impl Render for Flash {
                     .pt(px(6.))
                     .flex()
                     .justify_end()
-                    .gap(px(INSET))
+                    .gap(px(gutter()))
                     .children(buttons),
             );
         }

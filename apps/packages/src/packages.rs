@@ -27,7 +27,7 @@ use std::time::{Duration, Instant};
 
 use denial_look::mobile::{TAB_BAR, content_bottom};
 use denial_look::words::{fill, tr};
-use denial_look::{INSET, Look, SettingsWatch, Tween, decelerate, motion};
+use denial_look::{Look, SettingsWatch, Tween, decelerate, gutter, motion};
 use denial_look_gpui::input::TextInput;
 use denial_look_gpui::motion::{Indicator, Launch};
 use denial_look_gpui::{Icon, Item, backing, island_list, keep_count, list_state, solid};
@@ -229,6 +229,23 @@ struct Lists {
     system: ListState,
     page: ListState,
     device: ListState,
+}
+
+impl Lists {
+    /// Every row may have another height now: the look is another.
+    fn remeasure(&self) {
+        for list in [
+            &self.search,
+            &self.updates,
+            &self.installed,
+            &self.shelf,
+            &self.system,
+            &self.page,
+            &self.device,
+        ] {
+            list.remeasure();
+        }
+    }
 }
 
 pub struct Packages {
@@ -448,6 +465,7 @@ impl Packages {
                 view.search.update(cx, |input, cx| input.restyle(&look, cx));
                 view.tab_indicator.restyle(&look, now);
                 view.look = Rc::new(look);
+                view.lists.remeasure();
                 if let Some(sheet) = &view.sheet {
                     let look = view.look.clone();
                     sheet.update(cx, |sheet, cx| {
@@ -1389,7 +1407,7 @@ impl Packages {
     /// gutters around it. Screens reach the window's top, so what scrolls
     /// passes under the top group and the status bar.
     pub(super) fn screen_top(&self) -> f32 {
-        self.status_top + INSET + denial_look::mobile::content_top()
+        self.status_top + gutter() + denial_look::mobile::content_top()
     }
 
     fn screen_list(

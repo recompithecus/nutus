@@ -10,7 +10,7 @@ use std::time::Instant;
 
 use denial_look::mobile::GESTURE_INSET;
 use denial_look::words::{fill, tr};
-use denial_look::{INSET, Look, Tween, decelerate, ease_in, lerp, motion};
+use denial_look::{Look, Tween, decelerate, ease_in, gutter, lerp, motion};
 use denial_look_gpui::{
     Icon, control_fill, icon, keep_count, list_state, modal_layer, modal_sheet, solid,
 };
@@ -347,7 +347,7 @@ impl Motion {
         // Below the window's edge: its height and its shadow, or the whole
         // window before it was laid out.
         let away = if height > 0.0 {
-            height + INSET
+            height + gutter()
         } else {
             window_height
         };
@@ -629,7 +629,7 @@ impl Render for Sheet {
                     .pt(px(6.))
                     .flex()
                     .justify_end()
-                    .gap(px(INSET))
+                    .gap(px(gutter()))
                     .children(buttons),
             );
         }

@@ -7,7 +7,7 @@
 //! asking first (`flash.rs`).
 
 use denial_look::words::{fill, tr};
-use denial_look::{INSET, Look};
+use denial_look::{Look, gutter};
 use denial_look_gpui::{Icon, Item, Segment, control_fill, control_radius, icon, island, solid};
 use denial_packages::{BootPart, BootRelease};
 use gpui::{AnyElement, Context, Div, FontWeight, SharedString, div, prelude::*, px};
@@ -476,7 +476,7 @@ fn release_row(
     div()
         .flex()
         .items_center()
-        .gap(px(INSET))
+        .gap(px(gutter()))
         .px(px(16.))
         .py(px(8.))
         .child(
