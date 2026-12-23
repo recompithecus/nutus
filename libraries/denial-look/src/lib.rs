@@ -30,6 +30,7 @@ pub mod palette;
 pub mod spring;
 pub mod theme;
 pub mod theme_file;
+pub mod themes;
 mod watch;
 pub mod words;
 

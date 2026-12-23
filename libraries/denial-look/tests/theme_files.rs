@@ -12,7 +12,8 @@ use std::time::Duration;
 
 use async_io::{Timer, block_on};
 use denial_look::theme::{self, DENIAL};
-use denial_look::{Look, SettingsWatch};
+use denial_look::themes::{self, Source};
+use denial_look::{Appearance, Look, SettingsWatch};
 
 /// A home of its own for one test at a time: the folders come from the
 /// environment, which is the whole process's.
@@ -478,4 +479,38 @@ fn a_package_is_followed_as_a_file_is() {
     assert_eq!(app.next_gutter(), 14.0);
     fs::write(other.join("theme.json"), theme(15)).unwrap();
     assert_eq!(app.next_gutter(), 15.0);
+}
+
+#[test]
+fn the_list_has_each_theme_s_name_source_and_swatch() {
+    let home = Home::new("listed");
+    let folder = home.folder("data");
+    fs::create_dir_all(folder.join("listed")).unwrap();
+    let file = |id: &str, rest: &str| format!(r#"{{"format": 1, "id": "{id}", {rest}}}"#);
+    let apps = r##""name": "Quiet", "apps": {"dark": {"canvas": "#101010"}, "light": {},
+        "radii": {"base": 10}, "appTextRatio": 2}"##;
+    fs::write(folder.join("listed/theme.json"), file("listed", apps)).unwrap();
+    let shell = r#""name": "Bar only", "shell": {}"#;
+    fs::write(folder.join("bar.json"), file("bar", shell)).unwrap();
+    fs::write(folder.join("broken.json"), "{").unwrap();
+
+    let list = themes::list();
+    let compiled = denial_look::contributed::THEMES.len();
+    assert_eq!(list.len(), 3 + compiled, "{list:?}");
+    let names: Vec<_> = list.iter().map(|theme| theme.name.as_str()).collect();
+    assert_eq!(names[..3], ["Denial", "Bar only", "Quiet"]);
+    assert_eq!(list[0].source, Source::BuiltIn);
+    assert_eq!(list[1].source, Source::File(folder.join("bar.json")));
+    assert_eq!(list[1].theme, &DENIAL);
+    assert_eq!(list[2].source, Source::Package(folder.join("listed")));
+    let dark = list[2].swatch(Appearance::Dark);
+    assert_eq!((dark.ground, dark.tier1), (0x101010, DENIAL.dark.raised));
+    assert!((dark.radius - 18.0).abs() < 1e-3, "{dark:?}");
+    let light = list[2].swatch(Appearance::Light);
+    assert_eq!(light.tier2, DENIAL.light.control);
+    assert!(
+        list[3..]
+            .iter()
+            .all(|theme| theme.source == Source::Compiled)
+    );
 }

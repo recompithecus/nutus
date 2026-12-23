@@ -1,0 +1,95 @@
+//! The themes there are, for a page that lists them: each one's name, where
+//! it comes from, and a swatch of it. [`list`] reads the theme folders:
+//! call it off the thread that draws, never from a render.
+
+use std::path::PathBuf;
+
+use crate::theme::{self, DENIAL, Theme};
+use crate::{Appearance, installed};
+
+/// Where a theme comes from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// Denial's own.
+    BuiltIn,
+    /// Compiled into this build ([`crate::contributed`]).
+    Compiled,
+    /// A theme file on its own, at this path.
+    File(PathBuf),
+    /// A package: its folder.
+    Package(PathBuf),
+}
+
+/// One theme of the list.
+#[derive(Clone, Debug)]
+pub struct Listed {
+    /// What `appearance.theme` names it by.
+    pub id: String,
+    pub name: String,
+    pub source: Source,
+    /// What the apps look like with it: Denial's own look for a theme that is
+    /// the shell's only.
+    pub theme: &'static Theme,
+}
+
+/// The facts of a look a theme is shown by: three bands in a square with the
+/// theme's own corner.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Swatch {
+    /// The window's ground.
+    pub ground: u32,
+    /// Groups on the ground.
+    pub tier1: u32,
+    /// Controls in a group.
+    pub tier2: u32,
+    /// The theme's radius at roundness 1, in the shell's logical pixels, so
+    /// two themes compare whatever their app text ratio.
+    pub radius: f32,
+}
+
+impl Listed {
+    pub fn swatch(&self, appearance: Appearance) -> Swatch {
+        let palette = match appearance {
+            Appearance::Dark => &self.theme.dark,
+            Appearance::Light => &self.theme.light,
+        };
+        Swatch {
+            ground: palette.canvas,
+            tier1: palette.raised,
+            tier2: palette.control,
+            radius: theme::as_shell_length(self.theme.radii.base, self.theme.app_text_ratio),
+        }
+    }
+}
+
+/// Every theme: Denial's own, the installed ones by their names, then the
+/// build's that no file replaces. One whose file is refused is not listed.
+pub fn list() -> Vec<Listed> {
+    let compiled = |id: &str| theme::contributed().find(|theme| theme.id == id);
+    let mut themes: Vec<_> = installed::all()
+        .into_iter()
+        .map(|(id, found)| Listed {
+            theme: found.theme.or_else(|| compiled(&id)).unwrap_or(&DENIAL),
+            id,
+            name: found.name,
+            source: match found.place.package {
+                Some(folder) => Source::Package(folder),
+                None => Source::File(found.place.file),
+            },
+        })
+        .collect();
+    themes.sort_by_cached_key(|theme| theme.name.to_lowercase());
+    let own = |theme: &'static Theme, name: &str, source| Listed {
+        id: theme.id.to_owned(),
+        name: name.to_owned(),
+        source,
+        theme,
+    };
+    let rest: Vec<_> = theme::contributed()
+        .filter(|theme| themes.iter().all(|file| file.id != theme.id))
+        .map(|theme| own(theme, theme.id, Source::Compiled))
+        .collect();
+    themes.insert(0, own(&DENIAL, "Denial", Source::BuiltIn));
+    themes.extend(rest);
+    themes
+}
