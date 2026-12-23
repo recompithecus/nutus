@@ -307,3 +307,39 @@ fn an_edit_between_loading_and_watching_is_seen() {
     assert_eq!(app.next_gutter(), 9.0);
     app.stays();
 }
+
+/// Written with no name and then given one, whole: a file of one link that
+/// is made, and never closed after.
+#[test]
+fn a_file_linked_in_from_no_name_is_seen() {
+    use std::io::Write;
+    use std::os::fd::AsRawFd;
+    use std::os::unix::fs::OpenOptionsExt;
+    let home = Home::new("nameless");
+    fs::create_dir_all(home.folder("data")).unwrap();
+    let mut app = App::open();
+    app.stays();
+    let nameless = fs::OpenOptions::new()
+        .write(true)
+        .custom_flags(libc::O_TMPFILE)
+        .open(home.folder("data"));
+    let mut nameless = nameless.expect("a file system with O_TMPFILE");
+    nameless.write_all(home.theme(8).as_bytes()).unwrap();
+    let from = format!("/proc/self/fd/{}", nameless.as_raw_fd());
+    let from = std::ffi::CString::new(from).unwrap();
+    let to = std::ffi::CString::new(home.file().to_str().unwrap()).unwrap();
+    // SAFETY: both are NUL-terminated strings that outlive the call.
+    let linked = unsafe {
+        let here = libc::AT_FDCWD;
+        libc::linkat(
+            here,
+            from.as_ptr(),
+            here,
+            to.as_ptr(),
+            libc::AT_SYMLINK_FOLLOW,
+        )
+    };
+    assert_eq!(linked, 0);
+    // Seen while it is still open: closing it would be an event of its own.
+    assert_eq!(app.next_gutter(), 8.0);
+}

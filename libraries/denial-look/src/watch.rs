@@ -193,10 +193,10 @@ impl SettingsWatch {
 }
 
 /// Whether a file just made is still to be written, which ends in an event
-/// of its own; a link is whole at once.
+/// of its own. A link is whole at once, and so is a file written before it
+/// had a name.
 fn being_written(path: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    std::fs::symlink_metadata(path).is_ok_and(|file| file.is_file() && file.nlink() == 1)
+    std::fs::symlink_metadata(path).is_ok_and(|file| file.is_file() && file.len() == 0)
 }
 
 /// Watches `path`'s folder for its name.
