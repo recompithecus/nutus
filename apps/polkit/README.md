@@ -12,6 +12,8 @@ with the `denial` package as `/usr/lib/denial-apps/polkit`, with the command
 | `denial-polkit-agent --access` | denial-portal's Access request: whether an app may have the camera, the microphone, the location or all keyboard shortcuts. The portal starts it |
 | `denial-polkit-agent --app-chooser` | denial-portal's app chooser: which app opens a link or file, once or always. The portal starts it |
 | `denial-polkit-agent --file-chooser` | denial-portal's file chooser: the files or the folder an app opens, the file it saves, or the folder it saves several files into. The portal starts it |
+| `denial-polkit-agent --denial-files` | Denial Files, a second file chooser for the same request: a drawer on the phone, a resizable 880 × 600 lp window on the desk. denial-portal's `denial-files` backend starts it |
+| `denial-polkit-agent --keyring` | The keyring's password card. The agent's keyring prompter starts it |
 
 The agent starts the dialog as `/proc/self/exe`: when a package update
 replaces the file, the dialog still is the agent's own program, and the two
@@ -26,7 +28,8 @@ never lands in it. Escape, Back and Enter work once it has the keyboard. Its
 window opens once the request is in (at most 0.9 s after it starts), so it
 never shows empty, and takes the card's height.
 
-- **Desktop.** A 520 lp wide app window (the file chooser's is 640), as
+- **Desktop.** A 520 lp wide app window (the file chooser's is 640,
+  Denial Files' its own, below), as
   Settings is: the window backing
   at the user's window opacity, which Denial frosts, the reply field and the
   buttons glass groups on it. Denial knows the dialogs by their program
@@ -74,6 +77,38 @@ only and takes the folder shown, and a name the folder already has is
 saved as `name (1).ext`. The app's choices show as Access's do. The dialog
 never writes a file: it answers with paths, and the app writes.
 
+Denial Files (`dialog/file_chooser/`, `--denial-files`) answers the same
+request with another dialog. denial-portal serves it as a second portal
+backend, `org.freedesktop.impl.portal.desktop.denial-files`
+(`denial-files.portal`), which xdg-desktop-portal uses when the
+`FileChooser` line of the user's `portals.conf` names it; Settings > Apps >
+File picker writes that line. It is laid out as a pure function of its
+size (`plan.rs`). On the phone it is a drawer: a `modal_sheet` on a
+`modal_layer` that rises from the bottom edge, with a grab handle; dragged
+down, or tapped around, it cancels, and Back steps back (a panel, search,
+Replace, the folder before) before it cancels. Its layer namespace,
+`dev.denial.FileChooser;own-entrance;fills-screen`, asks the shell to leave
+its entrance to it and give it the whole screen. On the desk it is a
+resizable window whose frame's close cancels, as Escape does. Neither has a
+close glyph.
+
+It shows the caller's title and the app's name; the places (Recent from
+`recently-used.xbel`, Home, the user folders that exist, GTK bookmarks,
+removable drives from UDisks2) beside the folder when there is room, else
+under the first crumb; crumbs that fold into "…"; type-to-search on the
+desk; an order and view panel, hidden files with Ctrl+H, the parent with
+Backspace or Alt+Up. Folders where most files are pictures show as tiles,
+their thumbnails decoded off the main thread and kept in the freedesktop
+cache. Each folder's order and view are kept across calls in
+`$XDG_STATE_HOME/denial/file-chooser.json` (the 500 most recent folders).
+Filters match as the file chooser's do. On the phone a tap on a file
+answers. Saving a file opens with the name's stem selected and arms Save to
+Replace over a file the folder has; the filter's extension follows the
+name. The app's yes-or-no choices are check rows, its other choices rows
+that open a panel; past 40 % of the height they fold into Options. Saving
+several files lists the new names a taken one gets (`name (1).ext`) before
+you confirm.
+
 ## Authentication and lifecycle
 
 - Only the unique system-bus owner of the Polkit authority can begin or
@@ -96,6 +131,52 @@ never writes a file: it answers with paths, and the app writes.
 - Replies travel through a private socket, never argv, the environment,
   files or logs. The buffers this program writes them through are cleared
   after use; the text field's own copies are not guaranteed to be.
+
+## The keyring prompter
+
+The agent also owns `org.gnome.keyring.SystemPrompter` on the session bus
+(`agent/keyring/`), so the keyring daemon, gnome-keyring or oo7, asks for
+passwords through Denial's card instead of gcr's. It speaks gcr's protocol
+(`org.gnome.keyring.internal.Prompter`: BeginPrompting, PerformPrompt,
+StopPrompting, and PromptReady and PromptDone back), one caller at a time.
+The password goes back sealed in gcr's secret exchange, `sx-aes-1`
+(`libraries/denial-keyring`); it never crosses D-Bus as text.
+
+- **Unlock**: "An app wants to use your keyring". GNOME Keyring 50 passes
+  the asking app's window id on empty, so the card names no app. A
+  `denial:app=<id>;for=<provider>` hint, if one ever arrives, puts the
+  app's name and the provider in the words, only for Denial's own app ids;
+  it is never taken as proof of who asks.
+- **After a restart**: Denial asks to unlock the keyring right after the
+  first PIN since the phone started (`lockScreen.keyringAfterRestart`), and
+  leaves `$XDG_RUNTIME_DIR/denial-ai/after-restart` just before. A fresh hint
+  (under two minutes) makes the card say "Unlock your keyring too" with
+  Later instead of Cancel; Later leaves later prompts free. The hint only
+  changes words.
+- **Create**: the account password, checked with PAM (the lock screen's
+  service, `DENIAL_PAM_SERVICE`, else `login`) before the daemon gets it,
+  so the lock screen's password and the keyring's are one. "Use a
+  different password" takes one typed twice instead. libpam is loaded
+  when first needed.
+- **Cancel, or three wrong passwords**, set the declined marker
+  (`$XDG_RUNTIME_DIR/denial-ai/declined`): later unlock prompts answer
+  no at once, with no card, until the screen is unlocked (the agent clears
+  the marker when logind's `LockedHint` goes false) or Unlock is tapped in
+  Settings. Phonewave's `denial-ai-providers` reads the same file.
+- The card opens with its field focused and takes the keyboard as it
+  opens (an exclusive layer on the phone), so the on-screen keyboard comes
+  up for a password field ([denial#482](https://github.com/denialwm/denial/issues/482):
+  the authentication card waits for a tap). Its layer is named
+  `dev.denial.Polkit`, so the shell places it as the password card and a
+  stray tap around it does not dismiss it.
+
+Another prompter that owns the name first keeps it; Denial's NixOS module
+must not install gcr's prompter service, or the agent must start first.
+`DENIAL_KEYRING_PROMPTER=0` turns the prompter off.
+
+`tests/keyring-live.sh` runs the prompter against gnome-keyring on a
+private bus with a monitor on it: create, unlock, three wrong passwords,
+held back, a screen unlock, cancel; and no password in the monitor's log.
 
 ## Turning it off
 
@@ -138,6 +219,19 @@ denial-portal's `compositor/denial-portal/src/access.rs`:
 | dialog → portal | `cancel` | none |
 
 A choice without options is a boolean, `"true"` or `"false"`.
+
+File chooser and Denial Files (`DENIAL_ACCESS_SOCKET`,
+`DENIAL_ACCESS_TOKEN`), served by denial-portal's
+`compositor/denial-portal/src/file_chooser.rs`, which describes each field.
+The dialog reads folders itself; only the question and the answer cross the
+socket, and a line may be up to 1 MiB:
+
+| Direction | Type | Fields |
+| --- | --- | --- |
+| dialog → portal | `hello` | `token` |
+| portal → dialog | `request` | `schema`, `mode` (`open`, `save`, `saveFiles`), `appId`, `title`, `acceptLabel`, `multiple`, `directory`, `filters: [{name, globs, mimes}]`, `filter`, `choices`, `folder`, `name`, `files` |
+| dialog → portal | `answer` | `grant` true, `paths`, `choices: {id: value}`, `filter` |
+| dialog → portal | `cancel` | none |
 
 The process boundary isolates faults; it is no sandbox against other
 programs of the same user.

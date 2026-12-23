@@ -9,12 +9,12 @@ use denial_look::{INSET, motion};
 use denial_look_gpui::input::TextInput;
 use denial_look_gpui::{Icon, color, control_radius, modal_sheet, say, solid};
 use gpui::{
-    Context, Div, Entity, Focusable, FontWeight, ObjectFit, SharedString, Stateful, Window, div,
-    img, prelude::*, px,
+    Context, Div, Entity, Focusable, ObjectFit, SharedString, Stateful, Window, div, img,
+    prelude::*, px,
 };
 
 use super::bound::PinRequest;
-use super::parts::{Fill, ROW_GAP};
+use super::parts::Fill;
 use super::system::APP_ICON;
 use super::{Dialog, Settings};
 use crate::bluetooth::Ask;
@@ -74,7 +74,7 @@ impl Settings {
                         .h(px(TOUCH))
                         .flex()
                         .items_center()
-                        .gap(px(ROW_GAP))
+                        .gap(px(self.row_gap()))
                         .px(px(12.))
                         .rounded(control_radius(&self.look))
                         .child(self.radio(ix == *picked))
@@ -113,7 +113,7 @@ impl Settings {
                         .id(ix)
                         .flex()
                         .items_center()
-                        .gap(px(ROW_GAP))
+                        .gap(px(self.row_gap()))
                         .px(px(12.))
                         .py(px(8.))
                         .rounded(control_radius(&self.look))
@@ -150,6 +150,16 @@ impl Settings {
                 .child(self.dialog_title(title.clone()))
                 .child(self.said(consequence.clone(), false))
                 .child(self.answers(action, Fill::Destructive, true, cx)),
+            Dialog::Widen {
+                title,
+                consequence,
+                action,
+                ..
+            } => self
+                .form(island)
+                .child(self.dialog_title(title.clone()))
+                .child(self.said(consequence.clone(), false))
+                .child(self.answers(action, Fill::Control, true, cx)),
             Dialog::Password { network, error } => {
                 let typed = self.password.read(cx).text().chars().count();
                 let said: SharedString = match error {
@@ -372,7 +382,10 @@ impl Settings {
                 let form = self
                     .form(island)
                     .child(self.dialog_title("Access token"))
-                    .child(self.said("Bearer token or user:password for private ntfy servers", false))
+                    .child(self.said(
+                        "Bearer token or user:password for private ntfy servers",
+                        false,
+                    ))
                     .child(self.dialog_field(&self.push_auth_field, true, cx));
                 if has_existing {
                     form.child(self.buttons([
@@ -452,6 +465,8 @@ impl Settings {
                         cx,
                     ))
             }
+            // Shown as a menu at its row (`menu`), never on the edge.
+            Dialog::PickColour { .. } => island,
         }
     }
 
@@ -463,7 +478,7 @@ impl Settings {
     fn dialog_title(&self, title: impl Into<SharedString>) -> Div {
         div()
             .text_size(px(20.))
-            .font_weight(FontWeight::SEMIBOLD)
+            .font_weight(self.strong())
             .child(say(title))
     }
 
@@ -491,7 +506,7 @@ impl Settings {
                 .flex()
                 .items_center()
                 .rounded(control_radius(&self.look))
-                .font_weight(FontWeight::SEMIBOLD)
+                .font_weight(self.strong())
                 .text_color(solid(self.look.accent_text))
                 .child(say(label));
             let input = input.clone();
@@ -564,9 +579,12 @@ impl Settings {
     }
 
     /// Picks option `option` of the pick dialog, which closes.
-    fn pick(&mut self, option: usize, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(Dialog::Pick { pick, .. } | Dialog::PickApp { pick, .. }) =
-            self.dialog.active().cloned()
+    pub(super) fn pick(&mut self, option: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(
+            Dialog::Pick { pick, .. }
+            | Dialog::PickColour { pick, .. }
+            | Dialog::PickApp { pick, .. },
+        ) = self.dialog.active().cloned()
         {
             self.close_dialog();
             window.focus(&self.focus_handle, cx);
@@ -599,8 +617,8 @@ impl Settings {
             }
             Dialog::OutputPosition { name } => self.set_output_position(&name, window, cx),
             Dialog::OutputScale { name } => self.set_custom_output_scale(&name, window, cx),
-            Dialog::Pick { .. } | Dialog::PickApp { .. } => {}
-            Dialog::Confirm { confirm, .. } => {
+            Dialog::Pick { .. } | Dialog::PickColour { .. } | Dialog::PickApp { .. } => {}
+            Dialog::Confirm { confirm, .. } | Dialog::Widen { confirm, .. } => {
                 self.dismiss(window, cx);
                 confirm(self, window, cx);
             }
