@@ -5,24 +5,38 @@
 //! group islands; a page holds its settings in section islands; Wi-Fi has
 //! its own screens, in `networks`.
 
+mod accent;
+mod ai;
 mod android;
 mod app_info;
 mod bound;
+mod built_plugins;
 mod call_volume;
 mod cellular;
 mod color;
+mod controls;
 mod cursor;
 mod default_apps;
 mod developer;
 mod devices;
+#[cfg(test)]
+mod dialog_tests;
 mod dialogs;
 mod display_controls;
 mod environment;
+mod extra_dim;
+#[cfg(test)]
+mod fake_denial;
 mod fingers;
 mod home;
 mod idle_power;
 mod input;
+mod keyring;
+mod keyring_pin;
+mod kit;
+mod layout;
 mod lights;
+mod menu;
 mod monitor;
 mod networks;
 mod output_modes;
@@ -31,30 +45,35 @@ mod panel;
 mod parts;
 mod permissions;
 mod phone;
+mod plan;
 mod plugin_options;
 mod plugins;
 mod position;
 mod power;
 mod profile;
+mod schedule;
+mod screen;
+#[cfg(test)]
+mod scroll_tests;
 mod shortcuts;
+mod state;
 mod system;
+#[cfg(test)]
+mod test_window;
 mod wallpapers;
 mod welcome;
 
 use std::collections::{HashMap, HashSet};
-use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use futures_lite::FutureExt;
 
-use denial_look::mobile::{
-    CONTENT_EDGE, GROUP_HEIGHT, ISLAND_GAP, ScrollAway, bottom_inset, content_bottom,
-};
-use denial_look::{INSET, Look, SettingsWatch, Tween, decelerate, ease_out_cubic, motion, stagger};
+use denial_look::mobile::{GROUP_HEIGHT, ScrollAway, bottom_inset, content_bottom};
+use denial_look::{INSET, Look, SettingsWatch, motion};
 use denial_look_gpui::input::{Submitted, TextInput};
-use denial_look_gpui::motion::{ContentEnter, Notice, Overlay};
+use denial_look_gpui::motion::{Notice, Overlay};
 use denial_look_gpui::{
-    Icon, backing, chip, color, control_radius, glass_group, icon, modal_layer, say, shadow, solid,
+    Icon, backing, chip, color, control_fill, icon, modal_layer, say, shadow, solid,
 };
 use gpui::{
     AnyElement, App, AsyncApp, Context, Div, ElementId, Entity, FocusHandle, Focusable, Font,
@@ -63,659 +82,28 @@ use gpui::{
 };
 
 use crate::about;
-use crate::apps;
 use crate::battery;
 use crate::bluetooth;
-use crate::catalog::{self, Content, Page};
+use crate::catalog::{self, Content};
 use crate::clock;
 use crate::country;
 use crate::denial;
-use crate::fingerprint;
-use crate::location;
 use crate::mobile;
 use crate::values::Values;
 use crate::wallpaper;
 use crate::wifi;
 
+use layout::Appeared;
+use screen::{Arrival, Keyboard, Layer, Motion, Screen};
+use state::{
+    About, Adding, Bluetooth, Denial, Dialog, Fingers, Installed, Location, Lock, Mobile, OnPick,
+    Power, Storage, Wallpapers, Wifi,
+};
+
 actions!(settings, [Back]);
 
 /// Items past this many arrive together: further ones are off screen.
 const STAGGERED: usize = 12;
-/// Logical pixels needed for the existing rows and controls in two panes.
-const SIDEBAR_WIDTH: f32 = 320.0;
-const DETAIL_MIN_WIDTH: f32 = 480.0;
-/// A page beside the list is no wider than this: a row's value stays near
-/// its name.
-const DETAIL_MAX_WIDTH: f32 = 960.0;
-
-#[derive(Clone)]
-enum Screen {
-    /// The pages, in their groups; with text in the search field, what it
-    /// finds.
-    Home,
-    Page(&'static Page),
-    /// The Wi-Fi networks the phone remembers.
-    SavedNetworks,
-    /// One saved network, by `wifi::Saved::id`, opened from the saved
-    /// networks or from the Wi-Fi page.
-    Network {
-        id: SharedString,
-        from_saved: bool,
-    },
-    /// One paired Bluetooth device, by its BlueZ object.
-    Device {
-        path: SharedString,
-    },
-    /// The wallpapers to pick from.
-    Wallpapers,
-    /// The wallpapers to pick from for the monitor beside the phone.
-    MonitorWallpapers,
-    /// The fingers that unlock the phone.
-    Fingers,
-    /// The time zones to pick from.
-    Zones,
-    /// The countries the Wi-Fi rules can follow.
-    Countries,
-    /// The country for manual weather lookup.
-    WeatherCountries,
-    /// Apps currently registered for UnifiedPush notifications.
-    PushApps,
-    /// On-screen keyboard word suggestion languages.
-    SuggestionLanguages,
-    /// Keyboard XKB layout choices.
-    KeyboardLayouts,
-    /// One Android app, by its package.
-    AndroidApp {
-        package: SharedString,
-    },
-    /// One app that is not Android's, by its desktop entry's id.
-    App {
-        id: SharedString,
-    },
-    /// The options of one plugin, by its page's id.
-    PluginOptions {
-        page: SharedString,
-    },
-    /// Battery and charging: the level, the charge limit and bypass
-    /// charging, opened from Power or from Battery.
-    Charging {
-        from_battery: bool,
-    },
-}
-
-impl PartialEq for Screen {
-    fn eq(&self, other: &Self) -> bool {
-        match (self, other) {
-            (Screen::Home, Screen::Home)
-            | (Screen::SavedNetworks, Screen::SavedNetworks)
-            | (Screen::Wallpapers, Screen::Wallpapers)
-            | (Screen::MonitorWallpapers, Screen::MonitorWallpapers)
-            | (Screen::Fingers, Screen::Fingers)
-            | (Screen::Zones, Screen::Zones)
-            | (Screen::Countries, Screen::Countries)
-            | (Screen::WeatherCountries, Screen::WeatherCountries)
-            | (Screen::PushApps, Screen::PushApps)
-            | (Screen::SuggestionLanguages, Screen::SuggestionLanguages)
-            | (Screen::KeyboardLayouts, Screen::KeyboardLayouts)
-            | (Screen::Charging { .. }, Screen::Charging { .. }) => true,
-            (Screen::Page(a), Screen::Page(b)) => std::ptr::eq(*a, *b),
-            (Screen::Network { id: a, .. }, Screen::Network { id: b, .. }) => a == b,
-            (Screen::Device { path: a }, Screen::Device { path: b }) => a == b,
-            (Screen::AndroidApp { package: a }, Screen::AndroidApp { package: b }) => a == b,
-            (Screen::App { id: a }, Screen::App { id: b }) => a == b,
-            (Screen::PluginOptions { page: a }, Screen::PluginOptions { page: b }) => a == b,
-            _ => false,
-        }
-    }
-}
-
-impl Screen {
-    /// The name its scroll position is kept under.
-    fn key(&self) -> &'static str {
-        match self {
-            Screen::Home => "home",
-            Screen::Page(page) => page.id,
-            Screen::SavedNetworks => "saved-networks",
-            Screen::Network { .. } => "network",
-            Screen::Device { .. } => "device",
-            Screen::Wallpapers => "wallpapers",
-            Screen::MonitorWallpapers => "monitor-wallpapers",
-            Screen::Fingers => "fingers",
-            Screen::Zones => "zones",
-            Screen::Countries => "countries",
-            Screen::WeatherCountries => "weather-countries",
-            Screen::PushApps => "push-apps",
-            Screen::SuggestionLanguages => "suggestion-languages",
-            Screen::KeyboardLayouts => "keyboard-layouts",
-            Screen::AndroidApp { .. } => "android-app",
-            Screen::App { .. } => "app",
-            Screen::PluginOptions { .. } => "plugin-options",
-            Screen::Charging { .. } => "charging",
-        }
-    }
-
-    /// The page with id `id`, or a screen other programs open as a page:
-    /// `charging`, `android-app:<package>`, or `app:<desktop id>` (an
-    /// Android app's id opens its Android screen).
-    fn named(id: &str) -> Option<Self> {
-        if let Some(package) = id.strip_prefix("android-app:") {
-            let valid = !package.is_empty()
-                && package
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '_');
-            return valid.then(|| Screen::AndroidApp {
-                package: package.to_owned().into(),
-            });
-        }
-        if let Some(app) = id.strip_prefix("app:") {
-            if !app.ends_with(".desktop") || app.contains('/') {
-                return None;
-            }
-            return Some(match apps::find(app).and_then(|found| found.android) {
-                Some(android) => Screen::AndroidApp {
-                    package: android.package.into(),
-                },
-                None => Screen::App {
-                    id: app.to_owned().into(),
-                },
-            });
-        }
-        match id {
-            "charging" => Some(Screen::Charging {
-                from_battery: false,
-            }),
-            _ => catalog::page(id).map(Screen::Page),
-        }
-    }
-
-    /// Whether this is the page with id `id`.
-    fn is_page(&self, id: &str) -> bool {
-        matches!(self, Screen::Page(page) if page.id == id)
-    }
-
-    /// Wi-Fi shows networks in range here, so it keeps looking for them.
-    fn scans(&self) -> bool {
-        matches!(self, Screen::Page(page) if matches!(page.content, Content::Wifi))
-            || matches!(self, Screen::SavedNetworks | Screen::Network { .. })
-    }
-
-    /// The Display page shows the panel's brightness and refresh rate.
-    fn shows_panel(&self) -> bool {
-        matches!(self, Screen::Page(page) if matches!(page.content, Content::Display))
-    }
-
-    fn shows_mobile(&self) -> bool {
-        matches!(self, Screen::Page(page) if matches!(page.content, Content::Mobile))
-    }
-
-    /// Bluetooth shows devices nearby here, so it keeps looking for them.
-    fn looks(&self) -> bool {
-        matches!(self, Screen::Page(page) if matches!(page.content, Content::Bluetooth))
-            || matches!(self, Screen::Device { .. })
-    }
-}
-
-/// Which of the screens drawn at once: the one shown, or the one leaving
-/// during a switch, which takes no input.
-#[derive(Clone, Copy, PartialEq)]
-enum Layer {
-    Shown,
-    Leaving,
-}
-
-impl Layer {
-    fn live(self) -> bool {
-        self == Layer::Shown
-    }
-}
-
-/// Where an island is drawn while its screen comes or goes: faded and moved
-/// down by `offset` lp.
-#[derive(Clone, Copy)]
-struct Motion {
-    opacity: f32,
-    offset: f32,
-}
-
-/// How far the screen pushed aside moves left, in screen widths, as the
-/// new one slides over it.
-const PARALLAX: f32 = 0.3;
-
-/// How the shown screen came in: at launch, its islands rising one after
-/// another; opened from another screen, sliding in from the right over it
-/// as it moves left and fades; or back from one, which slides away to the
-/// right.
-struct Arrival {
-    clock: Tween,
-    launch: bool,
-    back: bool,
-    leaving: Option<Screen>,
-}
-
-impl Arrival {
-    /// Island `index`, counted from the top: only launch moves islands one
-    /// by one; a push moves the whole screen.
-    fn item(&self, index: usize, now: Instant) -> Motion {
-        if !self.launch {
-            return Motion {
-                opacity: 1.0,
-                offset: 0.0,
-            };
-        }
-        let delay = stagger(
-            motion::LAUNCH_DELAY,
-            motion::LAUNCH_STEP,
-            index.min(STAGGERED),
-        );
-        let t = ease_out_cubic(self.clock.segment(delay, motion::LAUNCH).progress(now));
-        Motion {
-            opacity: t,
-            offset: motion::LAUNCH_RISE * (1.0 - t),
-        }
-    }
-
-    /// The contents of the top group, which fade in at launch.
-    fn group(&self, now: Instant) -> f32 {
-        if self.launch {
-            self.clock.segment(0, motion::GROUP_FADE).progress(now)
-        } else {
-            1.0
-        }
-    }
-
-    /// How far the push has come, 0 to 1, while the leaving screen shows.
-    fn gone(&self, now: Instant) -> Option<f32> {
-        let push = self.clock.segment(0, motion::SLIDE);
-        (self.leaving.is_some() && push.running(now)).then(|| decelerate(push.progress(now)))
-    }
-
-    /// Where a screen, and its top group's contents, are during a push:
-    /// moved right by so many widths, and faded.
-    fn shift(&self, layer: Layer, now: Instant) -> (f32, f32) {
-        let Some(push) = self.gone(now) else {
-            return (0.0, 1.0);
-        };
-        match (layer, self.back) {
-            (Layer::Shown, false) => (1.0 - push, 1.0),
-            (Layer::Leaving, false) => (-PARALLAX * push, 1.0 - push),
-            (Layer::Shown, true) => (-PARALLAX * (1.0 - push), push),
-            (Layer::Leaving, true) => (push, 1.0),
-        }
-    }
-
-    /// Beside the list a page does not slide: what leaves fades out, 1 to
-    /// 0, while it still shows.
-    fn fading(&self, now: Instant) -> Option<f32> {
-        let out = self.clock.segment(0, motion::OUT);
-        (!self.launch && self.leaving.is_some() && out.running(now))
-            .then(|| 1.0 - out.progress(now))
-    }
-
-    /// Island `index` of the page that arrives beside the list: once what
-    /// left has faded, the islands rise in, the nearest first.
-    fn rising(&self, index: usize, now: Instant) -> Motion {
-        if self.launch {
-            return self.item(index, now);
-        }
-        let delay = stagger(motion::OUT, motion::IN_STEP, index.min(STAGGERED));
-        let t = decelerate(self.clock.segment(delay, motion::IN).progress(now));
-        Motion {
-            opacity: t,
-            offset: motion::IN_RISE * (1.0 - t),
-        }
-    }
-
-    fn running(&self, now: Instant) -> bool {
-        let end = if self.launch {
-            stagger(motion::LAUNCH_DELAY, motion::LAUNCH_STEP, STAGGERED) + motion::LAUNCH
-        } else {
-            // The slide of a narrow window, or the fade and rise of a wide.
-            motion::SLIDE.max(stagger(motion::OUT, motion::IN_STEP, STAGGERED) + motion::IN)
-        };
-        self.clock.segment(end, 0).running(now)
-    }
-}
-
-/// How much of the window the on-screen keyboard covers, in lp, as the shell
-/// moves it from `from` to `to` over `motion`.
-struct Keyboard {
-    from: f32,
-    to: f32,
-    motion: Tween,
-}
-
-impl Keyboard {
-    /// The height now, decelerating like the shell's keyboard.
-    fn height(&self, now: Instant) -> f32 {
-        denial_look::lerp(
-            self.from,
-            self.to,
-            ease_out_cubic(self.motion.progress(now)),
-        )
-    }
-}
-
-/// What runs when one of a dialog's options is picked.
-type OnPick = Rc<dyn Fn(&mut Settings, usize, &mut Window, &mut Context<Settings>)>;
-/// What runs when a dialog is confirmed.
-type OnConfirm = Rc<dyn Fn(&mut Settings, &mut Window, &mut Context<Settings>)>;
-
-/// A dialog on the gesture zone, over the dimmed screen.
-#[derive(Clone)]
-enum Dialog {
-    /// One of a few options, the picked one marked.
-    OutputScale {
-        name: String,
-    },
-    OutputPosition {
-        name: String,
-    },
-    ProfilePhoto {
-        image: std::sync::Arc<gpui::Image>,
-    },
-    TextEdit {
-        title: SharedString,
-        detail: &'static str,
-        valid: Rc<dyn Fn(&str) -> bool>,
-        save: Rc<dyn Fn(&mut Settings, String, &mut Context<Settings>)>,
-    },
-    /// Waits for the shortcut the user presses, for a new one or to change
-    /// `existing`. Denial records it while `_recording` lives, so closing
-    /// the dialog any way stops it.
-    RecordShortcut {
-        existing: Option<(String, serde_json::Value)>,
-        _recording: Option<Rc<Task<()>>>,
-    },
-    Pick {
-        title: SharedString,
-        options: Vec<SharedString>,
-        picked: usize,
-        pick: OnPick,
-    },
-    /// One of the installed apps, each with its icon.
-    PickApp {
-        title: SharedString,
-        apps: Vec<(SharedString, Option<std::path::PathBuf>)>,
-        pick: OnPick,
-    },
-    /// Something that cannot be undone.
-    Confirm {
-        title: SharedString,
-        consequence: SharedString,
-        action: &'static str,
-        confirm: OnConfirm,
-    },
-    /// The password of a network, to join it; `error` says why it is asked
-    /// again.
-    Password {
-        network: wifi::Network,
-        error: Option<&'static str>,
-    },
-    /// A network that does not say its name; `error` says why it is asked
-    /// again.
-    Hidden {
-        error: Option<&'static str>,
-    },
-    /// The SIM's PIN; `error` says why it is asked again.
-    Pin {
-        error: Option<&'static str>,
-    },
-    /// What Settings' Bluetooth agent asks while pairing with `name`.
-    Pairing {
-        name: SharedString,
-        request: bluetooth::Request,
-    },
-    /// The phone's name, as nearby devices see it.
-    Rename,
-    /// Whether to keep a screen's new refresh rate or scale, `value`, or go
-    /// back to `back`; Denial keeps the change under `token`.
-    Keep {
-        token: u64,
-        value: SharedString,
-        back: SharedString,
-    },
-    /// The account password and a new lock PIN, twice: the first PIN, or
-    /// one forgotten. `fingers` when the fingerprints asked for it, which
-    /// open once it is set. `error` says why it is asked again.
-    LockPin {
-        error: Option<&'static str>,
-        fingers: bool,
-    },
-    /// The current lock PIN and a new one, twice.
-    ChangePin {
-        error: Option<&'static str>,
-    },
-    /// The lock PIN, before the fingerprints open.
-    CheckPin {
-        error: Option<&'static str>,
-    },
-    /// The account password, to remove the lock PIN.
-    ClearPin {
-        error: Option<&'static str>,
-    },
-    /// A name for a fingerprint to add, or for `finger`, which can also be
-    /// removed here.
-    Finger {
-        finger: Option<String>,
-    },
-    /// The date, or the time of day, to set the clock to; `error` says why
-    /// it is asked again.
-    Clock {
-        date: bool,
-        error: Option<&'static str>,
-    },
-    /// The city name for manual weather lookup.
-    WeatherCity,
-    /// The ntfy server base URL for UnifiedPush.
-    PushServer,
-    /// An optional auth token or user:password for a private ntfy server.
-    PushAuth,
-}
-
-/// Wi-Fi as Settings knows it.
-#[derive(Default)]
-struct Wifi {
-    state: wifi::State,
-    link: Option<wifi::Link>,
-    /// Read once at least; until then the page shows nothing.
-    read: bool,
-    /// The network being joined from here, by SSID, until it is or fails.
-    joining: Option<Vec<u8>>,
-    /// Why joining a network failed last, by SSID, until it is tried again.
-    failed: HashMap<Vec<u8>, &'static str>,
-}
-
-/// Denial as Settings knows it: its settings document, the panel and the
-/// volume.
-struct Denial {
-    link: denial::Link,
-    /// None while deniald does not answer.
-    document: Option<serde_json::Value>,
-    /// Whether Denial's settings have been read, or found missing, once.
-    read: bool,
-    /// The panel and its brightness, read while the Display page shows.
-    output: Option<denial::Output>,
-    brightness: Option<f32>,
-    /// The brightness the slider last asked for, and whether a request for
-    /// it is on its way.
-    wanted: Option<u8>,
-    sending: bool,
-    /// The media volume, read while the Sound page shows; as for the
-    /// brightness, the level last asked for and whether it is on its way,
-    /// and the last request's serial.
-    volume: Option<f32>,
-    volume_wanted: Option<u8>,
-    volume_sending: bool,
-    volume_serial: u32,
-    audio_streams: Option<Vec<denial::AudioStream>>,
-    audio_stream_revision: u64,
-    audio_stream_writes: usize,
-}
-
-impl Denial {
-    fn prefs(&self) -> Option<denial::Prefs> {
-        self.document.as_ref().map(denial::Prefs::of)
-    }
-}
-
-/// How the lock screen opens, read when the security page shows.
-#[derive(Default)]
-struct Lock {
-    /// The lock PIN's length, 0 for the password; None until read, or when
-    /// Denial's helper does not answer.
-    pin_length: Option<u32>,
-    /// What the phone's encryption says; None until read, or where the
-    /// phone does not encrypt.
-    encryption: Option<crate::lock::Encryption>,
-    /// A change is on its way to the helper.
-    busy: bool,
-}
-
-/// The fingers as Settings knows them.
-#[derive(Default)]
-struct Fingers {
-    /// fprintd's names for them; None without a reader, or until read.
-    enrolled: Option<Vec<String>>,
-    /// Whether the reader has been asked once.
-    read: bool,
-    /// The names given to fingerprints, by fprintd's slot.
-    names: HashMap<String, String>,
-    /// The finger being added, while it is.
-    adding: Option<Adding>,
-    /// A finger being removed.
-    removing: Option<String>,
-    /// Denial's fingerprint session, which adds and removes them, and the
-    /// task following what it says; open after the PIN, while the
-    /// fingerprints show.
-    session: Option<(fingerprint::Session, Task<()>)>,
-}
-
-/// A finger being added and how far it is.
-struct Adding {
-    /// fprintd's slot, and the name it gets once added.
-    finger: &'static str,
-    name: String,
-    progress: fingerprint::Progress,
-    /// What the last touch was told, until the next one counts.
-    again: Option<&'static str>,
-    /// Where the sensor is, as `fingerprint::sensor` says.
-    sensor: Option<[f32; 4]>,
-}
-
-/// The wallpapers as Settings knows them.
-#[derive(Default)]
-struct Wallpapers {
-    /// What every screen shows, as the shell names it.
-    current: Option<String>,
-    choices: Vec<wallpaper::Choice>,
-    /// Each picture's thumbnail, by its resource, once made.
-    thumbs: HashMap<String, std::path::PathBuf>,
-    /// Reading the pictures and making their thumbnails.
-    reading: Option<Task<()>>,
-    /// The tab the pictures come from.
-    tab: wallpapers::Tab,
-    lock_screen: bool,
-    target_enter: ContentEnter,
-    tab_enter: ContentEnter,
-    status: Option<Vec<String>>,
-    status_task: Option<Task<()>>,
-    /// What Wallhaven offers.
-    online: wallpapers::Online,
-    /// Where the shown wallpaper sits, as the sliders have it.
-    placement: wallpaper::Placement,
-    /// The screen they are for: the monitor by its connector, or None for
-    /// the phone.
-    output: Option<String>,
-    /// What the monitor shows, for its page's row.
-    monitor: Option<String>,
-    /// The shown wallpaper whole, for the placement preview: its resource,
-    /// the picture and its size.
-    preview: Option<(String, std::path::PathBuf, (u32, u32))>,
-}
-
-/// What the phone is, read each time About opens.
-#[derive(Default)]
-struct About {
-    facts: Option<about::Facts>,
-    /// Denial's version, once deniald has said it.
-    denial: Option<String>,
-}
-
-/// The storage, read when its page opens.
-#[derive(Default)]
-struct Storage {
-    /// Bytes used and in all where the home folder is.
-    used: Option<(u64, u64)>,
-    /// Bytes in the home folder, once counted.
-    home: Option<u64>,
-    /// Counting them.
-    counting: Option<Task<()>>,
-}
-
-/// What the Apps page shows, read when it opens.
-#[derive(Default)]
-struct Installed {
-    apps: Vec<apps::App>,
-    /// Droidloom starts with the session.
-    droidloom: bool,
-}
-
-/// The battery as Settings knows it.
-#[derive(Default)]
-struct Power {
-    /// None while UPower does not run.
-    state: Option<battery::State>,
-    changing_limits: HashSet<zbus::zvariant::OwnedObjectPath>,
-    /// Whether UPower has been read, or found missing, once.
-    read: bool,
-}
-
-/// The mobile network as Settings knows it.
-#[derive(Default)]
-struct Mobile {
-    state: mobile::State,
-    /// None while dmail does not run.
-    link: Option<mobile::Link>,
-    /// Heard from dmail once at least; until then the page shows nothing.
-    read: bool,
-    /// The recovery step running, as its row says it meanwhile.
-    busy: Option<&'static str>,
-    /// Bytes received and sent on the data link, read while the page shows.
-    traffic: Option<(u64, u64)>,
-}
-
-/// The GPS as Settings knows it.
-#[derive(Default)]
-struct Location {
-    state: location::State,
-    /// None while dmail does not run, or has no location.
-    link: Option<location::Link>,
-    /// Heard from dmail once at least; until then the page shows no GPS.
-    read: bool,
-    /// The user has the page locate the phone: Settings asks dmail for
-    /// location until the switch goes off or the page closes.
-    locating: bool,
-    /// A Start or Stop on its way to dmail.
-    asking: bool,
-    /// A Wi-Fi location change on its way to dmail.
-    asking_wifi: bool,
-}
-
-/// Bluetooth as Settings knows it.
-#[derive(Default)]
-struct Bluetooth {
-    state: bluetooth::State,
-    /// None while BlueZ does not run.
-    link: Option<bluetooth::Link>,
-    /// Heard from BlueZ once at least; until then the page shows nothing.
-    read: bool,
-    /// The device being paired, connected or disconnected from here, and
-    /// what its row says meanwhile.
-    busy: Option<(String, &'static str)>,
-    /// Why the last action on a device failed, by its object, until the
-    /// next one.
-    failed: HashMap<String, &'static str>,
-}
 
 pub struct Settings {
     look: Look,
@@ -729,6 +117,8 @@ pub struct Settings {
     permissions: permissions::Permissions,
     plugins: plugins::Plugins,
     plugin_options: plugin_options::PluginOptions,
+    /// The Dark mode plugin's schedule, read while Display shows.
+    schedule: schedule::Schedule,
     developer: developer::Developer,
     profile: profile::Profile,
     environment_scope: Option<String>,
@@ -796,6 +186,11 @@ pub struct Settings {
     /// The slider under a finger or the mouse.
     /// The key of the slider the finger holds.
     sliding: Option<ElementId>,
+    /// Where a finger sliding sideways is across the window: GPUI gives
+    /// its pan as steps from where it started.
+    slid_to: gpui::Pixels,
+    /// GPUI sends a second stream of scroll steps after a sideways release.
+    slider_momentum: std::rc::Rc<std::cell::Cell<bool>>,
     /// A short note above the gesture zone, until its task hides it.
     notice: Notice<SharedString>,
     notice_seq: u64,
@@ -831,6 +226,11 @@ pub struct Settings {
     country: Option<&'static str>,
     storage: Storage,
     installed: Installed,
+    /// AI providers' screens: what they show and Add provider's form.
+    #[cfg_attr(not(feature = "ai-providers"), allow(dead_code))]
+    ai: ai::Ai,
+    /// Lock screen and security › Keyring.
+    keyring: keyring::KeyringPage,
     wallpapers: Wallpapers,
     bluetooth: Bluetooth,
     android: android::Android,
@@ -846,6 +246,12 @@ pub struct Settings {
     scale: f32,
     /// The window is wide enough for the list beside a page.
     wide: bool,
+    /// How the window is laid out, from its size: `plan::plan`.
+    plan: plan::Plan,
+    /// The input the window is laid out for: a finger or a pointer.
+    device_input: denial_look::Input,
+    /// Where the last tap was, in the window: a menu opens there.
+    last_tap: gpui::Point<gpui::Pixels>,
     /// The window in device pixels, wide by high: the phone's screen.
     window_pixels: (u32, u32),
     _settings: Task<()>,
@@ -897,7 +303,12 @@ impl Settings {
         cx: &mut Context<Self>,
     ) -> Self {
         let look = Look::load();
-        let search = cx.new(|cx| TextInput::new("Search settings", &look, 1, cx));
+        let search = cx.new(|cx| {
+            let mut field = TextInput::new("Search settings", &look, 1, cx);
+            // Search text is a row title's size, as the theme gives it.
+            field.set_text_size(look.theme.type_scale.title.at(kit::device_input()), cx);
+            field
+        });
         let password = cx.new(|cx| {
             let mut input = TextInput::new("Password", &look, 1, cx);
             input.set_secret(true, cx);
@@ -914,6 +325,7 @@ impl Settings {
         let clock_field = cx.new(|cx| TextInput::new("", &look, 1, cx));
         let wallhaven_field = cx.new(|cx| TextInput::new("Search Wallhaven", &look, 1, cx));
         let input = input::Input::new(&look, cx);
+        let ai = ai::Ai::new(&look, cx);
         let country_field = cx.new(|cx| TextInput::new("Search countries", &look, 1, cx));
         let city_field = cx.new(|cx| TextInput::new("City name", &look, 1, cx));
         let push_server_field = cx.new(|cx| TextInput::new("https://ntfy.sh", &look, 1, cx));
@@ -1064,6 +476,7 @@ impl Settings {
             permissions: permissions::Permissions::default(),
             plugins: plugins::Plugins::default(),
             plugin_options: plugin_options::PluginOptions::default(),
+            schedule: schedule::Schedule::default(),
             developer,
             profile: profile::Profile::default(),
             environment_scope: None,
@@ -1100,6 +513,8 @@ impl Settings {
             push_auth_field,
             layout_field,
             sliding: None,
+            slid_to: gpui::Pixels::ZERO,
+            slider_momentum: Default::default(),
             notice: Notice::default(),
             notice_seq: 0,
             _notice_timer: Task::ready(()),
@@ -1153,6 +568,8 @@ impl Settings {
             push: None,
             storage: Storage::default(),
             installed: Installed::default(),
+            ai,
+            keyring: keyring::KeyringPage::default(),
             wallpapers: Wallpapers {
                 current: wallpaper::current(None),
                 ..Wallpapers::default()
@@ -1176,6 +593,9 @@ impl Settings {
             }),
             scale: 1.0,
             wide: false,
+            plan: plan::Plan::default(),
+            device_input: kit::device_input(),
+            last_tap: Default::default(),
             window_pixels: (0, 0),
             _bluetooth: cx.spawn_in(window, async move |this, cx| {
                 Self::follow_bluetooth(this, cx).await
@@ -1189,6 +609,8 @@ impl Settings {
             settings.read_call_volume(cx);
         }
         settings.follow_screen(cx);
+        #[cfg(debug_assertions)]
+        settings.debug_keyring_dialog(window, cx);
         settings
     }
 
@@ -1236,6 +658,9 @@ impl Settings {
         ] {
             input.update(cx, |input, cx| input.restyle(&look, cx));
         }
+        let size = self.m(look.theme.type_scale.title);
+        self.search
+            .update(cx, |search, cx| search.set_text_size(size, cx));
         self.look = look;
         cx.notify();
     }
@@ -1383,6 +808,7 @@ impl Settings {
         }
         self.dialog.dismiss_now();
         self.sliding = None;
+        self.slider_momentum.set(false);
         let leaving = std::mem::replace(&mut self.screen, screen);
         if !back {
             self.scrolls.insert(self.screen.key(), ScrollHandle::new());
@@ -1413,6 +839,7 @@ impl Settings {
         self.follow_locating(cx);
         self.follow_plugins(cx);
         self.follow_plugin_options(cx);
+        self.follow_schedule(cx);
         self.follow_developer(cx);
         self.follow_profile(cx);
         self.follow_shortcuts(cx);
@@ -1579,7 +1006,9 @@ impl Settings {
             } => Screen::SavedNetworks,
             Screen::Network { .. } | Screen::SavedNetworks => wifi,
             Screen::Device { .. } => catalog::page("bluetooth").map_or(Screen::Home, Screen::Page),
-            Screen::Wallpapers => catalog::page("style").map_or(Screen::Home, Screen::Page),
+            Screen::Wallpapers | Screen::AccentCustom => {
+                catalog::page("style").map_or(Screen::Home, Screen::Page)
+            }
             Screen::MonitorWallpapers => {
                 catalog::page("monitor").map_or(Screen::Home, Screen::Page)
             }
@@ -1587,9 +1016,7 @@ impl Settings {
             Screen::Zones | Screen::Countries | Screen::WeatherCountries => {
                 catalog::page("time").map_or(Screen::Home, Screen::Page)
             }
-            Screen::PushApps => {
-                catalog::page("notifications").map_or(Screen::Home, Screen::Page)
-            }
+            Screen::PushApps => catalog::page("notifications").map_or(Screen::Home, Screen::Page),
             Screen::SuggestionLanguages | Screen::KeyboardLayouts => {
                 catalog::page("language").map_or(Screen::Home, Screen::Page)
             }
@@ -1604,6 +1031,8 @@ impl Settings {
                 catalog::page(if *from_battery { "battery" } else { "power" })
                     .map_or(Screen::Home, Screen::Page)
             }
+            Screen::Ai(ai) => ai.parent(),
+            Screen::Keyring => catalog::page("security").map_or(Screen::Home, Screen::Page),
             Screen::Home | Screen::Page(_) => Screen::Home,
         }
     }
@@ -1673,7 +1102,11 @@ impl Settings {
         if let Some(Dialog::RecordShortcut { _recording, .. }) = self.dialog.shown_mut() {
             *_recording = None;
         }
-        self.dialog.open_with(dialog, motion::DIM, &self.look);
+        let duration = match dialog {
+            Dialog::Pick { .. } | Dialog::PickColour { .. } => self.theme().timing.quick,
+            _ => self.theme().timing.dim,
+        };
+        self.dialog.open_with(dialog, duration, &self.look);
         cx.notify();
     }
 
@@ -1681,12 +1114,15 @@ impl Settings {
         if let Some(Dialog::RecordShortcut { _recording, .. }) = self.dialog.shown_mut() {
             *_recording = None;
         }
-        self.dialog.close_with(motion::OUT, &self.look);
+        self.dialog.close_with(self.theme().timing.out, &self.look);
     }
 
     /// Closes the dialog, and the keyboard with it. A password or PIN typed
     /// in it goes too.
     fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.dialog_held() {
+            return;
+        }
         // Closing a pairing question answers it: no.
         if matches!(self.dialog.active(), Some(Dialog::Pairing { .. })) {
             return self.answer_pairing(None, window, cx);
@@ -1740,680 +1176,5 @@ impl Settings {
             motion: self.look.tween(inset.duration.as_millis() as u64),
         };
         cx.notify();
-    }
-
-    fn animating(&self, now: Instant) -> bool {
-        self.arrival.running(now)
-            || self.dialog.running(now)
-            || self.notice.running(now)
-            || self.keyboard.motion.running(now)
-            || self.wallpapers.target_enter.running(now)
-            || self.wallpapers.tab_enter.running(now)
-            || self.welcome.as_ref().is_some_and(|w| w.animating(now))
-    }
-
-    /// How far the screen is dimmed behind a dialog, 0 to 1.
-    fn dim(&self, now: Instant) -> f32 {
-        self.dialog.progress(now)
-    }
-
-    /// Island `index` of a screen: where it is while the window launches,
-    /// and dimmed behind a dialog.
-    fn item_motion(&self, layer: Layer, index: usize, now: Instant) -> Motion {
-        let motion = self.arrival.item(index, now);
-        let dim = if layer.live() {
-            denial_look::lerp(1.0, motion::DIM_ALPHA, self.dim(now))
-        } else {
-            1.0
-        };
-        Motion {
-            opacity: motion.opacity * dim,
-            ..motion
-        }
-    }
-
-    /// Padding under a screen's last island: clear of the gesture zone, or
-    /// of the keyboard while it is up.
-    fn list_bottom(&self, now: Instant) -> f32 {
-        content_bottom(self.keyboard.height(now), 0.0, 0.0)
-    }
-
-    fn screen_parts(
-        &self,
-        screen: &Screen,
-        layer: Layer,
-        width: f32,
-        now: Instant,
-        cx: &mut Context<Self>,
-    ) -> Vec<Div> {
-        match screen {
-            Screen::Home => self.home(None, layer, cx),
-            Screen::Page(page) => match page.content {
-                Content::Settings(sections) if page.id == "sound" => {
-                    let mut parts = self.page(sections, layer, cx);
-                    parts
-                        .push(self.heading_row("Application audio", self.audio_actions(layer, cx)));
-                    parts.push(self.application_audio(layer, cx));
-                    parts
-                }
-                Content::Settings(sections) if page.id == "layout" => {
-                    let mut parts = self.system_bar_displays(layer, cx);
-                    parts.extend(self.page(sections, layer, cx));
-                    parts
-                }
-                Content::Settings(sections) if page.id == "power" => {
-                    let mut parts = self.charging_link(false, layer, cx);
-                    parts.extend(self.page(sections, layer, cx));
-                    parts
-                }
-                Content::Settings(sections) if page.id == "security" => {
-                    let mut parts = self.encryption_islands(layer, cx);
-                    parts.extend(self.page(sections, layer, cx));
-                    parts
-                }
-                Content::Settings(sections) if page.id == "remote-control" => {
-                    let mut parts = self.page(sections, layer, cx);
-                    parts.extend(self.remote_control_apps(layer, cx));
-                    parts
-                }
-                Content::Settings(sections) => self.page(sections, layer, cx),
-                Content::Wifi => self.wifi_page(layer, cx),
-                Content::Mobile => self.mobile_page(layer, cx),
-                Content::Location => self.location_page(layer, cx),
-                Content::Bluetooth => self.bluetooth_page(layer, cx),
-                Content::Battery => self.battery_page(layer, cx),
-                Content::Lights => self.lights_page(layer, cx),
-                Content::Color => self.color_page(layer, cx),
-                Content::Display => self.display_page(layer, cx),
-                Content::OutputConfiguration => {
-                    let mut parts = self.output_modes_page(width, layer, cx);
-                    parts.extend(self.input_deck_page(layer, cx));
-                    parts
-                }
-                Content::Input => self.input_page(layer, cx),
-                Content::Permissions => self.permissions_page(layer, cx),
-                Content::Plugins => self.plugins_page(layer, cx),
-                Content::Developer => self.developer_page(layer, cx),
-                Content::Profile => self.profile_page(layer, cx),
-                Content::Environment => self.environment_page(width, layer, cx),
-                Content::Shortcuts => self.shortcuts_page(layer, cx),
-                Content::About => self.about_page(layer, cx),
-                Content::AboutDenial => self.about_denial_page(width, layer, cx),
-                Content::Storage => self.storage_page(),
-                Content::Apps(sections) => self.apps_page(sections, layer, cx),
-                Content::Android(sections) => self.android_page(sections, layer, cx),
-                Content::Monitor(sections) => self.monitor_page(sections, layer, cx),
-                Content::Hidden(_) | Content::Unavailable => Vec::new(),
-            },
-            Screen::SavedNetworks => self.saved_networks(layer, cx),
-            Screen::Network { id, .. } => self.network(id, layer, cx),
-            Screen::Device { path } => self.device_screen(path, layer, cx),
-            Screen::Wallpapers | Screen::MonitorWallpapers => {
-                self.wallpapers_screen(width, layer, now, cx)
-            }
-            Screen::Fingers => self.fingers_screen(layer, cx),
-            Screen::Zones => self.zones_screen(layer, cx),
-            Screen::Countries => self.countries_screen(false, layer, cx),
-            Screen::WeatherCountries => self.countries_screen(true, layer, cx),
-            Screen::PushApps => self.push_apps_screen(layer, cx),
-            Screen::SuggestionLanguages => self.suggestion_languages_screen(layer, cx),
-            Screen::KeyboardLayouts => self.keyboard_layouts_screen(layer, cx),
-            Screen::AndroidApp { package } => self.android_app_screen(package, layer, cx),
-            Screen::App { id } => self.app_screen(id, layer, cx),
-            Screen::PluginOptions { page } => self.plugin_options_screen(page, layer, cx),
-            Screen::Charging { from_battery } => self.charging_screen(*from_battery, layer, cx),
-        }
-    }
-
-    /// One screen: its islands, scrolling from the top group's upper edge to
-    /// the window's lower one, under the group, the gesture zone and the
-    /// keyboard, and its bottom zone; `width` wide, moved as a push has it.
-    fn layer(
-        &mut self,
-        screen: &Screen,
-        layer: Layer,
-        width: f32,
-        now: Instant,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let scroll = self.scroll(screen);
-        let parts = self.screen_parts(screen, layer, width, now, cx);
-        let sliding = self.arrival.gone(now).is_some();
-        let this = cx.entity().downgrade();
-        let content = div()
-            .cull_offscreen()
-            // A scroll shows the last frame moved, translating both the list
-            // and the top group without re-rendering. Skip during slide
-            // transitions and on the leaving layer, which are not scrolling and
-            // do not need the replay margin.
-            .when(layer.live() && !sliding, |div| {
-                div.replay_scroll(move |_, _, cx| {
-                    this.update(cx, |this, _| {
-                        this.follow_scroll();
-                        false
-                    })
-                    .unwrap_or(true)
-                })
-            })
-            .id(screen.key())
-            .size_full()
-            .overflow_y_scroll()
-            .track_scroll(&scroll)
-            .px(px(CONTENT_EDGE))
-            .pt(px(denial_look::mobile::content_top()))
-            .pb(px(self.list_bottom(now)))
-            .flex()
-            .flex_col()
-            .gap(px(ISLAND_GAP))
-            .children(
-                parts
-                    .into_iter()
-                    .enumerate()
-                    .map(|(ix, part)| parts::place(part, self.item_motion(layer, ix, now))),
-            );
-        let (shift, opacity) = self.arrival.shift(layer, now);
-        let mut layer_div = div()
-            .id(match layer {
-                Layer::Shown => "shown",
-                Layer::Leaving => "leaving",
-            })
-            .absolute()
-            .top_0()
-            .bottom_0()
-            .left(px(shift * width))
-            .w(px(width))
-            .opacity(opacity)
-            // Above the top group the gutter stays on the backing, which
-            // Denial paints the status strip with.
-            .child(
-                div()
-                    .absolute()
-                    .top(px(INSET))
-                    .left_0()
-                    .right_0()
-                    .bottom_0()
-                    .child(content),
-            );
-        if layer.live() {
-            layer_div = layer_div
-                // Under a dialog the screen only dims; this takes the touches
-                // over it, so a tap that closes the dialog never also moves
-                // the slider or presses the row under the finger.
-                .when(self.dialog.is_open(), |layer_div| {
-                    layer_div.child(modal_layer(0.0).id("dialog-dim").on_click(
-                        cx.listener(|this, _, window, cx| this.dismiss(window, cx)),
-                    ))
-                })
-                .child(self.bottom_zone(bottom_inset(self.keyboard.height(now)), now, cx))
-                .on_click(cx.listener(|this, _, window, cx| this.dismiss(window, cx)));
-        }
-        layer_div.into_any_element()
-    }
-
-    /// What sits on the gesture zone, or rides on the keyboard while it is
-    /// up: a dialog, and a notice chip above it.
-    fn bottom_zone(&self, inset: f32, now: Instant, cx: &mut Context<Self>) -> Div {
-        let notice = self.notice.value().map(|note| {
-            let p = self.notice.progress(now);
-            let dy = self.notice.offset(now);
-            div()
-                .absolute()
-                .left_0()
-                .right_0()
-                .bottom(gpui::relative(1.))
-                .pb(px((INSET - dy).max(0.0)))
-                .flex()
-                .justify_center()
-                .opacity(p)
-                .child(chip(&self.look).child(note.clone()))
-        });
-        let zone = div()
-            .absolute()
-            .left_0()
-            .right_0()
-            .bottom_0()
-            .children(notice);
-        match self.dialog.shown() {
-            // On the window's edge, the whole width.
-            Some(dialog) => zone.child(self.dialog_sheet(
-                dialog,
-                self.dialog.progress(now),
-                inset,
-                cx,
-            )),
-            None => zone
-                .px(px(INSET))
-                .pb(px(inset))
-                .children(self.apply_button(cx)),
-        }
-    }
-
-    /// The button in the window's bottom corner while the shown page holds
-    /// changes that are not carried out yet: it is there only then, so it
-    /// is seen arriving. Faint while they cannot be carried out; away
-    /// under a dialog.
-    fn apply_button(&self, cx: &mut Context<Self>) -> Option<Div> {
-        if self.dialog.is_visible() {
-            return None;
-        }
-        let (live, displays) = if self.screen.is_page("displays") {
-            (self.output_changes()?, true)
-        } else if self.screen.is_page("input") {
-            (self.keyboard_changes(cx)?, false)
-        } else {
-            return None;
-        };
-        let button = div()
-            .id("apply-changes")
-            .flex_none()
-            .h(px(denial_look::mobile::TOUCH))
-            .pl(px(16.))
-            .pr(px(20.))
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .rounded(control_radius(&self.look))
-            .bg(solid(self.look.accent))
-            .shadow(shadow(&self.look))
-            .text_color(solid(self.look.on_accent))
-            .font_weight(gpui::FontWeight::SEMIBOLD)
-            .child(icon(
-                Icon::Read,
-                px(parts::ICON),
-                solid(self.look.on_accent),
-            ))
-            .child(say("Apply"));
-        let button = if live {
-            self.tappable(button, cx, move |this, window, cx| {
-                if displays {
-                    this.apply_output_modes(cx);
-                } else {
-                    window.focus(&this.focus_handle, cx);
-                    this.apply_keyboard(false, cx);
-                }
-            })
-        } else {
-            button.opacity(0.5)
-        };
-        Some(
-            div()
-                .absolute()
-                .right(px(INSET + 10.))
-                .bottom(gpui::relative(1.))
-                .pb(px(10.))
-                .child(self.appearing("apply-changes-shown", div().child(button))),
-        )
-    }
-
-    /// The top group: the shown screen's contents, and the leaving one's
-    /// during a push, each moving with its screen.
-    fn top_group(&self, width: f32, now: Instant, cx: &mut Context<Self>) -> Div {
-        let contents = |screen: &Screen, layer: Layer, cx: &mut Context<Self>| {
-            let (shift, opacity) = self.arrival.shift(layer, now);
-            div()
-                .id(match layer {
-                    Layer::Shown => "shown-top",
-                    Layer::Leaving => "leaving-top",
-                })
-                .absolute()
-                .top_0()
-                .bottom_0()
-                .left(px(shift * width))
-                .w_full()
-                .opacity(opacity * self.arrival.group(now))
-                .child(self.top_contents(screen, layer, true, cx))
-        };
-        let leaving = self
-            .arrival
-            .leaving
-            .as_ref()
-            .filter(|_| self.arrival.gone(now).is_some())
-            .map(|screen| contents(screen, Layer::Leaving, cx));
-        let shown = contents(&self.screen, Layer::Shown, cx);
-        let replay_top =
-            self.screen == Screen::Home && !self.searching && self.arrival.gone(now).is_none();
-        div()
-            .absolute()
-            .top(px(if replay_top {
-                INSET
-            } else {
-                INSET - self.top_away.away()
-            }))
-            .left(px(INSET))
-            .right(px(INSET))
-            .h(px(GROUP_HEIGHT))
-            .when(replay_top, |div| div.replay_offset(&self.top_bar_offset))
-            .child(
-                glass_group(&self.look)
-                    .size_full()
-                    .relative()
-                    .overflow_hidden()
-                    .children(leaving)
-                    .child(shown),
-            )
-    }
-
-    /// What the top group holds on `screen`.
-    fn top_contents(
-        &self,
-        screen: &Screen,
-        layer: Layer,
-        show_back: bool,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let title: SharedString = match screen {
-            Screen::Home => return self.home_top(layer, cx),
-            Screen::Page(page) => page.title.into(),
-            Screen::SavedNetworks => "Saved networks".into(),
-            Screen::Network { id, .. } => self
-                .wifi
-                .state
-                .saved(id)
-                .map(|saved| saved.name.clone().into())
-                .unwrap_or_default(),
-            Screen::Device { path } => self
-                .bluetooth
-                .state
-                .device(path)
-                .map(|device| device.name.clone().into())
-                .unwrap_or_default(),
-            Screen::Wallpapers => "Wallpaper".into(),
-            Screen::MonitorWallpapers => "Monitor wallpaper".into(),
-            Screen::Fingers => "Fingerprint".into(),
-            Screen::Zones => "Time zone".into(),
-            Screen::Countries => "Country or region".into(),
-            Screen::WeatherCountries => "Country".into(),
-            Screen::PushApps => "Registered apps".into(),
-            Screen::SuggestionLanguages => "Suggestion languages".into(),
-            Screen::KeyboardLayouts => "Keyboard layout".into(),
-            Screen::Charging { .. } => "Battery and charging".into(),
-            Screen::PluginOptions { page } => self.plugin_page_title(page),
-            Screen::AndroidApp { package } => self
-                .android_app(package)
-                .map(|app| app.name.clone().into())
-                .unwrap_or_default(),
-            Screen::App { id } => self.app_title(id),
-        };
-        self.top_row()
-            .when(show_back, |row| row.child(self.back_button(layer, cx)))
-            .child(self.title(title))
-    }
-
-    /// The sidebar selection stays on the parent page while a subpage is open.
-    fn selected_page(&self) -> Option<&'static str> {
-        let mut screen = self.screen.clone();
-        loop {
-            match screen {
-                Screen::Home => return None,
-                Screen::Page(page) => return Some(page.id),
-                _ => screen = Self::parent(&screen),
-            }
-        }
-    }
-
-    fn wide_scroll(id: &'static str, scroll: &ScrollHandle, bottom: f32) -> Stateful<Div> {
-        div()
-            .cull_offscreen()
-            .id(id)
-            .flex_1()
-            .min_h_0()
-            .overflow_y_scroll()
-            .track_scroll(scroll)
-            .flex()
-            .flex_col()
-            .gap(px(INSET))
-            .px(px(INSET))
-            .pt(px(INSET))
-            .pb(px(bottom))
-    }
-
-    /// `pane`, a column that scrolls, and at its right a thin bar that says
-    /// how far, shown while the pointer is over the pane. No bar when all
-    /// of the column fits.
-    fn marked(&self, group: &'static str, scroll: &ScrollHandle, pane: Stateful<Div>) -> Div {
-        const WIDTH: f32 = 3.0;
-        const EDGE: f32 = 2.0;
-        const SHORTEST: f32 = 32.0;
-        // As the pane was last laid out: a frame behind at most.
-        let view = f32::from(scroll.bounds().size.height) - 2.0 * EDGE;
-        let over = f32::from(scroll.max_offset().y);
-        let mark = (view > SHORTEST && over > 0.0).then(|| {
-            let length = (view * view / (view + over)).max(SHORTEST);
-            let through = (-f32::from(scroll.offset().y) / over).clamp(0.0, 1.0);
-            let shade = color(self.look.palette.foreground, 0.35);
-            div()
-                .absolute()
-                .right(px(EDGE))
-                .top(px(EDGE + through * (view - length)))
-                .w(px(WIDTH))
-                .h(px(length))
-                .rounded_full()
-                .group_hover(group, move |mark| mark.bg(shade))
-        });
-        div()
-            .relative()
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .group(group)
-            .child(pane)
-            .children(mark)
-    }
-
-    fn wide_layout(&mut self, width: f32, now: Instant, cx: &mut Context<Self>) -> Div {
-        // The page that leaves shows a moment longer, fading; then the one
-        // that arrives rises in.
-        let (screen, layer, fade) = match (self.arrival.fading(now), &self.arrival.leaving) {
-            (Some(fade), Some(leaving)) => (leaving.clone(), Layer::Leaving, fade),
-            _ => (self.screen.clone(), Layer::Shown, 1.0),
-        };
-        let home_scroll = self.scroll(&Screen::Home);
-        let detail_scroll = self.scroll(&screen);
-        let selected = self.selected_page();
-        let bottom = INSET + self.keyboard.height(now);
-        let dim = denial_look::lerp(1.0, motion::DIM_ALPHA, self.dim(now));
-        let page_width = (width - SIDEBAR_WIDTH).min(DETAIL_MAX_WIDTH);
-
-        let sidebar = div()
-            .w(px(SIDEBAR_WIDTH))
-            .flex_none()
-            .h_full()
-            .flex()
-            .flex_col()
-            .overflow_hidden()
-            .opacity(dim)
-            .child(
-                div()
-                    .flex_none()
-                    .h(px(GROUP_HEIGHT))
-                    .px(px(INSET))
-                    .child(self.home_top(Layer::Shown, cx)),
-            )
-            .child(
-                self.marked(
-                    "list-pane",
-                    &home_scroll,
-                    Self::wide_scroll("sidebar-pages", &home_scroll, bottom).children(
-                        self.home(selected, Layer::Shown, cx)
-                            .into_iter()
-                            .enumerate()
-                            // Only launch moves the list's islands.
-                            .map(|(ix, part)| parts::place(part, self.arrival.item(ix, now))),
-                    ),
-                ),
-            );
-
-        let detail = div()
-            .id("settings-detail")
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .relative()
-            .overflow_hidden();
-        let detail = if screen == Screen::Home {
-            detail.child(
-                div()
-                    .p(px(INSET))
-                    .child(self.notice_row("Select a setting")),
-            )
-        } else {
-            // A page is named by its row of the list, so it starts at the
-            // top. What a page opens has no row: it keeps its name, and
-            // the way back.
-            let opened = !matches!(screen, Screen::Page(_));
-            let parts = self.screen_parts(&screen, layer, page_width, now, cx);
-            let header = opened.then(|| {
-                div()
-                    .flex_none()
-                    .h(px(GROUP_HEIGHT))
-                    .child(self.top_contents(&screen, layer, true, cx))
-            });
-            let arriving = layer.live();
-            let motion = |index| {
-                if arriving {
-                    self.arrival.rising(index, now)
-                } else {
-                    Motion {
-                        opacity: 1.0,
-                        offset: 0.0,
-                    }
-                }
-            };
-            detail.child(
-                div()
-                    .size_full()
-                    .flex()
-                    .flex_col()
-                    .opacity(dim * fade)
-                    .child(
-                        self.marked(
-                            "page-pane",
-                            &detail_scroll,
-                            Self::wide_scroll(screen.key(), &detail_scroll, bottom)
-                                .when(opened, |pane| pane.pt_0())
-                                .child(
-                                    div()
-                                        .w_full()
-                                        .max_w(px(page_width))
-                                        // In a pane wider than the page, the
-                                        // page sits in its middle.
-                                        .mx_auto()
-                                        .flex()
-                                        .flex_col()
-                                        .gap(px(INSET))
-                                        .children(
-                                            header.map(|header| parts::place(header, motion(0))),
-                                        )
-                                        .children(
-                                            parts.into_iter().enumerate().map(|(ix, part)| {
-                                                parts::place(part, motion(ix + 1))
-                                            }),
-                                        ),
-                                ),
-                        ),
-                    ),
-            )
-        };
-        div().size_full().flex().child(sidebar).child(
-            detail
-                .child(self.bottom_zone(bottom, now, cx))
-                .on_click(cx.listener(|this, _, window, cx| this.dismiss(window, cx))),
-        )
-    }
-}
-
-impl Render for Settings {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let now = Instant::now();
-        self.scale = window.scale_factor();
-        let viewport = window.viewport_size();
-        self.window_pixels = (
-            (f32::from(viewport.width) * self.scale).round() as u32,
-            (f32::from(viewport.height) * self.scale).round() as u32,
-        );
-        self.dialog.tick(now);
-        self.notice.tick(now);
-        self.wallpapers.target_enter.tick(now);
-        self.wallpapers.tab_enter.tick(now);
-        if let Some(welcome) = &mut self.welcome {
-            welcome.tick(now);
-        }
-        self.follow_turn(cx);
-        if self.animating(now) {
-            window.request_animation_frame();
-        }
-        let root = self.render_root(window, now, cx);
-        if self.appeared.borrow_mut().finish_render() {
-            window.request_animation_frame();
-        }
-        root
-    }
-}
-
-/// Ids `appearing` built in this render and in the ones before it.
-#[derive(Default)]
-struct Appeared {
-    since: HashMap<gpui::ElementId, Instant>,
-    built: HashSet<gpui::ElementId>,
-    fading: bool,
-}
-
-impl Appeared {
-    /// How long ago `id` was first built, counting this render.
-    fn age(&mut self, id: gpui::ElementId, now: Instant) -> Duration {
-        let since = *self.since.entry(id.clone()).or_insert(now);
-        self.built.insert(id);
-        now.saturating_duration_since(since)
-    }
-
-    /// Forgets the ids this render did not build; true while one fades.
-    fn finish_render(&mut self) -> bool {
-        let built = std::mem::take(&mut self.built);
-        self.since.retain(|id, _| built.contains(id));
-        std::mem::take(&mut self.fading)
-    }
-}
-
-impl Settings {
-    fn render_root(
-        &mut self,
-        window: &mut Window,
-        now: Instant,
-        cx: &mut Context<Self>,
-    ) -> gpui::Div {
-        let viewport = window.viewport_size();
-        let width = f32::from(viewport.width);
-        self.wide = width >= SIDEBAR_WIDTH + DETAIL_MIN_WIDTH;
-        let root = div()
-            .size_full()
-            .relative()
-            .key_context("Settings")
-            .track_focus(&self.focus_handle)
-            .on_action(cx.listener(Self::back))
-            .bg(backing(&self.look))
-            .font(self.font.clone())
-            .text_color(solid(self.look.palette.foreground));
-        if self.welcome.is_some() {
-            return root.child(self.welcome_layout(width, now, cx));
-        }
-        if self.wide {
-            return root
-                .child(self.wide_layout(width, now, cx))
-                .children(self.sensor_ring(viewport));
-        }
-        self.follow_scroll();
-        let leaving = self
-            .arrival
-            .leaving
-            .clone()
-            .filter(|_| self.arrival.gone(now).is_some())
-            .map(|screen| self.layer(&screen, Layer::Leaving, width, now, cx));
-        let screen = self.screen.clone();
-        let shown = self.layer(&screen, Layer::Shown, width, now, cx);
-        root.children(leaving)
-            .child(shown)
-            .child(self.top_group(width, now, cx))
-            .children(self.sensor_ring(viewport))
     }
 }

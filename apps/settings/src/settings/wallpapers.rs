@@ -15,13 +15,13 @@ use std::time::{Duration, Instant};
 
 use denial_look::INSET;
 use denial_look::words::fill;
-use denial_look_gpui::{Icon, icon, island, say, solid};
+use denial_look_gpui::{Icon, icon, say, solid};
 use gpui::{
     AnyElement, Context, Div, Focusable, ObjectFit, SharedString, Stateful, StyledImage, Task,
     Window, div, img, prelude::*, px,
 };
 
-use super::parts::{Fill, ICON};
+use super::parts::Fill;
 use super::{Layer, Screen, Settings};
 use crate::wallhaven::{self, Found};
 use crate::wallpaper::{self, Choice, MAX_ZOOM, Placement};
@@ -261,7 +261,7 @@ impl Settings {
         });
         // Denial's own is always there; the folder's follow it.
         let empty = shown.reading.is_none() && shown.choices.len() <= 1;
-        island(&self.look)
+        self.group()
             .child(self.row(
                 "wallpaper-folder",
                 Some(Icon::Photos),
@@ -494,7 +494,7 @@ impl Settings {
                         div()
                             .text_size(px(big))
                             .line_height(px(big * 0.88))
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .font_weight(self.strong())
                             .text_color(bright)
                             .child(hours),
                     )
@@ -502,7 +502,7 @@ impl Settings {
                         div()
                             .text_size(px(big))
                             .line_height(px(big * 0.88))
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .font_weight(self.strong())
                             .text_color(denial_look_gpui::color(0xFFFFFF, 0.9))
                             .child(minutes),
                     )
@@ -591,7 +591,7 @@ impl Settings {
                             .line_height(px(big))
                             .child(
                                 div()
-                                    .font_weight(gpui::FontWeight::BOLD)
+                                    .font_weight(self.strong())
                                     .text_color(bright)
                                     .child(hours),
                             )
@@ -641,7 +641,7 @@ impl Settings {
                 }),
         };
 
-        island(&self.look).child(
+        self.group().child(
             div()
                 .id("lock-preview")
                 .role(gpui::Role::Image)
@@ -683,7 +683,7 @@ impl Settings {
             cx,
             |this, _, cx| this.set_lock_wallpaper(None, cx),
         );
-        island(&self.look)
+        self.group()
             .child(self.wallpaper_preview(if width >= 600.0 { 360.0 } else { PREVIEW_WIDTH }))
             .child(div().p(px(PAD)).child(self.buttons([button])))
     }
@@ -767,11 +767,11 @@ impl Settings {
             .child(down)
             .child(
                 div()
-                    .px(px(super::parts::ROW_PAD))
-                    .pb(px(super::parts::ROW_PAD))
+                    .px(px(self.row_pad()))
+                    .pb(px(self.row_pad()))
                     .child(self.buttons([reset])),
             );
-        island(&self.look)
+        self.group()
             .when(wide, |panel| {
                 panel
                     .flex()
@@ -905,7 +905,11 @@ impl Settings {
             .id("wallhaven-field")
             .flex()
             .child(self.field(
-                icon(Icon::Search, px(ICON), solid(self.look.palette.secondary)),
+                icon(
+                    Icon::Search,
+                    px(self.icon_size()),
+                    solid(self.look.palette.secondary),
+                ),
                 &self.wallhaven_field,
             ))
             .on_click(cx.listener(|this, _, window, cx| {
@@ -940,7 +944,7 @@ impl Settings {
                             .items_center()
                             .justify_center()
                             .bg(denial_look_gpui::color(self.look.palette.canvas, 0.6))
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .font_weight(self.strong())
                             .child(format!("{:.0}%", share * 100.0))
                     }));
                 if live && (!picked || self.wallpapers.lock_screen) && online.downloading.is_none()
@@ -985,7 +989,7 @@ impl Settings {
             )])),
             None => None,
         };
-        island(&self.look)
+        self.group()
             .p(px(PAD))
             .flex()
             .flex_col()

@@ -14,6 +14,8 @@ use futures_lite::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use serde_json::{Value, json};
 use std::os::unix::net::UnixStream;
 
+use crate::written;
+
 const RETRY: Duration = Duration::from_secs(2);
 /// How long a new refresh rate waits to be kept before Denial undoes it.
 pub const KEEP: Duration = Duration::from_secs(15);
@@ -331,6 +333,12 @@ pub fn at<'a>(document: &'a Value, path: &str) -> &'a Value {
     path.split('.').fold(document, |value, key| &value[key])
 }
 
+/// Whether the switch at `path` is on: `start` while the document holds no
+/// bool there.
+pub fn flag(document: &Value, path: &str, start: bool) -> bool {
+    at(document, path).as_bool().unwrap_or(start)
+}
+
 /// Puts `value` at `path`, making the objects on the way.
 pub fn put(document: &mut Value, path: &str, value: Value) {
     let target = path.split('.').fold(document, |value, key| {
@@ -392,6 +400,7 @@ impl Link {
         detailed: bool,
     ) -> Result<(Value, BufReader<Async<UnixStream>>), Refusal> {
         let mut connection = Async::<UnixStream>::connect(&self.socket).await?;
+        let noted = written::request(method, params.as_ref());
         let mut request = json!({"version": 1, "id": 1, "method": method});
         if let Some(params) = params {
             request["params"] = params;
@@ -401,6 +410,9 @@ impl Link {
         connection.write_all(&line).await?;
         let mut answers = BufReader::new(connection);
         let answer = answer(&mut answers, detailed).await?;
+        if let Some(noted) = noted {
+            written::note(&noted);
+        }
         Ok((answer, answers))
     }
 
@@ -850,13 +862,15 @@ impl Link {
     }
 
     /// Changes Denial's settings document with `edit`, again on a fresh copy
-    /// when another change got there first.
-    pub async fn edit(&self, edit: impl Fn(&mut Value)) -> Result<(), Refusal> {
+    /// when another change got there first. Once Denial keeps it, the
+    /// journal says what changed and that `by` changed it.
+    pub async fn edit(&self, by: &str, edit: impl Fn(&mut Value)) -> Result<(), Refusal> {
         let mut tries = 3;
         loop {
             let read = self.call("settings.document.get", None).await?;
-            let mut document: Value =
+            let before: Value =
                 serde_json::from_str(read["document"].as_str().unwrap_or_default())?;
+            let mut document = before.clone();
             edit(&mut document);
             let applied = self
                 .call(
@@ -870,6 +884,12 @@ impl Link {
             tries -= 1;
             match applied {
                 Err(Refusal(code)) if code == "conflict" && tries > 0 => continue,
+                Ok(_) => {
+                    if let Some(line) = written::line(&written::changes(&before, &document), by) {
+                        written::note(&line);
+                    }
+                    return Ok(());
+                }
                 applied => return applied.map(drop),
             }
         }
@@ -1177,7 +1197,7 @@ fn writes_denial() {
                 .is_ok()
         );
         let written = link
-            .edit(|document| {
+            .edit("the live test", |document| {
                 set_appearance(document, before.appearance);
                 set_screen_off(document, before.screen_off);
             })
@@ -1209,6 +1229,34 @@ fn paths_reach_into_the_document() {
     set_appearance(&mut document, Appearance::NoPreference);
     assert_eq!(Prefs::of(&document).appearance, Appearance::NoPreference);
     assert_eq!(at(&document, "appearance.glass.appearance"), "light");
+}
+
+#[cfg(test)]
+#[test]
+fn the_phone_screen_stays_on_unless_turned_off() {
+    let path = "power.phoneScreenWithMonitor";
+    let mut document = json!({
+        "power": {"idleDpmsEnabled": true, "screenOffLockDelaySeconds": 5},
+        "layout": {"windowLayout": "dwindle"},
+    });
+    assert!(flag(&document, path, true));
+    put(&mut document, path, json!("off"));
+    assert!(flag(&document, path, true));
+    put(&mut document, path, json!(false));
+    assert!(!flag(&document, path, true));
+    assert_eq!(
+        document,
+        json!({
+            "power": {
+                "idleDpmsEnabled": true,
+                "screenOffLockDelaySeconds": 5,
+                "phoneScreenWithMonitor": false,
+            },
+            "layout": {"windowLayout": "dwindle"},
+        })
+    );
+    put(&mut document, path, json!(true));
+    assert!(flag(&document, path, true));
 }
 
 #[cfg(test)]

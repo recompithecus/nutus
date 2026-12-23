@@ -1,38 +1,22 @@
-//! Pieces every screen is built from: the placing of islands, presses and
-//! buttons, icon tiles, rows, section chips and the top group's contents.
+//! Pieces every screen is built from: the placing of groups, presses and
+//! buttons, glyphs, rows, section names and the bar's contents. Every size,
+//! space, colour and weight comes from the look's theme (`kit`).
 
-use denial_look::mobile::TOUCH;
-use denial_look::{
-    CONTROL_FILL, HOVER_FILL, PRESSED_FILL, decelerate, floating, lerp_rgb, motion, nested_radius,
-    on, palette,
-};
-use denial_look_gpui::{Icon, chip, color, control_fill, control_radius, icon, island, say, solid};
+use denial_look::{decelerate, lerp_rgb, on, palette};
+use denial_look_gpui::{Icon, color, control_fill, control_radius, icon, say, solid};
 use gpui::{
-    AnimationExt, AnyElement, ClickEvent, Context, Div, ElementId, Entity, FontWeight,
-    SharedString, SpringAnimation, SpringConfig, Stateful, Window, div, prelude::*, px,
+    AnimationExt, AnyElement, ClickEvent, Context, Div, ElementId, Entity, SharedString,
+    SpringAnimation, SpringConfig, Stateful, Window, div, prelude::*, px, relative,
 };
 
+use super::kit::ROW;
 use super::{Back, Layer, Motion, Settings};
 use denial_look_gpui::input::TextInput;
-
-/// Size of an icon in a button.
-pub(super) const ICON: f32 = 22.0;
-/// A row's padding from its island's edge.
-pub(super) const ROW_PAD: f32 = 16.0;
-/// Between a row's icon tile and its text.
-pub(super) const ROW_GAP: f32 = 14.0;
-/// A setting's icon tile.
-pub(super) const TILE: f32 = 33.0;
-/// Between an opened card's edges and the panels it holds, and between
-/// those.
-pub(super) const CARD_INSET: f32 = 8.0;
-/// A panel inside a card, over the card's own fill.
-const PANEL_FILL: f32 = 0.05;
 
 /// What a button looks like.
 #[derive(Clone, Copy)]
 pub(super) enum Fill {
-    /// The control fill inside an island: the foreground, faint.
+    /// The control fill inside a group.
     Control,
     /// The control fill, for an action that destroys something: it reads in
     /// the error colour.
@@ -47,23 +31,25 @@ struct Hint {
     said: &'static str,
     background: gpui::Hsla,
     text: gpui::Hsla,
+    size: f32,
+    pad: f32,
 }
 
 impl gpui::Render for Hint {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
-            .px(px(8.))
-            .py(px(4.))
-            .rounded(px(4.))
+            .px(px(2.0 * self.pad))
+            .py(px(self.pad))
+            .rounded(px(self.pad))
             .bg(self.background)
             .text_color(self.text)
-            .text_size(px(12.))
+            .text_size(px(self.size))
             .child(say(self.said))
     }
 }
 
-/// Places an island as `motion` says. It scrolls under the top group, the
-/// gesture zone and the keyboard as it is, never faded.
+/// Places a group as `motion` says. It scrolls under the bar, the gesture
+/// zone and the keyboard as it is, never faded.
 pub(super) fn place(element: impl IntoElement, motion: Motion) -> Div {
     div()
         .relative()
@@ -73,6 +59,69 @@ pub(super) fn place(element: impl IntoElement, motion: Motion) -> Div {
 }
 
 impl Settings {
+    /// Padding from a row's content to its group's sides.
+    pub(super) fn row_pad(&self) -> f32 {
+        self.m(self.theme().space.inset)
+    }
+
+    /// Between a row's glyph or value and its words.
+    pub(super) fn row_gap(&self) -> f32 {
+        self.m(self.theme().space.gap_glyph)
+    }
+
+    /// Between two groups, and from the page's sides on a phone.
+    pub(super) fn gap(&self) -> f32 {
+        self.m(self.theme().space.group_gap)
+    }
+
+    /// A row's glyph: on its plate where the theme has one, else bare.
+    pub(super) fn tile_size(&self) -> f32 {
+        let sizes = &self.theme().sizes;
+        match self.m(sizes.plate) {
+            plate if plate > 0.0 => plate,
+            _ => self.m(sizes.glyph),
+        }
+    }
+
+    /// A glyph in a button or the bar.
+    pub(super) fn icon_size(&self) -> f32 {
+        self.m(self.theme().sizes.glyph)
+    }
+
+    /// Runs `action` on a tap, noting where it was, so a menu opens there.
+    /// For a dialog's own controls, which are there only while it is up:
+    /// they act. A control on the page goes through `tap` instead.
+    fn press(
+        &self,
+        element: Stateful<Div>,
+        cx: &mut Context<Self>,
+        action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> Stateful<Div> {
+        element.cursor_pointer().on_click(cx.listener(
+            move |this, event: &ClickEvent, window, cx| {
+                cx.stop_propagation();
+                this.last_tap = event.position();
+                action(this, window, cx)
+            },
+        ))
+    }
+
+    /// `press` for a control on the page: while a dialog is up, a tap on
+    /// the page under it only closes the dialog.
+    fn tap(
+        &self,
+        element: Stateful<Div>,
+        cx: &mut Context<Self>,
+        action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> Stateful<Div> {
+        self.press(element, cx, move |this, window, cx| {
+            if this.dialog.is_open() {
+                return this.dismiss(window, cx);
+            }
+            action(this, window, cx)
+        })
+    }
+
     /// Shows the press on `element` and runs `action` on a tap. While a
     /// dialog is up, a tap on the page under it only closes the dialog.
     pub(super) fn tappable(
@@ -81,12 +130,8 @@ impl Settings {
         cx: &mut Context<Self>,
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
-        self.pressable(element, cx, move |this, window, cx| {
-            if this.dialog.is_open() {
-                return this.dismiss(window, cx);
-            }
-            action(this, window, cx)
-        })
+        let pressed = self.state(self.theme().states.pressed);
+        self.tap(element, cx, action).active(move |s| s.bg(pressed))
     }
 
     /// Shows the press on `element` and runs `action` on a tap: for the
@@ -97,29 +142,28 @@ impl Settings {
         cx: &mut Context<Self>,
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
-        let pressed = color(self.look.palette.foreground, PRESSED_FILL);
-        element
-            .cursor_pointer()
+        let pressed = self.state(self.theme().states.pressed);
+        self.press(element, cx, action)
             .active(move |s| s.bg(pressed))
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                cx.stop_propagation();
-                action(this, window, cx)
-            }))
     }
 
-    /// `element` with the fill a row takes under the pointer, in the wide
-    /// layout: a phone has no pointer, and a finger would leave it lit.
+    /// `element`, a row, lit by its highlight under the pointer.
     pub(super) fn hovered(&self, element: Stateful<Div>) -> Stateful<Div> {
-        let fill = color(self.look.palette.foreground, HOVER_FILL);
-        element.when(self.wide, |element| element.hover(move |s| s.bg(fill)))
+        element.group(ROW)
     }
 
-    /// The spring a control moves on: it settles in about 200 ms without
-    /// passing its end, on Denial's duration scale. None with reduced
-    /// motion.
+    /// The spring a control moves on, from the theme, on Denial's duration
+    /// scale. None with reduced motion.
     fn spring(&self) -> Option<SpringConfig> {
         let scale = self.look.duration_scale;
-        (scale > 0.0).then(|| SpringConfig::new(900. / (scale * scale), 60. / scale, 1.))
+        let params = self.theme().timing.control;
+        (scale > 0.0).then(|| {
+            SpringConfig::new(
+                params.stiffness / (scale * scale),
+                params.damping / scale,
+                1.,
+            )
+        })
     }
 
     /// What `draw` makes of 1 when `on` and of 0 when not, moving between
@@ -160,7 +204,7 @@ impl Settings {
     /// fade starts when Settings first builds it, not when it is first
     /// drawn, so a scroll view that leaves it out a while does not replay it.
     pub(super) fn appearing(&self, id: impl Into<ElementId>, element: Div) -> AnyElement {
-        let seconds = motion::CHIP_FADE as f32 * self.look.duration_scale / 1000.0;
+        let seconds = self.theme().timing.fade as f32 * self.look.duration_scale / 1000.0;
         let mut appeared = self.appeared.borrow_mut();
         let age = appeared.age(id.into(), std::time::Instant::now());
         let shown = if seconds <= 0.0 {
@@ -175,7 +219,8 @@ impl Settings {
         element.opacity(decelerate(shown)).into_any_element()
     }
 
-    /// A clear icon button in the top group.
+    /// A clear icon button: its glyph, and a round hit area as large as the
+    /// theme's target.
     pub(super) fn icon_button(
         &self,
         id: &'static str,
@@ -184,17 +229,22 @@ impl Settings {
         cx: &mut Context<Self>,
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
+        let hover = self.state(self.theme().states.hover);
+        let veil = self.state(self.theme().states.veil);
+        let pointer = !self.touch();
         let button = div()
             .id(id)
             .flex_none()
-            .size(px(TOUCH))
+            .size(px(self.m(self.theme().sizes.target)))
             .flex()
             .items_center()
             .justify_center()
-            .rounded(control_radius(&self.look))
-            .child(icon(glyph, px(ICON), solid(self.look.palette.foreground)));
+            .rounded_full()
+            .child(icon(glyph, px(self.icon_size()), self.ink()));
         if live {
-            self.hovered(self.tappable(button, cx, action))
+            self.tap(button, cx, action)
+                .when(pointer, |button| button.hover(move |s| s.bg(hover)))
+                .active(move |s| s.bg(veil))
         } else {
             button
         }
@@ -206,59 +256,65 @@ impl Settings {
         })
     }
 
-    /// The row inside the top group.
+    /// The row of a screen's bar: Back and its name. Back's glyph, not its
+    /// hit area, sits on the page's edge.
     pub(super) fn top_row(&self) -> Div {
+        let sizes = &self.theme().sizes;
+        let hit = self.m(sizes.target);
+        let glyph = self.icon_size();
         div()
             .size_full()
             .flex()
             .items_center()
-            .gap(px(8.))
-            .px(px(4.))
+            .pl(px((self.plan.edge - (hit - glyph) / 2.0).max(0.0)))
+            .pr(px(self.plan.edge))
     }
 
+    /// A screen's name in its bar.
     pub(super) fn title(&self, title: impl Into<SharedString>) -> Div {
         div()
             .flex_1()
             .min_w_0()
             .truncate()
-            .text_size(px(20.))
-            .font_weight(FontWeight::SEMIBOLD)
+            .text_size(px(self.m(self.theme().type_scale.heading)))
+            .font_weight(self.medium())
             .child(say(title))
     }
 
-    /// A text field in the top group, `lead` before it.
+    /// A text field, `lead` before it: a pill in the control tier, as a
+    /// key you type on is.
     pub(super) fn field(&self, lead: impl IntoElement, input: &Entity<TextInput>) -> Div {
+        let height = self.m(self.theme().sizes.field);
         div()
             .flex_1()
             .min_w_0()
-            .h(px(TOUCH))
+            .h(px(height))
             .flex()
             .items_center()
-            .gap(px(8.))
-            .px(px(11.))
-            .rounded(control_radius(&self.look))
-            .bg(color(self.look.palette.foreground, CONTROL_FILL))
-            .text_color(solid(self.look.palette.secondary))
+            .gap(px(self.m(self.theme().space.gap_control)))
+            .px(px(self.m(self.theme().space.gap_glyph)))
+            .rounded(px(height / 2.0))
+            .bg(control_fill(&self.look))
+            .text_color(self.ink3())
             .child(div().flex_none().child(lead))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_color(solid(self.look.palette.foreground))
+                    .text_color(self.ink())
                     .child(input.clone()),
             )
     }
 
-    /// What names the island under it. Where the list is the whole window
-    /// it is a chip on the frost; beside the list it is a heading over the
-    /// island, in line with the rows' text and written as the labels inside
-    /// islands are.
+    /// The name of the group under it, over it in the gutter, nearer its
+    /// group than the group above.
     pub(super) fn chip_row(&self, label: impl Into<SharedString>) -> Div {
-        if self.wide {
-            self.caption(label).pl(px(ROW_PAD)).pt(px(12.))
-        } else {
-            self.notice_row(label)
-        }
+        let space = &self.theme().space;
+        // The page's column puts a group's gap on each side of it.
+        self.caption(label)
+            .pt(px((self.m(space.label_above) - self.gap()).max(0.0)))
+            .mb(px(self.m(space.label_below) - self.gap()))
+            .px(px(self.row_pad()))
     }
 
     /// A section's name with what is done to the whole section at the
@@ -271,35 +327,33 @@ impl Settings {
         div()
             .flex()
             .items_end()
-            .gap(px(8.))
+            .gap(px(self.m(self.theme().space.gap_control)))
             .child(self.chip_row(label).flex_1().min_w_0())
-            .child(div().flex_none().flex().gap(px(6.)).children(actions))
+            .child(
+                div()
+                    .flex_none()
+                    .flex()
+                    .gap(px(self.m(self.theme().space.highlight)))
+                    .children(actions),
+            )
     }
 
     /// An icon button for a section's own action, at its heading's end.
-    /// `hint` shows under the pointer and names it to a screen reader. The
-    /// one that carries a change out is `accent`. One that is not `live`
-    /// shows faint and does nothing.
+    /// `hint` shows under the pointer and names it to a screen reader. One
+    /// that is not `live` shows faint and does nothing. The accent marks only
+    /// what is on, so `accent` no longer fills it.
     #[expect(clippy::too_many_arguments)]
     pub(super) fn action(
         &self,
         id: &'static str,
         glyph: Icon,
         hint: &'static str,
-        accent: bool,
+        _accent: bool,
         live: bool,
         cx: &mut Context<Self>,
         act: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> AnyElement {
-        // Beside the list a pointer picks it; where the list is the whole
-        // window a finger does, and it is glass on the frost as a chip is.
-        let size = if self.wide { 30.0 } else { 40.0 };
-        let foreground = self.look.palette.foreground;
-        let ink = if accent {
-            self.look.on_accent
-        } else {
-            foreground
-        };
+        let size = self.m(self.theme().sizes.target);
         let button = div()
             .id(id)
             .role(gpui::Role::Button)
@@ -309,106 +363,99 @@ impl Settings {
             .flex()
             .items_center()
             .justify_center()
-            .child(icon(glyph, px(size * 0.6), solid(ink)));
-        let button = match (accent, self.wide) {
-            (true, _) => button.bg(solid(self.look.accent)),
-            (false, true) => button.bg(control_fill(&self.look)),
-            (false, false) => button
-                .bg(color(self.look.palette.glass, self.look.chip_alpha()))
-                .border(px(floating::EDGE_WIDTH))
-                .border_color(color(foreground, self.look.palette.edge_alpha)),
-        };
-        let button = if self.wide {
-            button.rounded(control_radius(&self.look))
-        } else {
-            button.rounded_full()
-        };
+            .rounded_full()
+            .child(icon(glyph, px(self.icon_size()), self.ink2()));
         if !live {
-            return button.opacity(0.4).into_any_element();
+            return button
+                .opacity(self.theme().states.disabled)
+                .into_any_element();
         }
-        let (background, text) = (solid(self.look.palette.raised), solid(foreground));
+        let (background, text) = (solid(self.look.palette.panel), self.ink());
+        let (size, pad) = (self.body_size(), self.m(self.theme().space.highlight));
         self.tappable(button, cx, act)
             .tooltip(move |_, cx| {
                 cx.new(|_| Hint {
                     said: hint,
                     background,
                     text,
+                    size,
+                    pad,
                 })
                 .into()
             })
             .into_any_element()
     }
 
-    /// A chip on the frost that says how things stand: nothing found,
-    /// still waiting.
+    /// A line that says how things stand: nothing found, still waiting.
     pub(super) fn notice_row(&self, label: impl Into<SharedString>) -> Div {
-        div()
-            .pt(px(6.))
-            .flex()
-            .child(chip(&self.look).child(say(label)))
+        self.body_text(label, self.ink3())
+            .pt(px(self.m(self.theme().space.page_top)))
+            .px(px(self.row_pad()))
     }
 
-    /// An island of rows under its label, the label inside it in accent
-    /// text.
+    /// A group of rows with its name inside, over them.
     pub(super) fn labelled(&self, label: impl Into<SharedString>) -> Div {
-        island(&self.look).child(self.caption(label).px(px(ROW_PAD)).pt(px(12.)).pb(px(2.)))
+        self.group().child(
+            self.caption(label)
+                .px(px(self.row_pad()))
+                .pt(px(self.row_pad())),
+        )
     }
 
-    /// A label inside an island, in accent text: what the rows under it
-    /// are.
+    /// A section's name: quiet, in sentence case.
     pub(super) fn caption(&self, label: impl Into<SharedString>) -> Div {
-        div()
-            .text_size(px(12.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(solid(self.look.accent_text))
-            .child(say(label).to_uppercase())
+        self.body_text(label, self.ink3())
     }
 
-    /// A panel of rows inside a card, set in from the card's edges and
-    /// rounded to sit in its corners.
+    /// A panel of rows inside an opened card, set in from the card's sides.
     pub(super) fn panel(&self) -> Div {
         div()
-            .rounded(px(nested_radius(self.look.group_radius(), CARD_INSET)))
-            .bg(color(self.look.palette.foreground, PANEL_FILL))
+            .rounded(px(self.nested_corner()))
+            .bg(control_fill(&self.look))
     }
 
-    /// The corner of a first or last row, so its press fills the corner of
-    /// what holds it: an island, or a panel inside a card.
+    /// The corner of a row's highlight where it meets its group's.
     pub(super) fn row_radius(&self) -> gpui::Pixels {
-        let island = self.look.group_radius();
-        px(if self.nested.get() {
-            nested_radius(island, CARD_INSET)
-        } else {
-            island
-        })
+        px(self.nested_corner())
     }
 
-    /// The hairline between two rows, from `indent` in.
+    /// The hairline between two rows, from `indent` in; nothing where the
+    /// theme leaves rows of one kind undivided.
     pub(super) fn separator(&self, indent: f32) -> Div {
-        div().h(px(1.)).ml(px(indent)).bg(color(
-            self.look.palette.separator,
-            self.look.palette.separator_alpha,
-        ))
+        if !self.theme().elevation.row_dividers {
+            return div();
+        }
+        div()
+            .h(px(self.theme().elevation.hairline))
+            .ml(px(indent))
+            .bg(self.hairline())
     }
 
-    /// An icon on a square of the control fill, `size`.
+    /// A glyph `size` large: on a plate in the control fill where the theme
+    /// has plates, bare in the secondary ink where it does not.
     pub(super) fn tile(&self, glyph: Icon, size: f32) -> Div {
-        div()
+        let plated = self.m(self.theme().sizes.plate) > 0.0;
+        let tile = div()
             .flex_none()
             .size(px(size))
             .flex()
             .items_center()
-            .justify_center()
-            .rounded(control_radius(&self.look))
-            .bg(control_fill(&self.look))
-            .child(icon(
-                glyph,
-                px(size * 0.58),
-                solid(self.look.palette.foreground),
-            ))
+            .justify_center();
+        if plated {
+            tile.rounded(control_radius(&self.look))
+                .bg(control_fill(&self.look))
+                .child(icon(glyph, px(size * 0.58), self.ink()))
+        } else {
+            let drawn = if size > self.icon_size() * 1.5 {
+                size * 0.58
+            } else {
+                size
+            };
+            tile.child(icon(glyph, px(drawn), self.ink2()))
+        }
     }
 
-    /// A title over the line that says more, in the secondary colour.
+    /// A title over the line that says more.
     pub(super) fn text_column(
         &self,
         title: impl Into<SharedString>,
@@ -425,72 +472,60 @@ impl Settings {
         detail: Option<SharedString>,
         one_line: bool,
     ) -> Div {
+        let title = self
+            .title_text(title)
+            .when(one_line, |line| line.truncate());
         div()
             .flex_1()
             .min_w_0()
             .flex()
             .flex_col()
-            .gap(px(2.))
-            // Cut to a line it needs a box of its own; wrapped, the text
-            // stands in the column itself, a box fewer on every row.
-            .child(if one_line {
-                div().truncate().child(say(title)).into_any_element()
-            } else {
-                say(title).into_any_element()
-            })
+            .gap(px(self.m(self.theme().space.gap_line)))
+            .child(title)
             .children(detail.map(|detail| {
-                div()
+                self.body_text(detail, self.ink3())
                     .when(one_line, |line| line.truncate())
-                    .text_size(px(14.))
-                    .text_color(solid(self.look.palette.secondary))
-                    .child(say(detail))
             }))
     }
 
-    /// A row that leads to a page: its tile, its title and, with `detail`,
-    /// what it holds. Rounded as its island is where it is the island's
-    /// `first` or `last`.
-    pub(super) fn nav_row(
+    /// A row that leads to a page: its glyph, its title and, with `detail`,
+    /// what it holds now at its end; its highlight shown when `selected`.
+    pub(super) fn nav_row_lit(
         &self,
         id: impl Into<gpui::ElementId>,
         glyph: Icon,
         title: impl Into<SharedString>,
         detail: Option<SharedString>,
-        (first, last): (bool, bool),
+        selected: bool,
     ) -> Stateful<Div> {
-        let radius = px(self.look.group_radius());
-        // Beside a page a row is as high as its tile and the tile's inset
-        // twice, so the tile is as far from the row's top as from its side
-        // whether one line stands beside it or two.
-        let side = self.nav_side();
-        let (pad, least) = if self.wide {
-            (4.0, self.home_tile() + 2.0 * side)
-        } else {
-            (12.0, 0.0)
-        };
-        div()
-            .id(id)
+        self.frame_lit(id, selected)
             .flex()
             .items_center()
-            .gap(px(ROW_GAP))
-            .px(px(side))
-            .py(px(pad))
-            .min_h(px(least))
-            .when(first, |row| row.rounded_t(radius))
-            .when(last, |row| row.rounded_b(radius))
-            .child(self.tile(glyph, self.home_tile()))
-            // Beside a page the list is narrow: a line is never wrapped.
-            .child(self.text_lines(title, detail, self.wide))
+            .gap(px(self.row_gap()))
+            .child(self.tile(glyph, self.tile_size()))
+            .child(self.title_text(title).flex_1().min_w_0().truncate())
+            .children(detail.map(|detail| self.value(detail)))
     }
 
-    /// From a list row's side to its tile: less beside a page, where a
-    /// pointer picks it.
-    pub(super) fn nav_side(&self) -> f32 {
-        if self.wide { 12.0 } else { ROW_PAD }
+    /// A row's frame: the highlight under it and its content `inset` from
+    /// every side, at least the theme's row high.
+    pub(super) fn frame_lit(&self, id: impl Into<ElementId>, selected: bool) -> Stateful<Div> {
+        let pad = self.row_pad();
+        let pad_y = self.m(self.theme().space.inset_y);
+        let id: ElementId = id.into();
+        div()
+            .id(id.clone())
+            // Found by tests as `row-<id>`; nothing in a release build.
+            .debug_selector(move || format!("row-{id}"))
+            .relative()
+            .min_h(px(self.m(self.theme().space.row_floor)))
+            .px(px(pad))
+            .py(px(pad_y))
+            .child(self.highlight("highlight", selected))
     }
 
-    /// The opaque colour of `fill`; none for a control, which takes the tint
-    /// of the island under it.
+    /// The opaque colour of `fill`; none for a control, which takes the
+    /// control fill.
     fn fill(&self, fill: Fill) -> Option<u32> {
         match fill {
             Fill::Control | Fill::Danger => None,
@@ -499,9 +534,11 @@ impl Settings {
         }
     }
 
-    /// A labelled button inside an island, taking `rest` of a row's width
+    /// A labelled button inside a group, taking `rest` of a row's width
     /// when it shares one. A button that is not `live` shows faint and does
-    /// nothing.
+    /// nothing. Its words are the ink at medium weight; only a destructive
+    /// one is filled, and Accent is the control tier: the accent marks what
+    /// is on, never an action.
     pub(super) fn button(
         &self,
         id: impl Into<gpui::ElementId>,
@@ -512,24 +549,32 @@ impl Settings {
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
         let foreground = self.look.palette.foreground;
+        let fill = match fill {
+            Fill::Accent => Fill::Control,
+            other => other,
+        };
         let ink = match (self.fill(fill), fill) {
-            (Some(fill), _) if fill == self.look.accent => self.look.on_accent,
             (Some(fill), _) => on(fill),
             (None, Fill::Danger) => self.look.palette.error,
             (None, _) => foreground,
         };
+        let height = self.m(self.theme().sizes.target);
+        let id: ElementId = id.into();
         let button = div()
-            .id(id)
+            .id(id.clone())
+            // Found by tests as `button-<id>`; nothing in a release build.
+            .debug_selector(move || format!("button-{id}"))
             .flex_1()
             .min_w_0()
-            .h(px(TOUCH))
-            .px(px(18.))
+            .h(px(height))
+            .px(px(self.row_pad()))
             .flex()
             .items_center()
             .justify_center()
-            .rounded(control_radius(&self.look))
+            .rounded(px(height / 2.0))
             .truncate()
-            .font_weight(FontWeight::SEMIBOLD)
+            .text_size(px(self.title_size()))
+            .font_weight(self.medium())
             .text_color(solid(ink))
             .child(say(label));
         let button = match self.fill(fill) {
@@ -537,59 +582,59 @@ impl Settings {
             None => button.bg(control_fill(&self.look)),
         };
         if !live {
-            return button.opacity(0.5);
+            return button.opacity(self.theme().states.disabled);
         }
-        let pressed = match self.fill(fill) {
-            Some(fill) => solid(lerp_rgb(fill, foreground, PRESSED_FILL)),
-            None => color(foreground, PRESSED_FILL),
+        let veil = self.theme().states.veil;
+        let (pressed, under) = match self.fill(fill) {
+            Some(fill) => (
+                solid(lerp_rgb(fill, foreground, 0.16)),
+                solid(lerp_rgb(fill, foreground, 0.08)),
+            ),
+            None => {
+                let (rgb, alpha) = veil.resolve(&self.look.palette, self.look.accent);
+                let base = self.look.palette.control;
+                (
+                    solid(lerp_rgb(base, rgb, alpha)),
+                    solid(lerp_rgb(base, rgb, alpha / 2.0)),
+                )
+            }
         };
-        // Under the pointer a button goes half the way to its press.
-        let under = match self.fill(fill) {
-            Some(fill) => solid(lerp_rgb(fill, foreground, PRESSED_FILL / 2.)),
-            None => color(foreground, (CONTROL_FILL + PRESSED_FILL) / 2.),
-        };
-        button
-            .cursor_pointer()
-            .when(self.wide, |button| button.hover(move |s| s.bg(under)))
+        let pointer = !self.touch();
+        // A dialog's answers are buttons, so a button acts while a dialog is
+        // up; on the page, the scrim takes the taps around the dialog.
+        self.press(button, cx, action)
+            .when(pointer, |button| button.hover(move |s| s.bg(under)))
             .active(move |s| s.bg(pressed))
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                cx.stop_propagation();
-                action(this, window, cx)
-            }))
     }
 
     /// Buttons side by side, as wide as their row.
     pub(super) fn buttons(&self, buttons: impl IntoIterator<Item = Stateful<Div>>) -> Div {
-        div().flex().gap(px(10.)).children(buttons)
+        div()
+            .flex()
+            .gap(px(self.m(self.theme().space.gap_control)))
+            .children(buttons)
     }
 
-    /// A row of an island: an icon tile when there is `glyph`, the title and
-    /// the line under it, and `end` at its end. Rounded as its island is when
-    /// `first` or `last`, so its press fills the island's corner.
+    /// A row of a group: its glyph when there is `glyph`, the title and the
+    /// line under it, and what the caller adds at its end.
     pub(super) fn row(
         &self,
         id: impl Into<gpui::ElementId>,
         glyph: Option<Icon>,
         title: impl Into<SharedString>,
         detail: Option<SharedString>,
-        (first, last): (bool, bool),
+        _ends: (bool, bool),
     ) -> Stateful<Div> {
-        let radius = self.row_radius();
-        div()
-            .id(id)
+        self.frame_lit(id, false)
             .flex()
             .items_center()
-            .gap(px(ROW_GAP))
-            .px(px(ROW_PAD))
-            .py(px(12.))
-            .when(first, |row| row.rounded_t(radius))
-            .when(last, |row| row.rounded_b(radius))
-            .children(glyph.map(|glyph| self.tile(glyph, TILE)))
+            .gap(px(self.row_gap()))
+            .children(glyph.map(|glyph| self.tile(glyph, self.tile_size())))
             .child(self.text_column(title, detail))
     }
 
-    /// `rows` in an island, a hairline between each two from `indent` in.
-    /// Each row is told whether it is first and last.
+    /// `rows` in a group, a hairline between each two from `indent` in where
+    /// the theme divides rows. Each row is told whether it is first and last.
     pub(super) fn rows_island<T>(
         &self,
         items: impl ExactSizeIterator<Item = T>,
@@ -597,35 +642,41 @@ impl Settings {
         mut row: impl FnMut(T, (bool, bool)) -> Stateful<Div>,
     ) -> Div {
         let count = items.len();
-        items
-            .enumerate()
-            .fold(island(&self.look), |island, (ix, item)| {
-                island
-                    .when(ix > 0, |island| island.child(self.separator(indent)))
-                    .child(row(item, (ix == 0, ix + 1 == count)))
-            })
+        items.enumerate().fold(self.group(), |island, (ix, item)| {
+            island
+                .when(ix > 0, |island| island.child(self.separator(indent)))
+                .child(row(item, (ix == 0, ix + 1 == count)))
+        })
     }
 
-    /// A value at a row's end, in the secondary colour.
+    /// A value at a row's end, in the secondary ink; it gives way before the
+    /// title does.
     pub(super) fn value(&self, value: impl Into<SharedString>) -> Div {
-        div()
+        self.body_text(value, self.ink2())
             .flex_none()
-            .max_w(gpui::relative(0.55))
+            .max_w(relative(self.plan.value_share))
             .truncate()
-            .text_color(solid(self.look.palette.secondary))
-            .child(say(value))
     }
 
-    /// The chevron at the end of a row that opens something.
+    /// The chevron at the end of a row that opens another screen.
     pub(super) fn chevron(&self) -> gpui::Svg {
-        icon(Icon::Chevron, px(20.), solid(self.look.palette.secondary))
+        icon(
+            Icon::Chevron,
+            px(self.m(self.theme().sizes.chevron)),
+            self.ink3(),
+        )
     }
 
-    /// An on or off switch.
+    /// An on or off switch: the whole track in the accent while on, the
+    /// knob in the colour drawn on the accent.
     pub(super) fn toggle(&self, on: bool) -> Div {
-        const WIDTH: f32 = 45.;
-        const KNOB: f32 = 20.;
-        const PAD: f32 = 3.;
+        let sizes = &self.theme().sizes;
+        let (width, height, knob) = (
+            self.m(sizes.switch_width),
+            self.m(sizes.switch_height),
+            self.m(sizes.knob),
+        );
+        let pad = (height - knob) / 2.0;
         let rest = control_fill(&self.look);
         let accent = solid(self.look.accent);
         let (off_knob, on_knob) = (self.look.palette.secondary, self.look.on_accent);
@@ -633,8 +684,8 @@ impl Settings {
         let toggle = self.eased("toggle", on, move |at| {
             div()
                 .relative()
-                .w(px(WIDTH))
-                .h(px(KNOB + 2. * PAD))
+                .w(px(width))
+                .h(px(height))
                 .rounded_full()
                 .bg(rest)
                 .child(
@@ -650,9 +701,9 @@ impl Settings {
                 .child(
                     div()
                         .absolute()
-                        .top(px(PAD))
-                        .left(px(PAD + (WIDTH - KNOB - 2. * PAD) * at))
-                        .size(px(KNOB))
+                        .top(px(pad))
+                        .left(px(pad + (width - knob - 2. * pad) * at))
+                        .size(px(knob))
                         .rounded_full()
                         .bg(solid(lerp_rgb(off_knob, on_knob, at))),
                 )
@@ -660,7 +711,7 @@ impl Settings {
         div().flex_none().child(toggle)
     }
 
-    /// `element` with its press and `action`, on the shown screen.
+    /// `element`, a row, with its press and `action`, on the shown screen.
     pub(super) fn live(
         &self,
         element: Stateful<Div>,
@@ -669,9 +720,18 @@ impl Settings {
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
         if live {
-            self.hovered(self.tappable(element, cx, action))
+            self.tap(element.group(ROW), cx, action)
         } else {
             element
         }
     }
+}
+
+/// A colour's dot, as beside an accent's name.
+pub(super) fn dot(rgb: u32, size: f32) -> Div {
+    div()
+        .flex_none()
+        .size(px(size))
+        .rounded_full()
+        .bg(color(rgb, 1.0))
 }
