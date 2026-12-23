@@ -11,7 +11,7 @@ use gpui::{
 
 use super::kit::ROW;
 use super::{Back, Layer, Motion, Settings};
-use denial_look_gpui::input::TextInput;
+use denial_look_gpui::input::{TextInput, press_anywhere};
 
 /// What a button looks like.
 #[derive(Clone, Copy)]
@@ -285,7 +285,7 @@ impl Settings {
     /// key you type on is.
     pub(super) fn field(&self, lead: impl IntoElement, input: &Entity<TextInput>) -> Div {
         let height = self.m(self.theme().sizes.field);
-        div()
+        press_anywhere(div(), input)
             .flex_1()
             .min_w_0()
             .h(px(height))
