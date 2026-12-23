@@ -1,4 +1,4 @@
-//! When an automatic check stays away: a low battery that is not charging.
+//! When an automatic check stays away: a low battery without external power.
 //! Read from sysfs. The NPU's own busy state is npud's to say: an automatic
 //! read fails fast when a game holds it. A hot phone is checked all the
 //! same (Simon, 2026-12-21).
@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use crate::report::Skip;
 
-/// Under this battery level, and not charging, the check is skipped.
+/// Under this battery level, without external power, the check is skipped.
 pub const LOW_BATTERY: u8 = 15;
 
 /// Where the kernel's power supplies are.
@@ -34,20 +34,30 @@ fn dirs(path: &Path) -> Vec<PathBuf> {
 }
 
 impl Sysfs {
-    /// The first battery's level and whether it charges (Charging or Full).
+    /// Battery level and external power. At the charge limit the battery can
+    /// report "Not charging" while the phone still runs from USB.
     pub fn battery(&self) -> Option<(u8, bool)> {
-        dirs(&self.root.join("class/power_supply")).into_iter().find_map(|p| {
-            (read(&p.join("type"))? == "Battery").then_some(())?;
-            let level: u8 = read(&p.join("capacity"))?.parse().ok()?;
-            let status = read(&p.join("status")).unwrap_or_default();
-            Some((level, status == "Charging" || status == "Full"))
-        })
+        let mut battery = None;
+        let mut powered = false;
+        for p in dirs(&self.root.join("class/power_supply")) {
+            match read(&p.join("type")).as_deref() {
+                Some("Battery") if battery.is_none() => {
+                    battery = read(&p.join("capacity")).and_then(|s| s.parse().ok());
+                    powered |= matches!(read(&p.join("status")).as_deref(), Some("Charging" | "Full"));
+                }
+                Some(kind) if kind != "Battery" && !kind.is_empty() => {
+                    powered |= read(&p.join("online")).as_deref() == Some("1");
+                }
+                _ => {}
+            }
+        }
+        Some((battery?, powered))
     }
 
     /// Why an automatic check should not run now, or none.
     pub fn skip(&self) -> Option<Skip> {
-        let (level, charging) = self.battery()?;
-        (level < LOW_BATTERY && !charging).then(|| Skip::new("battery-low", format!("Battery at {level}%, not charging")))
+        let (level, powered) = self.battery()?;
+        (level < LOW_BATTERY && !powered).then(|| Skip::new("battery-low", format!("Battery at {level}%, not charging")))
     }
 }
 
@@ -98,5 +108,40 @@ mod tests {
         assert_eq!(Sysfs { root: root.clone() }.skip(), None);
         assert_eq!(Sysfs { root: root.join("none") }.skip(), None);
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn power_at_the_charge_limit_and_after_unplugging() {
+        let sys = Sysfs { root: tree("limit") };
+        let supplies = sys.root.join("class/power_supply");
+        put(&supplies, "bat/type", "Battery");
+        put(&supplies, "bat/capacity", "79");
+        put(&supplies, "bat/charge_control_end_threshold", "80");
+        put(&supplies, "bat/status", "Not charging");
+        put(&supplies, "bat/online", "1"); // Not an external source.
+        put(&supplies, "ac/type", "Mains"); // No online file.
+        put(&supplies, "wls/type", "Wireless");
+        put(&supplies, "wls/online", "0");
+        assert_eq!(sys.battery(), Some((79, false)));
+        for name in ["usb", "ucsi-source-psy-pmic_glink.ucsi.01"] {
+            put(&supplies.join(name), "type", "USB");
+            put(&supplies.join(name), "online", "1");
+        }
+        assert_eq!(sys.battery(), Some((79, true)));
+        assert_eq!(sys.skip(), None);
+        put(&supplies, "bat/capacity", "9");
+        put(&supplies, "usb/online", "0");
+        assert_eq!(sys.skip(), None);
+        put(&supplies, "ucsi-source-psy-pmic_glink.ucsi.01/online", "0");
+        assert_eq!(sys.battery(), Some((9, false)));
+        assert_eq!(sys.skip(), Some(Skip::new("battery-low", "Battery at 9%, not charging")));
+        for name in ["wls", "ac"] {
+            put(&supplies.join(name), "online", "1");
+            assert_eq!(sys.skip(), None);
+            put(&supplies.join(name), "online", "0");
+        }
+        put(&supplies, "bat/status", "Full");
+        assert_eq!(sys.battery(), Some((9, true)));
+        std::fs::remove_dir_all(sys.root).unwrap();
     }
 }
