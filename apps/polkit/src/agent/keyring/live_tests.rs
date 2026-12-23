@@ -23,6 +23,8 @@ const ACCOUNT: &str = "account-pass";
 struct Script {
     typed: Arc<Mutex<VecDeque<&'static str>>>,
     shown: Arc<Mutex<u32>>,
+    /// What each request said opens the keyring.
+    words: Arc<Mutex<Vec<String>>>,
 }
 
 struct Scripted {
@@ -45,6 +47,9 @@ impl Card for Typist {
         }
         if !matches!(message["type"].as_str(), Some("request" | "error")) {
             return;
+        }
+        if let Some(word) = message["word"].as_str() {
+            self.script.words.lock().unwrap().push(word.to_owned());
         }
         let prompt = *self.prompt.lock().unwrap();
         let input = match self.script.typed.lock().unwrap().pop_front() {
@@ -241,4 +246,50 @@ fn gnome_keyring_through_the_prompter() {
     eprintln!(
         "live: create, unlock, three wrong, held back, cancel, after a restart: all as expected"
     );
+    if std::env::var("KEYRING_LIVE_PIN").is_ok() {
+        where_the_pin_opens_it(&bus, &service, &collection, &script);
+    }
+}
+
+/// Where the PIN opens the keyring (`tests/keyring-live.sh pin` sets the
+/// rule up): the card asks for the PIN, and once a prompt is done with the
+/// keyring open, the copy kept from another boot goes.
+fn where_the_pin_opens_it(
+    bus: &Connection,
+    service: &Proxy,
+    collection: &OwnedObjectPath,
+    script: &Script,
+) {
+    use denial_keyring::{backup::Backup, rule};
+    assert_eq!(rule::keyring(), rule::Keyring::Pin, "the rule is set up");
+    let copy = Backup::in_state(rule::Paths::current().unwrap().state_dir());
+    // The first unlock above already took the script's copy; keep another.
+    let file = std::env::temp_dir().join(format!("keyring-live-{}", std::process::id()));
+    std::fs::write(&file, b"copy").unwrap();
+    copy.keep(&file, "another-boot").unwrap();
+    std::fs::remove_file(&file).unwrap();
+    script.words.lock().unwrap().clear();
+    let _: (Vec<OwnedObjectPath>, OwnedObjectPath) =
+        service.call("Lock", &(vec![collection],)).unwrap();
+    script.typed.lock().unwrap().push_back(ACCOUNT);
+    let (_, prompt): (Vec<OwnedObjectPath>, OwnedObjectPath) =
+        service.call("Unlock", &(vec![collection],)).unwrap();
+    assert!(!complete(bus, &prompt));
+    assert!(!locked(bus, collection));
+    assert_eq!(
+        *script.words.lock().unwrap(),
+        ["PIN"],
+        "the card asks for the PIN"
+    );
+    for _ in 0..30 {
+        if !copy.exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    assert!(
+        !copy.exists(),
+        "the copy goes once the PIN opened the keyring"
+    );
+    eprintln!("live: where the PIN opens it: the card asks for the PIN, and the old copy goes");
 }

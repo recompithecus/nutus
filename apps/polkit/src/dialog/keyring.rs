@@ -52,8 +52,15 @@ pub struct Words {
 }
 
 /// The words for `asked`; `app` and `target` are the caller's hint, when
-/// one came.
-pub fn words(asked: Asked, app: Option<&str>, target: Option<&str>, message: &str) -> Words {
+/// one came. `word` is what opens the keyring here: "PIN", "old PIN" or
+/// "account password" (`denial_keyring::rule`).
+pub fn words(
+    asked: Asked,
+    app: Option<&str>,
+    target: Option<&str>,
+    message: &str,
+    word: &str,
+) -> Words {
     let keeps = match target {
         Some(target) => format!("It keeps the key for {target}."),
         None => "It keeps the keys your apps save.".to_owned(),
@@ -64,10 +71,12 @@ pub fn words(asked: Asked, app: Option<&str>, target: Option<&str>, message: &st
                 Some(app) => format!("{app} needs your keyring"),
                 None => "An app wants to use your keyring".to_owned(),
             },
-            what: format!(
-                "{keeps} Type the keyring password; it stays unlocked until you restart."
-            ),
-            fields: vec!["Keyring password"],
+            what: match word {
+                "PIN" => format!("{keeps} Type your PIN; it stays unlocked until you restart."),
+                "old PIN" => format!("{keeps} It still opens with your old PIN: type that one. Settings can change it on the Keyring page."),
+                _ => format!("{keeps} Type the keyring password; it stays unlocked until you restart."),
+            },
+            fields: vec![field(word)],
             go: "Unlock",
             cancel: "Cancel",
             other: None,
@@ -75,8 +84,15 @@ pub fn words(asked: Asked, app: Option<&str>, target: Option<&str>, message: &st
         },
         Asked::Restart => Words {
             who: "Unlock your keyring too".to_owned(),
-            what: "Your saved keys stay locked after a restart. Type your account password once; your PIN works for every unlock after it.".to_owned(),
-            fields: vec!["Account password"],
+            what: match word {
+                "PIN" => "Your saved keys stay locked after a restart, and your PIN did not open them. Type your PIN once more.".to_owned(),
+                "old PIN" => "Your saved keys stay locked after a restart. They still open with your old PIN: type that one. Settings can change it on the Keyring page.".to_owned(),
+                _ => "Your saved keys stay locked after a restart. Type your account password once; your PIN works for every unlock after it.".to_owned(),
+            },
+            fields: vec![match word {
+                "PIN" | "old PIN" => field(word),
+                _ => "Account password",
+            }],
             go: "Unlock",
             cancel: "Later",
             other: None,
@@ -121,11 +137,24 @@ pub fn words(asked: Asked, app: Option<&str>, target: Option<&str>, message: &st
     }
 }
 
+/// The field for `word`: the keyring's password where no PIN opens it.
+fn field(word: &str) -> &'static str {
+    match word {
+        "PIN" => "PIN",
+        "old PIN" => "Old PIN",
+        _ => "Keyring password",
+    }
+}
+
 /// The error line after a wrong password.
-pub fn wrong(left: u64) -> String {
+pub fn wrong(left: u64, word: &str) -> String {
+    let what = match word {
+        "PIN" | "old PIN" => "PIN",
+        _ => "password",
+    };
     match left {
-        0 | 1 => "Wrong password. 1 try left.".to_owned(),
-        n => format!("Wrong password. {n} tries left."),
+        0 | 1 => format!("Wrong {what}. 1 try left."),
+        n => format!("Wrong {what}. {n} tries left."),
     }
 }
 
@@ -138,6 +167,8 @@ pub struct Keyring {
     app: Option<String>,
     target: Option<String>,
     message: String,
+    /// What opens the keyring here, as the agent said it.
+    word: String,
     prompt: Option<u64>,
     error: Option<String>,
     /// A reply went out; its verdict has not come.
@@ -178,6 +209,7 @@ impl Keyring {
             app: None,
             target: None,
             message: String::new(),
+            word: "account password".into(),
             prompt: None,
             error: None,
             waiting: false,
@@ -260,6 +292,7 @@ impl Receive for Keyring {
                 self.app = text("app");
                 self.target = text("for");
                 self.message = text("message").unwrap_or_default();
+                self.word = text("word").unwrap_or_else(|| "account password".into());
                 self.prompt = message["prompt"].as_u64();
                 let retry = self.waiting && message["wrong"].as_bool() == Some(true);
                 self.waiting = false;
@@ -267,7 +300,10 @@ impl Receive for Keyring {
                     field.update(cx, |field, cx| field.clear(cx));
                 }
                 if retry {
-                    self.error = Some(wrong(message["triesLeft"].as_u64().unwrap_or(1)));
+                    self.error = Some(wrong(
+                        message["triesLeft"].as_u64().unwrap_or(1),
+                        &self.word,
+                    ));
                     self.shake.start(&self.frame.look);
                 }
                 window.focus(&self.fields[0].focus_handle(cx), cx);
@@ -429,6 +465,7 @@ impl Render for Keyring {
             self.app.as_deref(),
             self.target.as_deref(),
             &self.message,
+            &self.word,
         );
         let theme = self.frame.look.theme;
         let gap = self.m(theme.space.gap_control);
@@ -531,30 +568,36 @@ mod tests {
 
     #[test]
     fn without_a_hint_the_card_claims_no_caller() {
-        let w = words(Asked::Unlock, None, None, "");
+        let w = words(Asked::Unlock, None, None, "", "account password");
         assert_eq!(w.who, "An app wants to use your keyring");
         assert!(!w.what.contains("for "));
-        let w = words(Asked::Unlock, Some("Dictation"), Some("aka"), "");
+        let w = words(
+            Asked::Unlock,
+            Some("Dictation"),
+            Some("aka"),
+            "",
+            "account password",
+        );
         assert_eq!(w.who, "Dictation needs your keyring");
         assert!(w.what.starts_with("It keeps the key for aka."));
     }
 
     #[test]
     fn creating_asks_the_account_password_first() {
-        let w = words(Asked::Create, None, None, "");
+        let w = words(Asked::Create, None, None, "", "account password");
         assert_eq!(
             (w.fields.len(), w.go, w.other),
             (1, "Create", Some("Use a different password"))
         );
         assert_eq!(
-            words(Asked::CreateOwn, None, None, "").fields,
+            words(Asked::CreateOwn, None, None, "", "account password").fields,
             ["New password", "Repeat it"]
         );
     }
 
     #[test]
     fn after_a_restart_the_card_offers_later() {
-        let w = words(Asked::Restart, None, None, "");
+        let w = words(Asked::Restart, None, None, "", "account password");
         assert_eq!(
             (w.who.as_str(), w.cancel, w.go),
             ("Unlock your keyring too", "Later", "Unlock")
@@ -562,8 +605,26 @@ mod tests {
     }
 
     #[test]
+    fn where_the_pin_opens_it_the_card_asks_for_the_pin() {
+        let w = words(Asked::Unlock, None, None, "", "PIN");
+        assert_eq!(w.fields, ["PIN"]);
+        assert!(w.what.contains("Type your PIN"));
+        assert!(!w.what.contains("account password"));
+        let w = words(Asked::Restart, None, None, "", "PIN");
+        assert_eq!(w.fields, ["PIN"]);
+        assert!(!w.what.contains("account password"));
+        let w = words(Asked::Unlock, None, None, "", "old PIN");
+        assert_eq!(w.fields, ["Old PIN"]);
+        assert!(w.what.contains("old PIN"));
+        assert_eq!(wrong(2, "PIN"), "Wrong PIN. 2 tries left.");
+    }
+
+    #[test]
     fn wrong_counts_down() {
-        assert_eq!(wrong(2), "Wrong password. 2 tries left.");
-        assert_eq!(wrong(1), "Wrong password. 1 try left.");
+        assert_eq!(
+            wrong(2, "account password"),
+            "Wrong password. 2 tries left."
+        );
+        assert_eq!(wrong(1, "account password"), "Wrong password. 1 try left.");
     }
 }

@@ -333,6 +333,8 @@ impl<E: Effects> Prompter<E> {
             "triesLeft": ATTEMPTS - active.failures.min(ATTEMPTS),
             "choice": (!active.props.choice_label.is_empty()).then(|| active.props.choice_label.clone()),
             "continueLabel": active.props.continue_label,
+            // What opens the keyring here, so the card asks for that.
+            "word": denial_keyring::rule::keyring().unlock_word(),
         });
         if let Some((_, card)) = &active.card {
             card.send(request);
