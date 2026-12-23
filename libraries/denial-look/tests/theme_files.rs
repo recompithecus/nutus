@@ -123,7 +123,7 @@ impl App {
     fn next_gutter(&mut self) -> f32 {
         assert!(self.changes(Duration::from_secs(5)), "no change arrived");
         self.look = Look::load();
-        self.look.theme.space.gutter
+        self.look.theme.space.gutter.touch
     }
 
     #[track_caller]
@@ -157,7 +157,7 @@ fn an_open_app_follows_its_theme_s_file() {
     assert_eq!(app.next_gutter(), 11.0);
 
     fs::remove_file(home.file()).unwrap();
-    assert_eq!(app.next_gutter(), DENIAL.space.gutter);
+    assert_eq!(app.next_gutter(), DENIAL.space.gutter.touch);
     assert_eq!(app.look.theme.id, "denial");
 }
 
@@ -195,7 +195,7 @@ fn a_themes_folder_made_later_is_followed() {
     // Taken away whole and put back, the file inside.
     let away = home.root.join("away");
     fs::rename(home.root.join("data/denial"), &away).unwrap();
-    assert_eq!(app.next_gutter(), DENIAL.space.gutter);
+    assert_eq!(app.next_gutter(), DENIAL.space.gutter.touch);
     fs::rename(&away, home.root.join("data/denial")).unwrap();
     assert_eq!(app.next_gutter(), 8.0);
     fs::write(home.file(), home.theme(9)).unwrap();
@@ -235,7 +235,7 @@ fn a_theme_behind_a_symlink_is_followed_to_where_it_is_replaced() {
     assert!(app.changes(Duration::from_secs(5)));
     while app.changes(Duration::from_millis(150)) {}
     let mut app = App::open();
-    assert_eq!(app.look.theme.space.gutter, 8.0);
+    assert_eq!(app.look.theme.space.gutter.touch, 8.0);
     app.stays();
     symlink(&third, &beside).unwrap();
     fs::rename(&beside, home.root.join("system")).unwrap();
@@ -275,13 +275,13 @@ fn a_file_replaces_a_compiled_theme_of_its_id() {
         fs::create_dir_all(home.folder("data")).unwrap();
         fs::write(home.file(), home.theme(8)).unwrap();
         let mut app = App::open();
-        assert_eq!(app.look.theme.space.gutter, 8.0);
+        assert_eq!(app.look.theme.space.gutter.touch, 8.0);
         let ids = theme::themes().filter(|theme| theme.id == compiled.id);
         assert_eq!(ids.count(), 1);
         // For the shell only: not a theme here, so the compiled one's again.
         let shell_only = home.theme(8).replace("\"apps\"", "\"shell\"");
         replace(&home.file(), &shell_only);
-        assert_eq!(app.next_gutter(), compiled.space.gutter);
+        assert_eq!(app.next_gutter(), compiled.space.gutter.touch);
         assert_eq!(app.look.theme, *compiled);
     }
 }
@@ -354,13 +354,13 @@ fn a_data_folder_gone_and_made_again_is_followed() {
         fs::create_dir_all(home.folder("data")).unwrap();
         fs::write(home.file(), home.theme(8)).unwrap();
         let mut app = App::open();
-        assert_eq!(app.look.theme.space.gutter, 8.0);
+        assert_eq!(app.look.theme.space.gutter.touch, 8.0);
         if away == "renamed" {
             fs::rename(&data, home.root.join("away")).unwrap();
         } else {
             // The folder itself last, once all in it is followed.
             fs::remove_dir_all(data.join("denial")).unwrap();
-            assert_eq!(app.next_gutter(), DENIAL.space.gutter);
+            assert_eq!(app.next_gutter(), DENIAL.space.gutter.touch);
             app.stays();
             fs::remove_dir(&data).unwrap();
         }

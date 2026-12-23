@@ -8,6 +8,7 @@ use crate::accent;
 use crate::chosen::{Chosen, last_loaded};
 use crate::files::{settings, wallpaper_accent, wallpaper_accent_path};
 use crate::fonts::ThemeFont;
+use crate::live;
 use crate::theme::{Input, Surfaces, Theme};
 use crate::{
     Appearance, DEFAULT_ACCENT, GLASS_OPACITY, INTERFACE_ROUNDNESS, MIN_WINDOW_ALPHA, Spring,
@@ -57,6 +58,7 @@ impl Look {
             .and_then(|path| std::fs::read(path).ok())
             .and_then(|bytes| wallpaper_accent(&bytes));
         let look = Self::from_settings_and_wallpaper(&settings, wallpaper);
+        live::set_first_theme(look.theme);
         *last_loaded() = Some(Chosen {
             theme: look.theme,
             fonts: look.theme_fonts.clone(),
@@ -168,9 +170,9 @@ impl Look {
     }
 
     /// Radius of a floating group or island placed `INSET` from the window
-    /// edge, laid out for the finger.
+    /// edge, laid out for what the session is used with.
     pub fn group_radius(&self) -> f32 {
-        self.group_radius_for(Input::Touch)
+        self.group_radius_for(live::session_input())
     }
 
     /// Radius of a group laid out for `input`.
@@ -189,10 +191,7 @@ impl Look {
     /// `container`: it follows the container's, and keeps the theme's share
     /// of it where the inset would take it all.
     pub fn nested(&self, container: f32, inset: f32) -> f32 {
-        let radii = &self.theme.radii;
-        (container - inset)
-            .max(container * radii.nested_share)
-            .max(radii.min)
+        self.theme.radii.nested(container, inset)
     }
 
     /// Radius of message bubbles and of the conversation islands shaped like

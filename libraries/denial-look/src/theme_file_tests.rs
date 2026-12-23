@@ -164,7 +164,7 @@ fn an_unknown_field_is_named_and_ignored() {
         unknown,
         ["apps.glow", "apps.space.groupgap", "apps.states.hover.soft"]
     );
-    assert_eq!(file.leak().space.gutter, 8.0);
+    assert_eq!(file.leak().space.gutter.touch, 8.0);
 }
 
 #[test]
@@ -232,7 +232,7 @@ fn a_compiled_theme_written_out_reads_back_the_same() {
         fonts: &["Inter"],
         ..DENIAL
     };
-    other.space.gutter = crate::theme::shell_length(22.0, 1.25);
+    other.space.gutter = Metric::same(crate::theme::shell_length(22.0, 1.25));
     other.states.picked = Fill::Tier(Tier::Raised);
     other.states.segment_track = Fill::Clear;
     other.states.quantity = Fill::Secondary;
