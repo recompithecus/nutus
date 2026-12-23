@@ -267,7 +267,7 @@ impl Settings {
                 let mut form = self
                     .form(island)
                     .child(self.dialog_title(title))
-                    .child(self.said(said, error.is_some()));
+                    .child(self.said(said, error.is_some() && !self.keyring_is_busy()));
                 for field in fields {
                     form = form.child(self.dialog_field(field, true, cx));
                 }

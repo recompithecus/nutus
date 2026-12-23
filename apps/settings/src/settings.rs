@@ -609,6 +609,8 @@ impl Settings {
             settings.read_call_volume(cx);
         }
         settings.follow_screen(cx);
+        #[cfg(debug_assertions)]
+        settings.debug_keyring_dialog(window, cx);
         settings
     }
 

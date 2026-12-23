@@ -31,6 +31,41 @@ pub(in crate::settings) enum Ask {
 /// What it means that the PIN opens the keyring, said before it does.
 pub(super) const MEANS: &str = "Whoever knows your PIN can read the saved keys. If you forget the PIN, the saved keys are lost.";
 
+/// The PIN typed is not the lock's.
+pub(super) const WRONG_PIN: &str = "That is not your PIN. Type the PIN that unlocks the phone.";
+/// The account password did not open the keyring to move.
+pub(super) const WRONG_PASSWORD: &str =
+    "That is not your account password. Nothing changed; your keyring is as it was.";
+/// The old PIN did not open the keyring.
+pub(super) const WRONG_OLD_PIN: &str =
+    "That is not the old PIN. Nothing changed; the keyring still opens with it.";
+/// The move stopped after it began and before the PIN keyring became the
+/// default: the old keyring is whole and still the one in use.
+pub(super) const HALFWAY: &str = "The move stopped halfway. Your keys are still in the keyring your account password opens; nothing is lost. Try again.";
+/// The move stopped after the PIN keyring became the default, before the
+/// old one went.
+pub(super) const ALMOST: &str = "Your PIN opens the keyring now, but the old keyring is still there. Try again to finish.";
+/// A keyring service that cannot change a password.
+pub(super) const UNSUPPORTED: &str =
+    "This keyring cannot change its password. It keeps the one it has.";
+/// Anything else.
+pub(super) const OTHER: &str = "That did not work; the journal says why. The keyring is as it was.";
+
+/// What the dialog says when `ask` failed with `error`, `reached` the last
+/// step of a move that completed.
+pub(super) fn failed(ask: Ask, reached: Option<to_pin::Step>, error: &str) -> &'static str {
+    use to_pin::Step;
+    let refused = error == crate::keyring::REFUSED;
+    match (ask, reached) {
+        (Ask::Move, None) if refused => WRONG_PASSWORD,
+        (Ask::Move, Some(Step::Defaulted | Step::Removed)) => ALMOST,
+        (Ask::Move, Some(_)) => HALFWAY,
+        (Ask::Follow | Ask::Back, _) if refused => WRONG_OLD_PIN,
+        _ if error == crate::keyring::UNSUPPORTED => UNSUPPORTED,
+        _ => OTHER,
+    }
+}
+
 /// After a lock change: the keyring's password follows the PIN where it
 /// took the PIN before. What to say about the keyring, if anything.
 pub(in crate::settings) fn keyring_follows(
@@ -86,7 +121,20 @@ impl Settings {
         Vec<&Entity<denial_look_gpui::input::TextInput>>,
         &'static str,
     ) {
-        let said = |s: &str| error.map_or_else(|| s.to_owned(), str::to_owned);
+        let busy = self.keyring_is_busy();
+        let said = |s: &str| {
+            if busy {
+                // While it runs: what is happening, not what to type.
+                match ask {
+                    Ask::Move => "Moving your keys to the keyring your PIN opens…",
+                    Ask::Create => "Creating the keyringâ¦",
+                    Ask::Follow | Ask::Back => "Changing the keyring's passwordâ¦",
+                }
+                .to_owned()
+            } else {
+                error.map_or_else(|| s.to_owned(), str::to_owned)
+            }
+        };
         match ask {
             Ask::Move => (
                 "Open the keyring with your PIN",
@@ -145,21 +193,19 @@ impl Settings {
             if matches!(ask, Ask::Move | Ask::Create | Ask::Follow)
                 && lock::check_pin(&pin) != Checked::Confirmed
             {
-                return Err("That is not your PIN");
+                return Err(WRONG_PIN);
             }
+            let reached = std::sync::Mutex::new(None);
             let done = match ask {
-                Ask::Move => to_pin::move_to_pin(&password, &pin, &|_| {}),
+                Ask::Move => to_pin::move_to_pin(&password, &pin, &|step| {
+                    *reached.lock().unwrap_or_else(|e| e.into_inner()) = Some(step);
+                }),
                 Ask::Create => to_pin::create_with_pin(&pin),
                 Ask::Follow => to_pin::change(&old, &pin, true),
                 Ask::Back => to_pin::change(&old, &password, false),
             };
-            done.map_err(|e| match e.as_str() {
-                e if e == crate::keyring::REFUSED => "The keyring refused that password or PIN",
-                e if e == crate::keyring::UNSUPPORTED => {
-                    "This keyring cannot change its password. It keeps the one it has"
-                }
-                _ => "That did not work; the journal says why. The keyring is as it was",
-            })
+            let reached = *reached.lock().unwrap_or_else(|e| e.into_inner());
+            done.map_err(|e| failed(ask, reached, &e))
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = running.await;
@@ -195,6 +241,20 @@ impl Settings {
     ) -> Option<Div> {
         let live = layer.live() && !self.keyring_is_busy();
         let (title, said, buttons): (&str, String, Vec<_>) = match rule {
+            // A copy is kept from the move's start until the PIN opened the
+            // keyring; with no PIN record yet, the move did not finish.
+            Keyring::AccountWantsPin if !missing && backup => (
+                "The move to your PIN stopped",
+                "It stopped before it finished. Your keys are still in the keyring your account password opens; nothing is lost.".into(),
+                vec![self.button(
+                    "keyring-use-pin",
+                    "Try again",
+                    Fill::Control,
+                    live,
+                    cx,
+                    |this, window, cx| this.ask_keyring_pin(Ask::Move, None, window, cx),
+                )],
+            ),
             Keyring::AccountWantsPin if !missing && !self.keyring_not_now() => (
                 "Open it with your PIN",
                 format!(
@@ -290,10 +350,78 @@ impl Settings {
     }
 
     fn restore_keyring_copy(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.keyring_run(
+        self.show(
+            Dialog::Confirm {
+                title: "Bring back the copy?".into(),
+                consequence: "The keyring goes back to how it was before the move to your PIN, and your account password opens it. Keys saved since the move are lost.".into(),
+                action: "Bring back",
+                confirm: std::rc::Rc::new(|this, _, cx| {
+                    this.keyring_run(
+                        cx,
+                        to_pin::restore_copy,
+                        "The copy is back: your account password opens it",
+                    )
+                }),
+            },
             cx,
-            to_pin::restore_copy,
-            "The copy is back: your account password opens it",
         );
+    }
+
+    /// Debug builds: `SETTINGS_DIALOG` opens a keyring dialog on the
+    /// Keyring page for stills (tools/headless), where taps do not reach
+    /// the window: `keyring-move`, `keyring-create`, `keyring-follow`,
+    /// `keyring-back`, `keyring-reset`, `keyring-restore`. A suffix sets
+    /// its state: `:typed` (every field filled), `:moving`,
+    /// `:wrong-password`, `:wrong-pin`, `:wrong-old-pin`, `:halfway`.
+    #[cfg(debug_assertions)]
+    pub(super) fn debug_keyring_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let wanted = std::env::var("SETTINGS_DIALOG").unwrap_or_default();
+        let (dialog, state) = wanted.split_once(':').unwrap_or((wanted.as_str(), ""));
+        let ask = match dialog {
+            "keyring-move" => Ask::Move,
+            "keyring-create" => Ask::Create,
+            "keyring-follow" => Ask::Follow,
+            "keyring-back" => Ask::Back,
+            "keyring-reset" => return self.ask_reset_keyring(cx),
+            "keyring-restore" => return self.restore_keyring_copy(window, cx),
+            _ => return,
+        };
+        let error = match state {
+            "wrong-password" => Some(WRONG_PASSWORD),
+            "wrong-pin" => Some(WRONG_PIN),
+            "wrong-old-pin" => Some(WRONG_OLD_PIN),
+            "halfway" => Some(HALFWAY),
+            _ => None,
+        };
+        self.ask_keyring_pin(ask, error, window, cx);
+        if matches!(state, "typed" | "moving") {
+            for field in self.keyring_pin_dialog(ask, None).2.into_iter().cloned().collect::<Vec<_>>() {
+                field.update(cx, |field, cx| field.set_text("still-only".into(), cx));
+            }
+        }
+        if state == "moving" {
+            // Busy, as while the move runs; nothing runs.
+            self.keyring_busy(true, cx);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::keyring::{REFUSED, UNSUPPORTED as NO_CHANGE};
+    use to_pin::Step;
+
+    #[test]
+    fn a_failed_move_says_how_far_it_got() {
+        assert_eq!(failed(Ask::Move, None, REFUSED), WRONG_PASSWORD);
+        for step in [Step::Opened, Step::BackedUp, Step::Created, Step::CopiedOne, Step::Checked] {
+            assert_eq!(failed(Ask::Move, Some(step), "copy"), HALFWAY, "{step:?}");
+        }
+        assert_eq!(failed(Ask::Move, Some(Step::Defaulted), "remove"), ALMOST);
+        assert_eq!(failed(Ask::Follow, None, REFUSED), WRONG_OLD_PIN);
+        assert_eq!(failed(Ask::Back, None, REFUSED), WRONG_OLD_PIN);
+        assert_eq!(failed(Ask::Follow, None, NO_CHANGE), UNSUPPORTED);
+        assert_eq!(failed(Ask::Create, None, "bus"), OTHER);
     }
 }
