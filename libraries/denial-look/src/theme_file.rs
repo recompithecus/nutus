@@ -16,8 +16,8 @@ use serde_json::{Map, Value, json};
 use crate::palette::Palette;
 use crate::spring::SpringParams;
 use crate::theme::{
-    AccentRule, DENIAL, Elevation, Fill, Metric, Radii, Shadow, Sizes, Space, States, Theme, Tier,
-    Timing, TypeScale, Weights,
+    AccentRule, DENIAL, Elevation, Fill, MarkGround, Metric, PictureMark, Radii, Shadow, Sizes,
+    Space, States, Theme, Tier, Timing, TypeScale, Weights,
 };
 
 type Range = RangeInclusive<f64>;
@@ -309,7 +309,8 @@ macro_rules! tokens {
 }
 
 tokens!(Theme {
-    ANY: dark light states type_scale weights space sizes radii elevation timing accent;
+    ANY: dark light states type_scale weights space sizes radii elevation timing accent
+        picture_mark;
     RATIO: app_text_ratio;
 });
 tokens!(Palette {
@@ -351,6 +352,10 @@ tokens!(Timing {
     ANY: control;
 });
 tokens!(SpringParams { SPRING: stiffness damping; });
+tokens!(PictureMark {
+    LENGTH: disc;
+    ANY: ground;
+});
 
 impl Token for f32 {
     fn read(&mut self, value: &Value, range: &Range, reader: &mut Reader) -> Result<(), String> {
@@ -525,6 +530,43 @@ impl Token for AccentRule {
         match self {
             AccentRule::Readable => json!("readable"),
             AccentRule::Floor { ratio } => json!({"kind": "floor", "ratio": ratio.write()}),
+        }
+    }
+}
+
+impl Token for MarkGround {
+    fn read(&mut self, value: &Value, _: &Range, reader: &mut Reader) -> Result<(), String> {
+        let (kind, data) = reader.choice(value, &["tier", "alpha"])?;
+        *self = match kind {
+            "tier" => {
+                let own = match *self {
+                    MarkGround::Tier(tier) => Some(tier),
+                    MarkGround::Dark { .. } => None,
+                };
+                MarkGround::Tier(reader.data(&data, "tier", own, Tier::Canvas, &ANY)?)
+            }
+            "dark" => {
+                let own = match *self {
+                    MarkGround::Dark { tier, alpha } => Some((tier, alpha)),
+                    MarkGround::Tier(_) => None,
+                };
+                let (tier, alpha) = (own.map(|own| own.0), own.map(|own| own.1));
+                MarkGround::Dark {
+                    tier: reader.data(&data, "tier", tier, Tier::Canvas, &ANY)?,
+                    alpha: reader.data(&data, "alpha", alpha, 0.0, &SHARE)?,
+                }
+            }
+            _ => return reader.refuse("not tier or dark"),
+        };
+        Ok(())
+    }
+
+    fn write(&self) -> Value {
+        match self {
+            MarkGround::Tier(tier) => json!({"kind": "tier", "tier": tier.write()}),
+            MarkGround::Dark { tier, alpha } => {
+                json!({"kind": "dark", "tier": tier.write(), "alpha": alpha.write()})
+            }
         }
     }
 }

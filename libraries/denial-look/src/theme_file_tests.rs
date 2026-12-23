@@ -3,7 +3,7 @@ use serde_json::{Value, json};
 use super::{ThemeFile, apps_section, camel};
 use crate::contributed;
 use crate::spring::SpringParams;
-use crate::theme::{AccentRule, DENIAL, Fill, Metric, Theme, Tier};
+use crate::theme::{AccentRule, DENIAL, Fill, MarkGround, Metric, PictureMark, Theme, Tier};
 
 fn parse(file: &Value) -> Result<ThemeFile, String> {
     ThemeFile::parse("dusk", file.to_string().as_bytes()).map(|file| file.expect("a section"))
@@ -112,6 +112,10 @@ fn one_wrong_field_refuses_the_section_and_is_named() {
             json!({"accent": {"kind": "floor", "ratio": 0}}),
             "apps.accent.ratio",
         ),
+        (
+            json!({"pictureMark": {"ground": {"kind": "dark", "tier": "canvas"}}}),
+            "apps.pictureMark.ground",
+        ),
         (json!({"accents": [{"name": "Mist"}]}), "apps.accents.0"),
         (json!({"fonts": "Inter"}), "apps.fonts"),
         (json!({"fonts": ["Inter", 1]}), "apps.fonts.1"),
@@ -210,6 +214,13 @@ fn a_compiled_theme_written_out_reads_back_the_same() {
     other.states.picked = Fill::Tier(Tier::Raised);
     other.states.segment_track = Fill::Clear;
     other.states.quantity = Fill::Secondary;
+    other.picture_mark = PictureMark {
+        disc: Metric::new(30.0, 18.0),
+        ground: MarkGround::Dark {
+            tier: Tier::Raised,
+            alpha: 0.77,
+        },
+    };
     other.timing.control = SpringParams::new(700.0, 39.0);
     assert_eq!(read_back(&other), &other);
 }
