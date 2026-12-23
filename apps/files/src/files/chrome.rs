@@ -6,9 +6,9 @@
 use std::time::Instant;
 
 use denial_look::floating;
-use denial_look::mobile::{CONTENT_EDGE, GESTURE_INSET, GROUP_HEIGHT, TAB_BAR, TOUCH};
+use denial_look::mobile::{GESTURE_INSET, TAB_BAR, content_edge, group_height, touch_size};
 use denial_look::words::{fill, tr};
-use denial_look::{HOVER_FILL, INSET, PRESSED_FILL, decelerate, lerp_rgb};
+use denial_look::{decelerate, gutter, lerp_rgb};
 use denial_look_gpui::{
     Icon, bar_fill, chip, color, control_fill, control_radius, glass_group, icon, solid,
 };
@@ -62,7 +62,7 @@ impl Files {
     }
 
     /// Full-width desktop glass toolbar spanning the whole window top, aligned
-    /// with the `CONTENT_EDGE` outer grid.
+    /// with the `content_edge` outer grid.
     pub(super) fn desktop_top_bar(&self, now: Instant, cx: &mut Context<Self>) -> Div {
         let look = self.look.clone();
         let can_back = !self.history_back.is_empty();
@@ -88,7 +88,7 @@ impl Files {
         let is_folder = self.location.folder().is_some();
 
         let mut bar = glass_group(&look)
-            .h(px(GROUP_HEIGHT))
+            .h(px(group_height()))
             .w_full()
             .px(px(6.))
             .flex()
@@ -209,7 +209,7 @@ impl Files {
 
         div()
             .flex_none()
-            .px(px(CONTENT_EDGE))
+            .px(px(content_edge()))
             .pt(px(10.))
             .child(bar)
     }
@@ -219,8 +219,8 @@ impl Files {
     fn desktop_breadcrumbs(&self, now: Instant, cx: &mut Context<Self>) -> Div {
         let look = &self.look;
         let foreground = look.palette.foreground;
-        let hover = color(foreground, HOVER_FILL);
-        let pressed = color(foreground, PRESSED_FILL);
+        let hover = denial_look_gpui::hover_fill(look);
+        let pressed = denial_look_gpui::pressed_fill(look);
         let spinner = self.loading_spinner(now);
 
         if !matches!(self.location, Location::Folder(_)) {
@@ -396,7 +396,7 @@ impl Files {
 
     fn search_box(&self, compact: bool, now: Instant, cx: &mut Context<Self>) -> Div {
         let look = &self.look;
-        let height = if compact { 40.0 } else { TOUCH };
+        let height = if compact { 40.0 } else { touch_size() };
         div()
             .h(px(height))
             .w_full()
@@ -575,10 +575,10 @@ impl Files {
         let launch_op = self.launch.group(now);
         div()
             .absolute()
-            .top(px(self.status_top + INSET))
-            .left(px(INSET))
-            .right(px(INSET))
-            .h(px(GROUP_HEIGHT))
+            .top(px(self.status_top + gutter()))
+            .left(px(gutter()))
+            .right(px(gutter()))
+            .h(px(group_height()))
             .opacity(launch_op)
             .child(glass_group(&look).size_full().child(inner.opacity(top_op)))
     }
@@ -658,9 +658,9 @@ impl Files {
             return Some(
                 div()
                     .absolute()
-                    .left(px(CONTENT_EDGE))
-                    .right(px(CONTENT_EDGE))
-                    .bottom(px(GESTURE_INSET + INSET - 44.0 * (1.0 - p)))
+                    .left(px(content_edge()))
+                    .right(px(content_edge()))
+                    .bottom(px(GESTURE_INSET + gutter() - 44.0 * (1.0 - p)))
                     .opacity(p)
                     .child(row),
             );
@@ -730,12 +730,12 @@ impl Files {
             let bottom = if self.wide {
                 50.0
             } else {
-                TAB_BAR + GESTURE_INSET + INSET
+                TAB_BAR + GESTURE_INSET + gutter()
             };
             let left = if self.wide {
-                super::SIDEBAR_WIDTH + CONTENT_EDGE
+                super::SIDEBAR_WIDTH + content_edge()
             } else {
-                CONTENT_EDGE
+                content_edge()
             };
             let (_, dy) = self.banner_enter.offset(now);
             let op = self.banner_enter.opacity(now);
@@ -743,7 +743,7 @@ impl Files {
                 div()
                     .absolute()
                     .left(px(left))
-                    .right(px(CONTENT_EDGE))
+                    .right(px(content_edge()))
                     .bottom(px(bottom - dy))
                     .opacity(op)
                     .child(bar),
@@ -786,12 +786,12 @@ impl Files {
             let bottom = if self.wide {
                 50.0
             } else {
-                TAB_BAR + GESTURE_INSET + INSET
+                TAB_BAR + GESTURE_INSET + gutter()
             };
             let left = if self.wide {
-                super::SIDEBAR_WIDTH + CONTENT_EDGE
+                super::SIDEBAR_WIDTH + content_edge()
             } else {
-                CONTENT_EDGE
+                content_edge()
             };
             let (_, dy) = self.banner_enter.offset(now);
             let op = self.banner_enter.opacity(now);
@@ -799,7 +799,7 @@ impl Files {
                 div()
                     .absolute()
                     .left(px(left))
-                    .right(px(CONTENT_EDGE))
+                    .right(px(content_edge()))
                     .bottom(px(bottom - dy))
                     .opacity(op)
                     .child(bar),
@@ -892,7 +892,7 @@ impl Files {
     }
 
     /// Refined desktop footer aligned flush with the content island's exact
-    /// left and right edges (`CONTENT_EDGE`): item/selection pill and grouped
+    /// left and right edges (`content_edge`): item/selection pill and grouped
     /// quick actions on the left, storage usage bar + free space pill on the
     /// right.
     pub(super) fn desktop_status_bar(&self, cx: &mut Context<Self>) -> Div {
@@ -1065,7 +1065,7 @@ impl Files {
         div()
             .flex_none()
             .h(px(46.))
-            .px(px(CONTENT_EDGE))
+            .px(px(content_edge()))
             .pt(px(6.))
             .pb(px(10.))
             .flex()
@@ -1109,14 +1109,11 @@ impl Files {
             },
             0.12,
         );
-        let pressed = color(
-            if danger {
-                look.palette.error
-            } else {
-                look.palette.foreground
-            },
-            PRESSED_FILL,
-        );
+        let pressed = if danger {
+            color(look.palette.error, 0.16)
+        } else {
+            denial_look_gpui::pressed_fill(look)
+        };
         div()
             .id(id)
             .flex_none()

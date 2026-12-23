@@ -5,22 +5,24 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use denial_look::mobile::{CONTENT_EDGE, ISLAND_GAP, TOUCH};
+use denial_look::mobile::{content_edge, island_gap, touch_size};
 use denial_look::words::tr;
-use denial_look::{HOVER_FILL, INSET, PRESSED_FILL, lerp_rgb};
-use denial_look_gpui::{Icon, color, control_fill, control_radius, icon, island, solid};
+use denial_look::{gutter, lerp_rgb};
+use denial_look_gpui::{
+    Icon, color, control_fill, control_radius, hover_fill, icon, island, pressed_fill, solid,
+};
 use gpui::{AnyElement, Context, Div, FontWeight, SharedString, Stateful, canvas, div, prelude::*, px};
 
 use super::{DropTarget, Files};
 use super::parts::{capacity_bar, secondary, section_heading};
 use crate::model::Location;
 
-/// Width of the desktop sidebar including its left `CONTENT_EDGE` padding.
+/// Width of the desktop sidebar including its left `content_edge` padding.
 pub const SIDEBAR_WIDTH: f32 = 252.0;
 
 impl Files {
     /// Desktop left sidebar pane aligned flush with the top bar's left edge
-    /// (`CONTENT_EDGE`) and top-aligned with the file list/grid island.
+    /// (`content_edge`) and top-aligned with the file list/grid island.
     pub(super) fn desktop_sidebar(&self, now: Instant, cx: &mut Context<Self>) -> Div {
         let sections = self.navigation_sections(true, now, cx);
         div()
@@ -40,13 +42,13 @@ impl Files {
                     .overflow_y_scroll()
                     .restrict_scroll_to_axis()
                     .track_scroll(&self.sidebar_scroll)
-                    .pl(px(CONTENT_EDGE))
+                    .pl(px(content_edge()))
                     .pr_0()
                     .pt_0()
                     .pb(px(12.))
                     .flex()
                     .flex_col()
-                    .gap(px(ISLAND_GAP))
+                    .gap(px(island_gap()))
                     .children(sections),
             )
     }
@@ -67,12 +69,12 @@ impl Files {
             .overflow_y_scroll()
             .restrict_scroll_to_axis()
             .track_scroll(&self.browse_scroll)
-            .px(px(CONTENT_EDGE))
+            .px(px(content_edge()))
             .pt(px(self.mobile_screen_top()))
             .pb(px(bottom))
             .flex()
             .flex_col()
-            .gap(px(ISLAND_GAP))
+            .gap(px(island_gap()))
             .children(sections)
             .into_any_element()
     }
@@ -177,7 +179,7 @@ impl Files {
                     .opacity(op0)
                     .flex()
                     .flex_col()
-                    .gap(px(INSET))
+                    .gap(px(gutter()))
                     .child(section_heading(look, "Places"))
                     .child(places_card),
             );
@@ -243,7 +245,7 @@ impl Files {
                         .opacity(op)
                         .flex()
                         .flex_col()
-                        .gap(px(INSET))
+                        .gap(px(gutter()))
                         .child(section_heading(look, "Bookmarks"))
                         .child(bm_card),
                 );
@@ -260,8 +262,8 @@ impl Files {
                 }
                 let loc = Location::Folder(mount.mount_point.clone());
                 let active = wide && self.location == loc;
-                let hover = color(look.palette.foreground, HOVER_FILL);
-                let pressed = color(look.palette.foreground, PRESSED_FILL);
+                let hover = hover_fill(look);
+                let pressed = pressed_fill(look);
                 let glyph = if mount.removable {
                     Icon::Device
                 } else {
@@ -367,7 +369,7 @@ impl Files {
                         .opacity(op)
                         .flex()
                         .flex_col()
-                        .gap(px(INSET))
+                        .gap(px(gutter()))
                         .child(section_heading(look, "Storage"))
                         .child(mount_island),
                 );
@@ -395,9 +397,9 @@ impl Files {
         action: impl Fn(&mut Self, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
         let look = &self.look;
-        let hover = color(look.palette.foreground, HOVER_FILL);
-        let pressed = color(look.palette.foreground, PRESSED_FILL);
-        let row_h = if wide { 42.0 } else { TOUCH };
+        let hover = hover_fill(look);
+        let pressed = pressed_fill(look);
+        let row_h = if wide { 42.0 } else { touch_size() };
         let drop_hot = drop
             .as_ref()
             .is_some_and(|target| self.is_drop_hover(target));

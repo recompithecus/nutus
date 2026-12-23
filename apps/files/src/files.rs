@@ -18,12 +18,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use denial_look::mobile::{ISLAND_GAP, TAB_BAR, content_bottom};
+use denial_look::mobile::{TAB_BAR, content_bottom, island_gap};
 use denial_look::words::{fill, tr};
 use denial_look::{Look, SettingsWatch, Tween, decelerate, ease_out_cubic, motion};
 use denial_look_gpui::input::{Submitted, TextInput};
 use denial_look_gpui::motion::{ContentEnter, Indicator, Launch, Notice, Overlay, Reveal};
-use denial_look_gpui::{Icon, backing, color, glass_group, grid_rows, icon, keep_count, list_state, solid};
+use denial_look_gpui::{
+    Icon, backing, color, glass_group, grid_rows, icon, keep_count, list_state, solid,
+};
 use gpui::{
     AnyElement, AnyView, App, AsyncApp, Bounds, ClickEvent, ClipboardItem, Context, Entity,
     FocusHandle, Focusable, Font, FontWeight, KeyboardInset, ListState, MouseButton,
@@ -562,6 +564,8 @@ impl Files {
                 view.tab_indicator.restyle(&look, now);
                 view.places_indicator.restyle(&look, now);
                 view.look = Rc::new(look);
+                view.list_state.remeasure();
+                view.grid_state.remeasure();
                 if let Some(transfer) = &view.transfer {
                     let look = view.look.clone();
                     transfer.update(cx, |t, cx| {
@@ -2469,7 +2473,7 @@ impl Files {
                         .flex_1()
                         .min_h_0()
                         .w_full()
-                        .pt(px(ISLAND_GAP))
+                        .pt(px(island_gap()))
                         .flex()
                         .child(self.desktop_sidebar(now, cx))
                         .child(content_pane)

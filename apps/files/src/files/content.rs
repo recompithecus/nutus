@@ -5,12 +5,12 @@
 
 use std::time::Instant;
 
-use denial_look::mobile::{CONTENT_EDGE, ISLAND_GAP, TOUCH};
+use denial_look::mobile::{content_edge, island_gap, touch_size};
 use denial_look::words::{fill, tr};
-use denial_look::{HOVER_FILL, INSET, PRESSED_FILL, decelerate};
+use denial_look::{decelerate, gutter};
 use denial_look_gpui::{
-    Icon, Item, Segment, chip, color, control_radius, grid_row, grid_rows, icon, island_list,
-    shadow, solid,
+    Icon, Item, Segment, chip, color, control_radius, grid_row, grid_rows, hover_fill, icon,
+    island_list, pressed_fill, shadow, solid,
 };
 use gpui::{
     AnyElement, ClickEvent, Context, Div, FontWeight, ObjectFit, Stateful, Window, div, img,
@@ -46,7 +46,7 @@ impl Files {
             let has_parent = self.location.folder().and_then(|p| p.parent()).is_some();
             return div()
                 .size_full()
-                .px(px(CONTENT_EDGE))
+                .px(px(content_edge()))
                 .pt(px(top))
                 .pb(px(bottom))
                 .child(notice_island(
@@ -135,7 +135,7 @@ impl Files {
             };
             return div()
                 .size_full()
-                .px(px(CONTENT_EDGE))
+                .px(px(content_edge()))
                 .pt(px(top))
                 .pb(px(bottom))
                 .child(notice_island(&look, glyph, title, body, action))
@@ -539,8 +539,8 @@ impl Files {
         let focused = self.focused_index == Some(shown_ix);
         let is_cut = self.is_cut(&entry.path) || self.is_dragging(&entry.path);
         let drop_hot = entry.is_dir && self.is_drop_hover(&DropTarget::Folder(entry.path.clone()));
-        let hover = color(look.palette.foreground, HOVER_FILL);
-        let pressed = color(look.palette.foreground, PRESSED_FILL);
+        let hover = hover_fill(&look);
+        let pressed = pressed_fill(&look);
 
         let click_entry = entry.clone();
         let menu_entry = entry.clone();
@@ -772,8 +772,8 @@ impl Files {
         let selected = self.selected.contains(&entry.path);
         let is_cut = self.is_cut(&entry.path) || self.is_dragging(&entry.path);
         let drop_hot = entry.is_dir && self.is_drop_hover(&DropTarget::Folder(entry.path.clone()));
-        let hover = color(look.palette.foreground, HOVER_FILL);
-        let pressed = color(look.palette.foreground, PRESSED_FILL);
+        let hover = hover_fill(&look);
+        let pressed = pressed_fill(&look);
 
         let click_entry = entry.clone();
         let hold_entry = entry.clone();
@@ -923,14 +923,14 @@ impl Files {
     }
 
     pub(super) fn grid_columns_for(content_width: f32) -> usize {
-        let usable = (content_width - 2.0 * CONTENT_EDGE - 20.0).max(200.0);
+        let usable = (content_width - 2.0 * content_edge() - 20.0).max(200.0);
         ((usable + GRID_GAP) / (GRID_CELL_MIN + GRID_GAP))
             .floor()
             .clamp(2.0, 9.0) as usize
     }
 
     pub(super) fn mobile_screen_top(&self) -> f32 {
-        self.status_top + INSET + denial_look::mobile::content_top()
+        self.status_top + gutter() + denial_look::mobile::content_top()
     }
 
     /// Top padding inside the desktop virtual list: zero so the file list/grid
@@ -943,9 +943,9 @@ impl Files {
         let has_banner = self.clipboard.is_some()
             || (self.location == Location::Trash && !self.entries.is_empty());
         let extra = if self.selection_mode {
-            TOUCH + ISLAND_GAP
+            touch_size() + island_gap()
         } else if has_banner {
-            denial_look::mobile::TAB_BAR + TOUCH + 2.0 * ISLAND_GAP
+            denial_look::mobile::TAB_BAR + touch_size() + 2.0 * island_gap()
         } else {
             denial_look::mobile::TAB_BAR
         };

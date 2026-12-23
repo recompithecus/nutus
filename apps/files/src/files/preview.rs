@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use denial_look::mobile::{CONTENT_EDGE, GESTURE_INSET, ISLAND_GAP};
+use denial_look::mobile::{GESTURE_INSET, content_edge, island_gap};
 use denial_look::words::{fill, tr};
 use denial_look::{Tween, decelerate, motion};
 use denial_look_gpui::{
@@ -90,7 +90,7 @@ impl Files {
                 .flex_none()
                 .h_full()
                 .overflow_hidden()
-                .pr(px(CONTENT_EDGE * p))
+                .pr(px(content_edge() * p))
                 .pt_0()
                 .pb(px(46.))
                 .child(
@@ -98,7 +98,7 @@ impl Files {
                         .relative()
                         .left(px(24.0 * (1.0 - p)))
                         .opacity(p)
-                        .w(px(INSPECTOR_WIDTH - CONTENT_EDGE))
+                        .w(px(INSPECTOR_WIDTH - content_edge()))
                         .h_full()
                         .overflow_hidden()
                         .flex()
@@ -484,7 +484,7 @@ impl Files {
         div()
             .flex()
             .flex_col()
-            .gap(px(ISLAND_GAP + 2.))
+            .gap(px(island_gap() + 2.))
             .child(preview_visual)
             .when(compact, |col| {
                 col.child(

@@ -9,13 +9,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use denial_look::mobile::{GESTURE_INSET, TOUCH, bottom_inset};
+use denial_look::mobile::{GESTURE_INSET, bottom_inset, touch_size};
 use denial_look::words::{fill, tr};
-use denial_look::{
-    HOVER_FILL, INSET, Look, PRESSED_FILL, Spring, Tween, decelerate, motion, springs,
-};
+use denial_look::{Look, Spring, Tween, decelerate, gutter, motion, springs};
 use denial_look_gpui::{
-    Icon, color, control_fill, control_radius, icon, modal_island, modal_layer, modal_sheet, solid,
+    Icon, color, control_fill, control_radius, hover_fill, icon, modal_island, modal_layer,
+    modal_sheet, pressed_fill, solid,
 };
 use gpui::{
     AnyElement, ClipboardItem, Context, Div, EventEmitter, FontWeight, MouseButton, Pixels, Point,
@@ -549,22 +548,12 @@ impl Files {
         } else {
             look.palette.foreground
         };
-        let hover = color(
-            if danger {
-                look.palette.error
-            } else {
-                look.palette.foreground
-            },
-            if danger { 0.12 } else { HOVER_FILL },
-        );
-        let pressed = color(
-            if danger {
-                look.palette.error
-            } else {
-                look.palette.foreground
-            },
-            PRESSED_FILL,
-        );
+        let (hover, pressed) = if danger {
+            let error = look.palette.error;
+            (color(error, 0.12), color(error, 0.16))
+        } else {
+            (hover_fill(look), pressed_fill(look))
+        };
         div()
             .id(id)
             .h(px(34.))
@@ -720,11 +709,11 @@ impl Files {
         } else {
             look.palette.foreground
         };
-        let hover = color(look.palette.foreground, HOVER_FILL);
-        let pressed = color(look.palette.foreground, PRESSED_FILL);
+        let hover = hover_fill(look);
+        let pressed = pressed_fill(look);
         div()
             .id(id)
-            .h(px(if self.wide { 44.0 } else { TOUCH }))
+            .h(px(if self.wide { 44.0 } else { touch_size() }))
             .px(px(14.))
             .rounded(control_radius(look))
             .flex()
@@ -1336,7 +1325,7 @@ impl Files {
                     .pt(px(6.))
                     .flex()
                     .justify_end()
-                    .gap(px(INSET))
+                    .gap(px(gutter()))
                     .child(button(
                         look,
                         "sheet-cancel",
@@ -1397,7 +1386,7 @@ impl Files {
                     .pt(px(10.))
                     .flex()
                     .justify_end()
-                    .gap(px(INSET))
+                    .gap(px(gutter()))
                     .child(button(
                         look,
                         "del-cancel",
@@ -1449,7 +1438,7 @@ impl Files {
                     .pt(px(10.))
                     .flex()
                     .justify_end()
-                    .gap(px(INSET))
+                    .gap(px(gutter()))
                     .child(button(
                         look,
                         "empty-cancel",

@@ -4,12 +4,10 @@
 
 use std::time::Instant;
 
-use denial_look::mobile::TOUCH;
+use denial_look::mobile::touch_size;
 use denial_look::words::tr;
-use denial_look::{HOVER_FILL, INSET, Look, PRESSED_FILL, lerp_rgb, on, palette};
-use denial_look_gpui::{
-    Icon, chip, color, control_fill, control_radius, icon, island, solid,
-};
+use denial_look::{Look, gutter, on, palette};
+use denial_look_gpui::{Icon, chip, color, control_fill, control_radius, icon, island, solid};
 use gpui::{
     Context, Div, ElementId, FontWeight, HitboxBehavior, Hsla, LongPressEvent, MouseButton,
     ObjectFit, SharedString, Stateful, TouchPhase, Window, canvas, div, img, prelude::*, px,
@@ -74,7 +72,7 @@ pub fn button<V: 'static>(
         Face::Label(label) => (None, Some(label.to_owned())),
         Face::Both(glyph, label) => (Some(glyph), Some(label.to_owned())),
     };
-    let height = if compact { 40.0 } else { TOUCH };
+    let height = if compact { 40.0 } else { touch_size() };
     let mut btn = div()
         .id(id)
         .flex_none()
@@ -102,12 +100,12 @@ pub fn button<V: 'static>(
         return btn.opacity(0.42);
     }
     let hover = match fill_rgb(look, fill) {
-        Some(rgb) => solid(lerp_rgb(rgb, foreground, HOVER_FILL)),
-        None => color(foreground, HOVER_FILL),
+        Some(rgb) => denial_look_gpui::hover_on(look, rgb),
+        None => denial_look_gpui::hover_fill(look),
     };
     let pressed = match fill_rgb(look, fill) {
-        Some(rgb) => solid(lerp_rgb(rgb, foreground, PRESSED_FILL)),
-        None => color(foreground, PRESSED_FILL),
+        Some(rgb) => denial_look_gpui::pressed_on(look, rgb),
+        None => denial_look_gpui::pressed_fill(look),
     };
     btn.cursor_pointer()
         .when(compact, |b| b.hover(move |s| s.bg(hover)))
@@ -342,8 +340,8 @@ impl Files {
         Some(
             div()
                 .absolute()
-                .left(px(INSET))
-                .right(px(INSET))
+                .left(px(gutter()))
+                .right(px(gutter()))
                 .bottom(px(bottom - dy))
                 .opacity(p)
                 .flex()
