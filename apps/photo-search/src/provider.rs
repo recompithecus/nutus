@@ -8,11 +8,7 @@ use denial_ocr::{
     pipeline::PipelineEngine,
     priority,
 };
-use std::{
-    os::unix::net::UnixStream,
-    path::Path,
-    time::Instant,
-};
+use std::{os::unix::net::UnixStream, path::Path, time::Instant};
 
 pub const MODEL: &str = "clip-vit-base-patch32";
 pub fn route(reg: &Registry) -> bool {
@@ -51,12 +47,21 @@ pub fn enabled() -> bool {
     }
 }
 pub fn charging() -> bool {
-    denial_privacy::conditions::Sysfs::default()
-        .battery()
-        .is_some_and(|(_, charging)| charging)
+    powered(&denial_privacy::conditions::Sysfs::default())
 }
-fn ocr_allowed() -> bool {
-    priority::available() && charging()
+fn powered(sys: &denial_privacy::conditions::Sysfs) -> bool {
+    sys.battery().is_some_and(|(_, powered)| powered)
+}
+fn permit_ocr(sys: &denial_privacy::conditions::Sysfs, cool: impl FnOnce(&Path) -> bool) -> bool {
+    powered(sys) && cool(&sys.root)
+}
+
+pub fn ocr_allowed() -> bool {
+    priority::available()
+        && permit_ocr(
+            &denial_privacy::conditions::Sysfs::default(),
+            crate::thermal::cool,
+        )
 }
 struct Graph {
     socket: UnixStream,
@@ -169,8 +174,40 @@ impl Background {
             )
         });
         engine
-            .recognise(&image.to_rgba8(), Instant::now() + crate::timing::OCR_TIMEOUT)
+            .recognise(
+                &image.to_rgba8(),
+                Instant::now() + crate::timing::OCR_TIMEOUT,
+            )
             .map(|p| p.text())
             .map_err(|_| "busy")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+    #[test]
+    fn photo_ocr_skips_thermal_reads_when_unplugged_and_resumes_on_usb() {
+        let temp = tempfile::tempdir().unwrap();
+        let sys = denial_privacy::conditions::Sysfs {
+            root: temp.path().into(),
+        };
+        let put = |path: &str, value: &str| {
+            let p = sys.root.join("class").join(path);
+            fs::create_dir_all(p.parent().unwrap()).unwrap();
+            fs::write(p, value).unwrap();
+        };
+        put("power_supply/bat/type", "Battery");
+        put("power_supply/bat/capacity", "79");
+        put("power_supply/bat/status", "Not charging");
+        put("power_supply/usb/type", "USB");
+        put("power_supply/usb/online", "1");
+        assert!(permit_ocr(&sys, |_| true));
+        put("power_supply/usb/online", "0");
+        assert!(!permit_ocr(&sys, |_| panic!("unplugged")));
+        put("power_supply/usb/online", "1");
+        assert!(permit_ocr(&sys, |_| true));
+        assert!(!permit_ocr(&sys, |_| false));
     }
 }

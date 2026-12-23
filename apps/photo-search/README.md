@@ -10,7 +10,13 @@ and recognised words. The service never opens a network connection.
 Watch `~/Pictures` recursively, skipping hidden directories and symlinks.
 JPEG, PNG, WebP, BMP and GIF decode locally. Other recognised extensions
 stay in total but do not count as done if decoding fails. Edits retry them.
-Only external power (Charging or Full) permits OCR. Queries and indexing
+Background OCR requires an online external supply or battery status Charging
+or Full. On battery it checks power once a minute. Only pending, powered OCR
+samples heat, at most once a second. It pauses at 40°C battery or 42°C skin,
+or after five seconds of readings at or above 85°C on the hottest zone.
+It resumes after ten seconds at or below 37°C, 39°C and 82°C respectively.
+Missing readings do not block OCR. Private checks and CLIP have no heat rule.
+Queries and indexing
 use separate connections to npud. Foreground OCR and photo queries hold a
 shared lease. Background inference yields before the next graph or context
 load, not during a request already executing. Sessions close on idle.

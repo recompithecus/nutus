@@ -13,7 +13,7 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
-    time::Instant,
+    time::{Duration, Instant},
 };
 use zbus::{message::Header, object_server::SignalEmitter};
 pub const NAME: &str = "org.denialwm.PhotoSearch1";
@@ -47,15 +47,21 @@ pub struct Api {
     pub state: Mutex<State>,
     path: PathBuf,
     pending: Pending,
-    text: Mutex<(Instant, Text)>,
+    text: Mutex<(Option<Instant>, Text)>,
+    wake: std::sync::mpsc::SyncSender<()>,
 }
 impl Api {
-    pub fn expire(&self) {
-        if let Ok(mut slot) = self.text.try_lock()
-            && slot.0.elapsed() >= MODEL_IDLE
-        {
-            slot.1 = Text::default()
+    fn expire(&self) -> Duration {
+        let Ok(mut slot) = self.text.try_lock() else {
+            return MODEL_IDLE;
+        };
+        if let Some(at) = slot.0 {
+            if let Some(left) = MODEL_IDLE.checked_sub(at.elapsed()) {
+                return left;
+            }
+            *slot = (None, Text::default());
         }
+        Duration::MAX
     }
     async fn request(
         self: &Arc<Self>,
@@ -88,7 +94,9 @@ impl Api {
                         return Err("cancelled");
                     }
                     let r = slot.1.search(q);
-                    slot.0 = Instant::now();
+                    slot.0 = Some(Instant::now());
+                    drop(slot);
+                    let _ = api.wake.try_send(());
                     r
                 },
                 cancelled,
@@ -142,25 +150,28 @@ pub fn serve() -> Result<()> {
     let root = home.join("Pictures");
     let path = home.join(".local/state/denial-photo-search/clip-v1.db");
     let db = Db::open(&path)?;
+    let (wake, events) = std::sync::mpsc::sync_channel(1);
+    let mut power = worker::Power::new();
     let api = Arc::new(Api {
-        state: Mutex::new(db.state(crate::provider::charging())?),
+        state: Mutex::new(db.state(power.get(Instant::now(), crate::provider::charging))?),
         path,
         pending: Pending::default(),
-        text: Mutex::new((Instant::now(), Text::default())),
+        text: Mutex::new((None, Text::default())),
+        wake: wake.clone(),
     });
     let bus = zbus::blocking::connection::Builder::session()?
         .serve_at(PATH, Service(api.clone()))?
         .name(NAME)?
         .build()?;
-    worker::watch(db, root, move |state, changed| {
-        api.expire();
+    worker::watch(db, root, power, wake, events, move |state, changed| {
+        let expiry = api.expire();
         let mut old = api.state.lock().unwrap();
         if !changed && *old == state {
-            return Ok(());
+            return Ok(expiry);
         }
         *old = state;
         drop(old);
         bus.emit_signal(None::<&str>, PATH, NAME, "Changed", &())?;
-        Ok(())
+        Ok(expiry)
     })
 }

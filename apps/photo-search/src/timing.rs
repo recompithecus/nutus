@@ -12,6 +12,10 @@ pub const RESCAN: Duration = ms(60_000);
 pub const WATCH_DEBOUNCE: Duration = ms(75);
 pub const NEXT_FILE: Duration = ms(40);
 pub const POLL: Duration = ms(2_000);
+pub const POWER_RECHECK: Duration = ms(60_000);
+pub const THERMAL_HOT: Duration = ms(5_000);
+pub const THERMAL_COOL: Duration = ms(10_000);
+pub const THERMAL_SAMPLE: Duration = ms(1_000);
 pub const RETRY_BUSY: Duration = ms(1_000);
 pub const BACKOFF: Duration = ms(5_000);
 

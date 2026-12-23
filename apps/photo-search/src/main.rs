@@ -3,6 +3,7 @@ mod clip;
 mod provider;
 mod rank;
 mod store;
+mod thermal;
 #[cfg(test)]
 mod tests;
 mod timing;
