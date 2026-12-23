@@ -10,11 +10,10 @@
 
 use std::time::Duration;
 
-use denial_ocr::chain::Event;
 use denial_ocr::page::Line;
 use denial_ocr::redact::{self, Kind};
 use denial_ocr::source::ROUTE_NPU;
-use denial_ocr::{AllFailed, Chain, Entry, EngineError, Reach, Request, Source};
+use denial_ocr::{AllFailed, Chain, Entry, EngineError, Source};
 use image::RgbaImage;
 
 use crate::conditions::Sysfs;
@@ -33,7 +32,7 @@ pub enum Mode {
 
 /// The readers a check of `mode` may use, in order.
 pub fn readers(mode: Mode) -> Vec<Entry> {
-    let mut entries = Source::default().entries(Reach::Phone);
+    let mut entries = Source::default().engines();
     if mode == Mode::Automatic {
         entries.retain(|e| e.route == ROUTE_NPU);
         for e in &mut entries {
@@ -111,13 +110,7 @@ pub fn check(img: &RgbaImage, context: Context, mode: Mode, settings: &Settings,
             return Checked::not_read(Status::Skipped, skip);
         }
     }
-    let mut events: Vec<Event> = Vec::new();
-    let result = chain.run(img, &Request::redact(None), &mut |e| events.push(e.clone()));
-    #[cfg(not(test))]
-    if let Some(path) = denial_ocr::recent::Recent::default_path() {
-        let service = format!("auto-{}", context.name());
-        let _ = denial_ocr::recent::Recent::append(&path, denial_ocr::recent::Use::from_run(&service, &events, result.as_ref().err()));
-    }
+    let result = chain.markup_redact(img, mode == Mode::Interactive, &mut |_| {});
     match result {
         Ok(read) => {
             let finds = finds_of(&read.page.lines, img.width(), img.height(), settings);
