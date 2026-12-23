@@ -7,8 +7,8 @@
 use denial_look::words::{fill, tr};
 use std::time::Instant;
 
-use denial_look::INSET;
-use denial_look::mobile::{CONTENT_EDGE, GROUP_HEIGHT, TOUCH};
+use denial_look::gutter;
+use denial_look::mobile::{content_edge, group_height, touch_size};
 use denial_look::palette;
 use denial_look_gpui::{Icon, control_fill, control_radius, glass_group, icon, solid};
 use gpui::{AnyElement, Context, Div, FontWeight, Stateful, Window, div, prelude::*, px};
@@ -65,7 +65,7 @@ impl Calls {
             ],
         );
         div()
-            .px(px(CONTENT_EDGE))
+            .px(px(content_edge()))
             .pt(px(self.screen_top()))
             .child(place(island, self.item_motion(layer, 0, false, now)))
             .into_any_element()
@@ -139,14 +139,14 @@ impl Calls {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(INSET))
+                .gap(px(gutter()))
                 .when(live.ended(), |zone| zone.opacity(0.5))
                 .child(upper)
                 .child(
                     div()
                         .flex()
                         .items_center()
-                        .pt(px(INSET))
+                        .pt(px(gutter()))
                         .child(div().flex_1())
                         .child(end)
                         .child(div().flex_1().flex().justify_center().children(hide)),
@@ -341,7 +341,7 @@ impl Calls {
         let active = layer.live();
         let mut bar = glass_group(&self.look)
             .id("call-bar")
-            .h(px(GROUP_HEIGHT))
+            .h(px(group_height()))
             .flex()
             .items_center()
             .gap(px(12.))
@@ -382,7 +382,7 @@ impl Calls {
                     cx,
                     |this, window, cx| this.hang_up(window, cx),
                 )
-                .size(px(TOUCH))
+                .size(px(touch_size()))
                 .rounded_full(),
             );
         if active {

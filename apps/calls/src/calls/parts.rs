@@ -7,8 +7,8 @@ use std::time::Instant;
 
 use denial_contacts::dialable;
 pub(super) use denial_look::mobile::ROW_AVATAR;
-use denial_look::mobile::{ISLAND_GAP, TOUCH};
-use denial_look::{INSET, PRESSED_FILL, floating, lerp_rgb, motion, on, palette};
+use denial_look::mobile::{island_gap, touch_size};
+use denial_look::{floating, gutter, motion, on, palette};
 use denial_look_gpui::{
     Icon, color, control_fill, control_radius, glass_group, icon, island, island_edge, island_fill,
     lifted, solid,
@@ -104,10 +104,9 @@ impl Calls {
 
     /// Shows the press on `element`, drawn with `fill`.
     pub(super) fn press(&self, element: Stateful<Div>, fill: Fill) -> Stateful<Div> {
-        let foreground = self.look.palette.foreground;
         let pressed = match self.fill(fill) {
-            Some(fill) => solid(lerp_rgb(fill, foreground, PRESSED_FILL)),
-            None => color(foreground, PRESSED_FILL),
+            Some(fill) => denial_look_gpui::pressed_on(&self.look, fill),
+            None => denial_look_gpui::pressed_fill(&self.look),
         };
         element.cursor_pointer().active(move |s| s.bg(pressed))
     }
@@ -146,8 +145,8 @@ impl Calls {
         let mut button = div()
             .id(id)
             .flex_none()
-            .h(px(TOUCH))
-            .min_w(px(TOUCH))
+            .h(px(touch_size()))
+            .min_w(px(touch_size()))
             .flex()
             .items_center()
             .justify_center()
@@ -261,7 +260,7 @@ impl Calls {
 
     /// The action group under a lifted island, fading in with the dim.
     pub(super) fn action_group(&self, now: Instant, buttons: Vec<Stateful<Div>>) -> Div {
-        div().pt(px(INSET)).opacity(self.dim(now)).child(
+        div().pt(px(gutter())).opacity(self.dim(now)).child(
             glass_group(&self.look)
                 .flex()
                 .flex_wrap()
@@ -309,7 +308,7 @@ impl Calls {
             island = island.shadow(lifted(t));
         }
         div()
-            .when(segment.first, |item| item.pt(px(ISLAND_GAP)))
+            .when(segment.first, |item| item.pt(px(island_gap())))
             .child(
                 island
                     .children(label.map(|label| self.island_label(label)))
@@ -476,7 +475,7 @@ impl Calls {
                     .pt(px(9.))
                     .flex()
                     .justify_end()
-                    .gap(px(INSET))
+                    .gap(px(gutter()))
                     .child(self.button(
                         "cancel",
                         Face::Label(tr("Cancel")),

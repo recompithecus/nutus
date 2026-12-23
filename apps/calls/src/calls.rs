@@ -18,11 +18,11 @@ use std::time::{Duration, Instant};
 
 use denial_contacts::{Contacts, Watch, dialable, same_number};
 use denial_look::mobile::{
-    GESTURE_INSET, GROUP_HEIGHT, ISLAND_GAP, KEYBOARD_GAP, ScrollAway, TAB_BAR, bottom_inset,
-    content_bottom, content_top,
+    GESTURE_INSET, ScrollAway, TAB_BAR, bottom_inset, content_bottom, content_top, group_height,
+    island_gap,
 };
 use denial_look::{
-    INSET, Look, SettingsWatch, Tween, decelerate, ease_in_cubic, ease_out_cubic, motion, stagger,
+    Look, SettingsWatch, Tween, decelerate, ease_in_cubic, ease_out_cubic, gutter, motion, stagger,
 };
 use denial_look_gpui::input::TextInput;
 use denial_look_gpui::{backing, modal_layer, modal_sheet, solid};
@@ -617,6 +617,9 @@ impl Calls {
                 view.search
                     .update(cx, |search, cx| search.restyle(&look, cx));
                 view.look = look;
+                for list in [&view.recents, &view.contacts, &view.found] {
+                    list.remeasure();
+                }
                 cx.notify();
             });
             if taken.is_err() {
@@ -1386,9 +1389,9 @@ impl Calls {
     /// going on behind; 0 when there are none.
     fn fixed_zone(&self, screen: &Screen) -> f32 {
         match (screen.tab(), self.call_behind(screen)) {
-            (true, true) => TAB_BAR + INSET + GROUP_HEIGHT,
+            (true, true) => TAB_BAR + gutter() + group_height(),
             (true, false) => TAB_BAR,
-            (false, true) => GROUP_HEIGHT,
+            (false, true) => group_height(),
             (false, false) => 0.0,
         }
     }
@@ -1411,7 +1414,7 @@ impl Calls {
         match offset {
             Some(offset) if !searching => {
                 self.top_away
-                    .follow(offset, self.status_top + INSET + GROUP_HEIGHT);
+                    .follow(offset, self.status_top + gutter() + group_height());
             }
             offset => self.top_away = ScrollAway::shown(offset.unwrap_or(0.0)),
         }
@@ -1421,13 +1424,13 @@ impl Calls {
     /// gap under it. Screens reach the window's top, so what scrolls passes
     /// under the top group and the status bar.
     pub(super) fn screen_top(&self) -> f32 {
-        self.status_top + INSET + content_top()
+        self.status_top + gutter() + content_top()
     }
 
-    /// Over a list's first item, whose island keeps `ISLAND_GAP` over
+    /// Over a list's first item, whose island keeps `island_gap` over
     /// itself: the rest of [`Self::screen_top`].
     pub(super) fn first_item_top(&self) -> f32 {
-        self.screen_top() - ISLAND_GAP
+        self.screen_top() - island_gap()
     }
 
     /// Padding under the last island of `screen`'s scrolling content: clear
@@ -1440,8 +1443,8 @@ impl Calls {
     /// on its bars, or on the gesture zone or the keyboard.
     fn zone_inset(&self, screen: &Screen, now: Instant) -> f32 {
         let fixed = self.fixed_zone(screen);
-        let bars = if fixed > 0.0 { fixed + INSET } else { 0.0 };
-        (GESTURE_INSET + bars).max(self.keyboard.height(now) + KEYBOARD_GAP)
+        let bars = if fixed > 0.0 { fixed + gutter() } else { 0.0 };
+        (GESTURE_INSET + bars).max(self.keyboard.height(now) + gutter())
     }
 
     /// One screen: its content, which scrolls from the window's top edge to
@@ -1516,7 +1519,7 @@ impl Calls {
                     .left_0()
                     .right_0()
                     .bottom(gpui::relative(1.))
-                    .pb(px(INSET))
+                    .pb(px(gutter()))
                     .flex()
                     .justify_center()
                     .opacity(fade.progress(now))
@@ -1527,7 +1530,7 @@ impl Calls {
             .left_0()
             .right_0()
             .bottom(px(-motion.offset))
-            .px(px(INSET))
+            .px(px(gutter()))
             .pb(px(self.zone_inset(screen, now)))
             .opacity(motion.opacity)
             .children(notice)
@@ -1557,7 +1560,7 @@ impl Calls {
                         .relative()
                         .top(px(motion::BOTTOM_TRAVEL * (1.0 - appear)))
                         .opacity(appear)
-                        .px(px(INSET))
+                        .px(px(gutter()))
                         .pb(px(bottom_inset(self.keyboard.height(now))))
                         .on_click(|_, _, cx| cx.stop_propagation())
                         .child(self.dialog(confirm, cx)),
@@ -1618,12 +1621,12 @@ impl Calls {
                 } else {
                     Layer::Shown
                 };
-                let lift = up * (TAB_BAR + INSET);
+                let lift = up * (TAB_BAR + gutter());
                 Some(
                     div()
                         .absolute()
-                        .left(px(INSET))
-                        .right(px(INSET))
+                        .left(px(gutter()))
+                        .right(px(gutter()))
                         .bottom(px(GESTURE_INSET + lift - motion.offset))
                         .opacity(motion.opacity)
                         .children(self.call_bar(layer, now, cx)),
@@ -1660,13 +1663,13 @@ impl Calls {
             1.0 - out.max(gone)
         });
         let shown_in = self.arrival.group(now);
-        let row = || div().absolute().inset_0().flex().gap(px(INSET));
+        let row = || div().absolute().inset_0().flex().gap(px(gutter()));
         let mut area = div()
             .absolute()
-            .top(px(self.status_top + INSET))
-            .left(px(INSET))
-            .right(px(INSET))
-            .h(px(GROUP_HEIGHT));
+            .top(px(self.status_top + gutter()))
+            .left(px(gutter()))
+            .right(px(gutter()))
+            .h(px(group_height()));
         // The tabs' search bars and menu button.
         let tabs = [
             Some((&self.screen, Layer::Shown)),

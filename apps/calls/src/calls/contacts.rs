@@ -7,8 +7,8 @@ use std::ops::Range;
 use std::time::Instant;
 
 use denial_contacts::{dialable, same_number};
-use denial_look::mobile::{AVATAR, CONTENT_EDGE, GROUP_HEIGHT, ISLAND_GAP, TOUCH};
-use denial_look::{INSET, floating};
+use denial_look::mobile::{AVATAR, content_edge, group_height, island_gap, touch_size};
+use denial_look::{floating, gutter};
 use denial_look_gpui::{
     Icon, chip, color, control_fill, control_radius, glass_group, icon, island, shadow, solid,
 };
@@ -68,7 +68,7 @@ impl Calls {
                 action,
             );
             return div()
-                .px(px(CONTENT_EDGE))
+                .px(px(content_edge()))
                 .pt(px(self.screen_top()))
                 .child(place(island, self.item_motion(layer, 0, false, now)))
                 .into_any_element();
@@ -102,7 +102,7 @@ impl Calls {
                 };
                 place(
                     div()
-                        .px(px(CONTENT_EDGE))
+                        .px(px(content_edge()))
                         .when(ix == 0, |item| item.pt(px(this.first_item_top())))
                         .when(ix + 1 == count, |item| item.pb(px(bottom)))
                         .child(item),
@@ -270,7 +270,7 @@ impl Calls {
             })
             .flex_1()
             .min_w_0()
-            .h(px(GROUP_HEIGHT))
+            .h(px(group_height()))
             .flex()
             .items_center()
             .gap(px(10.))
@@ -352,7 +352,7 @@ impl Calls {
                 let item = match items.get(ix) {
                     Some(Found::Chip(label)) => div()
                         .pt(px(10.))
-                        .pl(px(AVATAR) + px(INSET))
+                        .pl(px(AVATAR) + px(gutter()))
                         .flex()
                         .child(chip(&this.look).child(*label)),
                     Some(Found::Dial(number)) => this.dial_row(number.clone(), layer, cx),
@@ -372,7 +372,7 @@ impl Calls {
                 };
                 place(
                     div()
-                        .px(px(CONTENT_EDGE))
+                        .px(px(content_edge()))
                         .when(ix == 0, |item| item.pt(px(this.first_item_top())))
                         .when(ix + 1 == count, |item| item.pb(px(bottom)))
                         .child(item),
@@ -595,12 +595,12 @@ impl Calls {
             .id("person")
             .size_full()
             .overflow_y_scroll()
-            .px(px(CONTENT_EDGE))
+            .px(px(content_edge()))
             .pt(px(self.screen_top()))
             .pb(px(self.bottom_padding(&Screen::Person(who.clone()), now)))
             .flex()
             .flex_col()
-            .gap(px(ISLAND_GAP))
+            .gap(px(island_gap()))
             .children(
                 parts
                     .into_iter()
@@ -723,7 +723,7 @@ impl Calls {
         let command = div()
             .id(id)
             .flex_1()
-            .min_h(px(TOUCH))
+            .min_h(px(touch_size()))
             .flex()
             .flex_col()
             .items_center()

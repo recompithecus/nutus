@@ -8,7 +8,7 @@ use denial_look::words::tr;
 use std::ops::Range;
 
 use denial_contacts::same_number;
-use denial_look::INSET;
+use denial_look::gutter;
 use denial_look_gpui::{Icon, island, island_run, solid};
 use gpui::{
     Context, Div, FontWeight, SharedString, StyledText, Window, div, prelude::*, px, relative,
@@ -299,7 +299,7 @@ impl Calls {
         div()
             .flex()
             .flex_col()
-            .gap(px(INSET))
+            .gap(px(gutter()))
             .children(self.suggested(&found, live, cx))
             .child(self.number_island(exact, live, cx))
             .child(self.keys("key", KEY, live, cx, |this, key, cx| {
@@ -459,9 +459,9 @@ impl Calls {
     ) -> Div {
         let palette = &self.look.palette;
         let radius = px(self.look.group_radius());
-        let mut grid = div().flex().flex_col().gap(px(INSET));
+        let mut grid = div().flex().flex_col().gap(px(gutter()));
         for row in KEYS.chunks(3) {
-            let mut keys = div().flex().gap(px(INSET));
+            let mut keys = div().flex().gap(px(gutter()));
             for &(digit, letters) in row {
                 let mut key = div()
                     .id((id, digit as usize))
