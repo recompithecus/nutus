@@ -343,3 +343,32 @@ fn a_file_linked_in_from_no_name_is_seen() {
     // Seen while it is still open: closing it would be an event of its own.
     assert_eq!(app.next_gutter(), 8.0);
 }
+
+#[test]
+fn a_data_folder_gone_and_made_again_is_followed() {
+    let home = Home::new("again");
+    let data = home.root.join("data");
+    for away in ["deleted", "renamed"] {
+        fs::create_dir_all(home.folder("data")).unwrap();
+        fs::write(home.file(), home.theme(8)).unwrap();
+        let mut app = App::open();
+        assert_eq!(app.look.theme.space.gutter, 8.0);
+        if away == "renamed" {
+            fs::rename(&data, home.root.join("away")).unwrap();
+        } else {
+            // The folder itself last, once all in it is followed.
+            fs::remove_dir_all(data.join("denial")).unwrap();
+            assert_eq!(app.next_gutter(), DENIAL.space.gutter);
+            app.stays();
+            fs::remove_dir(&data).unwrap();
+        }
+        while app.changes(Duration::from_millis(150)) {
+            app.look = Look::load();
+        }
+        assert_eq!(app.look.theme, &DENIAL, "{away}");
+        fs::create_dir_all(home.folder("data")).unwrap();
+        fs::write(home.file(), home.theme(9)).unwrap();
+        assert_eq!(app.next_gutter(), 9.0, "{away}");
+        fs::remove_dir_all(&data).unwrap();
+    }
+}

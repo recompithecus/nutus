@@ -24,6 +24,8 @@ use crate::{files, look};
 const EVENTS: u32 = libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE;
 /// A theme's file or folder also comes as a link, and goes.
 const THEME_EVENTS: u32 = EVENTS | libc::IN_CREATE | libc::IN_MOVED_FROM | libc::IN_DELETE;
+/// The watched folder itself went, or is no longer where it was.
+const GONE: u32 = libc::IN_DELETE_SELF | libc::IN_MOVE_SELF | libc::IN_IGNORED;
 /// The fixed part of a `struct inotify_event`, before its name.
 const EVENT_HEADER: usize = 16;
 
@@ -134,20 +136,21 @@ impl SettingsWatch {
                 .unwrap_or_default();
             let name = name.split(|&b| b == 0).next().unwrap_or_default();
             let folder = i32::from_ne_bytes(events[0..4].try_into().unwrap());
-            let made = u32::from_ne_bytes(events[4..8].try_into().unwrap()) & libc::IN_CREATE != 0;
+            let mask = u32::from_ne_bytes(events[4..8].try_into().unwrap());
+            let (made, gone) = (mask & libc::IN_CREATE != 0, mask & GONE != 0);
             settings |= self
                 .names
                 .iter()
                 .any(|(watched, wanted)| *watched == folder && name == wanted.as_bytes());
             theme |= self.themes.iter().any(|watch| {
-                watch.descriptor == folder
-                    && match &watch.next {
-                        Some(next) => name == next.as_bytes(),
-                        None => theme_file.as_ref().is_some_and(|file| {
-                            name == file.as_bytes()
-                                && !(made && being_written(&watch.folder.join(file)))
-                        }),
-                    }
+                let named = || match &watch.next {
+                    Some(next) => name == next.as_bytes(),
+                    None => theme_file.as_ref().is_some_and(|file| {
+                        name == file.as_bytes()
+                            && !(made && being_written(&watch.folder.join(file)))
+                    }),
+                };
+                watch.descriptor == folder && (gone || named())
             });
             events = events.get(EVENT_HEADER + size..).unwrap_or_default();
         }
@@ -164,18 +167,25 @@ impl SettingsWatch {
         for folder in files::theme_dirs() {
             // `themes`, `denial`, the data folder, and what is above that.
             let path: Vec<&Path> = folder.ancestors().collect();
-            let top = (2..path.len()).find(|&ix| path[ix].is_dir());
-            // From the top, so a folder made meanwhile is seen from above.
-            for ix in (0..=top.unwrap_or(0)).rev() {
-                if let Ok(descriptor) = watch(fd, path[ix], THEME_EVENTS) {
-                    themes.push(ThemeWatch {
-                        descriptor,
-                        folder: path[ix].to_owned(),
-                        next: ix
-                            .checked_sub(1)
-                            .and_then(|next| path[next].file_name())
-                            .map(ToOwned::to_owned),
-                    });
+            while let Some(top) = (2..path.len()).find(|&ix| path[ix].is_dir()) {
+                let first = themes.len();
+                // From the top, so a folder made meanwhile is seen from above.
+                for ix in (0..=top).rev() {
+                    if let Ok(descriptor) = watch(fd, path[ix], THEME_EVENTS | GONE) {
+                        themes.push(ThemeWatch {
+                            descriptor,
+                            folder: path[ix].to_owned(),
+                            next: ix
+                                .checked_sub(1)
+                                .and_then(|next| path[next].file_name())
+                                .map(ToOwned::to_owned),
+                        });
+                    }
+                }
+                // Gone before it was watched, it is looked for from above.
+                let watched = themes.get(first).is_some_and(|it| it.folder == path[top]);
+                if watched || path[top].is_dir() {
+                    break;
                 }
             }
         }
