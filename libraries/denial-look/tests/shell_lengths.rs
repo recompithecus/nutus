@@ -17,6 +17,10 @@ const ALLOWED: &[(&str, &str)] = &[
         "what the shell draws over a window, which follows the live App size, not the spec's",
     ),
     (
+        "apps/polkit/src/dialog/mod.rs",
+        "the shell's gesture zone under a phone's sheet, the shell's own size, not the spec's",
+    ),
+    (
         "apps/tasks/src/app.rs",
         "the App size itself: the layer zoom over APP_ZOOM",
     ),
