@@ -34,6 +34,7 @@ mod home;
 mod idle_power;
 mod input;
 mod keyring;
+mod keyring_pin;
 mod kit;
 mod layout;
 mod lights;
@@ -601,6 +602,8 @@ impl Settings {
             settings.read_call_volume(cx);
         }
         settings.follow_screen(cx);
+        #[cfg(debug_assertions)]
+        settings.debug_keyring_dialog(window, cx);
         settings
     }
 
@@ -1094,6 +1097,9 @@ impl Settings {
     /// Closes the dialog, and the keyboard with it. A password or PIN typed
     /// in it goes too.
     fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.dialog_held() {
+            return;
+        }
         // Closing a pairing question answers it: no.
         if matches!(self.dialog, Some((Dialog::Pairing { .. }, _))) {
             return self.answer_pairing(None, window, cx);

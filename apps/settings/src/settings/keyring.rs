@@ -15,6 +15,8 @@ use gpui::{AnyElement, Context, Div, div, prelude::*, px};
 
 use super::{Layer, Settings};
 use crate::keyring::{self, Outcome, Saved, State};
+use denial_keyring::backup::{self, Backup};
+use denial_keyring::rule::{Keyring, Paths};
 
 /// The page reads again after this long while it shows.
 const STALE: Duration = Duration::from_secs(2);
@@ -36,6 +38,31 @@ pub(super) struct KeyringPage {
     busy: bool,
     said: Option<&'static str>,
     read_at: Cell<Option<Instant>>,
+    /// Which password the keyring takes here, and has (`denial_keyring::rule`).
+    rule: Option<Keyring>,
+    /// A copy of the keyring from before the move to the PIN is kept.
+    backup: bool,
+    /// The lock has a PIN.
+    pin_set: bool,
+    /// Not now on the offer to open it with the PIN, until Settings closes.
+    not_now: bool,
+}
+
+/// The rule, the backup and the PIN, read off the main thread; a backup
+/// whose work is done (the PIN opened the keyring in a later boot) goes.
+fn read_rule() -> (Keyring, bool, bool) {
+    let Some(paths) = Paths::current() else {
+        return (Keyring::Account, false, false);
+    };
+    let rule = paths.keyring();
+    let copy = Backup::in_state(paths.state_dir());
+    let opened = rule == Keyring::Pin && keyring::state() == State::Unlocked;
+    let _ = copy.prune(&backup::boot_id().unwrap_or_default(), opened);
+    (
+        rule,
+        copy.exists(),
+        crate::lock::pin_length().unwrap_or(0) > 0,
+    )
 }
 
 fn now() -> u64 {
@@ -57,12 +84,21 @@ impl Settings {
             return;
         }
         self.keyring.read_at.set(Some(at));
-        let reading =
-            cx.background_spawn(async { (keyring::state(), keyring::saved().unwrap_or_default()) });
+        let reading = cx.background_spawn(async {
+            (
+                keyring::state(),
+                keyring::saved().unwrap_or_default(),
+                read_rule(),
+            )
+        });
         cx.spawn(async move |this, cx| {
-            let (state, saved) = reading.await;
+            let (state, saved, (rule, backup, pin_set)) = reading.await;
             let _ = this.update(cx, |this, cx| {
                 let page = &mut this.keyring;
+                if (page.rule, page.backup, page.pin_set) != (Some(rule), backup, pin_set) {
+                    (page.rule, page.backup, page.pin_set) = (Some(rule), backup, pin_set);
+                    cx.notify();
+                }
                 if state == State::Unlocked && page.state != Some(State::Unlocked) {
                     page.since = page.state.map(|_| now());
                 }
@@ -81,6 +117,58 @@ impl Settings {
     #[cfg_attr(not(feature = "ai-providers"), allow(dead_code))]
     pub(super) fn keyring_unlock(&mut self, cx: &mut Context<Self>) {
         self.keyring_act(Act::Unlock, cx);
+    }
+
+    pub(super) fn keyring_busy(&mut self, busy: bool, cx: &mut Context<Self>) {
+        self.keyring.busy = busy;
+        self.keyring.said = None;
+        if !busy {
+            self.keyring_read(true, cx);
+        }
+        cx.notify();
+    }
+
+    pub(super) fn keyring_is_busy(&self) -> bool {
+        self.keyring.busy
+    }
+
+    pub(super) fn keyring_not_now(&self) -> bool {
+        self.keyring.not_now
+    }
+
+    pub(super) fn keyring_set_not_now(&mut self, cx: &mut Context<Self>) {
+        self.keyring.not_now = true;
+        cx.notify();
+    }
+
+    pub(super) fn keyring_pin_set(&self) -> bool {
+        self.keyring.pin_set
+    }
+
+    /// Runs `work` off the main thread, then says `done` or that it failed.
+    pub(super) fn keyring_run(
+        &mut self,
+        cx: &mut Context<Self>,
+        work: fn() -> keyring::Result<()>,
+        done: &'static str,
+    ) {
+        self.keyring_busy(true, cx);
+        let running = cx.background_spawn(async move { work() });
+        cx.spawn(async move |this, cx| {
+            let result = running.await;
+            let _ = this.update(cx, |this, cx| {
+                this.keyring_busy(false, cx);
+                this.note(
+                    if result.is_ok() {
+                        done
+                    } else {
+                        "That did not work; the journal says why"
+                    },
+                    cx,
+                );
+            });
+        })
+        .detach();
     }
 
     fn keyring_act(&mut self, act: Act, cx: &mut Context<Self>) {
@@ -127,6 +215,8 @@ impl Settings {
         self.keyring_read(false, cx);
         let page = &self.keyring;
         let live = layer.live() && !page.busy;
+        let rule = page.rule.unwrap_or(Keyring::Account);
+        let pin = matches!(rule, Keyring::Pin | Keyring::AccountWantsPin);
         let twenty_four = crate::catalog::find("time.24").is_some_and(|item| self.on(item));
         let (glyph, title, line, action): (Icon, String, &str, Option<(&'static str, Act)>) =
             match page.state {
@@ -140,13 +230,27 @@ impl Settings {
                 Some(State::Missing) => (
                     Icon::Lock,
                     "No keyring yet".into(),
-                    "Create it with your account password. Saving a key creates it too.",
+                    if pin {
+                        "Your PIN will open it when you unlock the phone."
+                    } else {
+                        "Create it with your account password. Saving a key creates it too."
+                    },
                     Some(("Create keyring", Act::Create)),
                 ),
                 Some(State::Locked) => (
                     Icon::Lock,
                     "Locked".into(),
-                    "An app that needs a key asks for the password. Background jobs skip what needs a key.",
+                    match rule {
+                        Keyring::Pin => {
+                            "Unlocking the phone with your PIN opens it. Background jobs skip what needs a key until then."
+                        }
+                        Keyring::OldPin => {
+                            "Only your old PIN opens it. Background jobs skip what needs a key."
+                        }
+                        _ => {
+                            "An app that needs a key asks for the password. Background jobs skip what needs a key."
+                        }
+                    },
                     Some(("Unlock", Act::Unlock)),
                 ),
                 Some(State::Unlocked) => (
@@ -175,7 +279,18 @@ impl Settings {
                         crate::settings::parts::Fill::Control,
                         live,
                         cx,
-                        move |this, _, cx| this.keyring_act(act, cx),
+                        move |this, window, cx| {
+                            if act == Act::Create && pin {
+                                this.ask_keyring_pin(
+                                    super::keyring_pin::Ask::Create,
+                                    None,
+                                    window,
+                                    cx,
+                                );
+                            } else {
+                                this.keyring_act(act, cx);
+                            }
+                        },
                     )
                     .flex_none(),
                 )
@@ -191,7 +306,13 @@ impl Settings {
             .child(self.text_column(title, (!line.is_empty()).then(|| line.into())))
             .children(button);
         let mut parts = vec![self.group().child(head)];
-        let after = Some(&crate::catalog::KEYRING_AFTER_RESTART);
+        let missing = page.state == Some(State::Missing);
+        parts.extend(self.keyring_pin_island(rule, missing, page.backup, layer, cx));
+        let after = Some(if rule == Keyring::Pin || (pin && missing) {
+            &crate::catalog::KEYRING_AFTER_RESTART_PIN
+        } else {
+            &crate::catalog::KEYRING_AFTER_RESTART
+        });
         let mut unlocking: Vec<AnyElement> = Vec::new();
         if let Some(item) = after {
             unlocking.push(
@@ -201,7 +322,12 @@ impl Settings {
         }
         unlocking.push(
             self.row("keyring-password", None, "Password", None, (false, true))
-                .child(self.value("Your account password"))
+                .child(self.value(match rule {
+                    Keyring::Pin => "Your PIN",
+                    Keyring::AccountWantsPin if missing => "Your PIN",
+                    Keyring::OldPin => "Your old PIN",
+                    _ => "Your account password",
+                }))
                 .into_any_element(),
         );
         let rows = unlocking
@@ -213,6 +339,9 @@ impl Settings {
                     .child(row)
             });
         parts.push(self.named(Some("Unlocking".into()), false, rows));
+        if page.backup {
+            parts.push(self.body_text("A copy of the keyring as it was is kept, owner only, until your PIN has opened the keyring after a restart. Then it is deleted.", self.ink3()).px(px(self.row_pad())));
+        }
         let ai: Vec<&str> = page
             .saved
             .iter()

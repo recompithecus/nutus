@@ -11,9 +11,16 @@
 //! (`denial_keyring::session`), never as plain text on the bus.
 //!
 //! Every call blocks: run them off the main thread.
+//!
+//! Which password the keyring takes is `denial_keyring::rule`'s: where the
+//! PIN opens it, Create keyring and the move use the PIN (`to_pin`).
 
 // Saving and removing keys serve AI providers alone.
 #![cfg_attr(not(feature = "ai-providers"), allow(dead_code))]
+
+mod sealed;
+pub mod to_pin;
+pub use sealed::{REFUSED, UNSUPPORTED};
 
 use std::collections::HashMap;
 use std::time::Duration;
@@ -163,10 +170,14 @@ fn ensure_default(bus: &Connection, window: &str) -> Result<OwnedObjectPath> {
     if let Some(path) = default(bus)? {
         return Ok(path);
     }
+    if denial_keyring::rule::keyring() != denial_keyring::rule::Keyring::Account {
+        // The PIN opens it here: Settings makes it with the PIN, never the card.
+        return Err(NO_KEYRING.into());
+    }
     say("keyring create: start (no default collection)");
     let properties = HashMap::from([(
         "org.freedesktop.Secret.Collection.Label",
-        Value::from("Login"),
+        Value::from(to_pin::PIN_ID),
     )]);
     let (path, prompt): (OwnedObjectPath, OwnedObjectPath) = service(bus)?
         .call("CreateCollection", &(properties, "default"))
@@ -202,6 +213,8 @@ pub fn create(window: &str) -> Result<Outcome> {
 }
 
 const NOT_CREATED: &str = "The keyring was not created";
+/// Saving a key where the PIN opens the keyring and there is none yet.
+pub const NO_KEYRING: &str = "There is no keyring yet: create it on the Keyring page";
 
 fn say(message: &str) {
     crate::journal::log(crate::journal::Priority::Info, message);

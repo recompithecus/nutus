@@ -113,3 +113,55 @@ fn cancel_closes_the_dialog_without_its_action(cx: &mut TestAppContext) {
     assert!(!done.get(), "Cancel confirmed the dialog");
     view.read_with(cx, |this, _| assert!(this.dialog.is_none()));
 }
+
+/// The keyring's PIN dialog answers only once its fields hold something:
+/// an empty answer neither runs the move nor closes the dialog.
+#[gpui::test]
+fn the_keyring_pin_dialog_waits_for_its_fields(cx: &mut TestAppContext) {
+    use super::keyring_pin::Ask;
+    for ask in [Ask::Move, Ask::Create, Ask::Follow, Ask::Back] {
+        let (view, cx) = shown(Dialog::KeyringPin { ask, error: None }, cx);
+        let answer = cx
+            .debug_bounds("button-answer")
+            .expect("the dialog's answer is drawn");
+        tap(answer.center(), cx);
+        view.read_with(cx, |this, _| {
+            assert!(
+                matches!(this.dialog, Some((Dialog::KeyringPin { .. }, _))),
+                "{ask:?}: an empty answer closed the dialog"
+            );
+            assert!(!this.keyring_is_busy(), "{ask:?}: an empty answer ran");
+        });
+    }
+}
+
+/// While the keyring's work runs, nothing closes its dialog: Cancel is
+/// off, and a tap beside it or Back leaves it up.
+#[gpui::test]
+fn a_running_keyring_dialog_stays_until_it_ends(cx: &mut TestAppContext) {
+    use super::keyring_pin::Ask;
+    let (view, cx) = shown(
+        Dialog::KeyringPin {
+            ask: Ask::Move,
+            error: None,
+        },
+        cx,
+    );
+    view.update(cx, |this, cx| this.keyring_busy(true, cx));
+    cx.run_until_parked();
+    let cancel = cx
+        .debug_bounds("button-cancel")
+        .expect("the dialog's Cancel is drawn");
+    tap(cancel.center(), cx);
+    tap(point(px(20.), px(20.)), cx);
+    view.update_in(cx, |this, window, cx| this.dismiss(window, cx));
+    view.read_with(cx, |this, _| {
+        assert!(
+            matches!(this.dialog, Some((Dialog::KeyringPin { .. }, _))),
+            "the running dialog closed"
+        )
+    });
+    view.update(cx, |this, cx| this.keyring_busy(false, cx));
+    view.update_in(cx, |this, window, cx| this.dismiss(window, cx));
+    view.read_with(cx, |this, _| assert!(this.dialog.is_none(), "it closes once it ends"));
+}

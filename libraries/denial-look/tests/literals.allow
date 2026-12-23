@@ -60,6 +60,7 @@
 2 apps/settings/src/droidloom.rs
 1 apps/settings/src/fingerprint.rs
 1 apps/settings/src/keyring.rs
+2 apps/settings/src/keyring/to_pin.rs
 9 apps/settings/src/lights.rs
 2 apps/settings/src/location.rs
 1 apps/settings/src/lock.rs

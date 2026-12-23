@@ -279,6 +279,16 @@ pub static KEYRING_AFTER_RESTART: Item = item(
 .detail("At the first unlock after a restart, ask for the password after your PIN")
 .denial("lockScreen.keyringAfterRestart");
 
+/// The same switch where the PIN opens the keyring: then it is the way in
+/// when unlocking with the PIN did not open it.
+pub static KEYRING_AFTER_RESTART_PIN: Item = item(
+    "keyring.afterRestart",
+    "Ask after a restart",
+    Kind::Toggle(true),
+)
+.detail("If unlocking with your PIN does not open it, ask for the PIN once after a restart")
+.denial("lockScreen.keyringAfterRestart");
+
 /// The accent colours to pick besides the wallpaper's, as Denial keeps
 /// them: ARGB. Denial's own theme holds them.
 pub const ACCENTS: &[(&str, u32)] = denial_look::theme::DENIAL.accents;
