@@ -545,14 +545,15 @@ const DENIAL_ACCENTS: [(&str, u32); 6] = [
 /// installed ones ([`crate::theme_file`]), then the build's contributed ones
 /// no file replaces. It reads the theme folders: never call it from a render.
 pub fn themes() -> impl Iterator<Item = &'static Theme> {
-    let installed = crate::installed::themes();
+    let installed = crate::installed::all().into_iter();
+    let installed: Vec<_> = installed.filter_map(|(_, found)| found.theme).collect();
     let contributed: Vec<_> = contributed()
         .filter(|theme| installed.iter().all(|file| file.id != theme.id))
         .collect();
     std::iter::once(&DENIAL).chain(installed).chain(contributed)
 }
 
-fn contributed() -> impl Iterator<Item = &'static Theme> {
+pub(crate) fn contributed() -> impl Iterator<Item = &'static Theme> {
     crate::contributed::THEMES.iter().copied()
 }
 
@@ -563,5 +564,7 @@ pub fn by_id(id: &str) -> Option<&'static Theme> {
     if id == DENIAL.id {
         return Some(&DENIAL);
     }
-    crate::installed::by_id(id).or_else(|| contributed().find(|theme| theme.id == id))
+    crate::installed::by_id(id)
+        .and_then(|found| found.theme)
+        .or_else(|| contributed().find(|theme| theme.id == id))
 }

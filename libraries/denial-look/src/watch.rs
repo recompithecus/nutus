@@ -10,7 +10,7 @@
 //! not: the app takes that theme when the settings next change.
 
 use std::collections::BTreeSet;
-use std::ffi::{CString, OsString};
+use std::ffi::{CString, OsStr, OsString};
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
@@ -20,7 +20,7 @@ use async_io::Async;
 
 use crate::apart::apart;
 use crate::theme::Theme;
-use crate::{files, look};
+use crate::{files, installed, look};
 
 /// The file renamed into place, or written in place.
 const EVENTS: u32 = libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE;
@@ -53,8 +53,17 @@ pub struct SettingsWatch {
 struct ThemeWatch {
     descriptor: i32,
     folder: PathBuf,
-    /// The next folder on the way; none in a themes folder itself.
-    next: Option<OsString>,
+    holds: Holds,
+}
+
+/// What of the chosen theme a watched folder has or may get.
+enum Holds {
+    /// The next folder on the way to a themes folder.
+    Next(OsString),
+    /// Its file or its package's folder.
+    Theme,
+    /// A package's file.
+    Package,
 }
 
 impl SettingsWatch {
@@ -102,7 +111,15 @@ impl SettingsWatch {
     pub async fn changed(&mut self) -> io::Result<()> {
         loop {
             if self.theme_unsure {
-                let read = apart(look::chosen_now).await;
+                let mut read = apart(look::chosen_now).await;
+                if let Ok((chosen, _)) = &read
+                    && *chosen != self.chosen
+                {
+                    // What the new one's package gets is followed from here.
+                    self.chosen = chosen.clone();
+                    self.follow_theme_folders();
+                    read = apart(look::chosen_now).await;
+                }
                 self.theme_unsure = false;
                 let other = match read {
                     Ok((chosen, now)) => {
@@ -140,7 +157,7 @@ impl SettingsWatch {
                 usize::try_from(n).map_err(|_| io::Error::last_os_error())
             })
             .await?;
-        let theme_file = self.chosen.as_ref().map(|id| format!("{id}.json"));
+        let chosen = self.chosen.as_deref();
         let mut events = &buffer[..length];
         let (mut settings, mut theme) = (false, false);
         while events.len() >= EVENT_HEADER {
@@ -157,14 +174,7 @@ impl SettingsWatch {
                 .iter()
                 .any(|(watched, wanted)| *watched == folder && name == wanted.as_bytes());
             theme |= self.themes.iter().any(|watch| {
-                let named = || match &watch.next {
-                    Some(next) => name == next.as_bytes(),
-                    None => theme_file.as_ref().is_some_and(|file| {
-                        name == file.as_bytes()
-                            && !(made && being_written(&watch.folder.join(file)))
-                    }),
-                };
-                watch.descriptor == folder && (gone || named())
+                watch.descriptor == folder && (gone || watch.concerns(name, made, chosen))
             });
             events = events.get(EVENT_HEADER + size..).unwrap_or_default();
         }
@@ -189,10 +199,10 @@ impl SettingsWatch {
                         Ok(descriptor) => themes.push(ThemeWatch {
                             descriptor,
                             folder: path[ix].to_owned(),
-                            next: ix
-                                .checked_sub(1)
-                                .and_then(|next| path[next].file_name())
-                                .map(ToOwned::to_owned),
+                            holds: match ix.checked_sub(1).and_then(|ix| path[ix].file_name()) {
+                                Some(next) => Holds::Next(next.to_owned()),
+                                None => Holds::Theme,
+                            },
                         }),
                         Err(error) if path[ix].is_dir() => {
                             if self.refused.insert(path[ix].to_owned()) {
@@ -209,6 +219,17 @@ impl SettingsWatch {
                     break;
                 }
             }
+            let chosen = self.chosen.iter().filter(|id| installed::is_id(id));
+            for package in chosen.map(|id| folder.join(id)) {
+                // Not there: it is seen from its themes folder once it is.
+                if let Ok(descriptor) = watch(fd, &package, THEME_EVENTS | GONE) {
+                    themes.push(ThemeWatch {
+                        descriptor,
+                        folder: package,
+                        holds: Holds::Package,
+                    });
+                }
+            }
         }
         for old in std::mem::replace(&mut self.themes, themes) {
             let descriptor = old.descriptor;
@@ -220,6 +241,22 @@ impl SettingsWatch {
                 unsafe { libc::inotify_rm_watch(fd.as_raw_fd(), descriptor) };
             }
         }
+    }
+}
+
+impl ThemeWatch {
+    /// Whether an event for `name` may change the theme `chosen`; `made`
+    /// when the name is new.
+    fn concerns(&self, name: &[u8], made: bool, chosen: Option<&str>) -> bool {
+        let is = match (&self.holds, chosen) {
+            (Holds::Next(next), _) => return name == next.as_bytes(),
+            (Holds::Theme, Some(id)) => {
+                name == id.as_bytes() || name.strip_suffix(b".json") == Some(id.as_bytes())
+            }
+            (Holds::Package, _) => name == installed::PACKAGE_FILE.as_bytes(),
+            (Holds::Theme, None) => false,
+        };
+        is && !(made && being_written(&self.folder.join(OsStr::from_bytes(name))))
     }
 }
 

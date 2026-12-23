@@ -1,4 +1,5 @@
-//! A theme as a file: `denial/themes/<id>.json` in a data folder. Its
+//! A theme as a file: `denial/themes/<id>.json` in a data folder, or
+//! `<id>/theme.json` there, a package with room for its fonts. Its
 //! `apps` section holds [`Theme`]'s fields under their names in camelCase,
 //! with lengths in an app's own units; the shell reads `shell` and nothing
 //! here looks at it. A field left out keeps Denial's own value. One that is
@@ -38,6 +39,15 @@ const RATIO: Range = 0.25..=4.0;
 /// WCAG's contrast, from none to black on white.
 const CONTRAST: Range = 1.0..=21.0;
 
+/// What a theme file says for the apps and for whoever lists it.
+#[derive(Debug)]
+pub(crate) struct Parsed {
+    /// What a picker shows, when the file has one.
+    pub name: Option<String>,
+    /// None for a file without an `apps` section: a theme for the shell only.
+    pub apps: Option<ThemeFile>,
+}
+
 /// A theme read from a file, with what it holds of its own.
 #[derive(Debug)]
 pub(crate) struct ThemeFile {
@@ -51,9 +61,8 @@ pub(crate) struct ThemeFile {
 }
 
 impl ThemeFile {
-    /// Reads the file of the theme `id`, or says why it is refused. None for
-    /// a file without an `apps` section, which is a theme for the shell only.
-    pub fn parse(id: &str, bytes: &[u8]) -> Result<Option<Self>, String> {
+    /// Reads the file of the theme `id`, or says why it is refused.
+    pub fn parse(id: &str, bytes: &[u8]) -> Result<Parsed, String> {
         // The sections stay text until asked for: whatever is wrong in the
         // shell's does not matter here.
         let file: BTreeMap<String, Box<RawValue>> =
@@ -81,8 +90,13 @@ impl ThemeFile {
             let named = quoted(&named.to_string());
             return Err(format!("its id is {named}, not its file's name"));
         }
+        let name = part("name")?.map(|name| match name {
+            Value::String(name) => Ok(name),
+            _ => Err("name: not text"),
+        });
+        let name = name.transpose()?;
         let Some(apps) = part("apps")? else {
-            return Ok(None);
+            return Ok(Parsed { name, apps: None });
         };
         let known = ["format", "id", "name", "shell", "apps"];
         let beside = file.keys().filter(|key| !known.contains(&key.as_str()));
@@ -94,7 +108,10 @@ impl ThemeFile {
             unknown: beside.map(|key| quoted(key)).collect(),
         };
         theme.read(apps)?;
-        Ok(Some(theme))
+        Ok(Parsed {
+            name,
+            apps: Some(theme),
+        })
     }
 
     fn read(&mut self, mut apps: Value) -> Result<(), String> {

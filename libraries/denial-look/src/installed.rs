@@ -1,6 +1,7 @@
-//! The themes installed as files ([`crate::theme_file`]), found by their id
-//! in the data folders. A file is parsed when its content changed since it
-//! was last read, and the same values give the same `&'static Theme`.
+//! The themes installed as files or packages ([`crate::theme_file`]), found
+//! by their id in the data folders. A file is parsed when its content
+//! changed since it was last read, and the same values give the same
+//! `&'static Theme`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Read};
@@ -11,22 +12,44 @@ use crate::files::theme_dirs;
 use crate::theme::{DENIAL, Theme};
 use crate::theme_file::ThemeFile;
 
+/// The theme's file in a package's folder.
+pub(crate) const PACKAGE_FILE: &str = "theme.json";
 /// A larger file is refused.
 const LARGEST: u64 = 1024 * 1024;
 
+/// Where a theme is installed.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Place {
+    pub file: PathBuf,
+    /// The folder of a package, `<id>/` with `theme.json` in it; none for a
+    /// file on its own.
+    pub package: Option<PathBuf>,
+}
+
+/// An installed theme, as its file last read well.
+#[derive(Clone, Debug)]
+pub(crate) struct Found {
+    pub place: Place,
+    /// What it is called: its id when the file has no name.
+    pub name: String,
+    /// None when the file has no section for apps.
+    pub theme: Option<&'static Theme>,
+}
+
 /// The installed theme `id`, read again if its file changed.
-pub(crate) fn by_id(id: &str) -> Option<&'static Theme> {
+pub(crate) fn by_id(id: &str) -> Option<Found> {
     installed().find(&theme_dirs(), id)
 }
 
-/// Every installed theme, by id.
-pub(crate) fn themes() -> Vec<&'static Theme> {
+/// Every installed theme and its id.
+pub(crate) fn all() -> Vec<(String, Found)> {
     let dirs = theme_dirs();
     let mut installed = installed();
-    let ids = ids(&dirs);
-    ids.iter()
-        .filter_map(|id| installed.find(&dirs, id))
-        .collect()
+    let found = ids(&dirs).into_iter().filter_map(|id| {
+        let found = installed.find(&dirs, &id)?;
+        Some((id, found))
+    });
+    found.collect()
 }
 
 fn installed() -> MutexGuard<'static, Installed> {
@@ -47,8 +70,9 @@ struct Installed {
 struct Version {
     /// The content, or why it could not be read.
     read: Result<Vec<u8>, String>,
-    /// What it gave; while it is refused, the last good theme of its id.
-    theme: Option<&'static Theme>,
+    /// What it gave; while it is refused, what the last good one of its id
+    /// did: the name, and the theme if it had a section for apps.
+    gave: Option<(String, Option<&'static Theme>)>,
 }
 
 impl Installed {
@@ -61,40 +85,47 @@ impl Installed {
 
     /// The theme in the first of `dirs` that has a file for `id`; a bad one
     /// does not send the search on to the next folder. None when there is
-    /// no file, when it has no section for apps, or when it is refused and
-    /// none before it was good.
-    fn find(&mut self, dirs: &[PathBuf], id: &str) -> Option<&'static Theme> {
-        let file = is_id(id).then(|| first_file(dirs, id)).flatten();
-        let Some(file) = file else {
+    /// no file, or when it is refused and none before it was good.
+    fn find(&mut self, dirs: &[PathBuf], id: &str) -> Option<Found> {
+        let Some(place) = is_id(id).then(|| first_place(dirs, id)).flatten() else {
             self.files.remove(id);
             return None;
         };
-        let read = read(&file).map_err(|error| error.to_string());
+        let read = read(&place.file).map_err(|error| error.to_string());
         let before = self.files.get(id);
-        if let Some(version) = before.filter(|version| version.read == read) {
-            return version.theme;
+        if before.is_none_or(|version| version.read != read) {
+            let last_good = before.and_then(|version| version.gave.clone());
+            let gave = self.gives(id, &place.file, &read).or(last_good);
+            self.files.insert(id.to_owned(), Version { read, gave });
         }
-        let last_good = before.and_then(|version| version.theme);
-        let parsed = read
-            .as_deref()
-            .map_err(String::clone)
-            .and_then(|bytes| ThemeFile::parse(id, bytes));
-        let theme = match parsed {
-            Ok(Some(theme)) => {
-                if !theme.unknown.is_empty() {
-                    let unknown = theme.unknown.join(", ");
-                    log::warn!("{}: ignored, not known: {unknown}", file.display());
-                }
-                Some(self.keep(theme))
-            }
-            Ok(None) => None,
+        let (name, theme) = self.files.get(id)?.gave.clone()?;
+        Some(Found { place, name, theme })
+    }
+
+    /// What `read` from `file` gives; none, and a line in the log, when it is
+    /// refused.
+    fn gives(
+        &mut self,
+        id: &str,
+        file: &Path,
+        read: &Result<Vec<u8>, String>,
+    ) -> Option<(String, Option<&'static Theme>)> {
+        let bytes = read.as_deref().map_err(String::clone);
+        let parsed = match bytes.and_then(|bytes| ThemeFile::parse(id, bytes)) {
+            Ok(parsed) => parsed,
             Err(error) => {
                 log::warn!("{} is refused: {error}", file.display());
-                last_good
+                return None;
             }
         };
-        self.files.insert(id.to_owned(), Version { read, theme });
-        theme
+        let theme = parsed.apps.map(|theme| {
+            if !theme.unknown.is_empty() {
+                let unknown = theme.unknown.join(", ");
+                log::warn!("{}: ignored, not known: {unknown}", file.display());
+            }
+            self.keep(theme)
+        });
+        Some((parsed.name.unwrap_or(id.to_owned()), theme))
     }
 
     /// `file` as a theme for good: the one already kept with its values, if
@@ -110,18 +141,30 @@ impl Installed {
 }
 
 /// `[a-z0-9][a-z0-9-]*`, and not Denial's own.
-fn is_id(id: &str) -> bool {
+pub(crate) fn is_id(id: &str) -> bool {
     let plain = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
     id != DENIAL.id
         && id.bytes().next().is_some_and(plain)
         && id.bytes().all(|byte| plain(byte) || byte == b'-')
 }
 
-/// Through symlinks, as profiles install theirs.
-fn first_file(dirs: &[PathBuf], id: &str) -> Option<PathBuf> {
-    dirs.iter()
-        .map(|dir| dir.join(format!("{id}.json")))
-        .find(|path| path.is_file())
+/// The first folder that has the theme, as a package before a file on its
+/// own. Through symlinks, as profiles install theirs.
+fn first_place(dirs: &[PathBuf], id: &str) -> Option<Place> {
+    dirs.iter().find_map(|dir| {
+        let package = dir.join(id);
+        let places = [
+            Place {
+                file: package.join(PACKAGE_FILE),
+                package: Some(package),
+            },
+            Place {
+                file: dir.join(format!("{id}.json")),
+                package: None,
+            },
+        ];
+        places.into_iter().find(|place| place.file.is_file())
+    })
 }
 
 fn read(path: &Path) -> io::Result<Vec<u8>> {
@@ -141,13 +184,8 @@ fn ids(dirs: &[PathBuf]) -> BTreeSet<String> {
         .flatten()
         .flatten()
         .filter_map(|entry| {
-            Some(
-                entry
-                    .file_name()
-                    .to_str()?
-                    .strip_suffix(".json")?
-                    .to_owned(),
-            )
+            let name = entry.file_name().into_string().ok()?;
+            Some(name.strip_suffix(".json").unwrap_or(&name).to_owned())
         })
         .filter(|id| is_id(id))
         .collect()

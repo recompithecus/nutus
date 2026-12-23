@@ -6,7 +6,7 @@ use crate::spring::SpringParams;
 use crate::theme::{AccentRule, DENIAL, Fill, MarkGround, Metric, PictureMark, Theme, Tier};
 
 fn parse(file: &Value) -> Result<ThemeFile, String> {
-    ThemeFile::parse("dusk", file.to_string().as_bytes()).map(|file| file.expect("a section"))
+    ThemeFile::parse("dusk", file.to_string().as_bytes()).map(|file| file.apps.expect("a section"))
 }
 
 fn with_apps(apps: Value) -> Result<ThemeFile, String> {
@@ -153,6 +153,7 @@ fn the_shell_s_section_does_not_matter_here() {
         let file = format!(r#"{{"format": 1, "id": "dusk", "shell": {shell}, "apps": {{}}}}"#);
         let theme = ThemeFile::parse("dusk", file.as_bytes())
             .expect(shell)
+            .apps
             .unwrap();
         assert_eq!(theme.leak(), &PLAIN);
     }
@@ -161,7 +162,7 @@ fn the_shell_s_section_does_not_matter_here() {
 #[test]
 fn a_file_without_the_section_is_not_an_empty_one() {
     let shell_only = br#"{"format": 1, "id": "dusk", "shell": {}}"#;
-    assert!(ThemeFile::parse("dusk", shell_only).unwrap().is_none());
+    assert!(ThemeFile::parse("dusk", shell_only).unwrap().apps.is_none());
     assert_eq!(theme(json!({})), &PLAIN);
 }
 
@@ -191,6 +192,7 @@ fn read_back(theme: &Theme) -> &'static Theme {
     );
     let file = ThemeFile::parse(theme.id, file.as_bytes())
         .unwrap()
+        .apps
         .unwrap();
     assert!(file.unknown.is_empty(), "{:?}", file.unknown);
     assert!(file.is(theme));
@@ -290,7 +292,7 @@ fn a_number_may_be_at_either_end_of_its_range() {
 #[test]
 fn a_whole_number_may_have_a_point() {
     let file = br#"{"format": 1.0, "id": "dusk", "apps": {"timing": {"slide": 90.0}}}"#;
-    let file = ThemeFile::parse("dusk", file).unwrap().unwrap();
+    let file = ThemeFile::parse("dusk", file).unwrap().apps.unwrap();
     assert_eq!(file.leak().timing.slide, 90);
 }
 

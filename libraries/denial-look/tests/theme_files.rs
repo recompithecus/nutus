@@ -440,3 +440,42 @@ fn a_file_is_not_read_on_the_thread_that_waits() {
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert_ne!(lines[0].0, std::thread::current().id());
 }
+
+#[test]
+fn a_package_is_followed_as_a_file_is() {
+    let home = Home::new("package");
+    fs::create_dir_all(home.folder("data")).unwrap();
+    fs::write(home.file(), home.theme(8)).unwrap();
+    let mut app = App::open();
+    app.stays();
+    let package = home.folder("data").join("package");
+    fs::create_dir(&package).unwrap();
+    app.stays();
+    let file = package.join("theme.json");
+    fs::write(&file, home.theme(9)).unwrap();
+    assert_eq!(app.next_gutter(), 9.0);
+    replace(&file, &home.theme(10));
+    assert_eq!(app.next_gutter(), 10.0);
+    // The file beside it is not the theme now.
+    fs::write(home.file(), home.theme(11)).unwrap();
+    app.stays();
+    // One made whole elsewhere and put in its place, as an installer does.
+    let made = home.root.join("made");
+    fs::create_dir(&made).unwrap();
+    fs::write(made.join("theme.json"), home.theme(12)).unwrap();
+    fs::remove_dir_all(&package).unwrap();
+    assert_eq!(app.next_gutter(), 11.0);
+    fs::rename(&made, &package).unwrap();
+    assert_eq!(app.next_gutter(), 12.0);
+    fs::write(&file, home.theme(13)).unwrap();
+    assert_eq!(app.next_gutter(), 13.0);
+    // A theme chosen later is followed in its own package.
+    let other = home.folder("data").join("other");
+    fs::create_dir(&other).unwrap();
+    let theme = |gutter| home.theme(gutter).replace("package", "other");
+    fs::write(other.join("theme.json"), theme(14)).unwrap();
+    home.choose("other");
+    assert_eq!(app.next_gutter(), 14.0);
+    fs::write(other.join("theme.json"), theme(15)).unwrap();
+    assert_eq!(app.next_gutter(), 15.0);
+}
