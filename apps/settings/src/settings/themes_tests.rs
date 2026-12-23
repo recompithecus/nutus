@@ -537,6 +537,44 @@ fn with_motion_off_a_theme_changes_at_once(cx: &mut TestAppContext) {
     });
 }
 
+#[gpui::test]
+fn picking_the_theme_s_accent_writes_only_its_source(cx: &mut TestAppContext) {
+    let kept =
+        json!({"theme": "ink", "accentSource": "custom", "customAccentColor": 4288269976_u32});
+    let mut page = page(&["ink"], kept.clone(), cx);
+    let item = crate::catalog::find("style.accent").unwrap();
+    page.view.update(&mut page.cx, |this, cx| {
+        this.look.suggested_accent = Some(0x9F_D3C7);
+        this.choose(item, cx);
+        let Some(super::super::Dialog::PickColour { options, .. }) = this.dialog.shown() else {
+            panic!("the accent's menu is up");
+        };
+        assert_eq!(options[0].0, "From wallpaper");
+        assert_eq!(options[1], ("Ink's accent".into(), 0x9F_D3C7));
+    });
+    page.view
+        .update_in(&mut page.cx, |this, window, cx| this.pick(1, window, cx));
+    page.until_applied(1);
+    let mut expected = kept;
+    expected["accentSource"] = json!("theme");
+    assert_eq!(page.applied()[0].1["appearance"], expected);
+    page.view.update(&mut page.cx, |this, cx| {
+        assert_eq!(this.accent_name(), "Ink's accent");
+        // A theme that suggests none: the user's own colour, by its value.
+        this.look.suggested_accent = None;
+        assert_eq!(this.accent_name(), "#99CE98");
+        this.choose(item, cx);
+        let Some(super::super::Dialog::PickColour {
+            options, picked, ..
+        }) = this.dialog.shown()
+        else {
+            panic!("the accent's menu is up");
+        };
+        assert!(options.iter().all(|(name, _)| !name.contains("accent")));
+        assert_eq!(options[*picked].0, "Custom");
+    });
+}
+
 #[test]
 fn the_home_folder_is_written_short() {
     let path = Path::new("/home/a/.local/share/denial/themes");

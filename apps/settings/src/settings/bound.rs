@@ -226,7 +226,7 @@ impl Settings {
             }
             "language.system" => Some(self.language_picked()),
             "notifications.pushBackend" => Some(crate::push::backend_index(self.push.as_ref())),
-            "style.accent" => Some(self.accent_choice().index(self.accents())),
+            "style.accent" => Some(self.accent_choice().index(self.accent_offer())),
             _ => None,
         }
     }
