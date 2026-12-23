@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 
 use async_io::Async;
 
+use crate::theme::Theme;
 use crate::{files, look};
 
 /// The file renamed into place, or written in place.
@@ -31,6 +32,10 @@ pub struct SettingsWatch {
     /// Each watched folder's descriptor, and the name looked for in it.
     names: Vec<(i32, OsString)>,
     themes: Vec<ThemeWatch>,
+    /// The id of the chosen theme, and the theme the app was last told of,
+    /// or had loaded before.
+    chosen: Option<String>,
+    seen: &'static Theme,
 }
 
 /// A folder watched for the chosen theme's file, or for the folder on the
@@ -65,29 +70,34 @@ impl SettingsWatch {
             // then there is none to follow.
             names.extend(watch_for(&fd, &accent).ok());
         }
+        let loaded = *look::last_loaded();
+        let (chosen, now) = look::chosen_now();
         let mut watch = Self {
             inotify: Async::new(fd)?,
             names,
             themes: Vec::new(),
+            chosen,
+            seen: loaded.unwrap_or(now),
         };
         watch.follow_theme_folders();
         Ok(watch)
     }
 
     /// Waits until the settings or the accent were replaced or written, or
-    /// the theme [`Look::load`] last gave is another. Changes queued
-    /// together count once. A change at the chosen theme's file reads that
-    /// file here, one small file for each edit, to say nothing when the
-    /// theme is still the same.
-    ///
-    /// [`Look::load`]: crate::Look::load
+    /// the chosen theme is another. Changes queued together count once. A
+    /// change at the chosen theme's file reads that file here, one small
+    /// file for each edit, to say nothing when the theme is still the same.
     pub async fn changed(&mut self) -> io::Result<()> {
         loop {
             let (settings, theme) = self.events().await?;
-            if settings || theme {
-                self.follow_theme_folders();
+            if !(settings || theme) {
+                continue;
             }
-            if settings || (theme && look::theme_changed()) {
+            self.follow_theme_folders();
+            let (chosen, now) = look::chosen_now();
+            self.chosen = chosen;
+            let other = std::mem::replace(&mut self.seen, now) != now;
+            if settings || other {
                 return Ok(());
             }
         }
@@ -106,7 +116,7 @@ impl SettingsWatch {
                 usize::try_from(n).map_err(|_| io::Error::last_os_error())
             })
             .await?;
-        let theme_file = look::theme_file_name();
+        let theme_file = self.chosen.as_ref().map(|id| format!("{id}.json"));
         let mut events = &buffer[..length];
         let (mut settings, mut theme) = (false, false);
         while events.len() >= EVENT_HEADER {

@@ -282,3 +282,14 @@ fn a_file_replaces_a_compiled_theme_of_its_id() {
         assert_eq!(app.look.theme, *compiled);
     }
 }
+
+#[test]
+fn each_watch_in_a_process_sees_the_change() {
+    let home = Home::new("two");
+    fs::create_dir_all(home.folder("data")).unwrap();
+    fs::write(home.file(), home.theme(8)).unwrap();
+    let (mut first, mut second) = (App::open(), App::open());
+    fs::write(home.file(), home.theme(9)).unwrap();
+    assert_eq!(first.next_gutter(), 9.0);
+    assert_eq!(second.next_gutter(), 9.0);
+}
