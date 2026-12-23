@@ -393,6 +393,58 @@ pub enum AccentRule {
     Floor { ratio: f32 },
 }
 
+/// Which of a palette's text colours a part takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ink {
+    /// The accent, moved until it reads as text.
+    Accent,
+    Foreground,
+    Secondary,
+    Tertiary,
+}
+
+/// Where a section's name stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LabelPlace {
+    /// In its group, over the first row.
+    Inside,
+    /// Over its group, nearer to it than to the group before.
+    Above,
+}
+
+/// How a section's name is written, whatever the app's own words are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Case {
+    Upper,
+    Sentence,
+}
+
+/// A section's name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Label {
+    pub place: LabelPlace,
+    pub case: Case,
+    pub ink: Ink,
+}
+
+/// How the parts the apps share are drawn (`denial_look_gpui::parts`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Parts {
+    /// Rows, names and text take the theme's roles: `space`, `type_scale` and
+    /// `weights`. Without it each app keeps the measures it was drawn with,
+    /// as in Denial's own look.
+    pub roles: bool,
+    pub label: Label,
+    /// The shown place in navigation: a tab, a page in a side list.
+    pub place: Fill,
+    /// Whether the mark of the shown place slides to the next one.
+    pub place_slides: bool,
+    /// The button that starts what a screen is for.
+    pub action: Fill,
+    /// The dot on something not read yet.
+    pub unread: Fill,
+}
+
 /// Whether the desktop shows through what the shell and the apps are drawn
 /// on. A theme's file says so for both ([`crate::Look::surfaces`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -417,7 +469,7 @@ pub struct Theme {
     pub sizes: Sizes,
     pub radii: Radii,
     pub elevation: Elevation,
-
+    pub parts: Parts,
     pub timing: Timing,
     pub accent: AccentRule,
     /// The accent colours Settings offers besides the wallpaper's and a
@@ -524,7 +576,18 @@ pub const DENIAL: Theme = Theme {
         hairline: floating::EDGE_WIDTH,
         row_dividers: true,
     },
-
+    parts: Parts {
+        roles: false,
+        label: Label {
+            place: LabelPlace::Inside,
+            case: Case::Upper,
+            ink: Ink::Accent,
+        },
+        place: Fill::Accent,
+        place_slides: true,
+        action: Fill::Accent,
+        unread: Fill::Accent,
+    },
     timing: Timing {
         launch_delay: motion::LAUNCH_DELAY,
         launch_step: motion::LAUNCH_STEP,

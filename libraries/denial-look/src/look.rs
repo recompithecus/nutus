@@ -9,7 +9,7 @@ use crate::chosen::{Chosen, last_loaded};
 use crate::files::{settings, wallpaper_accent, wallpaper_accent_path};
 use crate::fonts::ThemeFont;
 use crate::live;
-use crate::theme::{Input, Surfaces, Theme};
+use crate::theme::{Ink, Input, Surfaces, Theme};
 use crate::{
     Appearance, DEFAULT_ACCENT, GLASS_OPACITY, INTERFACE_ROUNDNESS, MIN_WINDOW_ALPHA, Spring,
     SpringParams, Tween, WINDOW_ROUNDNESS, palette, words,
@@ -173,6 +173,44 @@ impl Look {
         self.accent = accent.fill;
         self.on_accent = accent.on_fill;
         self.accent_text = accent.text;
+    }
+
+    /// The size of text that Denial's own look draws at `own`: the theme's
+    /// role for it. Text larger than a heading is its app's own, as a clock's
+    /// time is.
+    pub fn text_size(&self, own: f32) -> f32 {
+        if !self.theme.parts.roles || own > 22.0 {
+            return own;
+        }
+        let scale = &self.theme.type_scale;
+        let role = match own {
+            18.0.. => scale.heading,
+            15.0.. => scale.title,
+            12.0.. => scale.body,
+            _ => scale.caption,
+        };
+        role.at(live::session_input())
+    }
+
+    /// The weight of text that Denial's own look draws at `own`: a theme with
+    /// roles has one for the names you act on and one for the rest.
+    pub fn text_weight(&self, own: f32) -> f32 {
+        let weights = &self.theme.weights;
+        match (self.theme.parts.roles, own) {
+            (false, _) => own,
+            (true, 500.0..) => weights.medium,
+            (true, _) => weights.regular,
+        }
+    }
+
+    /// The colour of `ink`.
+    pub fn ink(&self, ink: Ink) -> u32 {
+        match ink {
+            Ink::Accent => self.accent_text,
+            Ink::Foreground => self.palette.foreground,
+            Ink::Secondary => self.palette.secondary,
+            Ink::Tertiary => self.palette.tertiary,
+        }
     }
 
     /// Radius of a floating group or island placed `INSET` from the window

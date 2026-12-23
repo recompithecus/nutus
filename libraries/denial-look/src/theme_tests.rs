@@ -178,3 +178,21 @@ fn every_theme_offers_accents_with_names_of_their_own() {
     }
     assert_eq!(DENIAL.accents.len(), 6);
 }
+
+#[test]
+fn denial_s_own_text_keeps_what_its_app_gave_it_and_a_theme_with_roles_its_own() {
+    let mut look = Look::from_settings(&json!({}));
+    for own in [11.0, 12.0, 13.0, 14.0, 16.0, 20.0, 34.0] {
+        assert_eq!((look.text_size(own), look.text_weight(own * 25.0)), (own, own * 25.0));
+    }
+    let mut theme = DENIAL;
+    theme.parts.roles = true;
+    theme.type_scale.title = Metric::same(17.5);
+    theme.type_scale.body = Metric::same(14.5);
+    theme.weights.medium = 500.0;
+    look.theme = Box::leak(Box::new(theme));
+    let sizes = [11.0, 12.0, 14.0, 16.0, 20.0, 34.0].map(|own| look.text_size(own));
+    assert_eq!(sizes, [12.0, 14.5, 14.5, 17.5, 20.0, 34.0]);
+    let weights = [400.0, 500.0, 600.0, 700.0].map(|own| look.text_weight(own));
+    assert_eq!(weights, [400.0, 500.0, 500.0, 500.0]);
+}

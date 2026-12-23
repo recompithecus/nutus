@@ -100,7 +100,8 @@ struct Smoke {
     fill: Hsla,
     edge: Option<Hsla>,
     radius: Pixels,
-    separator: Hsla,
+    /// None in a theme that tells rows apart by their space.
+    separator: Option<Hsla>,
 }
 
 impl Smoke {
@@ -109,7 +110,11 @@ impl Smoke {
             fill: island_fill(look),
             edge: island_edge(look),
             radius: px(look.group_radius()),
-            separator: color(look.palette.separator, look.palette.separator_alpha),
+            separator: look
+                .theme
+                .elevation
+                .row_dividers
+                .then(|| color(look.palette.separator, look.palette.separator_alpha)),
         }
     }
 
@@ -130,12 +135,9 @@ impl Smoke {
                 .when(segment.first, |island| island.border_t(width))
                 .when(segment.last, |island| island.border_b(width));
         }
+        let line = separator.filter(|_| !segment.first).zip(self.separator);
         island
-            .children(
-                separator
-                    .filter(|_| !segment.first)
-                    .map(|indent| div().h(px(1.)).ml(px(indent)).bg(self.separator)),
-            )
+            .children(line.map(|(indent, ink)| div().h(px(1.)).ml(px(indent)).bg(ink)))
             .child(row)
     }
 }

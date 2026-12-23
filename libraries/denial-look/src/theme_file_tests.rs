@@ -4,7 +4,8 @@ use super::{ThemeFile, apps_section, camel, settles, unreadable};
 use crate::contributed;
 use crate::spring::SpringParams;
 use crate::theme::{
-    AccentRule, DENIAL, Fill, MarkGround, Metric, PictureMark, Surfaces, Theme, Tier,
+    AccentRule, Case, DENIAL, Fill, Ink, Label, LabelPlace, MarkGround, Metric, PictureMark,
+    Surfaces, Theme, Tier,
 };
 
 fn parse(file: &Value) -> Result<ThemeFile, String> {
@@ -547,4 +548,27 @@ fn a_refusal_has_one_plain_line() {
         assert_eq!(refused.reason, reason, "{file}");
         assert_eq!(refused.name.as_deref(), name, "{file}");
     }
+}
+
+#[test]
+fn the_parts_apps_share_are_read_and_denial_s_are_as_they_were() {
+    let given = theme(json!({"parts": {
+        "roles": true,
+        "label": {"place": "above", "case": "sentence", "ink": "tertiary"},
+        "place": {"kind": "tier", "tier": "control"},
+        "placeSlides": false,
+        "unread": {"kind": "ink", "alpha": 1},
+    }}));
+    let parts = &given.parts;
+    let label = Label {
+        place: LabelPlace::Above,
+        case: Case::Sentence,
+        ink: Ink::Tertiary,
+    };
+    assert_eq!((parts.roles, parts.label), (true, label));
+    assert_eq!(parts.place, Fill::Tier(Tier::Control));
+    assert_eq!((parts.place_slides, parts.unread), (false, Fill::Ink(1.0)));
+    assert_eq!(parts.action, DENIAL.parts.action);
+    let refused = with_apps(json!({"parts": {"label": {"case": "capital"}}})).unwrap_err();
+    assert!(refused.starts_with("apps.parts.label.case: "), "{refused}");
 }

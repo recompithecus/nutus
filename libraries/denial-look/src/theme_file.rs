@@ -18,8 +18,9 @@ use serde_json::{Map, Value, json};
 use crate::palette::Palette;
 use crate::spring::SpringParams;
 use crate::theme::{
-    AccentRule, DENIAL, Elevation, Fill, MarkGround, Metric, PictureMark, Radii, Shadow, Sizes,
-    Space, States, Surfaces, Theme, Tier, Timing, TypeScale, Weights,
+    AccentRule, Case, DENIAL, Elevation, Fill, Ink, Label, LabelPlace, MarkGround, Metric, Parts,
+    PictureMark, Radii, Shadow, Sizes, Space, States, Surfaces, Theme, Tier, Timing, TypeScale,
+    Weights,
 };
 
 type Range = RangeInclusive<f64>;
@@ -444,7 +445,7 @@ macro_rules! tokens {
 
 tokens!(Theme {
     ANY: dark light states type_scale weights space sizes radii elevation timing accent
-        picture_mark;
+        picture_mark parts;
     RATIO: app_text_ratio;
 });
 tokens!(Palette {
@@ -473,6 +474,12 @@ tokens!(Radii {
 tokens!(Elevation {
     ANY: island_shadow floating row_dividers;
     LENGTH: hairline;
+});
+tokens!(Parts {
+    ANY: roles label place place_slides action unread;
+});
+tokens!(Label {
+    ANY: place case ink;
 });
 tokens!(Shadow {
     LENGTH: offset blur;
@@ -587,25 +594,36 @@ impl Token for Metric {
     }
 }
 
-impl Token for Tier {
-    fn read(&mut self, value: &Value, _: &Range, reader: &mut Reader) -> Result<(), String> {
-        *self = match value.as_str() {
-            Some("canvas") => Tier::Canvas,
-            Some("raised") => Tier::Raised,
-            Some("control") => Tier::Control,
-            _ => return reader.refuse("not canvas, raised or control"),
-        };
-        Ok(())
-    }
+/// Reads and writes a choice without data by its names.
+macro_rules! names {
+    ($type:ty { $($name:literal: $value:path),+ $(,)? }) => {
+        impl Token for $type {
+            fn read(&mut self, value: &Value, _: &Range, reader: &mut Reader) -> Result<(), String> {
+                *self = match value.as_str() {
+                    $(Some($name) => $value,)+
+                    _ => return reader.refuse(&format!("not one of {}", [$($name),+].join(", "))),
+                };
+                Ok(())
+            }
 
-    fn write(&self) -> Value {
-        json!(match self {
-            Tier::Canvas => "canvas",
-            Tier::Raised => "raised",
-            Tier::Control => "control",
-        })
-    }
+            fn write(&self) -> Value {
+                json!(match self {
+                    $($value => $name,)+
+                })
+            }
+        }
+    };
 }
+
+names!(Tier { "canvas": Tier::Canvas, "raised": Tier::Raised, "control": Tier::Control });
+names!(Ink {
+    "accent": Ink::Accent,
+    "foreground": Ink::Foreground,
+    "secondary": Ink::Secondary,
+    "tertiary": Ink::Tertiary,
+});
+names!(LabelPlace { "inside": LabelPlace::Inside, "above": LabelPlace::Above });
+names!(Case { "upper": Case::Upper, "sentence": Case::Sentence });
 
 impl Token for Fill {
     fn read(&mut self, value: &Value, _: &Range, reader: &mut Reader) -> Result<(), String> {
