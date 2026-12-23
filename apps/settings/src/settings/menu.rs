@@ -29,36 +29,30 @@ impl Settings {
     /// Whether the dialog up is a pick, shown as a menu at its row.
     pub(super) fn dialog_is_menu(&self) -> bool {
         matches!(
-            self.dialog,
-            Some((Dialog::Pick { .. } | Dialog::PickColour { .. }, _))
+            self.dialog.shown(),
+            Some(Dialog::Pick { .. } | Dialog::PickColour { .. })
         )
     }
 
     fn menu_options(&self) -> Option<Options<'_>> {
-        match &self.dialog {
-            Some((
-                Dialog::Pick {
-                    title,
-                    options,
-                    picked,
-                    ..
-                },
-                _,
-            )) => Some(Options {
+        match self.dialog.shown() {
+            Some(Dialog::Pick {
+                title,
+                options,
+                picked,
+                ..
+            }) => Some(Options {
                 title,
                 names: options.iter().collect(),
                 dots: None,
                 picked: *picked,
             }),
-            Some((
-                Dialog::PickColour {
-                    title,
-                    options,
-                    picked,
-                    ..
-                },
-                _,
-            )) => Some(Options {
+            Some(Dialog::PickColour {
+                title,
+                options,
+                picked,
+                ..
+            }) => Some(Options {
                 title,
                 names: options.iter().map(|(name, _)| name).collect(),
                 dots: Some(options.iter().map(|(_, rgb)| *rgb).collect()),
@@ -71,8 +65,7 @@ impl Settings {
     /// The scrim and the menu over the window, while a pick is up.
     pub(super) fn menu_layer(&self, now: Instant, cx: &mut Context<Self>) -> Option<Div> {
         let options = self.menu_options()?;
-        let (_, shown) = self.dialog.as_ref()?;
-        let appear = shown.segment(0, self.theme().timing.quick).progress(now);
+        let appear = self.dialog.progress(now);
         let space = &self.theme().space;
         let option = self.m(self.theme().sizes.option);
         let pad = self.m(space.panel_pad);
@@ -94,7 +87,9 @@ impl Settings {
         );
         let edge = self.plan.edge;
         let wide = 2.0 * inset + glyph + gap + words + if dots { glyph + gap } else { 0.0 };
-        let width = wide.max(self.m(LEAST)).min(window_w - 2.0 * edge);
+        let width = wide
+            .max(self.m(self.theme().spec(LEAST)))
+            .min(window_w - 2.0 * edge);
         let count = options.names.len() as f32;
         let height = (count * option + 2.0 * pad).min(window_h - 2.0 * edge);
         // The picked option under the finger; the panel inside the window.

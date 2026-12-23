@@ -42,10 +42,14 @@ impl Settings {
                     continue;
                 }
                 let expanded = self.expanded_sections.contains(title);
-                let chevron = self.chevron().when(expanded, |icon| {
-                    icon.with_transformation(Transformation::rotate(gpui::Radians(
-                        std::f32::consts::FRAC_PI_2,
-                    )))
+                let glyph = self.chevron();
+                let chevron = self.eased((title, 1usize), expanded, move |t| {
+                    div().flex().items_center().justify_center().child(
+                        glyph
+                            .with_transformation(Transformation::rotate(gpui::Radians(
+                                std::f32::consts::FRAC_PI_2 * t,
+                            ))),
+                    )
                 });
                 let header = self
                     .row(title, None, title, None, (true, !expanded))
@@ -238,7 +242,7 @@ impl Settings {
                     .child(self.value(shown)),
             )
             .child(
-                self.slider(key, (level, mark), live && self.dialog.is_none(), cx, slide)
+                self.slider(key, (level, mark), live && !self.dialog.is_open(), cx, slide)
                     .mt(px(self.slider_reach(self.m(self.theme().space.gap_control)))),
             )
             // The thumb, not its hit band, keeps the inset to the group's

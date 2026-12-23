@@ -7,21 +7,18 @@ use super::*;
 
 impl Settings {
     pub(super) fn animating(&self, now: Instant) -> bool {
-        let tweens = [
-            self.dialog
-                .as_ref()
-                .map(|(_, shown)| shown.segment(0, motion::DIM)),
-            self.notice.as_ref().map(|(_, fade, _)| *fade),
-            Some(self.keyboard.motion),
-        ];
-        self.arrival.running(now) || tweens.iter().flatten().any(|tween| tween.running(now))
+        self.arrival.running(now)
+            || self.dialog.running(now)
+            || self.notice.running(now)
+            || self.keyboard.motion.running(now)
+            || self.wallpapers.target_enter.running(now)
+            || self.wallpapers.tab_enter.running(now)
+            || self.welcome.as_ref().is_some_and(|w| w.animating(now))
     }
 
     /// How far the screen is dimmed behind a dialog or a menu, 0 to 1.
     pub(super) fn dim(&self, now: Instant) -> f32 {
-        self.dialog.as_ref().map_or(0.0, |(_, shown)| {
-            shown.segment(0, self.theme().timing.dim).progress(now)
-        })
+        self.dialog.progress(now)
     }
 
     /// Part `index` of a screen: where it is while the window launches.
@@ -34,7 +31,7 @@ impl Settings {
     /// It takes the touches around them, so a tap that closes them never
     /// also moves the slider or presses the row under the finger.
     pub(super) fn scrim(&self, now: Instant, cx: &mut Context<Self>) -> Option<Div> {
-        self.dialog.as_ref()?;
+        self.dialog.shown()?;
         let menu = self.dialog_is_menu();
         let alpha = if menu && !self.touch() {
             0.0
@@ -63,6 +60,7 @@ impl Settings {
         screen: &Screen,
         layer: Layer,
         width: f32,
+        now: Instant,
         cx: &mut Context<Self>,
     ) -> Vec<Div> {
         match screen {
@@ -129,7 +127,7 @@ impl Settings {
             Screen::Network { id, .. } => self.network(id, layer, cx),
             Screen::Device { path } => self.device_screen(path, layer, cx),
             Screen::Wallpapers | Screen::MonitorWallpapers => {
-                self.wallpapers_screen(width, layer, cx)
+                self.wallpapers_screen(width, layer, now, cx)
             }
             Screen::Fingers => self.fingers_screen(layer, cx),
             Screen::Zones => self.zones_screen(layer, cx),
@@ -160,7 +158,7 @@ impl Settings {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let scroll = self.scroll(screen);
-        let parts = self.screen_parts(screen, layer, width, cx);
+        let parts = self.screen_parts(screen, layer, width, now, cx);
         let sliding = self.arrival.gone(now).is_some();
         let this = cx.entity().downgrade();
         let content =
@@ -226,16 +224,16 @@ impl Settings {
     /// What sits on the gesture zone, or rides on the keyboard while it is
     /// up: a dialog, and a notice chip above it.
     pub(super) fn bottom_zone(&self, inset: f32, now: Instant, cx: &mut Context<Self>) -> Div {
-        let notice = self.notice.as_ref().map(|(note, fade, _)| {
+        let notice = self.notice.value().map(|note| {
             div()
                 .absolute()
                 .left_0()
                 .right_0()
                 .bottom(gpui::relative(1.))
-                .pb(px(self.gap()))
+                .pb(px((self.gap() - self.notice.offset(now)).max(0.0)))
                 .flex()
                 .justify_center()
-                .opacity(fade.progress(now))
+                .opacity(self.notice.progress(now))
                 .child(chip(&self.look).child(note.clone()))
         });
         let zone = div()
@@ -244,11 +242,11 @@ impl Settings {
             .right_0()
             .bottom_0()
             .children(notice);
-        match &self.dialog {
+        match self.dialog.shown() {
             // A menu opens at its row, over the whole window.
             Some(_) if self.dialog_is_menu() => zone,
             // On the window's edge, the whole width.
-            Some((dialog, shown)) => zone.child(self.dialog_sheet(dialog, *shown, now, inset, cx)),
+            Some(dialog) => zone.child(self.dialog_sheet(dialog, self.dialog.progress(now), inset, cx)),
             None => zone
                 .px(px(self.plan.edge))
                 .pb(px(inset))
@@ -261,7 +259,7 @@ impl Settings {
     /// is seen arriving. Faint while they cannot be carried out; away
     /// under a dialog.
     pub(super) fn apply_button(&self, cx: &mut Context<Self>) -> Option<Div> {
-        if self.dialog.is_some() {
+        if self.dialog.is_visible() {
             return None;
         }
         let (live, displays) = if self.screen.is_page("displays") {
@@ -550,7 +548,7 @@ impl Settings {
             // top. What a page opens has no row: it keeps its name, and
             // the way back.
             let opened = !matches!(screen, Screen::Page(_));
-            let parts = self.screen_parts(&screen, layer, page_width, cx);
+            let parts = self.screen_parts(&screen, layer, page_width, now, cx);
             let header = opened.then(|| {
                 div()
                     .flex_none()
@@ -631,6 +629,13 @@ impl Render for Settings {
             (f32::from(viewport.height) * self.scale).round() as u32,
         );
         self.follow_turn(cx);
+        self.dialog.tick(now);
+        self.notice.tick(now);
+        self.wallpapers.target_enter.tick(now);
+        self.wallpapers.tab_enter.tick(now);
+        if let Some(welcome) = &mut self.welcome {
+            welcome.tick(now);
+        }
         if self.animating(now) {
             window.request_animation_frame();
         }
@@ -679,7 +684,7 @@ impl Settings {
             width,
             f32::from(viewport.height),
             self.device_input,
-            &self.theme().space,
+            self.theme(),
         );
         self.wide = self.plan.two_panes;
         let root = div()
@@ -692,7 +697,7 @@ impl Settings {
             .font(self.font.clone())
             .text_color(solid(self.look.palette.foreground));
         if self.welcome.is_some() {
-            return root.child(self.welcome_layout(width, cx));
+            return root.child(self.welcome_layout(width, now, cx));
         }
         if self.wide {
             return root
