@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use denial_look::mobile::bottom_inset;
 use denial_look::words::{fill, tr};
-use denial_look::{INSET, motion, on, palette};
+use denial_look::{gutter, motion, on, palette};
 use denial_look_gpui::{
     Icon, control_fill, control_radius, icon, modal_island, modal_layer, modal_sheet, solid,
 };
@@ -56,7 +56,7 @@ impl Gallery {
                 .top(px(motion::BOTTOM_TRAVEL * 1.6 * (1.0 - progress)))
                 .opacity(progress)
                 .w_full()
-                .px(px(INSET + 16.))
+                .px(px(gutter() + 16.))
                 .pt(px(20.))
                 .pb(px(bottom_inset(0.0) + 16.))
                 .on_click(|_, _, cx| cx.stop_propagation())

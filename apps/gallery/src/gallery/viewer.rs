@@ -11,9 +11,9 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use denial_look::mobile::{GESTURE_INSET, GROUP_HEIGHT};
+use denial_look::mobile::{GESTURE_INSET, group_height};
 use denial_look::words::{fill, tr};
-use denial_look::{INSET, Look, MIN_RADIUS, Tween, decelerate, lerp, motion, palette};
+use denial_look::{Look, MIN_RADIUS, Tween, decelerate, gutter, lerp, motion, palette};
 use denial_look_gpui::{Icon, color, glass_group, icon, solid};
 use gpui::{
     ClickEvent, Context, DispatchPhase, Div, FontWeight, HitboxBehavior, MouseButton,
@@ -1185,9 +1185,9 @@ impl Gallery {
         let is_fav = current_item.is_some_and(|i| i.favorite);
         let current_path = current_item.map(|i| i.path.clone());
         let top_y = if self.wide {
-            INSET
+            gutter()
         } else {
-            self.status_top + INSET
+            self.status_top + gutter()
         };
         let bottom_y = if self.wide { 16.0 } else { GESTURE_INSET };
 
@@ -1225,9 +1225,9 @@ impl Gallery {
             let top_bar = dark_smoke(look)
                 .absolute()
                 .top(px(top_y))
-                .left(px(INSET))
-                .right(px(INSET))
-                .h(px(GROUP_HEIGHT))
+                .left(px(gutter()))
+                .right(px(gutter()))
+                .h(px(group_height()))
                 .px(px(6.))
                 .flex()
                 .items_center()
@@ -1395,8 +1395,8 @@ impl Gallery {
 
             let bottom_wrap = div()
                 .absolute()
-                .left(px(INSET))
-                .right(px(INSET))
+                .left(px(gutter()))
+                .right(px(gutter()))
                 .bottom(px(bottom_y))
                 .flex()
                 .justify_center()
@@ -1424,7 +1424,7 @@ impl Gallery {
                         }))
                         .child(icon(Icon::Back, px(22.), solid(fg)))
                 });
-                let next_right = 16.0 + info_p * (SIDE_INFO_WIDTH + INSET);
+                let next_right = 16.0 + info_p * (SIDE_INFO_WIDTH + gutter());
                 let next = has_next.then(|| {
                     dark_smoke(look)
                         .id("viewer-next-btn")
@@ -1464,8 +1464,8 @@ impl Gallery {
                 current_item.map(|item| {
                     self.render_info_overlay(
                         item,
-                        top_y + GROUP_HEIGHT + INSET,
-                        bottom_y + BOTTOM_BAR + INSET,
+                        top_y + group_height() + gutter(),
+                        bottom_y + BOTTOM_BAR + gutter(),
                         info_p * hero_bars_alpha,
                         cx,
                     )
@@ -1557,7 +1557,7 @@ impl Gallery {
             .absolute()
             .top(px(top))
             .bottom(px(bottom))
-            .right(px(INSET - slide_x))
+            .right(px(gutter() - slide_x))
             .w(px(SIDE_INFO_WIDTH))
             .opacity(progress)
             .overflow_hidden()

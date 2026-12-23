@@ -482,6 +482,13 @@ impl Gallery {
                 view.tab_indicator.restyle(&look, now);
                 view.sidebar_indicator.restyle(&look, now);
                 view.look = Rc::new(look);
+                for list in [
+                    &view.grid_list,
+                    &view.albums_list,
+                    &view.sidebar_albums_list,
+                ] {
+                    list.remeasure();
+                }
                 view.notify_browse(cx);
             });
             if alive.is_err() {
@@ -1377,7 +1384,7 @@ impl Gallery {
         if !self.wide && self.query.is_empty() && !matches!(self.section, Section::Album(_)) {
             self.scroll_away.follow(
                 offset,
-                self.status_top + denial_look::INSET + denial_look::mobile::GROUP_HEIGHT,
+                self.status_top + denial_look::gutter() + denial_look::mobile::group_height(),
             );
         } else {
             self.scroll_away = ScrollAway::shown(offset);

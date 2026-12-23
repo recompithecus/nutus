@@ -6,9 +6,9 @@
 
 use std::time::Instant;
 
-use denial_look::mobile::{GESTURE_INSET, GROUP_HEIGHT, TAB_BAR, TOUCH};
+use denial_look::mobile::{GESTURE_INSET, TAB_BAR, group_height, touch_size};
 use denial_look::words::tr;
-use denial_look::{INSET, decelerate, floating, lerp_rgb, motion};
+use denial_look::{decelerate, floating, gutter, lerp_rgb, motion};
 use denial_look_gpui::{
     Icon, bar_fill, color, control_fill, control_radius, glass_group, icon, island, solid,
 };
@@ -80,7 +80,7 @@ impl Gallery {
             .count();
 
         let search_bar = glass_group(&look)
-            .h(px(GROUP_HEIGHT))
+            .h(px(group_height()))
             .px(px(6.))
             .flex()
             .items_center()
@@ -307,10 +307,10 @@ impl Gallery {
             .w(px(SIDEBAR_WIDTH))
             .flex_none()
             .h_full()
-            .p(px(INSET))
+            .p(px(gutter()))
             .flex()
             .flex_col()
-            .gap(px(INSET + 2.0))
+            .gap(px(gutter() + 2.0))
             .child(search_bar)
             .child(library_island)
             .child(albums_caption)
@@ -407,10 +407,10 @@ impl Gallery {
 
         div()
             .absolute()
-            .top(px(INSET))
-            .left(px(INSET))
-            .right(px(INSET))
-            .h(px(GROUP_HEIGHT))
+            .top(px(gutter()))
+            .left(px(gutter()))
+            .right(px(gutter()))
+            .h(px(group_height()))
             .child(
                 glass_group(&look)
                     .size_full()
@@ -702,7 +702,7 @@ impl Gallery {
                     div()
                         .flex_1()
                         .min_w_0()
-                        .h(px(TOUCH))
+                        .h(px(touch_size()))
                         .flex()
                         .items_center()
                         .gap(px(8.))
@@ -780,10 +780,10 @@ impl Gallery {
 
         div()
             .absolute()
-            .top(px(self.status_top + INSET - away))
-            .left(px(INSET))
-            .right(px(INSET))
-            .h(px(GROUP_HEIGHT))
+            .top(px(self.status_top + gutter() - away))
+            .left(px(gutter()))
+            .right(px(gutter()))
+            .h(px(group_height()))
             .child(group)
     }
 

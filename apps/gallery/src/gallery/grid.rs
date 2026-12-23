@@ -5,8 +5,8 @@
 
 use std::time::Instant;
 
-use denial_look::mobile::{CONTENT_EDGE, GROUP_HEIGHT, TAB_BAR, content_bottom};
-use denial_look::{INSET, MIN_RADIUS, decelerate, palette};
+use denial_look::mobile::{TAB_BAR, content_bottom, content_edge, group_height};
+use denial_look::{MIN_RADIUS, decelerate, gutter, palette};
 use denial_look_gpui::{Icon, chip, color, control_fill, icon, island_run, solid};
 use gpui::{
     AnyElement, Context, Div, FontWeight, ObjectFit, canvas, div, img, list, prelude::*, px,
@@ -37,7 +37,7 @@ impl Gallery {
                 return div()
                     .absolute()
                     .inset_0()
-                    .px(px(CONTENT_EDGE))
+                    .px(px(content_edge()))
                     .pt(px(top_pad + 12.0))
                     .child(empty_island(
                         look,
@@ -86,7 +86,7 @@ impl Gallery {
             return div()
                 .absolute()
                 .inset_0()
-                .px(px(CONTENT_EDGE))
+                .px(px(content_edge()))
                 .pt(px(top_pad + 12.0))
                 .flex()
                 .justify_center()
@@ -123,7 +123,7 @@ impl Gallery {
                     return div()
                         .absolute()
                         .inset_0()
-                        .px(px(CONTENT_EDGE))
+                        .px(px(content_edge()))
                         .pt(px(top_pad + 12.0))
                         .child(empty_island(
                             look,
@@ -176,15 +176,15 @@ impl Gallery {
 
     fn content_top_inset(&self) -> f32 {
         if self.wide {
-            INSET + GROUP_HEIGHT + 8.0
+            gutter() + group_height() + 8.0
         } else {
-            self.status_top + INSET + GROUP_HEIGHT + 8.0
+            self.status_top + gutter() + group_height() + 8.0
         }
     }
 
     fn content_bottom_inset(&self, now: Instant) -> f32 {
         if self.wide {
-            INSET + 14.0
+            gutter() + 14.0
         } else {
             let tab_h = if matches!(self.section, Section::Album(_)) {
                 0.0
@@ -235,7 +235,7 @@ impl Gallery {
         };
         let look = &self.look;
         let last = ix + 1 == grid_rows.len();
-        let edge = if self.wide { INSET + 6.0 } else { CONTENT_EDGE };
+        let edge = if self.wide { gutter() + 6.0 } else { content_edge() };
         let gap = if self.wide {
             DESKTOP_TILE_GAP
         } else {
@@ -423,7 +423,7 @@ impl Gallery {
         let end = (start + cols).min(self.albums.len());
         let total_rows = self.albums.len().div_ceil(cols);
         let last = row_ix + 1 == total_rows;
-        let edge = CONTENT_EDGE;
+        let edge = content_edge();
         let inner_w = (pane_width - 2.0 * edge).max(160.0);
         let card_w = ((inner_w - ALBUM_GAP * (cols - 1) as f32) / cols as f32).max(100.0);
         let look = &self.look;
