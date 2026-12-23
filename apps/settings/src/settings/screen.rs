@@ -68,6 +68,8 @@ pub(super) enum Screen {
     Ai(super::ai::AiScreen),
     /// Lock screen and security › Keyring.
     Keyring,
+    /// Mobile network › Data usage: the cycle, its pace and its limits.
+    DataUsage,
     /// Language and keyboard › Speech models.
     SpeechModels,
     /// One speech model, by the provider's id.
@@ -92,6 +94,7 @@ impl PartialEq for Screen {
             | (Screen::SuggestionLanguages, Screen::SuggestionLanguages)
             | (Screen::KeyboardLayouts, Screen::KeyboardLayouts)
             | (Screen::Keyring, Screen::Keyring)
+            | (Screen::DataUsage, Screen::DataUsage)
             | (Screen::SpeechModels, Screen::SpeechModels)
             | (Screen::Charging { .. }, Screen::Charging { .. }) => true,
             (Screen::Ai(a), Screen::Ai(b)) => a == b,
@@ -132,6 +135,7 @@ impl Screen {
             Screen::Charging { .. } => "charging",
             Screen::Ai(ai) => ai.key(),
             Screen::Keyring => "keyring",
+            Screen::DataUsage => "data-usage",
             Screen::SpeechModels => "speech-models",
             Screen::SpeechModel { .. } => "speech-model",
         }
@@ -169,6 +173,7 @@ impl Screen {
             }),
             "accent-custom" => Some(Screen::AccentCustom),
             "keyring" => Some(Screen::Keyring),
+            "data-usage" => Some(Screen::DataUsage),
             "speech-models" => Some(Screen::SpeechModels),
             _ => super::ai::AiScreen::named(id)
                 .map(Screen::Ai)
