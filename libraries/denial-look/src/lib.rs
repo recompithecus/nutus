@@ -15,6 +15,7 @@
 //! own values, kept for apps that do not read the theme yet.
 
 mod accent;
+mod apart;
 mod color;
 pub mod contributed;
 mod easing;

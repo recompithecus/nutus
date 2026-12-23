@@ -50,8 +50,7 @@ impl Look {
             .and_then(|path| std::fs::read(path).ok())
             .and_then(|bytes| wallpaper_accent(&bytes));
         let look = Self::from_settings_and_wallpaper(&settings, wallpaper);
-        let id = settings["appearance"]["theme"].as_str();
-        *loaded() = id.map(|id| (id.to_owned(), look.theme));
+        *last_loaded() = Some(look.theme);
         look
     }
 
@@ -262,21 +261,19 @@ pub(crate) const FALLBACK_FONTS: [&str; 5] = [
     "DejaVu Sans",
 ];
 
-/// The theme [`Look::load`] last gave, under the id the settings had for it.
-fn loaded() -> MutexGuard<'static, Option<(String, &'static Theme)>> {
-    static LOADED: Mutex<Option<(String, &'static Theme)>> = Mutex::new(None);
+/// The theme [`Look::load`] last gave, which a watch made next starts from.
+pub(crate) fn last_loaded() -> MutexGuard<'static, Option<&'static Theme>> {
+    static LOADED: Mutex<Option<&'static Theme>> = Mutex::new(None);
     LOADED.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// The name of the file the loaded look's theme has, if it is installed.
-pub(crate) fn theme_file_name() -> Option<String> {
-    loaded().as_ref().map(|(id, _)| format!("{id}.json"))
-}
-
-/// Whether the id of the loaded look's theme now gives another theme.
-pub(crate) fn theme_changed() -> bool {
-    let loaded = loaded().clone();
-    loaded.is_some_and(|(id, theme)| chosen_theme(Some(&id)) != theme)
+/// The id the settings name a theme by, if any, and the theme it gives now.
+pub(crate) fn chosen_now() -> (Option<String>, &'static Theme) {
+    let id = settings()["appearance"]["theme"]
+        .as_str()
+        .map(str::to_owned);
+    let theme = chosen_theme(id.as_deref());
+    (id, theme)
 }
 
 /// The theme `id` names; Denial's own when there is none, or when no theme

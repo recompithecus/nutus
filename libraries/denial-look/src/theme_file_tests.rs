@@ -253,3 +253,99 @@ fn every_field_of_a_theme_is_in_the_file() {
         );
     }
 }
+
+/// The ranges both readers of a theme file share, both ends in them.
+#[test]
+fn a_number_may_be_at_either_end_of_its_range() {
+    let least = f64::from(f32::MIN_POSITIVE);
+    for (name, field, least, most) in [
+        ("length", "/space/gutter", 0.0, 10_000.0),
+        ("text size", "/typeScale/title", 1.0, 200.0),
+        ("share", "/dark/shadowAlpha", 0.0, 1.0),
+        ("contrast", "/accent/ratio", 1.0, 21.0),
+        ("text ratio", "/appTextRatio", 0.25, 4.0),
+        ("stiffness", "/timing/control/stiffness", least, 100_000.0),
+        ("damping", "/timing/control/damping", least, 100_000.0),
+        ("duration", "/timing/slide", 0.0, 60_000.0),
+        ("weight", "/weights/strong", 1.0, 1_000.0),
+    ] {
+        let with = |number: f64| {
+            let mut apps = apps_section(&DENIAL);
+            apps["accent"] = json!({"kind": "floor", "ratio": 4.5});
+            *apps.pointer_mut(field).unwrap() = json!(number);
+            with_apps(apps)
+        };
+        for good in [least, most] {
+            assert!(with(good).is_ok(), "{name} {good}");
+        }
+        for bad in [least - 0.01, most * 1.001] {
+            assert!(with(bad).is_err(), "{name} {bad}");
+        }
+    }
+    // Above zero as an app holds it, not only as the file writes it.
+    assert!(with_apps(json!({"timing": {"control": {"damping": 1e-300}}})).is_err());
+}
+
+#[test]
+fn a_whole_number_may_have_a_point() {
+    let file = br#"{"format": 1.0, "id": "dusk", "apps": {"timing": {"slide": 90.0}}}"#;
+    let file = ThemeFile::parse("dusk", file).unwrap().unwrap();
+    assert_eq!(file.leak().timing.slide, 90);
+}
+
+#[test]
+fn unknown_fields_beside_the_sections_are_named_too() {
+    let file = json!({"format": 1, "id": "dusk", "name": "Dusk", "author": "x",
+        "shell": {"glow": 1}, "apps": {"mist": 2}});
+    assert_eq!(parse(&file).unwrap().unknown, ["author", "apps.mist"]);
+}
+
+#[test]
+fn what_a_line_quotes_is_cut_and_on_one_line() {
+    let long = format!("a\n{}", "é".repeat(500));
+    let text = json!(long).to_string();
+    let error = ThemeFile::parse("dusk", text.as_bytes()).unwrap_err();
+    assert_eq!(error, "not an object");
+    let refused = [
+        json!({"format": long, "id": "dusk"}),
+        json!({"format": 1, "id": long}),
+    ];
+    for file in refused {
+        let error = parse(&file).unwrap_err();
+        assert!(
+            error.chars().count() < 140 && !error.contains('\n'),
+            "{error}"
+        );
+    }
+    let unknown = with_apps(json!({long.clone(): 1})).unwrap().unknown;
+    assert!(unknown[0].chars().count() <= 85, "{unknown:?}");
+    assert!(!unknown[0].contains('\n'), "{unknown:?}");
+}
+
+/// Whatever a file holds, reading it ends in a theme or in a refusal.
+#[test]
+fn a_broken_file_is_refused_and_nothing_else() {
+    let nest = |depth| format!("{}{}", "[".repeat(depth), "]".repeat(depth));
+    let file = |apps: &str| format!(r#"{{"format": 1, "id": "dusk", "apps": {apps}}}"#);
+    let marked = format!("\u{feff}{}", file("{}"));
+    for bad in [
+        marked,
+        file(&nest(500_000)),
+        file(&format!(r#"{{"x": {}}}"#, nest(200))),
+    ] {
+        assert!(ThemeFile::parse("dusk", bad.as_bytes()).is_err());
+    }
+    let whole = file(&apps_section(&DENIAL).to_string()).into_bytes();
+    assert!(ThemeFile::parse("dusk", &whole).is_ok());
+    for at in 0..whole.len() {
+        assert!(
+            ThemeFile::parse("dusk", &whole[..at]).is_err(),
+            "cut at {at}"
+        );
+        for byte in [0, b'"', b'9'] {
+            let mut changed = whole.clone();
+            changed[at] = byte;
+            let _ = ThemeFile::parse("dusk", &changed);
+        }
+    }
+}

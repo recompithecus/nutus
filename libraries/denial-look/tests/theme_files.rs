@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::task::Poll;
+use std::thread::ThreadId;
 use std::time::Duration;
 
 use async_io::{Timer, block_on};
@@ -234,6 +235,7 @@ fn a_theme_behind_a_symlink_is_followed_to_where_it_is_replaced() {
     while app.changes(Duration::from_millis(150)) {}
     let mut app = App::open();
     assert_eq!(app.look.theme.space.gutter, 8.0);
+    app.stays();
     symlink(&third, &beside).unwrap();
     fs::rename(&beside, home.root.join("system")).unwrap();
     app.stays();
@@ -281,4 +283,160 @@ fn a_file_replaces_a_compiled_theme_of_its_id() {
         assert_eq!(app.next_gutter(), compiled.space.gutter);
         assert_eq!(app.look.theme, *compiled);
     }
+}
+
+#[test]
+fn each_watch_in_a_process_sees_the_change() {
+    let home = Home::new("two");
+    fs::create_dir_all(home.folder("data")).unwrap();
+    fs::write(home.file(), home.theme(8)).unwrap();
+    let (mut first, mut second) = (App::open(), App::open());
+    fs::write(home.file(), home.theme(9)).unwrap();
+    assert_eq!(first.next_gutter(), 9.0);
+    assert_eq!(second.next_gutter(), 9.0);
+}
+
+#[test]
+fn an_edit_between_loading_and_watching_is_seen() {
+    let home = Home::new("gap");
+    fs::create_dir_all(home.folder("data")).unwrap();
+    fs::write(home.file(), home.theme(8)).unwrap();
+    let look = Look::load();
+    fs::write(home.file(), home.theme(9)).unwrap();
+    let watch = SettingsWatch::new().unwrap();
+    let mut app = App { watch, look };
+    assert_eq!(app.next_gutter(), 9.0);
+    app.stays();
+}
+
+/// Written with no name and then given one, whole: a file of one link that
+/// is made, and never closed after.
+#[test]
+fn a_file_linked_in_from_no_name_is_seen() {
+    use std::io::Write;
+    use std::os::fd::AsRawFd;
+    use std::os::unix::fs::OpenOptionsExt;
+    let home = Home::new("nameless");
+    fs::create_dir_all(home.folder("data")).unwrap();
+    let mut app = App::open();
+    app.stays();
+    let nameless = fs::OpenOptions::new()
+        .write(true)
+        .custom_flags(libc::O_TMPFILE)
+        .open(home.folder("data"));
+    let mut nameless = nameless.expect("a file system with O_TMPFILE");
+    nameless.write_all(home.theme(8).as_bytes()).unwrap();
+    let from = format!("/proc/self/fd/{}", nameless.as_raw_fd());
+    let from = std::ffi::CString::new(from).unwrap();
+    let to = std::ffi::CString::new(home.file().to_str().unwrap()).unwrap();
+    // SAFETY: both are NUL-terminated strings that outlive the call.
+    let linked = unsafe {
+        let here = libc::AT_FDCWD;
+        libc::linkat(
+            here,
+            from.as_ptr(),
+            here,
+            to.as_ptr(),
+            libc::AT_SYMLINK_FOLLOW,
+        )
+    };
+    assert_eq!(linked, 0);
+    // Seen while it is still open: closing it would be an event of its own.
+    assert_eq!(app.next_gutter(), 8.0);
+}
+
+#[test]
+fn a_data_folder_gone_and_made_again_is_followed() {
+    let home = Home::new("again");
+    let data = home.root.join("data");
+    for away in ["deleted", "renamed"] {
+        fs::create_dir_all(home.folder("data")).unwrap();
+        fs::write(home.file(), home.theme(8)).unwrap();
+        let mut app = App::open();
+        assert_eq!(app.look.theme.space.gutter, 8.0);
+        if away == "renamed" {
+            fs::rename(&data, home.root.join("away")).unwrap();
+        } else {
+            // The folder itself last, once all in it is followed.
+            fs::remove_dir_all(data.join("denial")).unwrap();
+            assert_eq!(app.next_gutter(), DENIAL.space.gutter);
+            app.stays();
+            fs::remove_dir(&data).unwrap();
+        }
+        while app.changes(Duration::from_millis(150)) {
+            app.look = Look::load();
+        }
+        assert_eq!(app.look.theme, &DENIAL, "{away}");
+        fs::create_dir_all(home.folder("data")).unwrap();
+        fs::write(home.file(), home.theme(9)).unwrap();
+        assert_eq!(app.next_gutter(), 9.0, "{away}");
+        fs::remove_dir_all(&data).unwrap();
+    }
+}
+
+/// What is logged, and on which thread.
+struct Lines;
+
+static LINES: Mutex<Vec<(ThreadId, String)>> = Mutex::new(Vec::new());
+
+impl Lines {
+    /// Those of the theme `id` since the last time.
+    fn take(id: &str) -> Vec<(ThreadId, String)> {
+        let _ = log::set_logger(&Lines);
+        log::set_max_level(log::LevelFilter::Warn);
+        let lines = std::mem::take(&mut *LINES.lock().unwrap());
+        lines
+            .into_iter()
+            .filter(|(_, line)| line.contains(id))
+            .collect()
+    }
+}
+
+impl log::Log for Lines {
+    fn enabled(&self, _: &log::Metadata<'_>) -> bool {
+        true
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        let line = (std::thread::current().id(), record.args().to_string());
+        LINES.lock().unwrap().push(line);
+    }
+
+    fn flush(&self) {}
+}
+
+#[test]
+fn a_folder_that_cannot_be_watched_is_said_once() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = Home::new("locked");
+    let folder = home.folder("data");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(home.file(), home.theme(8)).unwrap();
+    // Its files open by name; watching it takes the right to list it.
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o311)).unwrap();
+    Lines::take("locked");
+    let mut app = App::open();
+    for _ in 0..3 {
+        home.choose("locked");
+        assert_eq!(app.next_gutter(), 8.0);
+    }
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+    let lines = Lines::take("locked");
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].1.contains("denial/themes"), "{lines:?}");
+}
+
+/// A refusal is logged by the thread that reads the file.
+#[test]
+fn a_file_is_not_read_on_the_thread_that_waits() {
+    let home = Home::new("apart");
+    fs::create_dir_all(home.folder("data")).unwrap();
+    let mut app = App::open();
+    app.stays();
+    Lines::take("apart");
+    fs::write(home.file(), "{").unwrap();
+    app.stays();
+    let lines = Lines::take("apart.json");
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert_ne!(lines[0].0, std::thread::current().id());
 }

@@ -23,14 +23,17 @@ use crate::theme::{
 type Range = RangeInclusive<f64>;
 /// For a field with no number of its own.
 const ANY: Range = f64::MIN..=f64::MAX;
+// The ranges are the shell's too, both ends included.
 const LENGTH: Range = 0.0..=10_000.0;
-const TEXT: Range = 1.0..=1_000.0;
+const TEXT: Range = 1.0..=200.0;
 const WEIGHT: Range = 1.0..=1_000.0;
 /// An alpha, an opacity, a part of a whole.
 const SHARE: Range = 0.0..=1.0;
 const MILLIS: Range = 0.0..=60_000.0;
-const SPRING: Range = 1.0..=100_000.0;
-const RATIO: Range = 0.1..=10.0;
+/// Above zero, as an app holds it.
+const SPRING: Range = f32::MIN_POSITIVE as f64..=100_000.0;
+/// The app text ratio.
+const RATIO: Range = 0.25..=4.0;
 /// WCAG's contrast, from none to black on white.
 const CONTRAST: Range = 1.0..=21.0;
 
@@ -53,7 +56,11 @@ impl ThemeFile {
         // The sections stay text until asked for: whatever is wrong in the
         // shell's does not matter here.
         let file: BTreeMap<String, Box<RawValue>> =
-            serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
+            serde_json::from_slice(bytes).map_err(|error| match error.is_data() {
+                // serde would quote what it found, however long.
+                true => "not an object".to_owned(),
+                false => error.to_string(),
+            })?;
         let part = |key: &str| match file.get(key) {
             Some(raw) => serde_json::from_str::<Value>(raw.get())
                 .map(Some)
@@ -62,22 +69,28 @@ impl ThemeFile {
         };
         match part("format")? {
             Some(format) if format.as_f64() == Some(1.0) => {}
-            Some(format) => return Err(format!("format {format}, and this build reads 1")),
+            Some(format) => {
+                let format = quoted(&format.to_string());
+                return Err(format!("format {format}, and this build reads 1"));
+            }
             None => return Err("no format".into()),
         }
         let named = part("id")?.unwrap_or_default();
         if named.as_str() != Some(id) {
+            let named = quoted(&named.to_string());
             return Err(format!("its id is {named}, not its file's name"));
         }
         let Some(apps) = part("apps")? else {
             return Ok(None);
         };
+        let known = ["format", "id", "name", "shell", "apps"];
+        let beside = file.keys().filter(|key| !known.contains(&key.as_str()));
         let mut theme = Self {
             id: id.to_owned(),
             values: DENIAL,
             accents: owned(DENIAL.accents),
             fonts: DENIAL.fonts.iter().map(|&font| font.to_owned()).collect(),
-            unknown: Vec::new(),
+            unknown: beside.map(|key| quoted(key)).collect(),
         };
         theme.read(apps)?;
         Ok(Some(theme))
@@ -109,7 +122,7 @@ impl ThemeFile {
             })?;
         }
         self.values.read(&apps, &ANY, &mut reader)?;
-        self.unknown = reader.unknown;
+        self.unknown.extend(reader.unknown);
         Ok(())
     }
 
@@ -198,7 +211,8 @@ impl Reader {
         };
         for key in object.keys() {
             if !known.iter().any(|name| camel(name) == *key) {
-                self.unknown.push(format!("{}.{key}", self.path.join(".")));
+                self.unknown
+                    .push(format!("{}.{}", self.path.join("."), quoted(key)));
             }
         }
         Ok(object)
@@ -239,7 +253,7 @@ impl Reader {
         match value.as_f64().filter(|number| range.contains(number)) {
             Some(number) => Ok(number),
             None => self.refuse(&format!(
-                "not a number from {} to {}",
+                "not a number from {:?} to {:?}",
                 range.start(),
                 range.end()
             )),
@@ -568,6 +582,16 @@ impl Token for MarkGround {
                 json!({"kind": "dark", "tier": tier.write(), "alpha": alpha.write()})
             }
         }
+    }
+}
+
+/// What a file says, as a log line quotes it: on that line, and at most 80
+/// characters of it.
+fn quoted(text: &str) -> String {
+    let line: Vec<char> = text.escape_debug().take(81).collect();
+    match line.get(..79) {
+        Some(start) if line.len() > 80 => start.iter().collect::<String>() + "…",
+        _ => line.iter().collect(),
     }
 }
 

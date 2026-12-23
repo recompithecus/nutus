@@ -9,6 +9,7 @@
 //! turns elsewhere, or an edit of the file a link in `themes` leads to, is
 //! not: the app takes that theme when the settings next change.
 
+use std::collections::BTreeSet;
 use std::ffi::{CString, OsString};
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
@@ -17,12 +18,16 @@ use std::path::{Path, PathBuf};
 
 use async_io::Async;
 
+use crate::apart::apart;
+use crate::theme::Theme;
 use crate::{files, look};
 
 /// The file renamed into place, or written in place.
 const EVENTS: u32 = libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE;
 /// A theme's file or folder also comes as a link, and goes.
 const THEME_EVENTS: u32 = EVENTS | libc::IN_CREATE | libc::IN_MOVED_FROM | libc::IN_DELETE;
+/// The watched folder itself went, or is no longer where it was.
+const GONE: u32 = libc::IN_DELETE_SELF | libc::IN_MOVE_SELF | libc::IN_IGNORED;
 /// The fixed part of a `struct inotify_event`, before its name.
 const EVENT_HEADER: usize = 16;
 
@@ -31,6 +36,16 @@ pub struct SettingsWatch {
     /// Each watched folder's descriptor, and the name looked for in it.
     names: Vec<(i32, OsString)>,
     themes: Vec<ThemeWatch>,
+    /// The folders that could not be watched, which is said once for each.
+    refused: BTreeSet<PathBuf>,
+    /// The id of the chosen theme, and the theme the app was last told of,
+    /// or had loaded before.
+    chosen: Option<String>,
+    seen: Option<&'static Theme>,
+    /// What came and is not dealt with yet: a change of the settings or the
+    /// accent, and one that may make the chosen theme another.
+    settings_changed: bool,
+    theme_unsure: bool,
 }
 
 /// A folder watched for the chosen theme's file, or for the folder on the
@@ -69,33 +84,52 @@ impl SettingsWatch {
             inotify: Async::new(fd)?,
             names,
             themes: Vec::new(),
+            refused: BTreeSet::new(),
+            chosen: None,
+            seen: *look::last_loaded(),
+            settings_changed: false,
+            // It may have changed since the app loaded it.
+            theme_unsure: true,
         };
         watch.follow_theme_folders();
         Ok(watch)
     }
 
     /// Waits until the settings or the accent were replaced or written, or
-    /// the theme [`Look::load`] last gave is another. Changes queued
-    /// together count once. A change at the chosen theme's file reads that
-    /// file here, one small file for each edit, to say nothing when the
-    /// theme is still the same.
-    ///
-    /// [`Look::load`]: crate::Look::load
+    /// the chosen theme is another. Changes queued together count once. To
+    /// say nothing when the theme is still the same, a change at its file
+    /// reads it, on a thread of its own: this is awaited where an app draws.
     pub async fn changed(&mut self) -> io::Result<()> {
         loop {
-            let (settings, theme) = self.events().await?;
-            if settings || theme {
-                self.follow_theme_folders();
+            if self.theme_unsure {
+                let read = apart(look::chosen_now).await;
+                self.theme_unsure = false;
+                let other = match read {
+                    Ok((chosen, now)) => {
+                        self.chosen = chosen;
+                        let before = self.seen.replace(now);
+                        before.is_some_and(|before| before != now)
+                    }
+                    // The settings are followed all the same.
+                    Err(error) => {
+                        log::warn!("the chosen theme was not read: {error}");
+                        false
+                    }
+                };
+                if std::mem::take(&mut self.settings_changed) || other {
+                    return Ok(());
+                }
             }
-            if settings || (theme && look::theme_changed()) {
-                return Ok(());
+            self.events().await?;
+            if self.theme_unsure {
+                self.follow_theme_folders();
             }
         }
     }
 
-    /// The next events: whether any was for the settings or the accent, and
-    /// whether any was on the way to the chosen theme's file.
-    async fn events(&mut self) -> io::Result<(bool, bool)> {
+    /// Takes the next events: any for the settings or the accent, and any on
+    /// the way to the chosen theme's file.
+    async fn events(&mut self) -> io::Result<()> {
         let mut buffer = [0u8; 4096];
         let length = self
             .inotify
@@ -106,7 +140,7 @@ impl SettingsWatch {
                 usize::try_from(n).map_err(|_| io::Error::last_os_error())
             })
             .await?;
-        let theme_file = look::theme_file_name();
+        let theme_file = self.chosen.as_ref().map(|id| format!("{id}.json"));
         let mut events = &buffer[..length];
         let (mut settings, mut theme) = (false, false);
         while events.len() >= EVENT_HEADER {
@@ -116,24 +150,27 @@ impl SettingsWatch {
                 .unwrap_or_default();
             let name = name.split(|&b| b == 0).next().unwrap_or_default();
             let folder = i32::from_ne_bytes(events[0..4].try_into().unwrap());
-            let made = u32::from_ne_bytes(events[4..8].try_into().unwrap()) & libc::IN_CREATE != 0;
+            let mask = u32::from_ne_bytes(events[4..8].try_into().unwrap());
+            let (made, gone) = (mask & libc::IN_CREATE != 0, mask & GONE != 0);
             settings |= self
                 .names
                 .iter()
                 .any(|(watched, wanted)| *watched == folder && name == wanted.as_bytes());
             theme |= self.themes.iter().any(|watch| {
-                watch.descriptor == folder
-                    && match &watch.next {
-                        Some(next) => name == next.as_bytes(),
-                        None => theme_file.as_ref().is_some_and(|file| {
-                            name == file.as_bytes()
-                                && !(made && being_written(&watch.folder.join(file)))
-                        }),
-                    }
+                let named = || match &watch.next {
+                    Some(next) => name == next.as_bytes(),
+                    None => theme_file.as_ref().is_some_and(|file| {
+                        name == file.as_bytes()
+                            && !(made && being_written(&watch.folder.join(file)))
+                    }),
+                };
+                watch.descriptor == folder && (gone || named())
             });
             events = events.get(EVENT_HEADER + size..).unwrap_or_default();
         }
-        Ok((settings, theme))
+        self.settings_changed |= settings;
+        self.theme_unsure |= settings || theme;
+        Ok(())
     }
 
     /// Watches the theme folders as they are now, and the folders above
@@ -144,18 +181,32 @@ impl SettingsWatch {
         for folder in files::theme_dirs() {
             // `themes`, `denial`, the data folder, and what is above that.
             let path: Vec<&Path> = folder.ancestors().collect();
-            let top = (2..path.len()).find(|&ix| path[ix].is_dir());
-            // From the top, so a folder made meanwhile is seen from above.
-            for ix in (0..=top.unwrap_or(0)).rev() {
-                if let Ok(descriptor) = watch(fd, path[ix], THEME_EVENTS) {
-                    themes.push(ThemeWatch {
-                        descriptor,
-                        folder: path[ix].to_owned(),
-                        next: ix
-                            .checked_sub(1)
-                            .and_then(|next| path[next].file_name())
-                            .map(ToOwned::to_owned),
-                    });
+            while let Some(top) = (2..path.len()).find(|&ix| path[ix].is_dir()) {
+                let first = themes.len();
+                // From the top, so a folder made meanwhile is seen from above.
+                for ix in (0..=top).rev() {
+                    match watch(fd, path[ix], THEME_EVENTS | GONE) {
+                        Ok(descriptor) => themes.push(ThemeWatch {
+                            descriptor,
+                            folder: path[ix].to_owned(),
+                            next: ix
+                                .checked_sub(1)
+                                .and_then(|next| path[next].file_name())
+                                .map(ToOwned::to_owned),
+                        }),
+                        Err(error) if path[ix].is_dir() => {
+                            if self.refused.insert(path[ix].to_owned()) {
+                                log::warn!("{} is not followed: {error}", path[ix].display());
+                            }
+                        }
+                        // Not there: it is seen from above once it is made.
+                        Err(_) => {}
+                    }
+                }
+                // Gone before it was watched, it is looked for from above.
+                let watched = themes.get(first).is_some_and(|it| it.folder == path[top]);
+                if watched || path[top].is_dir() {
+                    break;
                 }
             }
         }
@@ -173,10 +224,10 @@ impl SettingsWatch {
 }
 
 /// Whether a file just made is still to be written, which ends in an event
-/// of its own; a link is whole at once.
+/// of its own. A link is whole at once, and so is a file written before it
+/// had a name.
 fn being_written(path: &Path) -> bool {
-    use std::os::unix::fs::MetadataExt;
-    std::fs::symlink_metadata(path).is_ok_and(|file| file.is_file() && file.nlink() == 1)
+    std::fs::symlink_metadata(path).is_ok_and(|file| file.is_file() && file.len() == 0)
 }
 
 /// Watches `path`'s folder for its name.
