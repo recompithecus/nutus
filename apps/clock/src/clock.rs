@@ -19,15 +19,12 @@ use denial_clock::model::{AlarmTone, ClockSnapshot, WorldCity};
 use denial_clock::schedule::{
     now_epoch_ms, now_epoch_secs, read_twenty_four_hour_clock, read_vibration_strength,
 };
-use denial_look::mobile::{GESTURE_INSET, GROUP_HEIGHT, TAB_BAR, content_bottom, content_top};
+use denial_look::mobile::{GESTURE_INSET, TAB_BAR, content_bottom, content_top, group_height};
 use denial_look::words::tr;
-use denial_look::{
-    HOVER_FILL, INSET, Look, PRESSED_FILL, SettingsWatch, Tween, decelerate, floating, lerp_rgb,
-    motion,
-};
+use denial_look::{Look, SettingsWatch, Tween, decelerate, floating, gutter, lerp_rgb, motion};
 use denial_look_gpui::motion::{ContentEnter, Indicator, Launch, Overlay, Reveal};
 use denial_look_gpui::{
-    Icon, backing, bar_fill, color, glass_group, island, list_state, shadow, solid,
+    Icon, backing, bar_fill, color, glass_group, hover_fill, island, list_state, shadow, solid,
     under_status_bar,
 };
 use futures_lite::StreamExt;
@@ -333,6 +330,7 @@ impl Clock {
                     .update(cx, |t, cx| t.restyle(look.clone(), twenty_four, cx));
                 view.stopwatch.update(cx, |s, cx| {
                     s.look = look.clone();
+                    s.lap_list.remeasure();
                     cx.notify();
                 });
                 view.ringing_view.update(cx, |r, cx| {
@@ -341,6 +339,7 @@ impl Clock {
                     cx.notify();
                 });
                 view.restock_alarms();
+                view.alarm_list.remeasure();
                 cx.notify();
             });
             if ok.is_err() {
@@ -939,10 +938,10 @@ impl Clock {
         }
         div()
             .absolute()
-            .top(px(self.status_top + INSET))
-            .left(px(INSET))
-            .right(px(INSET))
-            .h(px(GROUP_HEIGHT))
+            .top(px(self.status_top + gutter()))
+            .left(px(gutter()))
+            .right(px(gutter()))
+            .h(px(group_height()))
             .child(group)
     }
 
@@ -963,9 +962,8 @@ impl Clock {
         };
         let look = self.look.clone();
         let accent = look.accent;
-        let fg = look.palette.foreground;
-        let hover_bg = solid(lerp_rgb(accent, fg, HOVER_FILL));
-        let pressed_bg = solid(lerp_rgb(accent, fg, PRESSED_FILL));
+        let hover_bg = denial_look_gpui::hover_on(&look, accent);
+        let pressed_bg = denial_look_gpui::pressed_on(&look, accent);
         let on_accent = solid(look.on_accent);
         let travel = 20.0 * (1.0 - progress);
 
@@ -1130,7 +1128,7 @@ impl Clock {
         for (idx, (tab, glyph, label)) in Tab::ALL.into_iter().enumerate() {
             let selected = self.tab == tab;
             let under = (1.0 - (pill_pos - idx as f32).abs()).clamp(0.0, 1.0);
-            let hover = color(look.palette.foreground, HOVER_FILL);
+            let hover = hover_fill(&look);
             let glyph_ink = lerp_rgb(look.palette.secondary, look.on_accent, under);
             let label_ink = lerp_rgb(look.palette.foreground, look.on_accent, under);
             let badge_ink = lerp_rgb(look.palette.secondary, look.on_accent, under);
@@ -1285,7 +1283,7 @@ impl Render for Clock {
         let top_pad = if self.wide {
             16.0
         } else {
-            self.status_top + INSET + content_top()
+            self.status_top + gutter() + content_top()
         };
         let bottom_pad = if self.wide {
             16.0

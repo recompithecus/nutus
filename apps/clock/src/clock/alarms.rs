@@ -8,7 +8,7 @@ use denial_clock::schedule::{
     format_countdown, format_time, next_alarm_fire, now_epoch_secs, to_12h,
 };
 use denial_clock::tz::local_datetime;
-use denial_look::mobile::{GESTURE_INSET, TOUCH};
+use denial_look::mobile::{GESTURE_INSET, touch_size};
 use denial_look::words::{fill, tr};
 use denial_look::{Look, lerp, lerp_rgb, motion};
 use denial_look_gpui::input::TextInput;
@@ -573,7 +573,7 @@ impl Clock {
 
         let ampm_col = am_pm.map(|suffix| {
             let is_pm = suffix != "AM";
-            let btn_h = if self.wide { 38.0 } else { TOUCH };
+            let btn_h = if self.wide { 38.0 } else { touch_size() };
             let gap = 6.0;
             let accent = solid(look.accent);
             let track_bg = control_fill(&look);
@@ -1015,7 +1015,7 @@ impl Clock {
                     )
                     .child(
                         div()
-                            .h(px(TOUCH))
+                            .h(px(touch_size()))
                             .px(px(14.))
                             .rounded(control_radius(&look))
                             .bg(control_fill(&look))

@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use denial_clock::schedule::format_stopwatch_ms;
-use denial_look::mobile::{CONTENT_EDGE, ISLAND_GAP, TOUCH};
+use denial_look::mobile::{content_edge, island_gap, touch_size};
 use denial_look::words::{fill, tr};
 use denial_look::{Look, Tween, ease_out_cubic, motion as look_motion};
 use denial_look_gpui::{
@@ -40,7 +40,7 @@ pub struct StopwatchView {
     laps: Vec<LapEntry>,
     fastest_idx: Option<usize>,
     slowest_idx: Option<usize>,
-    lap_list: ListState,
+    pub(super) lap_list: ListState,
     ticker: Option<Task<()>>,
 }
 
@@ -242,7 +242,7 @@ impl StopwatchView {
                 div()
                     .id("sw-toggle")
                     .min_w(px(128.))
-                    .h(px(if self.wide { 46. } else { TOUCH + 4. }))
+                    .h(px(if self.wide { 46. } else { touch_size() + 4. }))
                     .px(px(24.))
                     .rounded_full()
                     .bg(solid(look.accent))
@@ -380,7 +380,7 @@ impl Render for StopwatchView {
                 .flex()
                 .flex_col()
                 .pt(px(self.top_pad))
-                .pl(px(CONTENT_EDGE))
+                .pl(px(content_edge()))
                 .child(self.dial_card(elapsed, cx));
 
             let right = div().flex_1().min_w_0().h_full().child(island_list(
@@ -395,7 +395,7 @@ impl Render for StopwatchView {
             return div()
                 .size_full()
                 .flex()
-                .gap(px(ISLAND_GAP))
+                .gap(px(island_gap()))
                 .child(left)
                 .child(right);
         }
@@ -403,9 +403,9 @@ impl Render for StopwatchView {
         // Mobile layout: dial card at top, virtual lap list below.
         let dial = div()
             .flex_none()
-            .px(px(CONTENT_EDGE))
+            .px(px(content_edge()))
             .pt(px(self.top_pad))
-            .pb(px(ISLAND_GAP))
+            .pb(px(island_gap()))
             .child(self.dial_card(elapsed, cx));
 
         let laps = div().flex_1().min_h_0().child(island_list(

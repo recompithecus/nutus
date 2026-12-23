@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use denial_clock::model::{AlarmTone, TimerEntry};
 use denial_clock::schedule::{format_duration_ms, format_time, now_epoch_ms};
 use denial_clock::tz::local_datetime;
-use denial_look::mobile::{CONTENT_EDGE, ISLAND_GAP, TOUCH};
+use denial_look::mobile::{content_edge, island_gap, touch_size};
 use denial_look::words::{fill, tr};
 use denial_look::{Look, Tween, ease_out_cubic, lerp, lerp_rgb, motion as look_motion};
 use denial_look_gpui::input::TextInput;
@@ -102,6 +102,7 @@ impl TimersView {
         self.label_input
             .update(cx, |input, cx| input.restyle(&look, cx));
         self.look = look;
+        self.list.remeasure();
         self.twenty_four = twenty_four;
         cx.notify();
     }
@@ -514,7 +515,7 @@ impl TimersView {
             )
             .child(
                 div()
-                    .h(px(TOUCH))
+                    .h(px(touch_size()))
                     .px(px(14.))
                     .rounded(control_radius(&look))
                     .bg(control_fill(&look))
@@ -550,7 +551,7 @@ impl Render for TimersView {
                 .w(px(330.))
                 .flex_none()
                 .pt(px(self.top_pad))
-                .pl(px(CONTENT_EDGE))
+                .pl(px(content_edge()))
                 .child(self.creator_card(cx));
             let right = div().flex_1().min_w_0().h_full().child(island_list(
                 &self.list,
@@ -566,7 +567,7 @@ impl Render for TimersView {
             return div()
                 .size_full()
                 .flex()
-                .gap(px(ISLAND_GAP))
+                .gap(px(island_gap()))
                 .child(left)
                 .child(right);
         }

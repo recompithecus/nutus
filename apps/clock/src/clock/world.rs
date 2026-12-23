@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use denial_clock::model::WorldCity;
 use denial_clock::schedule::{format_time, format_time_with_seconds, now_epoch_ms, now_epoch_secs};
 use denial_clock::tz::{WORLD_CITIES, local_datetime, local_timezone_name, zone_datetime};
-use denial_look::mobile::{GESTURE_INSET, TOUCH};
+use denial_look::mobile::{GESTURE_INSET, touch_size};
 use denial_look::words::tr;
 use denial_look::{Look, Tween, ease_out_cubic, motion as look_motion};
 use denial_look_gpui::input::TextInput;
@@ -139,6 +139,8 @@ impl WorldClockView {
         self.search_input
             .update(cx, |input, cx| input.restyle(&look, cx));
         self.look = look;
+        self.list.remeasure();
+        self.picker_list.remeasure();
         self.twenty_four = twenty_four;
         self.refresh_now(cx);
     }
@@ -458,7 +460,7 @@ impl WorldClockView {
 
         let search_box = div().px(px(18.)).pb(px(10.)).child(
             div()
-                .h(px(TOUCH))
+                .h(px(touch_size()))
                 .px(px(12.))
                 .rounded(control_radius(&look))
                 .bg(control_fill(&look))

@@ -1,8 +1,10 @@
 //! Shared Islands UI primitives used across Clock screens.
 
-use denial_look::mobile::TOUCH;
-use denial_look::{HOVER_FILL, Look, PRESSED_FILL, lerp, lerp_rgb, palette};
-use denial_look_gpui::{Icon, color, control_fill, control_radius, icon, solid};
+use denial_look::mobile::touch_size;
+use denial_look::{Look, lerp, lerp_rgb, palette};
+use denial_look_gpui::{
+    Icon, color, control_fill, control_radius, hover_fill, icon, pressed_fill, solid,
+};
 use gpui::{
     AnimationExt, AnyElement, ClickEvent, Context, Div, ElementId, FontWeight, Hsla,
     SpringAnimation, SpringConfig, Stateful, Window, div, prelude::*, px,
@@ -31,8 +33,8 @@ pub fn spring_config(look: &Look) -> Option<SpringConfig> {
 /// Applies pointer hover fill only in wide (desktop) mode; touchscreens avoid
 /// sticky hover states.
 pub fn hoverable(element: Stateful<Div>, look: &Look, wide: bool) -> Stateful<Div> {
-    let hover = color(look.palette.foreground, HOVER_FILL);
-    let pressed = color(look.palette.foreground, PRESSED_FILL);
+    let hover = hover_fill(look);
+    let pressed = pressed_fill(look);
     element
         .cursor_pointer()
         .when(wide, |el| el.hover(move |s| s.bg(hover)))
@@ -109,8 +111,8 @@ pub fn toggle<V: 'static>(
     div()
         .id(id)
         .flex_none()
-        .min_w(px(TOUCH))
-        .min_h(px(TOUCH))
+        .min_w(px(touch_size()))
+        .min_h(px(touch_size()))
         .flex()
         .items_center()
         .justify_center()
@@ -148,7 +150,7 @@ pub fn text_button<V: 'static>(
         ButtonTone::Destructive => (solid(palette::DESTRUCTIVE), solid(0xFFFFFF)),
         ButtonTone::Clear => (color(0x000000, 0.0), solid(look.palette.foreground)),
     };
-    let h = if wide { 38.0 } else { TOUCH };
+    let h = if wide { 38.0 } else { touch_size() };
     let mut btn = div()
         .id(id)
         .flex_none()
@@ -167,13 +169,13 @@ pub fn text_button<V: 'static>(
         .child(label.into());
 
     if enabled {
-        let pressed = color(look.palette.foreground, PRESSED_FILL);
+        let pressed = pressed_fill(look);
         btn = btn
             .cursor_pointer()
             .when(
                 wide && matches!(tone, ButtonTone::Control | ButtonTone::Clear),
                 |el| {
-                    let hover = color(look.palette.foreground, HOVER_FILL);
+                    let hover = hover_fill(look);
                     el.hover(move |s| s.bg(hover))
                 },
             )
@@ -217,7 +219,7 @@ pub fn icon_button<V: 'static>(
     cx: &mut Context<V>,
     action: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static,
 ) -> Stateful<Div> {
-    let size = if wide { 40.0 } else { TOUCH };
+    let size = if wide { 40.0 } else { touch_size() };
     let (bg, fg) = match tone {
         ButtonTone::Control => (control_fill(look), solid(look.palette.foreground)),
         ButtonTone::Accent => (solid(look.accent), solid(look.on_accent)),
@@ -236,12 +238,12 @@ pub fn icon_button<V: 'static>(
         .justify_center()
         .child(render_glyph(glyph, 20.0, fg));
 
-    let pressed = color(look.palette.foreground, PRESSED_FILL);
+    let pressed = pressed_fill(look);
     btn.cursor_pointer()
         .when(
             wide && matches!(tone, ButtonTone::Control | ButtonTone::Clear),
             |el| {
-                let hover = color(look.palette.foreground, HOVER_FILL);
+                let hover = hover_fill(look);
                 el.hover(move |s| s.bg(hover))
             },
         )
