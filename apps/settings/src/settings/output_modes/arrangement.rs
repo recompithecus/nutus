@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use denial_look::words::tr;
-use denial_look::{Appearance, INSET, PRESSED_FILL};
-use denial_look_gpui::{Icon, color, control_fill, control_radius, icon, solid};
+use denial_look::{Appearance, gutter};
+use denial_look_gpui::{Icon, color, control_fill, control_radius, icon, pressed_fill, solid};
 use gpui::{
     Context, CursorStyle, Div, Focusable, HitboxBehavior, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, Stateful, TouchDragEvent, TouchPhase,
@@ -208,7 +208,7 @@ impl Settings {
         // Off displays draw under the lit ones, and the selected monitor of
         // each draws last, as if raised above any overlapping tile.
         tiles.sort_by_key(|tile| (tile.enabled, tile.name == selected));
-        let width = (width - 2.0 * INSET - 2.0 * PAD).max(64.0);
+        let width = (width - 2.0 * gutter() - 2.0 * PAD).max(64.0);
         let height: f32 = if width >= 550.0 { 280.0 } else { 220.0 };
         let viewport = [f64::from(width), f64::from(height)];
         let fitted = fit(&tiles, viewport, MAX_SCALE);
@@ -266,7 +266,7 @@ impl Settings {
                     .bg(if chosen {
                         color(self.look.accent, 0.30)
                     } else {
-                        color(self.look.palette.foreground, PRESSED_FILL)
+                        pressed_fill(&self.look)
                     })
                     .text_size(px(12.))
                     .text_color(solid(self.look.palette.foreground))

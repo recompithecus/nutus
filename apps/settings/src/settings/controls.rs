@@ -43,7 +43,7 @@ impl Settings {
             pad: if disc {
                 thumb / 2.0
             } else {
-                self.theme().space.gutter
+                self.m(self.theme().space.gutter)
             },
         }
     }
@@ -302,7 +302,7 @@ impl Settings {
         } else {
             self.look.palette.secondary
         };
-        let (width, length) = (shape.thumb / 2.0, self.theme().space.gutter);
+        let (width, length) = (shape.thumb / 2.0, self.m(self.theme().space.gutter));
         let notch = || {
             div()
                 .absolute()

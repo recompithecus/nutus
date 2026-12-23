@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use denial_look::INSET;
+use denial_look::gutter;
 use denial_look::words::fill;
 use denial_look_gpui::input::TextInput;
 use denial_look_gpui::{Icon, control_fill, control_radius, icon, say, solid};
@@ -147,9 +147,9 @@ impl Settings {
         };
         let two_panes = width >= TWO_PANES;
         let detail_width = if two_panes {
-            width - SCOPES_WIDTH - 3.0 * INSET
+            width - SCOPES_WIDTH - 3.0 * gutter()
         } else {
-            width - 2.0 * INSET
+            width - 2.0 * gutter()
         };
         let detail = [
             self.environment_header(overrides, global, live, cx),
@@ -163,7 +163,7 @@ impl Settings {
                 div()
                     .flex()
                     .items_start()
-                    .gap(px(INSET))
+                    .gap(px(gutter()))
                     .child(self.environment_scopes(environment, live, cx))
                     .child(
                         div()
@@ -171,7 +171,7 @@ impl Settings {
                             .min_w_0()
                             .flex()
                             .flex_col()
-                            .gap(px(INSET))
+                            .gap(px(gutter()))
                             .children(detail),
                     ),
             );

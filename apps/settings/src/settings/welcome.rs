@@ -9,7 +9,7 @@
 use std::time::Instant;
 
 use denial_look::words::{Language, language};
-use denial_look::{INSET, Look, lerp_rgb};
+use denial_look::{Look, gutter, lerp_rgb};
 use denial_look_gpui::motion::{ContentEnter, Launch};
 use denial_look_gpui::{Icon, color, control_fill, control_radius, icon, say, solid};
 use gpui::{Context, Div, FontWeight, SharedString, Stateful, div, prelude::*, px};
@@ -167,7 +167,7 @@ impl Settings {
                 None => (0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, None),
             };
         let scroll = self.scrolls.entry(SCROLLS[step]).or_default().clone();
-        let column = (width - 2.0 * INSET).min(COLUMN);
+        let column = (width - 2.0 * gutter()).min(COLUMN);
         let parts = match step {
             0 => self.welcome_start(),
             1 => self.welcome_shortcuts(),
@@ -185,7 +185,7 @@ impl Settings {
             .opacity(step_op)
             .flex()
             .flex_col()
-            .gap(px(INSET))
+            .gap(px(gutter()))
             .children(parts.into_iter().enumerate().map(|(ix, part)| {
                 let (op, dy) = launch_items.map_or((1.0, 0.0), |l| l.item(ix, now));
                 part.relative().top(px(dy)).opacity(op)
@@ -198,8 +198,8 @@ impl Settings {
             .child(
                 div()
                     .flex_none()
-                    .px(px(INSET))
-                    .pt(px(INSET))
+                    .px(px(gutter()))
+                    .pt(px(gutter()))
                     .opacity(strip_op)
                     .child(self.welcome_steps(step)),
             )
@@ -207,15 +207,15 @@ impl Settings {
                 self.marked(
                     "welcome-pane",
                     &scroll,
-                    self.wide_scroll(SCROLLS[step], &scroll, (INSET, INSET, INSET))
+                    self.wide_scroll(SCROLLS[step], &scroll, (gutter(), gutter(), gutter()))
                         .child(page),
                 ),
             )
             .child(
                 div()
                     .flex_none()
-                    .px(px(INSET))
-                    .pb(px(INSET))
+                    .px(px(gutter()))
+                    .pb(px(gutter()))
                     .relative()
                     .top(px(cmd_dy + cmd_launch_dy))
                     .opacity(cmd_op * cmd_launch_op)
@@ -769,7 +769,7 @@ impl Settings {
         div()
             .flex()
             .flex_col()
-            .gap(px(INSET))
+            .gap(px(gutter()))
             .children(error)
             .child(
                 div()

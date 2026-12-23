@@ -61,8 +61,8 @@ use std::time::{Duration, Instant};
 
 use futures_lite::FutureExt;
 
-use denial_look::mobile::{GROUP_HEIGHT, ScrollAway, bottom_inset, content_bottom};
-use denial_look::{INSET, Look, SettingsWatch, motion};
+use denial_look::mobile::{group_height, ScrollAway, bottom_inset, content_bottom};
+use denial_look::{gutter, Look, SettingsWatch, motion};
 use denial_look_gpui::input::{Submitted, TextInput};
 use denial_look_gpui::motion::{Notice, Overlay};
 use denial_look_gpui::{
@@ -1063,7 +1063,7 @@ impl Settings {
     fn follow_scroll(&mut self) {
         match self.scrolled(&self.screen) {
             Some(offset) if self.screen == Screen::Home && !self.searching => {
-                self.top_away.follow(offset, INSET + GROUP_HEIGHT);
+                self.top_away.follow(offset, gutter() + group_height());
             }
             offset => self.top_away = ScrollAway::shown(offset.unwrap_or(0.0)),
         }

@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use denial_look::INSET;
+use denial_look::gutter;
 use denial_look::words::fill;
 use denial_look_gpui::{Icon, icon, say, solid};
 use gpui::{
@@ -860,7 +860,7 @@ impl Settings {
         picked: bool,
         width: f32,
     ) -> Stateful<Div> {
-        let inner = width - 2.0 * INSET - 2.0 * PAD;
+        let inner = width - 2.0 * gutter() - 2.0 * PAD;
         let tile_width = (inner - (COLUMNS - 1) as f32 * GAP) / COLUMNS as f32;
         let tile_height = match self.wallpaper_screen() {
             (wide, high) if wide > 0 && high > 0 => tile_width * high as f32 / wide as f32,

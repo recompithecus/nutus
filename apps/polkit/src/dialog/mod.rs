@@ -402,7 +402,7 @@ impl Frame {
         if self.phone {
             card = card
                 .rounded_t(px(self.card_radius()))
-                .px(px(22.0 + denial_look::INSET))
+                .px(px(22.0 + denial_look::gutter()))
                 .pb(px(20.0 + mobile::GESTURE_INSET));
             if material.alpha < 1.0 || look.appearance == Appearance::Light {
                 card = card

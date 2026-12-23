@@ -1,7 +1,7 @@
 //! A caller's choice, as Access and the file chooser show it: a switch for
 //! a yes-or-no choice, buttons for the others.
 
-use denial_look::{CONTROL_FILL, floating};
+use denial_look::floating;
 use denial_look_gpui::{color, solid};
 use gpui::{ClickEvent, Context, Div, div, prelude::*, px};
 use serde_json::Value;
@@ -82,7 +82,7 @@ impl Frame {
                 .bg(if on {
                     solid(look.accent)
                 } else {
-                    color(look.palette.foreground, CONTROL_FILL * 2.)
+                    denial_look_gpui::pressed_fill(look)
                 })
                 .border(px(floating::EDGE_WIDTH))
                 .border_color(color(look.palette.foreground, look.palette.edge_alpha))

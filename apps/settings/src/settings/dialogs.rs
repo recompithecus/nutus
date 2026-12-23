@@ -4,10 +4,10 @@
 
 use denial_look::words::fill;
 
-use denial_look::mobile::TOUCH;
-use denial_look::{INSET, motion};
+use denial_look::mobile::touch_size;
+use denial_look::{gutter, motion};
 use denial_look_gpui::input::TextInput;
-use denial_look_gpui::{Icon, color, control_radius, modal_sheet, say, solid};
+use denial_look_gpui::{Icon, control_fill, control_radius, modal_sheet, say, solid};
 use gpui::{
     Context, Div, Entity, Focusable, ObjectFit, SharedString, Stateful, Window, div, img,
     prelude::*, px,
@@ -52,7 +52,7 @@ impl Settings {
             .top(px(motion::BOTTOM_TRAVEL * (1.0 - appear)))
             .opacity(appear)
             // What it shows stays where it was on a card a gutter in.
-            .px(px(INSET))
+            .px(px(gutter()))
             .pb(px(inset))
             .on_click(|_, _, cx| cx.stop_propagation())
             .child(self.dialog_island(dialog, cx))
@@ -71,7 +71,7 @@ impl Settings {
                 let rows = options.iter().enumerate().map(|(ix, option)| {
                     let row = div()
                         .id(ix)
-                        .h(px(TOUCH))
+                        .h(px(touch_size()))
                         .flex()
                         .items_center()
                         .gap(px(self.row_gap()))
@@ -491,7 +491,7 @@ impl Settings {
             let button = div()
                 .id("reveal")
                 .flex_none()
-                .h(px(TOUCH))
+                .h(px(touch_size()))
                 .px(px(12.))
                 .flex()
                 .items_center()
@@ -509,16 +509,13 @@ impl Settings {
         });
         div()
             .mt(px(9.))
-            .h(px(TOUCH))
+            .h(px(touch_size()))
             .flex()
             .items_center()
             .pl(px(14.))
             .pr(px(if secret { 0. } else { 14. }))
             .rounded(control_radius(&self.look))
-            .bg(color(
-                self.look.palette.foreground,
-                denial_look::CONTROL_FILL,
-            ))
+            .bg(control_fill(&self.look))
             .child(div().flex_1().min_w_0().child(input.clone()))
             .children(reveal)
     }
