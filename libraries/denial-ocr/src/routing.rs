@@ -52,6 +52,7 @@ impl Chain {
         interactive: bool,
         on_event: &mut dyn FnMut(&Event),
     ) -> Result<Read, AllFailed> {
+        let _priority = crate::priority::foreground().ok();
         if let Some(registry) = self.registry.clone() {
             return self.read_policy(&registry, img, interactive, on_event);
         }
