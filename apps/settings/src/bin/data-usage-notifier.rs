@@ -142,13 +142,9 @@ async fn run() -> zbus::Result<()> {
     let mut cycle_start = 0;
     let mut token: Option<(u32, String)> = None;
 
-    // At login: the card the state calls for, unless cleared this cycle.
     if let Ok(read) = bus::read(&system).await {
         cycle_start = read.cycle.start;
-        cleared.cycle(cycle_start);
-        if let Some(card) = Card::at_start(read.cycle.phase).filter(|&c| !cleared.has(c)) {
-            shown = post(&notifications, None, card, &read.cycle).await;
-        }
+        shown = at_login(&session, &notifications, &mut cleared, &read.cycle).await;
     }
     while let Some(event) = events.next().await {
         let Some(event) = event else { continue };
@@ -178,7 +174,7 @@ async fn run() -> zbus::Result<()> {
                 let Some(card) = shown.as_ref().map(|s| s.card) else {
                     continue;
                 };
-                match notes::follow(card, read.cycle.phase) {
+                match notes::follow(card, read.cycle.phase, read.cycle.limit) {
                     Follow::Keep => {}
                     Follow::Close => {
                         if let Some(old) = shown.take() {
@@ -233,8 +229,41 @@ async fn run() -> zbus::Result<()> {
                 }
             }
         }
+        cleared.keep(shown.as_ref().map(|s| s.id));
     }
     Ok(())
+}
+
+/// At login: the card the state calls for, unless cleared this cycle. The
+/// card an earlier run left is replaced with it, or closed; only on the same
+/// notification server, since ids start over with it.
+async fn at_login(
+    session: &Connection,
+    notifications: &NotificationsProxy<'_>,
+    cleared: &mut Cleared,
+    cycle: &Cycle,
+) -> Option<Shown> {
+    cleared.cycle(cycle.start);
+    let server = server(session).await;
+    let left = (!server.is_empty() && cleared.server == server)
+        .then_some(cleared.shown)
+        .flatten()
+        .map(|id| Shown {
+            id,
+            card: Card::Warning,
+        });
+    cleared.server = server;
+    let shown = match Card::at_start(cycle.phase).filter(|&c| !cleared.has(c)) {
+        Some(card) => post(notifications, left, card, cycle).await,
+        None => {
+            if let Some(left) = left {
+                close(notifications, left.id).await;
+            }
+            None
+        }
+    };
+    cleared.keep(shown.as_ref().map(|s| s.id));
+    shown
 }
 
 /// One of divergence's signals.
@@ -377,13 +406,32 @@ fn now() -> i64 {
         .map_or(0, |d| d.as_secs() as i64)
 }
 
-/// The cards the user cleared this cycle, which login does not post again:
+/// The notification server running now: this boot, and its process.
+async fn server(session: &Connection) -> String {
+    let boot = std::fs::read_to_string("/proc/sys/kernel/random/boot_id").unwrap_or_default();
+    let Ok(dbus) = zbus::fdo::DBusProxy::new(session).await else {
+        return String::new();
+    };
+    let Ok(name) = zbus::names::BusName::try_from("org.freedesktop.Notifications") else {
+        return String::new();
+    };
+    match dbus.get_connection_unix_process_id(name).await {
+        Ok(pid) => format!("{}:{pid}", boot.trim()),
+        Err(_) => String::new(),
+    }
+}
+
+/// The cards the user cleared this cycle, which login does not post again,
+/// and the card on show, so the next run replaces or closes it:
 /// `$XDG_STATE_HOME/denial/data-usage-notifier.json`.
 #[derive(Default)]
 struct Cleared {
     path: Option<PathBuf>,
     cycle: i64,
     cards: Vec<String>,
+    /// The id of the card on show, and the server it is on (`server`).
+    shown: Option<u32>,
+    server: String,
 }
 
 impl Cleared {
@@ -408,7 +456,17 @@ impl Cleared {
                         .collect()
                 })
                 .unwrap_or_default(),
+            server: kept["server"].as_str().unwrap_or("").to_owned(),
+            shown: kept["shown"].as_u64().and_then(|id| u32::try_from(id).ok()),
             path,
+        }
+    }
+
+    /// Notes the card on show.
+    fn keep(&mut self, shown: Option<u32>) {
+        if self.shown != shown {
+            self.shown = shown;
+            self.save();
         }
     }
 
@@ -437,7 +495,12 @@ impl Cleared {
         if let Some(dir) = path.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let kept = serde_json::json!({ "cycle": self.cycle, "cleared": self.cards });
+        let kept = serde_json::json!({
+            "cycle": self.cycle,
+            "cleared": self.cards,
+            "shown": self.shown,
+            "server": self.server,
+        });
         let _ = std::fs::write(path, kept.to_string());
     }
 }

@@ -51,7 +51,8 @@ impl Card {
     }
 }
 
-/// What the card does when divergence's `State` becomes `phase`.
+/// What the card does when divergence's `State` becomes `phase`, with
+/// `limit` the limit now (0 for none).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Follow {
     Keep,
@@ -59,8 +60,12 @@ pub enum Follow {
     Become(Card),
 }
 
-pub fn follow(card: Card, phase: Phase) -> Follow {
+pub fn follow(card: Card, phase: Phase, limit: u64) -> Follow {
     match (card, phase) {
+        // "Mobile data on" cards say what no longer holds: the cycle is no
+        // longer overridden, or the limit they name is gone.
+        (Card::Anyway, Phase::Ok | Phase::Warning) => Follow::Close,
+        (Card::Added, _) if limit == 0 => Follow::Close,
         // Back on below the limit: raised in Settings, or Add 1 GB.
         (Card::Cut | Card::Still, Phase::Ok | Phase::Warning) => Follow::Become(Card::Added),
         // Turned on from the card, the tile or Settings.
@@ -252,20 +257,34 @@ mod tests {
     }
 
     #[test]
+    fn a_mobile_data_on_card_closes_once_it_no_longer_holds() {
+        // The limit removed while overridden: no "no limit until" any more.
+        assert_eq!(follow(Card::Anyway, Phase::Ok, 0), Follow::Close);
+        assert_eq!(follow(Card::Anyway, Phase::Warning, 10), Follow::Close);
+        // The limit "now 11 GB" removed.
+        assert_eq!(follow(Card::Added, Phase::Ok, 0), Follow::Close);
+    }
+
+    #[test]
     fn the_card_follows_the_state() {
-        assert_eq!(follow(Card::Cut, Phase::Ok), Follow::Become(Card::Added));
         assert_eq!(
-            follow(Card::Cut, Phase::Overridden),
+            follow(Card::Cut, Phase::Ok, 10),
+            Follow::Become(Card::Added)
+        );
+        assert_eq!(
+            follow(Card::Cut, Phase::Overridden, 10),
             Follow::Become(Card::Anyway)
         );
         assert_eq!(
-            follow(Card::Still, Phase::Overridden),
+            follow(Card::Still, Phase::Overridden, 10),
             Follow::Become(Card::Anyway)
         );
-        assert_eq!(follow(Card::Still, Phase::Cut), Follow::Close);
-        assert_eq!(follow(Card::Warning, Phase::Ok), Follow::Close);
-        assert_eq!(follow(Card::Warning, Phase::Cut), Follow::Keep);
-        assert_eq!(follow(Card::Anyway, Phase::Ok), Follow::Keep);
+        assert_eq!(follow(Card::Still, Phase::Cut, 10), Follow::Close);
+        assert_eq!(follow(Card::Warning, Phase::Ok, 10), Follow::Close);
+        assert_eq!(follow(Card::Warning, Phase::Cut, 10), Follow::Keep);
+        assert_eq!(follow(Card::Anyway, Phase::Overridden, 10), Follow::Keep);
+        assert_eq!(follow(Card::Added, Phase::Ok, 10), Follow::Keep);
+        assert_eq!(follow(Card::Added, Phase::Cut, 10), Follow::Keep);
         assert_eq!(Card::at_start(Phase::Cut), Some(Card::Cut));
         assert_eq!(Card::at_start(Phase::Reached), Some(Card::Still));
         assert_eq!(Card::at_start(Phase::Overridden), None);
