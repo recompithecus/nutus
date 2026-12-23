@@ -1,0 +1,11 @@
+# Icons a theme may bring: the list and the files both readers share
+
+The same folder is in Denial's shell (`packages/denial_flutter_sdk/theme_icons`) and in the apps
+(`libraries/denial-look/theme_icons`). Change it in both or in neither: `SHA256SUMS` is checked by a
+test on each side, and `diff -r` of the two folders must say nothing.
+
+- `meanings.json`: every name a theme may draw, what it says to the reader in plain words, which
+  reader uses it, and whether it needs a second drawing, `<name>.on.svg`, for on.
+- `good/`: files that must be read, each with a `.txt` of what must be read from it: a line a
+  shape, `s` stroked, `f` filled, `-` neither, its opacity, its path. Numbers have at most 4 decimals.
+- `bad/`: files that must be refused.

@@ -20,6 +20,8 @@ mod color;
 pub mod contributed;
 mod easing;
 mod files;
+mod icon_file;
+pub mod icons;
 pub mod floating;
 mod installed;
 mod look;
