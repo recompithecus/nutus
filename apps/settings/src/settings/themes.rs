@@ -271,7 +271,7 @@ impl Settings {
     /// a render only reads it.
     pub(super) fn settle_theme(&mut self, cx: &Context<Self>) {
         let name = self.themes.names.get(self.look.theme.id);
-        self.themes.reasons = Reasons::of(name, self.look.theme.surfaces);
+        self.themes.reasons = Reasons::of(name, self.look.surfaces);
         let system = cx.text_system();
         let widths = |text, weight, size| {
             let mut font = self.font.clone();

@@ -1,6 +1,9 @@
 //! Layout of a phone screen, in the app's own units ([`APP_ZOOM`]). What
 //! the shell draws over the window keeps the shell's size on the screen.
 
+use crate::live::gutter;
+pub use crate::live::{content_edge, group_height, island_gap, touch_size};
+
 /// Denial's status strip, above the window: the app is configured below
 /// it, and the strip is painted with the window's pixel at (5, 5).
 pub const STATUS_STRIP: f32 = 34.0 / super::APP_ZOOM;
@@ -52,13 +55,13 @@ pub const GRAB_THICKNESS: f32 = 5.0 / super::APP_ZOOM;
 /// fields ride on the keys; everything else stays where it is, under the
 /// keyboard's glass.
 pub fn bottom_inset(keyboard: f32) -> f32 {
-    (keyboard + KEYBOARD_GAP).max(GESTURE_INSET)
+    (keyboard + gutter()).max(GESTURE_INSET)
 }
 
 /// Padding above the first island of a scroll viewport, which starts at
 /// the top group's upper edge: the group and the gap under it.
 pub fn content_top() -> f32 {
-    GROUP_HEIGHT + ISLAND_GAP
+    group_height() + island_gap()
 }
 
 /// Padding under the last island of a scroll viewport, which runs to the
@@ -72,7 +75,7 @@ pub fn content_bottom(keyboard: f32, fixed: f32, riding: f32) -> f32 {
     } else {
         keyboard
     };
-    (GESTURE_INSET + fixed).max(keys) + super::INSET
+    (GESTURE_INSET + fixed).max(keys) + gutter()
 }
 
 /// The top of a scrolling screen that leaves as its content scrolls on

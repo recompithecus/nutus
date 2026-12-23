@@ -164,7 +164,7 @@ fn an_unknown_field_is_named_and_ignored() {
         unknown,
         ["apps.glow", "apps.space.groupgap", "apps.states.hover.soft"]
     );
-    assert_eq!(file.leak().space.gutter, 8.0);
+    assert_eq!(file.leak().space.gutter.touch, 8.0);
 }
 
 #[test]
@@ -232,7 +232,7 @@ fn a_compiled_theme_written_out_reads_back_the_same() {
         fonts: &["Inter"],
         ..DENIAL
     };
-    other.space.gutter = crate::theme::shell_length(22.0, 1.25);
+    other.space.gutter = Metric::same(crate::theme::shell_length(22.0, 1.25));
     other.states.picked = Fill::Tier(Tier::Raised);
     other.states.segment_track = Fill::Clear;
     other.states.quantity = Fill::Secondary;
@@ -465,16 +465,28 @@ fn text_that_does_not_read_refuses_the_section() {
 
 #[test]
 fn surfaces_are_opaque_glass_or_the_user_s_choice() {
-    for (value, expected) in [
-        (json!("opaque"), Some(Surfaces::Opaque)),
-        (json!("glass"), Some(Surfaces::Glass)),
-        (json!(null), None),
-    ] {
-        assert_eq!(theme(json!({"surfaces": value})).surfaces, expected);
+    let surfaces = |section: &str, value: Value| {
+        let file = json!({"format": 1, "id": "dusk", "surfaces": value, section: {}});
+        let file = ThemeFile::parse("dusk", file.to_string().as_bytes());
+        file.map(|file| file.surfaces)
+            .map_err(|refused| refused.log)
+    };
+    // For the whole theme, whichever section it has.
+    for section in ["shell", "apps"] {
+        assert_eq!(
+            surfaces(section, json!("opaque")),
+            Ok(Some(Surfaces::Opaque))
+        );
+        assert_eq!(surfaces(section, json!("glass")), Ok(Some(Surfaces::Glass)));
+        assert_eq!(surfaces(section, json!(null)), Ok(None));
+        for wrong in [json!("blur"), json!(true)] {
+            let refused = surfaces(section, wrong).unwrap_err();
+            assert_eq!(refused, "surfaces: not opaque or glass");
+        }
     }
-    assert_eq!(theme(json!({})).surfaces, None);
-    assert!(with_apps(json!({"surfaces": "blur"})).is_err());
-    assert!(with_apps(json!({"surfaces": true})).is_err());
+    // In a section, as it was, it is a field no theme has.
+    let old = with_apps(json!({"surfaces": "opaque"})).unwrap();
+    assert_eq!(old.unknown, ["apps.surfaces"]);
 }
 
 #[test]
@@ -488,11 +500,8 @@ fn a_file_may_suggest_an_accent() {
         Some(0xC7B7FA)
     );
     assert_eq!(accent(json!({})).unwrap(), None);
-    for wrong in [
-        json!({"accent": "lavender"}),
-        json!({"accent": null}),
-        json!([]),
-    ] {
+    assert_eq!(accent(json!({"accent": null})).unwrap(), None);
+    for wrong in [json!({"accent": "lavender"}), json!([])] {
         let refused = accent(wrong).unwrap_err();
         assert!(refused.log.starts_with("suggests"), "{refused:?}");
     }

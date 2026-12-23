@@ -70,7 +70,7 @@ fn goes_with(item: &Item) -> Option<&'static [usize]> {
 impl Settings {
     /// The option of Surfaces the look's theme has picked, if it has.
     pub(super) fn theme_material(&self) -> Option<usize> {
-        option_of(self.look.theme.surfaces)
+        option_of(self.look.surfaces)
     }
 
     /// Why the theme leaves `item` nothing to change; none while the user's

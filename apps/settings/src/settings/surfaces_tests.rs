@@ -26,7 +26,7 @@ fn surfaces() -> &'static Item {
 fn shown(kept: &str, cx: &mut TestAppContext) -> Page {
     let mut page = page(&["ink"], json!({"transparencyMode": kept}), cx);
     for (id, name, surfaces) in [("solid", "Slate", "opaque"), ("clear", "Haze", "glass")] {
-        let file = json!({"format": 1, "id": id, "name": name, "apps": {"surfaces": surfaces}});
+        let file = json!({"format": 1, "id": id, "name": name, "surfaces": surfaces, "apps": {}});
         page.put(id, &file.to_string());
     }
     page.read_again();

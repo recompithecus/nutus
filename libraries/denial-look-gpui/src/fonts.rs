@@ -14,14 +14,17 @@ struct Added {
     families: Vec<String>,
 }
 
-/// The font `look` gives the interface. Call it when the look is loaded,
-/// not in a render.
+/// The app is drawn with `look` from here on: the shared lengths
+/// (`denial_look::gutter` and its neighbours) are its theme's, and this is
+/// its interface's font. Call it where the app takes a look, not in a render,
+/// and have every list measure its rows again (`ListState::remeasure`).
 ///
 /// GPUI has no way to give a font back, so one stays until the app ends. A
 /// family only another theme's package brought is not offered; and a font
 /// file changed in place is drawn in its new shape once the app starts again.
 pub fn ui_font(look: &Look, cx: &App) -> gpui::Font {
     static ADDED: Mutex<Vec<Added>> = Mutex::new(Vec::new());
+    denial_look::set_theme(look.theme);
     let mut added = ADDED.lock().unwrap_or_else(PoisonError::into_inner);
     let text = cx.text_system();
     let mut names = text.all_font_names();

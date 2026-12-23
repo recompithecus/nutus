@@ -117,7 +117,7 @@ pub struct Weights {
 pub struct Space {
     /// Between floating groups and islands, and from them to the window's
     /// edge.
-    pub gutter: f32,
+    pub gutter: Metric,
     /// From a page's content to the window's sides.
     pub edge: Metric,
     /// `edge` in a window narrower than `narrow`: space yields first.
@@ -338,6 +338,17 @@ pub struct Radii {
     pub pointer_share: f32,
 }
 
+impl Radii {
+    /// The corner of a shape set `inset` into a container with the corner
+    /// `container`: it follows the container's, and keeps a share of it where
+    /// the inset would take it all.
+    pub fn nested(&self, container: f32, inset: f32) -> f32 {
+        (container - inset)
+            .max(container * self.nested_share)
+            .max(self.min)
+    }
+}
+
 /// How long things take, in milliseconds on Denial's duration scale, and
 /// the distances that go with them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -382,7 +393,8 @@ pub enum AccentRule {
     Floor { ratio: f32 },
 }
 
-/// Whether the desktop shows through what an app is drawn on.
+/// Whether the desktop shows through what the shell and the apps are drawn
+/// on. A theme's file says so for both ([`crate::Look::surfaces`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Surfaces {
     /// Never, whatever the user's transparency setting is.
@@ -405,8 +417,7 @@ pub struct Theme {
     pub sizes: Sizes,
     pub radii: Radii,
     pub elevation: Elevation,
-    /// None leaves it to the user's transparency setting.
-    pub surfaces: Option<Surfaces>,
+
     pub timing: Timing,
     pub accent: AccentRule,
     /// The accent colours Settings offers besides the wallpaper's and a
@@ -461,7 +472,7 @@ pub const DENIAL: Theme = Theme {
         strong: 600.0,
     },
     space: Space {
-        gutter: crate::INSET,
+        gutter: Metric::same(crate::INSET),
         edge: Metric::same(mobile::CONTENT_EDGE),
         edge_tight: Metric::same(mobile::CONTENT_EDGE),
         narrow: Metric::same(0.0),
@@ -513,7 +524,7 @@ pub const DENIAL: Theme = Theme {
         hairline: floating::EDGE_WIDTH,
         row_dividers: true,
     },
-    surfaces: None,
+
     timing: Timing {
         launch_delay: motion::LAUNCH_DELAY,
         launch_step: motion::LAUNCH_STEP,

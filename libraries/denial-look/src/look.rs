@@ -8,6 +8,7 @@ use crate::accent;
 use crate::chosen::{Chosen, last_loaded};
 use crate::files::{settings, wallpaper_accent, wallpaper_accent_path};
 use crate::fonts::ThemeFont;
+use crate::live;
 use crate::theme::{Input, Surfaces, Theme};
 use crate::{
     Appearance, DEFAULT_ACCENT, GLASS_OPACITY, INTERFACE_ROUNDNESS, MIN_WINDOW_ALPHA, Spring,
@@ -21,6 +22,9 @@ pub struct Look {
     /// The fonts the theme's package brings, for the app's text system
     /// (`denial_look_gpui::ui_font`).
     pub theme_fonts: Vec<ThemeFont>,
+    /// What the theme makes surfaces of, whatever the user's transparency
+    /// setting is; none leaves it to the setting.
+    pub surfaces: Option<Surfaces>,
     /// The accent the theme suggests, 0xRRGGBB: the accent only while
     /// `appearance.accentSource` is `theme`.
     pub suggested_accent: Option<u32>,
@@ -57,9 +61,11 @@ impl Look {
             .and_then(|path| std::fs::read(path).ok())
             .and_then(|bytes| wallpaper_accent(&bytes));
         let look = Self::from_settings_and_wallpaper(&settings, wallpaper);
+        live::set_first_theme(look.theme);
         *last_loaded() = Some(Chosen {
             theme: look.theme,
             fonts: look.theme_fonts.clone(),
+            surfaces: look.surfaces,
             accent: look.suggested_accent,
         });
         look
@@ -83,6 +89,7 @@ impl Look {
         let Chosen {
             theme,
             fonts: theme_fonts,
+            surfaces,
             accent: suggested_accent,
         } = Chosen::of(appearance["theme"].as_str());
         // noPreference keeps Denial's dark fallback, as the shell does.
@@ -107,10 +114,10 @@ impl Look {
         // shared opacity.
         let glass_number =
             |key: &str, default: f32| number(&glass[key], number(&glass["opacity"], default));
-        let mode = match (theme.surfaces, appearance["transparencyMode"].as_str()) {
-            (Some(Surfaces::Opaque), _) => Some("off"),
-            (Some(Surfaces::Glass), mode) => mode.filter(|mode| *mode == "blur"),
-            (None, mode) => mode,
+        let mode = match surfaces {
+            Some(Surfaces::Opaque) => Some("off"),
+            Some(Surfaces::Glass) => Some("glass"),
+            None => appearance["transparencyMode"].as_str(),
         };
         let (window_alpha, panel_alpha) = match mode {
             // Match ShellAppearanceSettings, which defaults to glass when omitted.
@@ -141,6 +148,7 @@ impl Look {
         Self {
             theme,
             theme_fonts,
+            surfaces,
             suggested_accent,
             appearance: scheme,
             palette,
@@ -168,9 +176,9 @@ impl Look {
     }
 
     /// Radius of a floating group or island placed `INSET` from the window
-    /// edge, laid out for the finger.
+    /// edge, laid out for what the session is used with.
     pub fn group_radius(&self) -> f32 {
-        self.group_radius_for(Input::Touch)
+        self.group_radius_for(live::session_input())
     }
 
     /// Radius of a group laid out for `input`.
@@ -189,10 +197,7 @@ impl Look {
     /// `container`: it follows the container's, and keeps the theme's share
     /// of it where the inset would take it all.
     pub fn nested(&self, container: f32, inset: f32) -> f32 {
-        let radii = &self.theme.radii;
-        (container - inset)
-            .max(container * radii.nested_share)
-            .max(radii.min)
+        self.theme.radii.nested(container, inset)
     }
 
     /// Radius of message bubbles and of the conversation islands shaped like

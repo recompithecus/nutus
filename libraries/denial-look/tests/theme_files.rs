@@ -123,7 +123,7 @@ impl App {
     fn next_gutter(&mut self) -> f32 {
         assert!(self.changes(Duration::from_secs(5)), "no change arrived");
         self.look = Look::load();
-        self.look.theme.space.gutter
+        self.look.theme.space.gutter.touch
     }
 
     #[track_caller]
@@ -157,7 +157,7 @@ fn an_open_app_follows_its_theme_s_file() {
     assert_eq!(app.next_gutter(), 11.0);
 
     fs::remove_file(home.file()).unwrap();
-    assert_eq!(app.next_gutter(), DENIAL.space.gutter);
+    assert_eq!(app.next_gutter(), DENIAL.space.gutter.touch);
     assert_eq!(app.look.theme.id, "denial");
 }
 
@@ -195,7 +195,7 @@ fn a_themes_folder_made_later_is_followed() {
     // Taken away whole and put back, the file inside.
     let away = home.root.join("away");
     fs::rename(home.root.join("data/denial"), &away).unwrap();
-    assert_eq!(app.next_gutter(), DENIAL.space.gutter);
+    assert_eq!(app.next_gutter(), DENIAL.space.gutter.touch);
     fs::rename(&away, home.root.join("data/denial")).unwrap();
     assert_eq!(app.next_gutter(), 8.0);
     fs::write(home.file(), home.theme(9)).unwrap();
@@ -235,7 +235,7 @@ fn a_theme_behind_a_symlink_is_followed_to_where_it_is_replaced() {
     assert!(app.changes(Duration::from_secs(5)));
     while app.changes(Duration::from_millis(150)) {}
     let mut app = App::open();
-    assert_eq!(app.look.theme.space.gutter, 8.0);
+    assert_eq!(app.look.theme.space.gutter.touch, 8.0);
     app.stays();
     symlink(&third, &beside).unwrap();
     fs::rename(&beside, home.root.join("system")).unwrap();
@@ -275,13 +275,13 @@ fn a_file_replaces_a_compiled_theme_of_its_id() {
         fs::create_dir_all(home.folder("data")).unwrap();
         fs::write(home.file(), home.theme(8)).unwrap();
         let mut app = App::open();
-        assert_eq!(app.look.theme.space.gutter, 8.0);
+        assert_eq!(app.look.theme.space.gutter.touch, 8.0);
         let ids = theme::themes().filter(|theme| theme.id == compiled.id);
         assert_eq!(ids.count(), 1);
         // For the shell only: not a theme here, so the compiled one's again.
         let shell_only = home.theme(8).replace("\"apps\"", "\"shell\"");
         replace(&home.file(), &shell_only);
-        assert_eq!(app.next_gutter(), compiled.space.gutter);
+        assert_eq!(app.next_gutter(), compiled.space.gutter.touch);
         assert_eq!(app.look.theme, *compiled);
     }
 }
@@ -354,13 +354,13 @@ fn a_data_folder_gone_and_made_again_is_followed() {
         fs::create_dir_all(home.folder("data")).unwrap();
         fs::write(home.file(), home.theme(8)).unwrap();
         let mut app = App::open();
-        assert_eq!(app.look.theme.space.gutter, 8.0);
+        assert_eq!(app.look.theme.space.gutter.touch, 8.0);
         if away == "renamed" {
             fs::rename(&data, home.root.join("away")).unwrap();
         } else {
             // The folder itself last, once all in it is followed.
             fs::remove_dir_all(data.join("denial")).unwrap();
-            assert_eq!(app.next_gutter(), DENIAL.space.gutter);
+            assert_eq!(app.next_gutter(), DENIAL.space.gutter.touch);
             app.stays();
             fs::remove_dir(&data).unwrap();
         }
@@ -597,21 +597,44 @@ fn a_suggested_accent_is_used_only_when_the_user_picks_the_theme_s() {
 fn a_theme_s_surfaces_hold_whatever_the_transparency_setting_is() {
     let home = Home::new("surfaces");
     fs::create_dir_all(home.folder("data")).unwrap();
-    let alphas = |surfaces: &str, mode: &str| {
-        let apps = format!(r#""apps": {{"surfaces": {surfaces}, "#);
-        fs::write(home.file(), home.theme(8).replace("\"apps\": {", &apps)).unwrap();
+    let alphas = |section: &str, surfaces: &str, mode: &str| {
+        let beside = format!(r#""surfaces": {surfaces}, "{section}""#);
+        fs::write(home.file(), home.theme(8).replace("\"apps\"", &beside)).unwrap();
         let glass = r#""glass": {"windowOpacity": 0.3, "appPanelOpacity": 0.6}"#;
         let keys = format!(r#""theme": "surfaces", "transparencyMode": "{mode}", {glass}"#);
         let file = home.root.join("run/denial/settings.json");
         replace(&file, &format!(r#"{{"appearance": {{{keys}}}}}"#));
         let look = Look::load();
-        assert_eq!(look.theme.id, "surfaces");
+        let listed = themes::list();
+        let listed = listed.iter().find(|theme| theme.id == "surfaces").unwrap();
+        assert_eq!(listed.surfaces, look.surfaces);
+        assert_eq!(listed.shell_only, section == "shell");
         (look.window_alpha, look.panel_alpha)
     };
-    for mode in ["off", "glass", "blur"] {
-        assert_eq!(alphas("\"opaque\"", mode), (1.0, 1.0), "{mode}");
+    let (solid, glass) = ((1.0, 1.0), (0.3, 0.6));
+    // Of a theme for the shell only, too.
+    for section in ["apps", "shell"] {
+        for mode in ["off", "glass", "blur"] {
+            assert_eq!(alphas(section, "\"opaque\"", mode), solid, "{mode}");
+            assert_eq!(alphas(section, "\"glass\"", mode), glass, "{mode}");
+        }
+        assert_eq!(alphas(section, "null", "off"), solid);
+        assert_eq!(alphas(section, "null", "glass"), glass);
+        assert_ne!(alphas(section, "null", "blur"), glass);
     }
-    assert_eq!(alphas("\"glass\"", "off"), (0.3, 0.6));
-    assert_eq!(alphas("null", "off"), (1.0, 1.0));
-    assert_eq!(alphas("null", "glass"), (0.3, 0.6));
+}
+
+#[test]
+fn a_change_of_a_theme_s_surfaces_alone_is_seen() {
+    let home = Home::new("material");
+    fs::create_dir_all(home.folder("data")).unwrap();
+    fs::write(home.file(), home.theme(8)).unwrap();
+    let mut app = App::open();
+    app.stays();
+    let opaque = home
+        .theme(8)
+        .replace("\"apps\"", "\"surfaces\": \"opaque\", \"apps\"");
+    fs::write(home.file(), opaque).unwrap();
+    assert_eq!(app.next_gutter(), 8.0);
+    assert_eq!(app.look.window_alpha, 1.0);
 }

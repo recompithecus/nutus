@@ -62,6 +62,7 @@ id. Open apps follow the settings and that file, with no build and no restart.
   "format": 1,
   "id": "dusk",
   "name": "Dusk",
+  "surfaces": "opaque",
   "suggests": { "accent": "#C7B7FA" },
   "apps": {
     "dark": { "canvas": "#14171D" },
@@ -82,8 +83,9 @@ page that picks a theme shows, the ones that do not work included.
 
 `apps` has the fields of `denial_look::Theme` in camelCase; one left out is
 Denial's own. `dark` and `light` go together. The foreground must reach 4.5:1
-and the secondary text 3:1 on the canvas, both tiers and the panel. `surfaces`
-is `opaque` or `glass`; without it the user's transparency setting decides.
+and the secondary text 3:1 on the canvas, both tiers and the panel. `surfaces`,
+for the shell and the apps alike, is `opaque` or `glass`, whatever the user's
+transparency setting is; without it the setting decides.
 `suggests.accent` is the accent only of a user who picks the theme's
 (`appearance.accentSource` is `theme`). `cargo run -p denial-look --example apps_section -- <id>` prints a
 theme with every field. An invalid file is refused whole, and an open app keeps
