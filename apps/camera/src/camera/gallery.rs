@@ -11,9 +11,13 @@ use denial_look::words::{fill, tr};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use denial_look::mobile::{CONTENT_EDGE, GESTURE_INSET, GROUP_HEIGHT, bottom_inset};
-use denial_look::{INSET, MIN_RADIUS, Look, Tween, decelerate, floating, lerp, motion, on, palette};
-use denial_look_gpui::{Icon, color, icon, island, keep_count, modal_layer, modal_sheet, shadow, solid};
+use denial_look::mobile::{GESTURE_INSET, bottom_inset, content_edge, group_height};
+use denial_look::{
+    Look, MIN_RADIUS, Tween, decelerate, floating, gutter, lerp, motion, on, palette,
+};
+use denial_look_gpui::{
+    Icon, color, icon, island, keep_count, modal_layer, modal_sheet, shadow, solid,
+};
 use gpui::{
     AnyElement, ClickEvent, Context, DispatchPhase, Div, FontWeight, HitboxBehavior, IntoElement, ObjectFit, Pixels,
     Point, ScrollEvent, SharedString, Stateful, Task, TouchDragEvent, TouchPhase, Window, canvas, div, img, list,
@@ -493,10 +497,10 @@ impl Camera {
         let look = &self.look;
         smoke(look)
             .absolute()
-            .top(px(self.status_top + INSET))
-            .left(px(INSET))
-            .right(px(INSET))
-            .h(px(GROUP_HEIGHT))
+            .top(px(self.status_top + gutter()))
+            .left(px(gutter()))
+            .right(px(gutter()))
+            .h(px(group_height()))
             .px(px(4.))
             .flex()
             .items_center()
@@ -632,8 +636,8 @@ impl Camera {
             let info_ink = if viewer.info.is_some() { look.accent } else { look.palette.foreground };
             let bottom = smoke(look)
                 .absolute()
-                .left(px(INSET))
-                .right(px(INSET))
+                .left(px(gutter()))
+                .right(px(gutter()))
                 .bottom(px(GESTURE_INSET))
                 .h(px(BOTTOM_BAR))
                 .flex()
@@ -685,9 +689,9 @@ impl Camera {
         let name = path.file_name().map_or(String::new(), |name| name.to_string_lossy().into_owned());
         let mut panel = smoke(look)
             .absolute()
-            .left(px(INSET))
-            .right(px(INSET))
-            .bottom(px(GESTURE_INSET + BOTTOM_BAR + INSET))
+            .left(px(gutter()))
+            .right(px(gutter()))
+            .bottom(px(GESTURE_INSET + BOTTOM_BAR + gutter()))
             .p(px(16.))
             .flex()
             .flex_col()
@@ -741,7 +745,7 @@ impl Camera {
             .child(
                 modal_sheet(look)
                     .id("confirm")
-                    .px(px(INSET + 20.))
+                    .px(px(gutter() + 20.))
                     .pt(px(20.))
                     .pb(px(bottom_inset(0.0) + 20.))
                     .flex()
@@ -819,8 +823,8 @@ impl Camera {
         };
         let last = ix + 1 == self.grid_rows.len();
         // The first row starts under the status bar and the top group.
-        let top = if ix == 0 { self.status_top + INSET + GROUP_HEIGHT } else { 0.0 };
-        let item = div().px(px(CONTENT_EDGE)).pt(px(top)).when(last, |item| item.pb(px(GESTURE_INSET + INSET)));
+        let top = if ix == 0 { self.status_top + gutter() + group_height() } else { 0.0 };
+        let item = div().px(px(content_edge())).pt(px(top)).when(last, |item| item.pb(px(GESTURE_INSET + gutter())));
         let tiles = match row {
             GridRow::Day(label) => {
                 return item
@@ -834,7 +838,7 @@ impl Camera {
         for index in tiles.clone() {
             self.ask_thumbnail(self.photos[index].clone());
         }
-        let width = f32::from(window.viewport_size().width) - 2.0 * CONTENT_EDGE;
+        let width = f32::from(window.viewport_size().width) - 2.0 * content_edge();
         let tile = (width - TILE_GAP * (TILES_A_ROW - 1) as f32) / TILES_A_ROW as f32;
         let radius = px(MIN_RADIUS);
         let raised = solid(self.look.palette.raised);
@@ -869,8 +873,8 @@ impl Camera {
             div()
                 .absolute()
                 .inset_0()
-                .px(px(CONTENT_EDGE))
-                .pt(px(self.status_top + INSET + GROUP_HEIGHT + 16.))
+                .px(px(content_edge()))
+                .pt(px(self.status_top + gutter() + group_height() + 16.))
                 .child(island(look).p(px(16.)).text_size(px(15.)).child(tr("No photos yet. The ones you take appear here.")))
                 .into_any_element()
         } else {
