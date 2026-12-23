@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::files::theme_dirs;
-use crate::theme::{DENIAL, Theme};
+use crate::theme::{DENIAL, Surfaces, Theme};
 use crate::theme_file::{Refused, ThemeFile};
 
 /// The theme's file in a package's folder.
@@ -32,6 +32,8 @@ pub(crate) struct Found {
     pub place: Place,
     /// What it is called: its id when the file has no name.
     pub name: String,
+    /// What it makes surfaces of, if it says.
+    pub surfaces: Option<Surfaces>,
     /// The accent it suggests, 0xRRGGBB.
     pub accent: Option<u32>,
     /// None when the file has no section for apps, or never read well.
@@ -84,6 +86,7 @@ struct Version {
 #[derive(Clone)]
 struct Gave {
     name: String,
+    surfaces: Option<Surfaces>,
     accent: Option<u32>,
     theme: Option<&'static Theme>,
 }
@@ -127,12 +130,14 @@ impl Installed {
         let named = refused.and_then(|refused| refused.name.clone());
         let gave = version.gave.clone().unwrap_or(Gave {
             name: named.unwrap_or(id.to_owned()),
+            surfaces: None,
             accent: None,
             theme: None,
         });
         Some(Found {
             place,
             name: gave.name,
+            surfaces: gave.surfaces,
             accent: gave.accent,
             theme: gave.theme,
             problem: refused.map(|refused| refused.reason.clone()),
@@ -158,6 +163,7 @@ impl Installed {
         });
         Ok(Gave {
             name: parsed.name.unwrap_or(id.to_owned()),
+            surfaces: parsed.surfaces,
             accent: parsed.accent,
             theme,
         })

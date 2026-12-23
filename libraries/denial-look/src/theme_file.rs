@@ -3,8 +3,9 @@
 //! `apps` section holds [`Theme`]'s fields under their names in camelCase,
 //! with lengths in an app's own units; the shell reads `shell` and nothing
 //! here looks at it. A field left out keeps Denial's own value. One that is
-//! wrong refuses the section: no theme is applied in part. `null` is wrong
-//! too, but for `surfaces`, the one field a theme may have none of.
+//! wrong refuses the section: no theme is applied in part. No field of a
+//! theme is optional, so `null` is always wrong in it. `surfaces` and
+//! `suggests`, beside the sections, are the shell's and the apps' alike.
 //!
 //! [`tokens!`] lists each part's fields once, for reading and for writing.
 
@@ -44,6 +45,8 @@ const CONTRAST: Range = 1.0..=21.0;
 pub(crate) struct Parsed {
     /// What a picker shows, when the file has one.
     pub name: Option<String>,
+    /// What the theme makes surfaces of, if it says.
+    pub surfaces: Option<Surfaces>,
     /// The accent the theme suggests, 0xRRGGBB.
     pub accent: Option<u32>,
     /// None for a file without an `apps` section: a theme for the shell only.
@@ -132,6 +135,12 @@ impl ThemeFile {
 
     /// What the rest of `file` says, once it is known to be the theme's.
     fn sections(id: &str, file: &Sections, name: Option<String>) -> Result<Parsed, Refused> {
+        let surfaces = match part(file, "surfaces")? {
+            None | Some(Value::Null) => None,
+            Some(Value::String(kind)) if kind == "opaque" => Some(Surfaces::Opaque),
+            Some(Value::String(kind)) if kind == "glass" => Some(Surfaces::Glass),
+            Some(_) => return Err("surfaces: not opaque or glass".to_owned().into()),
+        };
         let mut reader = Reader {
             path: vec!["suggests".into()],
             unknown: Vec::new(),
@@ -139,7 +148,7 @@ impl ThemeFile {
         let mut accent = None;
         if let Some(suggests) = part(file, "suggests")? {
             let object = reader.object(&suggests, &["accent"])?;
-            if object.contains_key("accent") {
+            if object.get("accent").is_some_and(|accent| !accent.is_null()) {
                 let mut color = 0;
                 reader.field(object, "accent", &mut color, &ANY)?;
                 accent = Some(color);
@@ -148,11 +157,14 @@ impl ThemeFile {
         let Some(apps) = part(file, "apps")? else {
             return Ok(Parsed {
                 name,
+                surfaces,
                 accent,
                 apps: None,
             });
         };
-        let known = ["format", "id", "name", "suggests", "shell", "apps"];
+        let known = [
+            "format", "id", "name", "surfaces", "suggests", "shell", "apps",
+        ];
         let beside = file.keys().filter(|key| !known.contains(&key.as_str()));
         let mut theme = Self {
             id: id.to_owned(),
@@ -165,6 +177,7 @@ impl ThemeFile {
         theme.read(apps)?;
         Ok(Parsed {
             name,
+            surfaces,
             accent,
             apps: Some(theme),
         })
@@ -431,7 +444,7 @@ macro_rules! tokens {
 
 tokens!(Theme {
     ANY: dark light states type_scale weights space sizes radii elevation timing accent
-        picture_mark surfaces;
+        picture_mark;
     RATIO: app_text_ratio;
 });
 tokens!(Palette {
@@ -571,29 +584,6 @@ impl Token for Metric {
             return self.touch.write();
         }
         json!({"touch": self.touch.write(), "pointer": self.pointer.write()})
-    }
-}
-
-/// `null` is no choice, as leaving it out is where Denial makes none.
-impl Token for Option<Surfaces> {
-    fn read(&mut self, value: &Value, _: &Range, reader: &mut Reader) -> Result<(), String> {
-        *self = match value {
-            Value::Null => None,
-            _ => match value.as_str() {
-                Some("opaque") => Some(Surfaces::Opaque),
-                Some("glass") => Some(Surfaces::Glass),
-                _ => return reader.refuse("not opaque or glass"),
-            },
-        };
-        Ok(())
-    }
-
-    fn write(&self) -> Value {
-        match self {
-            None => Value::Null,
-            Some(Surfaces::Opaque) => json!("opaque"),
-            Some(Surfaces::Glass) => json!("glass"),
-        }
     }
 }
 

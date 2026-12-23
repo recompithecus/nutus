@@ -6,13 +6,15 @@ use std::sync::{Mutex, MutexGuard, Once, PoisonError};
 use crate::files::settings;
 use crate::fonts::{self, ThemeFont};
 use crate::installed;
-use crate::theme::{self, DENIAL, Theme};
+use crate::theme::{self, DENIAL, Surfaces, Theme};
 
 /// A chosen theme. Two are equal when an app looks the same with both.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Chosen {
     pub theme: &'static Theme,
     pub fonts: Vec<ThemeFont>,
+    /// What it makes surfaces of, if it says.
+    pub surfaces: Option<Surfaces>,
     /// The accent it suggests, 0xRRGGBB.
     pub accent: Option<u32>,
 }
@@ -25,19 +27,22 @@ impl Chosen {
         let own = Self {
             theme: &DENIAL,
             fonts: Vec::new(),
+            surfaces: None,
             accent: None,
         };
         let Some(id) = id.filter(|id| *id != DENIAL.id) else {
             return own;
         };
         let found = installed::by_id(id);
-        // Of a theme for the shell only, the apps take the accent.
+        // What a theme says for both, the apps take of one for the shell only.
+        let surfaces = found.as_ref().and_then(|found| found.surfaces);
         let accent = found.as_ref().and_then(|found| found.accent);
         if let Some(theme) = found.as_ref().and_then(|found| found.theme) {
             let package = found.and_then(|found| found.place.package);
             return Self {
                 theme,
                 fonts: fonts::of(package.as_deref()),
+                surfaces,
                 accent,
             };
         }
@@ -47,6 +52,7 @@ impl Chosen {
         }
         Self {
             theme: compiled.unwrap_or(&DENIAL),
+            surfaces,
             accent,
             ..own
         }

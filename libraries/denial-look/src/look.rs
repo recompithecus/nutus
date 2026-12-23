@@ -22,6 +22,9 @@ pub struct Look {
     /// The fonts the theme's package brings, for the app's text system
     /// (`denial_look_gpui::ui_font`).
     pub theme_fonts: Vec<ThemeFont>,
+    /// What the theme makes surfaces of, whatever the user's transparency
+    /// setting is; none leaves it to the setting.
+    pub surfaces: Option<Surfaces>,
     /// The accent the theme suggests, 0xRRGGBB: the accent only while
     /// `appearance.accentSource` is `theme`.
     pub suggested_accent: Option<u32>,
@@ -62,6 +65,7 @@ impl Look {
         *last_loaded() = Some(Chosen {
             theme: look.theme,
             fonts: look.theme_fonts.clone(),
+            surfaces: look.surfaces,
             accent: look.suggested_accent,
         });
         look
@@ -85,6 +89,7 @@ impl Look {
         let Chosen {
             theme,
             fonts: theme_fonts,
+            surfaces,
             accent: suggested_accent,
         } = Chosen::of(appearance["theme"].as_str());
         // noPreference keeps Denial's dark fallback, as the shell does.
@@ -109,10 +114,10 @@ impl Look {
         // shared opacity.
         let glass_number =
             |key: &str, default: f32| number(&glass[key], number(&glass["opacity"], default));
-        let mode = match (theme.surfaces, appearance["transparencyMode"].as_str()) {
-            (Some(Surfaces::Opaque), _) => Some("off"),
-            (Some(Surfaces::Glass), mode) => mode.filter(|mode| *mode == "blur"),
-            (None, mode) => mode,
+        let mode = match surfaces {
+            Some(Surfaces::Opaque) => Some("off"),
+            Some(Surfaces::Glass) => Some("glass"),
+            None => appearance["transparencyMode"].as_str(),
         };
         let (window_alpha, panel_alpha) = match mode {
             // Match ShellAppearanceSettings, which defaults to glass when omitted.
@@ -143,6 +148,7 @@ impl Look {
         Self {
             theme,
             theme_fonts,
+            surfaces,
             suggested_accent,
             appearance: scheme,
             palette,

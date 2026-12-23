@@ -597,21 +597,44 @@ fn a_suggested_accent_is_used_only_when_the_user_picks_the_theme_s() {
 fn a_theme_s_surfaces_hold_whatever_the_transparency_setting_is() {
     let home = Home::new("surfaces");
     fs::create_dir_all(home.folder("data")).unwrap();
-    let alphas = |surfaces: &str, mode: &str| {
-        let apps = format!(r#""apps": {{"surfaces": {surfaces}, "#);
-        fs::write(home.file(), home.theme(8).replace("\"apps\": {", &apps)).unwrap();
+    let alphas = |section: &str, surfaces: &str, mode: &str| {
+        let beside = format!(r#""surfaces": {surfaces}, "{section}""#);
+        fs::write(home.file(), home.theme(8).replace("\"apps\"", &beside)).unwrap();
         let glass = r#""glass": {"windowOpacity": 0.3, "appPanelOpacity": 0.6}"#;
         let keys = format!(r#""theme": "surfaces", "transparencyMode": "{mode}", {glass}"#);
         let file = home.root.join("run/denial/settings.json");
         replace(&file, &format!(r#"{{"appearance": {{{keys}}}}}"#));
         let look = Look::load();
-        assert_eq!(look.theme.id, "surfaces");
+        let listed = themes::list();
+        let listed = listed.iter().find(|theme| theme.id == "surfaces").unwrap();
+        assert_eq!(listed.surfaces, look.surfaces);
+        assert_eq!(listed.shell_only, section == "shell");
         (look.window_alpha, look.panel_alpha)
     };
-    for mode in ["off", "glass", "blur"] {
-        assert_eq!(alphas("\"opaque\"", mode), (1.0, 1.0), "{mode}");
+    let (solid, glass) = ((1.0, 1.0), (0.3, 0.6));
+    // Of a theme for the shell only, too.
+    for section in ["apps", "shell"] {
+        for mode in ["off", "glass", "blur"] {
+            assert_eq!(alphas(section, "\"opaque\"", mode), solid, "{mode}");
+            assert_eq!(alphas(section, "\"glass\"", mode), glass, "{mode}");
+        }
+        assert_eq!(alphas(section, "null", "off"), solid);
+        assert_eq!(alphas(section, "null", "glass"), glass);
+        assert_ne!(alphas(section, "null", "blur"), glass);
     }
-    assert_eq!(alphas("\"glass\"", "off"), (0.3, 0.6));
-    assert_eq!(alphas("null", "off"), (1.0, 1.0));
-    assert_eq!(alphas("null", "glass"), (0.3, 0.6));
+}
+
+#[test]
+fn a_change_of_a_theme_s_surfaces_alone_is_seen() {
+    let home = Home::new("material");
+    fs::create_dir_all(home.folder("data")).unwrap();
+    fs::write(home.file(), home.theme(8)).unwrap();
+    let mut app = App::open();
+    app.stays();
+    let opaque = home
+        .theme(8)
+        .replace("\"apps\"", "\"surfaces\": \"opaque\", \"apps\"");
+    fs::write(home.file(), opaque).unwrap();
+    assert_eq!(app.next_gutter(), 8.0);
+    assert_eq!(app.look.window_alpha, 1.0);
 }
