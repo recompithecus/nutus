@@ -425,3 +425,18 @@ fn a_folder_that_cannot_be_watched_is_said_once() {
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(lines[0].1.contains("denial/themes"), "{lines:?}");
 }
+
+/// A refusal is logged by the thread that reads the file.
+#[test]
+fn a_file_is_not_read_on_the_thread_that_waits() {
+    let home = Home::new("apart");
+    fs::create_dir_all(home.folder("data")).unwrap();
+    let mut app = App::open();
+    app.stays();
+    Lines::take("apart");
+    fs::write(home.file(), "{").unwrap();
+    app.stays();
+    let lines = Lines::take("apart.json");
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert_ne!(lines[0].0, std::thread::current().id());
+}

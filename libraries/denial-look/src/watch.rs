@@ -18,6 +18,7 @@ use std::path::{Path, PathBuf};
 
 use async_io::Async;
 
+use crate::apart::apart;
 use crate::theme::Theme;
 use crate::{files, look};
 
@@ -95,17 +96,26 @@ impl SettingsWatch {
     }
 
     /// Waits until the settings or the accent were replaced or written, or
-    /// the chosen theme is another. Changes queued together count once. A
-    /// change at the chosen theme's file reads that file here, one small
-    /// file for each edit, to say nothing when the theme is still the same.
+    /// the chosen theme is another. Changes queued together count once. To
+    /// say nothing when the theme is still the same, a change at its file
+    /// reads it, on a thread of its own: this is awaited where an app draws.
     pub async fn changed(&mut self) -> io::Result<()> {
         loop {
             if self.theme_unsure {
-                let (chosen, now) = look::chosen_now();
+                let read = apart(look::chosen_now).await;
                 self.theme_unsure = false;
-                self.chosen = chosen;
-                let before = self.seen.replace(now);
-                let other = before.is_some_and(|before| before != now);
+                let other = match read {
+                    Ok((chosen, now)) => {
+                        self.chosen = chosen;
+                        let before = self.seen.replace(now);
+                        before.is_some_and(|before| before != now)
+                    }
+                    // The settings are followed all the same.
+                    Err(error) => {
+                        log::warn!("the chosen theme was not read: {error}");
+                        false
+                    }
+                };
                 if std::mem::take(&mut self.settings_changed) || other {
                     return Ok(());
                 }
