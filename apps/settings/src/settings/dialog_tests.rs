@@ -116,14 +116,14 @@ fn cancel_closes_the_dialog_without_its_action(cx: &mut TestAppContext) {
 fn the_keyring_pin_dialog_waits_for_its_fields(cx: &mut TestAppContext) {
     use super::keyring_pin::Ask;
     for ask in [Ask::Move, Ask::Create, Ask::Follow, Ask::Back] {
-        let (view, cx) = shown(Dialog::KeyringPin { ask, error: None }, cx);
+        let (view, ref mut cx) = shown(Dialog::KeyringPin { ask, error: None }, cx);
         let answer = cx
             .debug_bounds("button-answer")
             .expect("the dialog's answer is drawn");
         tap(answer.center(), cx);
         view.read_with(cx, |this, _| {
             assert!(
-                matches!(this.dialog, Some((Dialog::KeyringPin { .. }, _))),
+                matches!(this.dialog.active(), Some(Dialog::KeyringPin { .. })),
                 "{ask:?}: an empty answer closed the dialog"
             );
             assert!(!this.keyring_is_busy(), "{ask:?}: an empty answer ran");
