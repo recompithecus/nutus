@@ -521,6 +521,7 @@ impl Settings {
             Kind::Action(said) => self.note(said, cx),
             Kind::Opens if item.key.starts_with("power.") => self.choose_idle_power(item, cx),
             Kind::Opens if item.key == "style.font" => self.choose_font(cx),
+            Kind::Opens if item.key == "apps.filePicker" => self.choose_file_picker(cx),
             Kind::Opens if item.key == "style.wallpaper" => {
                 self.open(Screen::Wallpapers, window, cx)
             }
