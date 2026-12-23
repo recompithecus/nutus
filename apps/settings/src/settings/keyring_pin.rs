@@ -293,7 +293,16 @@ impl Settings {
                     cx,
                     |this, _, cx| this.ask_reset_keyring(cx),
                 )];
+                buttons.push(self.button(
+                    "keyring-update",
+                    "Update",
+                    Fill::Control,
+                    live,
+                    cx,
+                    move |this, window, cx| this.ask_keyring_pin(next, None, window, cx),
+                ));
                 if backup {
+                    // On a row of its own: three do not fit a phone's width.
                     buttons.push(self.button(
                         "keyring-restore",
                         "Bring back the copy",
@@ -303,17 +312,13 @@ impl Settings {
                         |this, window, cx| this.restore_keyring_copy(window, cx),
                     ));
                 }
-                buttons.push(self.button(
-                    "keyring-update",
-                    "Update",
-                    Fill::Control,
-                    live,
-                    cx,
-                    move |this, window, cx| this.ask_keyring_pin(next, None, window, cx),
-                ));
                 (
                     "It still opens with your old PIN",
-                    "Your PIN changed, but the keyring did not. Update it with the old PIN. Forgot it? Reset keyring removes the saved keys.".into(),
+                    if backup {
+                        "Your PIN changed, but the keyring did not. Update it with the old PIN. Forgot it? Bring back the copy from before the move, or Reset keyring to remove the saved keys.".into()
+                    } else {
+                        "Your PIN changed, but the keyring did not. Update it with the old PIN. Forgot it? Reset keyring removes the saved keys.".into()
+                    },
                     buttons,
                 )
             }
@@ -329,12 +334,22 @@ impl Settings {
                     .py(px(self.m(self.theme().space.inset_y)))
                     .child(self.title_text(title))
                     .child(self.body_text(SharedString::from(said), self.ink3()))
-                    .child(
-                        self.buttons(buttons)
-                            .pt(px(self.m(self.theme().space.gap_control))),
-                    ),
+                    .children(self.button_rows(buttons)),
             ),
         )
+    }
+
+    /// The island's buttons, two to a row.
+    fn button_rows(&self, buttons: Vec<gpui::Stateful<Div>>) -> Vec<Div> {
+        let mut rows = Vec::new();
+        let mut left = buttons.into_iter().peekable();
+        while left.peek().is_some() {
+            rows.push(self.buttons(left.by_ref().take(2)));
+        }
+        if let Some(first) = rows.first_mut() {
+            *first = std::mem::replace(first, div()).pt(px(self.m(self.theme().space.gap_control)));
+        }
+        rows
     }
 
     fn ask_reset_keyring(&mut self, cx: &mut Context<Self>) {
@@ -394,7 +409,7 @@ impl Settings {
             _ => None,
         };
         self.ask_keyring_pin(ask, error, window, cx);
-        if matches!(state, "typed" | "moving") {
+        if state == "typed" {
             for field in self.keyring_pin_dialog(ask, None).2.into_iter().cloned().collect::<Vec<_>>() {
                 field.update(cx, |field, cx| field.set_text("still-only".into(), cx));
             }
