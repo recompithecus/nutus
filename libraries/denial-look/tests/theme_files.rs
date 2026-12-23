@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 use std::pin::pin;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::task::Poll;
+use std::thread::ThreadId;
 use std::time::Duration;
 
 use async_io::{Timer, block_on};
@@ -371,4 +372,56 @@ fn a_data_folder_gone_and_made_again_is_followed() {
         assert_eq!(app.next_gutter(), 9.0, "{away}");
         fs::remove_dir_all(&data).unwrap();
     }
+}
+
+/// What is logged, and on which thread.
+struct Lines;
+
+static LINES: Mutex<Vec<(ThreadId, String)>> = Mutex::new(Vec::new());
+
+impl Lines {
+    /// Those of the theme `id` since the last time.
+    fn take(id: &str) -> Vec<(ThreadId, String)> {
+        let _ = log::set_logger(&Lines);
+        log::set_max_level(log::LevelFilter::Warn);
+        let lines = std::mem::take(&mut *LINES.lock().unwrap());
+        lines
+            .into_iter()
+            .filter(|(_, line)| line.contains(id))
+            .collect()
+    }
+}
+
+impl log::Log for Lines {
+    fn enabled(&self, _: &log::Metadata<'_>) -> bool {
+        true
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        let line = (std::thread::current().id(), record.args().to_string());
+        LINES.lock().unwrap().push(line);
+    }
+
+    fn flush(&self) {}
+}
+
+#[test]
+fn a_folder_that_cannot_be_watched_is_said_once() {
+    use std::os::unix::fs::PermissionsExt;
+    let home = Home::new("locked");
+    let folder = home.folder("data");
+    fs::create_dir_all(&folder).unwrap();
+    fs::write(home.file(), home.theme(8)).unwrap();
+    // Its files open by name; watching it takes the right to list it.
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o311)).unwrap();
+    Lines::take("locked");
+    let mut app = App::open();
+    for _ in 0..3 {
+        home.choose("locked");
+        assert_eq!(app.next_gutter(), 8.0);
+    }
+    fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+    let lines = Lines::take("locked");
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].1.contains("denial/themes"), "{lines:?}");
 }

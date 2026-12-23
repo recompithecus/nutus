@@ -9,6 +9,7 @@
 //! turns elsewhere, or an edit of the file a link in `themes` leads to, is
 //! not: the app takes that theme when the settings next change.
 
+use std::collections::BTreeSet;
 use std::ffi::{CString, OsString};
 use std::io;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
@@ -34,6 +35,8 @@ pub struct SettingsWatch {
     /// Each watched folder's descriptor, and the name looked for in it.
     names: Vec<(i32, OsString)>,
     themes: Vec<ThemeWatch>,
+    /// The folders that could not be watched, which is said once for each.
+    refused: BTreeSet<PathBuf>,
     /// The id of the chosen theme, and the theme the app was last told of,
     /// or had loaded before.
     chosen: Option<String>,
@@ -80,6 +83,7 @@ impl SettingsWatch {
             inotify: Async::new(fd)?,
             names,
             themes: Vec::new(),
+            refused: BTreeSet::new(),
             chosen: None,
             seen: *look::last_loaded(),
             settings_changed: false,
@@ -171,15 +175,22 @@ impl SettingsWatch {
                 let first = themes.len();
                 // From the top, so a folder made meanwhile is seen from above.
                 for ix in (0..=top).rev() {
-                    if let Ok(descriptor) = watch(fd, path[ix], THEME_EVENTS | GONE) {
-                        themes.push(ThemeWatch {
+                    match watch(fd, path[ix], THEME_EVENTS | GONE) {
+                        Ok(descriptor) => themes.push(ThemeWatch {
                             descriptor,
                             folder: path[ix].to_owned(),
                             next: ix
                                 .checked_sub(1)
                                 .and_then(|next| path[next].file_name())
                                 .map(ToOwned::to_owned),
-                        });
+                        }),
+                        Err(error) if path[ix].is_dir() => {
+                            if self.refused.insert(path[ix].to_owned()) {
+                                log::warn!("{} is not followed: {error}", path[ix].display());
+                            }
+                        }
+                        // Not there: it is seen from above once it is made.
+                        Err(_) => {}
                     }
                 }
                 // Gone before it was watched, it is looked for from above.
