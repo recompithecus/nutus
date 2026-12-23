@@ -19,6 +19,7 @@ pub mod contributed;
 mod easing;
 mod files;
 pub mod floating;
+mod installed;
 mod look;
 pub mod mobile;
 pub mod motion;
