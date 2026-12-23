@@ -112,3 +112,9 @@ pub fn list() -> Vec<Listed> {
     themes.extend(rest);
     themes
 }
+
+/// Where the user puts a theme of their own: the first folder themes are
+/// looked for in, made or not.
+pub fn folder() -> Option<PathBuf> {
+    crate::files::theme_dirs().into_iter().next()
+}
