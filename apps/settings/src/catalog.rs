@@ -754,6 +754,8 @@ pub static GROUPS: &[Group] = &[
                 summary: "Wallpaper, accent, glass",
                 content: Content::Settings(&[
                     lead(&[
+                        // First: it decides how everything else looks.
+                        item("style.theme", "Theme", Kind::Opens).from(Source::Own),
                         item("style.wallpaper", "Wallpaper", Kind::Opens)
                             .icon(Icon::Photos)
                             .from(Source::Own),

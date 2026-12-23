@@ -26,7 +26,7 @@ fn confirm(done: &Rc<Cell<bool>>) -> Dialog {
 /// process: Settings follows NetworkManager, UPower, BlueZ and more, and
 /// without a bus each follower gives up at once, so no test touches the
 /// machine's services.
-fn no_buses() {
+pub(super) fn no_buses() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         let nowhere = "unix:path=/nonexistent/settings-test-bus";

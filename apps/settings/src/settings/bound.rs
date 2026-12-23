@@ -249,6 +249,9 @@ impl Settings {
                 Some(fingers) => fill("{count} fingers", &[("count", &fingers.to_string())]).into(),
             };
         }
+        if item.key == super::themes::DOOR {
+            return self.theme_name();
+        }
         if item.key == "style.font" {
             return self
                 .kept("appearance.fontFamily")
@@ -516,6 +519,7 @@ impl Settings {
             }, cx),
             Kind::Action(_) if item.key == "style.cursorImport" => self.import_cursor(cx),
             Kind::Action(said) => self.note(said, cx),
+            Kind::Opens if item.key == super::themes::DOOR => self.open(Screen::Themes, window, cx),
             Kind::Opens if item.key.starts_with("power.") => self.choose_idle_power(item, cx),
             Kind::Opens if item.key == "style.font" => self.choose_font(cx),
             Kind::Opens if item.key == "style.wallpaper" => {

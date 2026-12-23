@@ -336,6 +336,11 @@ impl Settings {
                 .when(!changes, |row| row.opacity(FAINT)),
             Kind::Choice(..) | Kind::Opens => {
                 let screen = matches!(item.kind, Kind::Opens) && self.opens_screen(item.key);
+                let row = if item.key == super::themes::DOOR {
+                    self.stop(row, item.key, layer)
+                } else {
+                    row
+                };
                 let row = row.child(
                     line(item.title.into(), detail)
                         .child(self.choice_value(item))
@@ -391,7 +396,8 @@ impl Settings {
     pub(super) fn opens_screen(&self, key: &str) -> bool {
         matches!(
             key,
-            "style.wallpaper"
+            super::themes::DOOR
+                | "style.wallpaper"
                 | "style.lockLayout"
                 | "monitor.wallpaper"
                 | "security.fingerprint"
