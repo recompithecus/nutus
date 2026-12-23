@@ -58,8 +58,11 @@ id. Open apps follow the settings and that file, with no build and no restart.
 {
   "format": 1,
   "id": "dusk",
+  "name": "Dusk",
+  "suggests": { "accent": "#C7B7FA" },
   "apps": {
     "dark": { "canvas": "#14171D" },
+    "light": { "canvas": "#F5F5F9" },
     "space": { "gutter": 8, "groupGap": { "touch": 20, "pointer": 12 } },
     "states": { "hover": { "kind": "ink", "alpha": 0.1 }, "picked": "accent" }
   }
@@ -67,12 +70,19 @@ id. Open apps follow the settings and that file, with no build and no restart.
 ```
 
 `denial/themes/<id>/theme.json`, a package, is the same file with room beside
-it: `fonts/` in the package holds up to eight TrueType or OpenType fonts, which
-an app loads while the theme is in use. `denial_look::themes::list` is what a
-page that picks a theme shows.
+it: `fonts/` in the package holds up to eight TrueType or OpenType fonts of at
+most 8 MiB, which an app loads while the theme is in use. `fonts` in `apps`
+names their families. An app keeps a font it has loaded until it ends: after the
+theme changes the family is not offered, and a font file changed in place shows
+its new shape once the app starts again. `denial_look::themes::list` is what a
+page that picks a theme shows, the ones that do not work included.
 
 `apps` has the fields of `denial_look::Theme` in camelCase; one left out is
-Denial's own. `cargo run -p denial-look --example apps_section -- <id>` prints a
+Denial's own. `dark` and `light` go together. The foreground must reach 4.5:1
+and the secondary text 3:1 on the canvas, both tiers and the panel. `surfaces`
+is `opaque` or `glass`; without it the user's transparency setting decides.
+`suggests.accent` is the accent only of a user who picks the theme's
+(`appearance.accentSource` is `theme`). `cargo run -p denial-look --example apps_section -- <id>` prints a
 theme with every field. An invalid file is refused whole, and an open app keeps
 the last good one. The format is in `libraries/denial-look/src/theme_file.rs`.
 

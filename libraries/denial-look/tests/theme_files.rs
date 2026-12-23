@@ -493,23 +493,33 @@ fn the_list_has_each_theme_s_name_source_and_swatch() {
     let shell = r#""name": "Bar only", "shell": {}"#;
     fs::write(folder.join("bar.json"), file("bar", shell)).unwrap();
     fs::write(folder.join("broken.json"), "{").unwrap();
+    let dark = r#""name": "Night", "apps": {"dark": {}}"#;
+    fs::write(folder.join("night.json"), file("night", dark)).unwrap();
 
     let list = themes::list();
     let compiled = denial_look::contributed::THEMES.len();
-    assert_eq!(list.len(), 3 + compiled, "{list:?}");
+    assert_eq!(list.len(), 5 + compiled);
     let names: Vec<_> = list.iter().map(|theme| theme.name.as_str()).collect();
-    assert_eq!(names[..3], ["Denial", "Bar only", "Quiet"]);
+    assert_eq!(
+        names[..5],
+        ["Denial", "Bar only", "broken", "Night", "Quiet"]
+    );
+    let problems = list.iter().map(|theme| theme.problem.as_deref());
+    let problems: Vec<_> = problems.take(5).collect();
+    let (broken, night) = ("not valid JSON, line 1", "no light colours");
+    assert_eq!(problems, [None, None, Some(broken), Some(night), None]);
+    assert!(!list[2].shell_only && !list[4].shell_only);
     assert_eq!(list[0].source, Source::BuiltIn);
     assert_eq!(list[1].source, Source::File(folder.join("bar.json")));
-    assert_eq!(list[1].theme, &DENIAL);
-    assert_eq!(list[2].source, Source::Package(folder.join("listed")));
-    let dark = list[2].swatch(Appearance::Dark);
+    assert_eq!((list[1].theme, list[1].shell_only), (&DENIAL, true));
+    assert_eq!(list[4].source, Source::Package(folder.join("listed")));
+    let dark = list[4].swatch(Appearance::Dark);
     assert_eq!((dark.ground, dark.tier1), (0x101010, DENIAL.dark.raised));
     assert!((dark.radius - 18.0).abs() < 1e-3, "{dark:?}");
-    let light = list[2].swatch(Appearance::Light);
+    let light = list[4].swatch(Appearance::Light);
     assert_eq!(light.tier2, DENIAL.light.control);
     assert!(
-        list[3..]
+        list[5..]
             .iter()
             .all(|theme| theme.source == Source::Compiled)
     );
@@ -543,4 +553,65 @@ fn a_package_s_fonts_come_and_go_with_it() {
     home.choose("denial");
     app.next_gutter();
     assert!(app.look.theme_fonts.is_empty());
+}
+
+#[test]
+fn a_suggested_accent_is_used_only_when_the_user_picks_the_theme_s() {
+    let home = Home::new("accent");
+    fs::create_dir_all(home.folder("data")).unwrap();
+    let theme = |accent: &str| {
+        let suggests = format!(r##", "suggests": {{"accent": "#{accent}"}}, "apps""##);
+        home.theme(8).replace(", \"apps\"", &suggests)
+    };
+    fs::write(home.file(), theme("112233")).unwrap();
+    let settle = |source: &str| {
+        let keys = format!(
+            r#"{{"theme": "accent", "accentSource": "{source}", "customAccentColor": 4289379276}}"#
+        );
+        let file = home.root.join("run/denial/settings.json");
+        replace(&file, &format!(r#"{{"appearance": {keys}}}"#));
+    };
+    settle("custom");
+    let mut app = App::open();
+    assert_eq!(app.look.chosen_accent, 0xAABBCC);
+    assert_eq!(app.look.suggested_accent, Some(0x112233));
+    settle("theme");
+    app.next_gutter();
+    assert_eq!(app.look.chosen_accent, 0x112233);
+    // Edited, it is seen; taken out, the accent is the user's own.
+    fs::write(home.file(), theme("445566")).unwrap();
+    app.next_gutter();
+    assert_eq!(app.look.chosen_accent, 0x445566);
+    fs::write(home.file(), home.theme(8)).unwrap();
+    app.next_gutter();
+    assert_eq!(app.look.chosen_accent, 0xAABBCC);
+    // From a theme for the shell only, too.
+    let shell = theme("112233").replace("\"apps\"", "\"shell\"");
+    fs::write(home.file(), shell).unwrap();
+    app.next_gutter();
+    assert_eq!(app.look.chosen_accent, 0x112233);
+    assert_eq!(app.look.theme, &DENIAL);
+}
+
+#[test]
+fn a_theme_s_surfaces_hold_whatever_the_transparency_setting_is() {
+    let home = Home::new("surfaces");
+    fs::create_dir_all(home.folder("data")).unwrap();
+    let alphas = |surfaces: &str, mode: &str| {
+        let apps = format!(r#""apps": {{"surfaces": {surfaces}, "#);
+        fs::write(home.file(), home.theme(8).replace("\"apps\": {", &apps)).unwrap();
+        let glass = r#""glass": {"windowOpacity": 0.3, "appPanelOpacity": 0.6}"#;
+        let keys = format!(r#""theme": "surfaces", "transparencyMode": "{mode}", {glass}"#);
+        let file = home.root.join("run/denial/settings.json");
+        replace(&file, &format!(r#"{{"appearance": {{{keys}}}}}"#));
+        let look = Look::load();
+        assert_eq!(look.theme.id, "surfaces");
+        (look.window_alpha, look.panel_alpha)
+    };
+    for mode in ["off", "glass", "blur"] {
+        assert_eq!(alphas("\"opaque\"", mode), (1.0, 1.0), "{mode}");
+    }
+    assert_eq!(alphas("\"glass\"", "off"), (0.3, 0.6));
+    assert_eq!(alphas("null", "off"), (1.0, 1.0));
+    assert_eq!(alphas("null", "glass"), (0.3, 0.6));
 }

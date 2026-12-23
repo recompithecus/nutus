@@ -27,9 +27,18 @@ pub struct Listed {
     pub id: String,
     pub name: String,
     pub source: Source,
+    /// The accent it suggests, 0xRRGGBB: what `appearance.accentSource` as
+    /// `theme` takes while it is in use.
+    pub accent: Option<u32>,
     /// What the apps look like with it: Denial's own look for a theme that is
-    /// the shell's only.
+    /// the shell's only, or refused.
     pub theme: &'static Theme,
+    /// Its file has nothing for the apps: they keep Denial's look, and only
+    /// the shell takes it.
+    pub shell_only: bool,
+    /// Why it does not work, in one short plain line, as "no light colours".
+    /// With one it is shown, not offered: it cannot be picked.
+    pub problem: Option<String>,
 }
 
 /// The facts of a look a theme is shown by: three bands in a square with the
@@ -63,19 +72,26 @@ impl Listed {
 }
 
 /// Every theme: Denial's own, the installed ones by their names, then the
-/// build's that no file replaces. One whose file is refused is not listed.
+/// build's that no file replaces. One whose file is refused is there too,
+/// with its problem.
 pub fn list() -> Vec<Listed> {
     let compiled = |id: &str| theme::contributed().find(|theme| theme.id == id);
     let mut themes: Vec<_> = installed::all()
         .into_iter()
-        .map(|(id, found)| Listed {
-            theme: found.theme.or_else(|| compiled(&id)).unwrap_or(&DENIAL),
-            id,
-            name: found.name,
-            source: match found.place.package {
-                Some(folder) => Source::Package(folder),
-                None => Source::File(found.place.file),
-            },
+        .map(|(id, found)| {
+            let theme = found.theme.or_else(|| compiled(&id));
+            Listed {
+                id,
+                name: found.name,
+                accent: found.accent,
+                source: match found.place.package {
+                    Some(folder) => Source::Package(folder),
+                    None => Source::File(found.place.file),
+                },
+                theme: theme.unwrap_or(&DENIAL),
+                shell_only: theme.is_none() && found.problem.is_none(),
+                problem: found.problem,
+            }
         })
         .collect();
     themes.sort_by_cached_key(|theme| theme.name.to_lowercase());
@@ -83,7 +99,10 @@ pub fn list() -> Vec<Listed> {
         id: theme.id.to_owned(),
         name: name.to_owned(),
         source,
+        accent: None,
         theme,
+        shell_only: false,
+        problem: None,
     };
     let rest: Vec<_> = theme::contributed()
         .filter(|theme| themes.iter().all(|file| file.id != theme.id))
