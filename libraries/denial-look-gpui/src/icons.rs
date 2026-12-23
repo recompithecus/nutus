@@ -91,6 +91,7 @@ pub enum Icon {
     Sun,
     File,
     Folder,
+    FolderFilled,
     Home,
     Tree,
     Graph,
@@ -115,7 +116,7 @@ pub enum Icon {
     ChevronDown,
 }
 
-const ALL: [Icon; 106] = [
+const ALL: [Icon; 107] = [
     Icon::Accessibility,
     Icon::Airplane,
     Icon::Alert,
@@ -200,6 +201,7 @@ const ALL: [Icon; 106] = [
     Icon::Sun,
     Icon::File,
     Icon::Folder,
+    Icon::FolderFilled,
     Icon::Home,
     Icon::Tree,
     Icon::Graph,
@@ -311,6 +313,7 @@ impl Icon {
             Icon::Sun => "sun",
             Icon::File => "file",
             Icon::Folder => "folder",
+            Icon::FolderFilled => "folder-filled",
             Icon::Home => "home",
             Icon::Tree => "tree",
             Icon::Graph => "graph",
@@ -522,6 +525,9 @@ impl Icon {
             Icon::File => r#"<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5"/>"#,
             Icon::Folder => {
                 r#"<path d="M3 6.5A1.5 1.5 0 014.5 5H9l2 2.5h8.5A1.5 1.5 0 0121 9v9.5a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 18.5z"/>"#
+            }
+            Icon::FolderFilled => {
+                r#"<path fill="black" d="M3 6.5A1.5 1.5 0 014.5 5H9l2 2.5h8.5A1.5 1.5 0 0121 9v9.5a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 18.5z"/>"#
             }
             Icon::Private => {
                 r#"<path d="M3 11h18M6 11l1.6-6h8.8L18 11"/><circle cx="7" cy="16.5" r="2.8"/><circle cx="17" cy="16.5" r="2.8"/><path d="M9.8 16c1.4-.8 3-.8 4.4 0"/>"#
