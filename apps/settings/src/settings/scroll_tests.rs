@@ -80,12 +80,12 @@ fn shown(
 /// Runs the test scheduler and draws until nothing moves.
 fn settle(cx: &mut VisualTestContext) {
     for _ in 0..40 {
-        cx.run_until_parked();
+        super::test_window::frame(cx);
         cx.update(|window, _| window.refresh());
         cx.executor()
             .advance_clock(std::time::Duration::from_millis(50));
     }
-    cx.run_until_parked();
+    super::test_window::frame(cx);
 }
 
 fn style() -> Screen {
@@ -284,6 +284,70 @@ fn a_scroll_from_a_slider_scrolls_the_page(cx: &mut TestAppContext) {
         row.top(),
         moved.top()
     );
+}
+
+/// Replay GPUI's release followed by distinct momentum events. This keeps
+/// the tests independent of how fast the host samples a simulated finger.
+fn pan(cx: &mut VisualTestContext, at: Point<Pixels>, phase: TouchPhase, x: f32, y: f32) {
+    cx.simulate_event(gpui::ScrollEvent {
+        position: at,
+        delta: gpui::ScrollDelta::Pixels(point(px(x), px(y))),
+        modifiers: Default::default(),
+        touch_phase: phase,
+        source: gpui::ScrollSource::Touch,
+    });
+}
+
+fn release_slider(cx: &mut VisualTestContext) -> Point<Pixels> {
+    let at = on_slider(bounds("row-style.windowCorners", cx));
+    pan(cx, at, TouchPhase::Started, 40., 0.);
+    pan(cx, at, TouchPhase::Ended, 10., 0.);
+    at
+}
+
+#[gpui::test]
+fn slider_momentum_ends_on_end_cancel_or_next_down(cx: &mut TestAppContext) {
+    let (view, ref mut cx) = shown(style(), (430., 900.), cx);
+    let owns = |cx: &mut VisualTestContext| view.read_with(cx, |this, _| this.slider_momentum.get());
+    for phase in [TouchPhase::Ended, TouchPhase::Cancelled] {
+        let at = release_slider(cx);
+        assert!(owns(cx));
+        pan(cx, at, phase, -10., 0.);
+        assert!(!owns(cx));
+    }
+    let at = release_slider(cx);
+    assert!(owns(cx));
+    cx.simulate_event(TouchEvent {
+        id: TouchId(1),
+        phase: TouchPhase::Started,
+        position: at,
+        ..Default::default()
+    });
+    assert!(!owns(cx));
+}
+
+#[gpui::test]
+fn a_vertical_fling_from_a_slider_keeps_scrolling_after_release(cx: &mut TestAppContext) {
+    let (_, ref mut cx) = shown(style(), (430., 900.), cx);
+    let at = release_slider(cx);
+    pan(cx, at, TouchPhase::Started, 0., -30.);
+    pan(cx, at, TouchPhase::Ended, 0., 0.);
+    settle(cx);
+    let before = bounds("row-style.accent", cx).top();
+    pan(cx, at, TouchPhase::Moved, 0., -80.);
+    settle(cx);
+    assert!(bounds("row-style.accent", cx).top() < before);
+}
+
+#[gpui::test]
+fn momentum_does_not_edit_a_released_slider(cx: &mut TestAppContext) {
+    let (view, ref mut cx) = shown(style(), (430., 900.), cx);
+    let at = release_slider(cx);
+    let released = kept(&view, cx);
+    pan(cx, at, TouchPhase::Moved, 100., 0.);
+    pan(cx, at, TouchPhase::Ended, 40., 0.);
+    settle(cx);
+    assert_eq!(kept(&view, cx), released);
 }
 
 #[gpui::test]
