@@ -181,20 +181,21 @@ mod tests {
         peak
     }
 
-    /// Every spring a theme file may give, up to its largest numbers.
+    /// The springs at the ends of what a theme file may give.
     #[test]
-    fn a_stiff_or_heavily_damped_spring_does_not_fly_off() {
-        for stiffness in [1.0, 900.0, 100_000.0] {
-            for damping in [60.0, 1_000.0, 100_000.0] {
-                let start = Instant::now();
-                let mut spring = Spring::new(SpringParams::new(stiffness, damping), 0.0, 1.0);
-                spring.set_target(1.0, start);
-                let peak = run(&mut spring, start, 240);
-                assert!(
-                    peak.is_finite() && peak < 2.0 && spring.value() > -1.0,
-                    "{stiffness}, {damping}: {peak}"
-                );
-            }
+    fn every_spring_of_a_theme_file_comes_to_rest() {
+        for (stiffness, damping) in [
+            (1.0, 2.0),
+            (999.0, 1_000.0),
+            (10_000.0, 1_000.0),
+            (10_000.0, 2.0),
+        ] {
+            let start = Instant::now();
+            let mut spring = Spring::new(SpringParams::new(stiffness, damping), 0.0, 1.0);
+            spring.set_target(1.0, start);
+            let peak = run(&mut spring, start, 1_500);
+            assert!(peak <= 2.0, "{stiffness}, {damping}: {peak}");
+            assert!(spring.at_rest(), "{stiffness}, {damping}: still moving");
         }
     }
 

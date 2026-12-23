@@ -31,7 +31,8 @@ const WEIGHT: Range = 1.0..=1_000.0;
 const SHARE: Range = 0.0..=1.0;
 const MILLIS: Range = 0.0..=60_000.0;
 /// Above zero, as an app holds it.
-const SPRING: Range = f32::MIN_POSITIVE as f64..=100_000.0;
+const STIFFNESS: Range = f32::MIN_POSITIVE as f64..=10_000.0;
+const DAMPING: Range = f32::MIN_POSITIVE as f64..=1_000.0;
 /// The app text ratio.
 const RATIO: Range = 0.25..=4.0;
 /// WCAG's contrast, from none to black on white.
@@ -122,6 +123,9 @@ impl ThemeFile {
             })?;
         }
         self.values.read(&apps, &ANY, &mut reader)?;
+        if !settles(self.values.timing.control) {
+            return Err("apps.timing.control: a spring too slow to settle".into());
+        }
         self.unknown.extend(reader.unknown);
         Ok(())
     }
@@ -365,10 +369,13 @@ tokens!(Timing {
     SHARE: dim_alpha;
     ANY: control;
 });
-tokens!(SpringParams { SPRING: stiffness damping; });
 tokens!(PictureMark {
     LENGTH: disc;
     ANY: ground;
+});
+tokens!(SpringParams {
+    STIFFNESS: stiffness;
+    DAMPING: damping;
 });
 
 impl Token for f32 {
@@ -583,6 +590,16 @@ impl Token for MarkGround {
             }
         }
     }
+}
+
+/// Whether `spring` nears its target at a rate of at least 1 per second: a
+/// slower one keeps the screen redrawing. With stiffness k and damping c the
+/// slowest rate is c/2 when c² < 4k, else (c - √(c² - 4k))/2. It is at least
+/// 1 exactly when c ≥ 2 and k ≥ c - 1, which needs no difference of two
+/// large numbers that are nearly the same.
+fn settles(spring: SpringParams) -> bool {
+    let (stiffness, damping) = (f64::from(spring.stiffness), f64::from(spring.damping));
+    damping >= 2.0 && stiffness >= damping - 1.0
 }
 
 /// What a file says, as a log line quotes it: on that line, and at most 80
