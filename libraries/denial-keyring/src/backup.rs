@@ -46,6 +46,14 @@ impl Backup {
         write_private(&self.dir.join("boot"), boot.as_bytes())
     }
 
+    /// Also keeps `keyring` (the file of an empty `login` the move replaces),
+    /// under its own name; it goes with the backup.
+    pub fn keep_also(&self, keyring: &Path) -> io::Result<()> {
+        let bytes = fs::read(keyring)?;
+        let name = keyring.file_name().ok_or(io::ErrorKind::InvalidInput)?;
+        write_private(&self.dir.join("also").join(name), &bytes)
+    }
+
     /// Deletes the backup once the keyring opened with the PIN in a boot
     /// after the one the backup was made in. Whether it was deleted.
     pub fn prune(&self, boot_now: &str, opened_with_pin: bool) -> io::Result<bool> {

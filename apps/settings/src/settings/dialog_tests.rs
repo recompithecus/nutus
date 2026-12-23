@@ -115,7 +115,7 @@ fn cancel_closes_the_dialog_without_its_action(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_keyring_pin_dialog_waits_for_its_fields(cx: &mut TestAppContext) {
     use super::keyring_pin::Ask;
-    for ask in [Ask::Move, Ask::Create, Ask::Follow, Ask::Back] {
+    for ask in [Ask::Move, Ask::MoveOther, Ask::Create, Ask::Follow, Ask::Back] {
         let (view, ref mut cx) = shown(Dialog::KeyringPin { ask, error: None }, cx);
         let answer = cx
             .debug_bounds("button-answer")
