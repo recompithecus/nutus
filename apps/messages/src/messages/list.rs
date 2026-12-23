@@ -7,11 +7,11 @@ use std::ops::Range;
 use std::time::Instant;
 
 use denial_contacts::dialable;
-use denial_look::mobile::{AVATAR, CONTENT_EDGE, GROUP_HEIGHT, ISLAND_GAP, ROW_AVATAR, TOUCH};
-use denial_look::{CONTROL_FILL, INSET, MIN_RADIUS, floating};
+use denial_look::mobile::{AVATAR, ROW_AVATAR, content_edge, group_height, island_gap, touch_size};
+use denial_look::{MIN_RADIUS, floating, gutter};
 use denial_look_gpui::{
-    Icon, chip, color, control_radius, glass_group, icon, island_edge, island_fill, island_run,
-    lifted, solid,
+    Icon, chip, color, control_fill, control_radius, glass_group, icon, island_edge, island_fill,
+    island_run, lifted, solid,
 };
 use gpui::{
     AnyElement, Context, Div, Entity, Focusable, FontWeight, HighlightStyle, SharedString,
@@ -123,7 +123,7 @@ impl Messages {
                 let motion = this.item_motion(layer, ix.saturating_sub(first), lift.is_some(), now);
                 place(
                     div()
-                        .px(px(CONTENT_EDGE))
+                        .px(px(content_edge()))
                         .when(ix == 0, |item| item.pt(px(this.first_item_top())))
                         .when(ix + 1 == shown.len(), |item| {
                             item.pb(px(this.list_bottom(Instant::now())))
@@ -188,7 +188,7 @@ impl Messages {
             ),
         };
         div()
-            .px(px(CONTENT_EDGE))
+            .px(px(content_edge()))
             .pt(px(self.screen_top()))
             .child(place(island, self.item_motion(layer, 0, false, now)))
             .into_any_element()
@@ -232,7 +232,7 @@ impl Messages {
             island = island.shadow(lifted(t));
         }
         div()
-            .when(segment.first, |item| item.pt(px(ISLAND_GAP)))
+            .when(segment.first, |item| item.pt(px(island_gap())))
             .child(
                 island
                     .children(label.map(|label| {
@@ -568,7 +568,7 @@ impl Messages {
                 };
                 place(
                     div()
-                        .px(px(CONTENT_EDGE))
+                        .px(px(content_edge()))
                         .when(ix == 0, |item| item.pt(px(this.first_item_top())))
                         .when(ix + 1 == count, |item| {
                             item.pb(px(this.list_bottom(Instant::now())))
@@ -614,7 +614,7 @@ impl Messages {
             .pt(px(9.))
             .flex()
             .items_end()
-            .gap(px(INSET))
+            .gap(px(gutter()))
             .child(self.avatar(&self.hits.1[hit].0, AVATAR))
             .child(
                 div()
@@ -650,7 +650,7 @@ impl Messages {
                 };
                 place(
                     div()
-                        .px(px(CONTENT_EDGE))
+                        .px(px(content_edge()))
                         .when(ix == 0, |item| item.pt(px(this.first_item_top())))
                         .when(ix + 1 >= count, |item| {
                             item.pb(px(this.list_bottom(Instant::now())))
@@ -755,13 +755,13 @@ impl Messages {
         div()
             .flex_1()
             .min_w_0()
-            .h(px(TOUCH))
+            .h(px(touch_size()))
             .flex()
             .items_center()
             .gap(px(8.))
             .px(px(11.))
             .rounded(control_radius(&self.look))
-            .bg(color(self.look.palette.foreground, CONTROL_FILL))
+            .bg(control_fill(&self.look))
             .text_color(solid(self.look.palette.secondary))
             .child(div().flex_none().child(lead))
             .child(
@@ -891,10 +891,10 @@ impl Messages {
             div()
                 .absolute()
                 .top(
-                    px(self.status_top + INSET * 2. - self.top_away.away() - 6.0 * (1.0 - p))
-                        + px(GROUP_HEIGHT),
+                    px(self.status_top + gutter() * 2. - self.top_away.away() - 6.0 * (1.0 - p))
+                        + px(group_height()),
                 )
-                .right(px(INSET))
+                .right(px(gutter()))
                 .opacity(p)
                 .child(
                     glass_group(&self.look)

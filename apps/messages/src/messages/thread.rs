@@ -4,8 +4,8 @@
 use denial_look::words::tr;
 use std::time::Instant;
 
-use denial_look::mobile::{AVATAR_SMALL, COMPOSER_HEIGHT, TOUCH};
-use denial_look::{INSET, MIN_RADIUS, ease_out_cubic, motion};
+use denial_look::mobile::{AVATAR_SMALL, COMPOSER_HEIGHT, touch_size};
+use denial_look::{MIN_RADIUS, ease_out_cubic, gutter, motion};
 use denial_look_gpui::{Icon, chip, glass_island, icon, island_run, lifted, solid};
 use gpui::{
     AnyElement, ClickEvent, Context, Div, Focusable, FontWeight, HighlightStyle, MouseButton,
@@ -500,14 +500,14 @@ impl Messages {
         div()
             .flex()
             .flex_col()
-            .gap(px(INSET))
+            .gap(px(gutter()))
             .children(reason)
             // The field grows upwards as the text wraps; Send stays at its
             // foot.
             .child(
-                div().flex().items_end().gap(px(INSET)).child(field).child(
+                div().flex().items_end().gap(px(gutter())).child(field).child(
                     send.flex_none()
-                        .size(px(TOUCH))
+                        .size(px(touch_size()))
                         .flex()
                         .items_center()
                         .justify_center()

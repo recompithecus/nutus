@@ -23,11 +23,11 @@ use ::messages::dmail::{
 };
 use denial_contacts::{Contacts, Watch, dialable, same_number};
 use denial_look::mobile::{
-    COMPOSER_HEIGHT, GROUP_HEIGHT, ISLAND_GAP, ScrollAway, bottom_inset, content_bottom,
-    content_top,
+    COMPOSER_HEIGHT, ScrollAway, bottom_inset, content_bottom, content_top, group_height,
+    island_gap,
 };
 use denial_look::{
-    INSET, Look, SettingsWatch, Tween, decelerate, ease_in_cubic, ease_out_cubic, motion, stagger,
+    Look, SettingsWatch, Tween, decelerate, ease_in_cubic, ease_out_cubic, gutter, motion, stagger,
 };
 use denial_look_gpui::motion::{Notice as NoticeMotion, Overlay as OverlayMotion};
 use denial_look_gpui::{Icon, backing, glass_group, modal_layer, modal_sheet, solid};
@@ -566,6 +566,16 @@ impl Messages {
             input.update(cx, |input, cx| input.restyle(&look, cx));
         }
         self.look = look;
+        for list in [
+            &self.thread_list,
+            &self.rows,
+            &self.archive,
+            &self.found,
+            &self.candidates,
+            &self.blocked_list,
+        ] {
+            list.remeasure();
+        }
         cx.notify();
     }
 
@@ -1916,7 +1926,7 @@ impl Messages {
                 .left_0()
                 .right_0()
                 .bottom(gpui::relative(1.))
-                .pb(px((INSET - dy).max(0.0)))
+                .pb(px((gutter() - dy).max(0.0)))
                 .flex()
                 .justify_center()
                 .opacity(p)
@@ -1948,7 +1958,7 @@ impl Messages {
             .left_0()
             .right_0()
             .bottom(px(-motion.offset))
-            .px(px(INSET))
+            .px(px(gutter()))
             .pb(px(bottom_inset(self.keyboard.height(now))))
             .opacity(motion.opacity)
             .children(notice)
@@ -1959,13 +1969,13 @@ impl Messages {
     /// gap under it. Screens reach the window's top, so what scrolls passes
     /// under the top group and the status bar.
     pub(super) fn screen_top(&self) -> f32 {
-        self.status_top + INSET + content_top()
+        self.status_top + gutter() + content_top()
     }
 
-    /// Over a list's first item, whose island keeps `ISLAND_GAP` over
+    /// Over a list's first item, whose island keeps `island_gap` over
     /// itself: the rest of [`Self::screen_top`].
     pub(super) fn first_item_top(&self) -> f32 {
-        self.screen_top() - ISLAND_GAP
+        self.screen_top() - island_gap()
     }
 
     /// Padding under the last island of a list: clear of the gesture zone,
@@ -2000,7 +2010,7 @@ impl Messages {
                         .relative()
                         .top(px(motion::BOTTOM_TRAVEL * (1.0 - appear)))
                         .opacity(appear)
-                        .px(px(INSET))
+                        .px(px(gutter()))
                         .pb(px(bottom_inset(self.keyboard.height(now))))
                         .on_click(|_, _, cx| cx.stop_propagation())
                         .child(self.dialog(confirm, cx)),
@@ -2029,7 +2039,7 @@ impl Messages {
         match self.scrolled(&self.screen) {
             Some(offset) if !self.searching => {
                 self.top_away
-                    .follow(offset, self.status_top + INSET + GROUP_HEIGHT);
+                    .follow(offset, self.status_top + gutter() + group_height());
             }
             offset => self.top_away = ScrollAway::shown(offset.unwrap_or(0.0)),
         }
@@ -2059,10 +2069,10 @@ impl Messages {
             });
         div()
             .absolute()
-            .top(px(self.status_top + INSET - self.top_away.away()))
-            .left(px(INSET))
-            .right(px(INSET))
-            .h(px(GROUP_HEIGHT))
+            .top(px(self.status_top + gutter() - self.top_away.away()))
+            .left(px(gutter()))
+            .right(px(gutter()))
+            .h(px(group_height()))
             .child(
                 glass_group(&self.look)
                     .size_full()

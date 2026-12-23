@@ -5,8 +5,8 @@
 use denial_look::words::tr;
 use std::time::Instant;
 
-use denial_look::mobile::{AVATAR, CONTENT_EDGE, ISLAND_GAP};
-use denial_look::{INSET, MIN_RADIUS, lerp_rgb};
+use denial_look::mobile::{AVATAR, content_edge, island_gap};
+use denial_look::{MIN_RADIUS, gutter, lerp_rgb};
 use denial_look_gpui::{
     Icon, chip, color, control_fill, control_radius, icon, island, island_run, lifted,
     motion as gpui_motion, solid,
@@ -126,7 +126,7 @@ impl Messages {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(INSET))
+                .gap(px(gutter()))
                 .child(caption)
                 .child(island)
         };
@@ -139,12 +139,12 @@ impl Messages {
             .id("settings")
             .size_full()
             .overflow_y_scroll()
-            .px(px(CONTENT_EDGE))
+            .px(px(content_edge()))
             .pt(px(self.screen_top()))
             .pb(px(self.list_bottom(Instant::now())))
             .flex()
             .flex_col()
-            .gap(px(ISLAND_GAP))
+            .gap(px(island_gap()))
             .children(
                 parts
                     .into_iter()
@@ -170,7 +170,7 @@ impl Messages {
                 None,
             );
             return div()
-                .px(px(CONTENT_EDGE))
+                .px(px(content_edge()))
                 .pt(px(self.screen_top()))
                 .child(place(island, self.item_motion(layer, 0, false, now)))
                 .into_any_element();
@@ -189,8 +189,8 @@ impl Messages {
                 let lifted = this.lift(&Held::Message(held), now).is_some();
                 place(
                     div()
-                        .px(px(CONTENT_EDGE))
-                        .when(ix == 0, |item| item.pt(px(this.screen_top() - INSET)))
+                        .px(px(content_edge()))
+                        .when(ix == 0, |item| item.pt(px(this.screen_top() - gutter())))
                         .when(ix + 1 == count, |item| item.pb(px(bottom)))
                         .child(item),
                     this.item_motion(layer, ix.saturating_sub(first), lifted, now),
@@ -247,7 +247,7 @@ impl Messages {
                 .pt(px(9.))
                 .flex()
                 .items_end()
-                .gap(px(INSET))
+                .gap(px(gutter()))
                 .child(self.avatar(sender, AVATAR))
                 .child(
                     div()

@@ -5,11 +5,9 @@
 use denial_look::words::{fill, tr};
 use std::time::Instant;
 
-use denial_look::mobile::{AVATAR, TOUCH};
-use denial_look::{INSET, PRESSED_FILL, lerp_rgb, on, palette};
-use denial_look_gpui::{
-    Icon, color, control_fill, control_radius, glass_group, icon, island, solid,
-};
+use denial_look::mobile::{AVATAR, touch_size};
+use denial_look::{gutter, on, palette};
+use denial_look_gpui::{Icon, control_fill, control_radius, glass_group, icon, island, solid};
 use gpui::{
     Context, Div, FontWeight, HitboxBehavior, LongPressEvent, MouseButton, ObjectFit, Stateful,
     TouchPhase, Window, canvas, div, img, prelude::*, px,
@@ -73,10 +71,9 @@ impl Messages {
 
     /// Shows the press on `element`, drawn with `fill`.
     pub(super) fn press(&self, element: Stateful<Div>, fill: Fill) -> Stateful<Div> {
-        let foreground = self.look.palette.foreground;
         let pressed = match self.fill(fill) {
-            Some(fill) => solid(lerp_rgb(fill, foreground, PRESSED_FILL)),
-            None => color(foreground, PRESSED_FILL),
+            Some(fill) => denial_look_gpui::pressed_on(&self.look, fill),
+            None => denial_look_gpui::pressed_fill(&self.look),
         };
         element.cursor_pointer().active(move |s| s.bg(pressed))
     }
@@ -114,8 +111,8 @@ impl Messages {
         let mut button = div()
             .id(id)
             .flex_none()
-            .h(px(TOUCH))
-            .min_w(px(TOUCH))
+            .h(px(touch_size()))
+            .min_w(px(touch_size()))
             .flex()
             .items_center()
             .justify_center()
@@ -195,7 +192,7 @@ impl Messages {
 
     /// The action group under a lifted island, fading in with the dim.
     pub(super) fn action_group(&self, now: Instant, buttons: Vec<Stateful<Div>>) -> Div {
-        div().pt(px(INSET)).opacity(self.dim(now)).child(
+        div().pt(px(gutter())).opacity(self.dim(now)).child(
             glass_group(&self.look)
                 .flex()
                 .flex_wrap()
@@ -210,7 +207,7 @@ impl Messages {
     pub(super) fn section(&self, label: impl Into<gpui::SharedString>) -> Div {
         div()
             .pt(px(10.))
-            .pl(px(AVATAR) + px(INSET))
+            .pl(px(AVATAR) + px(gutter()))
             .flex()
             .child(denial_look_gpui::chip(&self.look).child(label.into()))
     }
@@ -331,7 +328,7 @@ impl Messages {
                     .pt(px(9.))
                     .flex()
                     .justify_end()
-                    .gap(px(INSET))
+                    .gap(px(gutter()))
                     .child(self.button(
                         "cancel",
                         Face::Label(tr("Cancel")),
