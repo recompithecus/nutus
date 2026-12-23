@@ -394,7 +394,7 @@ impl Settings {
             Screen::WeatherCountries => "Country".into(),
             Screen::PushApps => "Registered apps".into(),
             Screen::SuggestionLanguages => "Suggestion languages".into(),
-            Screen::KeyboardLayouts => "Keyboard layout".into(),
+            Screen::KeyboardLayouts => "Keyboard layouts".into(),
             Screen::Charging { .. } => "Battery and charging".into(),
             Screen::AccentCustom => "Custom accent colour".into(),
             Screen::PluginOptions { page } => self.plugin_page_title(page),
