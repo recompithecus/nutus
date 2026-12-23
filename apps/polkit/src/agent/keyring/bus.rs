@@ -199,6 +199,9 @@ pub(super) fn serve_bus<E: Effects>(
             }
         }
     });
+    // The keyring opening, by a prompt or by the PIN at the lock screen.
+    let opened = connection.clone();
+    std::thread::spawn(move || watch_opening(&opened));
     let declined = denial_keyring::declined::path();
     let mut prompter = Prompter::new(make(inbox, out), declined);
     serve(&mut prompter, &commands);
@@ -238,6 +241,57 @@ fn call_back(connection: &Connection, outgoing: Receiver<Out>) {
         if let Err(error) = result {
             eprintln!("denial-polkit-agent: keyring callback failed: {error}");
         }
+    }
+}
+
+/// Prunes the keyring's old copy now and at each change of a keyring
+/// (gnome-keyring says CollectionChanged when one locks or opens).
+fn watch_opening(connection: &Connection) {
+    prune_backup(connection);
+    // No property cache: a match rule only, so this starts no daemon.
+    let Ok(service) = zbus::blocking::proxy::Builder::<zbus::blocking::Proxy>::new(connection)
+        .destination("org.freedesktop.secrets")
+        .and_then(|b| b.path("/org/freedesktop/secrets"))
+        .and_then(|b| b.interface("org.freedesktop.Secret.Service"))
+        .map(|b| b.cache_properties(zbus::proxy::CacheProperties::No))
+        .and_then(|b| b.build())
+    else {
+        return;
+    };
+    let Ok(changes) = service.receive_signal("CollectionChanged") else {
+        return;
+    };
+    for _ in changes {
+        prune_backup(connection);
+    }
+}
+
+/// The copy Settings kept of the keyring before the move to the PIN goes
+/// once the PIN opened the keyring in a later boot
+/// (`denial_keyring::backup`).
+fn prune_backup(connection: &Connection) {
+    use denial_keyring::{backup, rule};
+    let Some(paths) = rule::Paths::current() else {
+        return;
+    };
+    let copy = backup::Backup::in_state(paths.state_dir());
+    if !copy.exists() || paths.keyring() != rule::Keyring::Pin {
+        return;
+    }
+    let open = zbus::blocking::Proxy::new(
+        connection,
+        "org.freedesktop.secrets",
+        "/org/freedesktop/secrets/aliases/default",
+        "org.freedesktop.Secret.Collection",
+    )
+    .and_then(|collection| collection.get_property::<bool>("Locked"))
+    .is_ok_and(|locked| !locked);
+    match copy.prune(&backup::boot_id().unwrap_or_default(), open) {
+        Ok(true) => eprintln!(
+            "denial-polkit-agent: the PIN opened the keyring after a restart; its old copy is deleted"
+        ),
+        Ok(false) => {}
+        Err(error) => eprintln!("denial-polkit-agent: deleting the keyring's old copy: {error}"),
     }
 }
 
