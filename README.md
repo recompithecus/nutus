@@ -52,6 +52,29 @@ profile changes.
 | [`denial-markup-kit`](libraries/denial-markup-kit) | The editor Markup and Clip share: marks, tools, the layout's parts, drawing, drafts, the Share list, the recent files' grid |
 | [`denial-ocr`](libraries/denial-ocr) | Text in images: PP-OCR on the phone's NPU (npud) or CPU behind a fallback order, and the auto-redact rules |
 
+### Theme files
+
+A theme is a file, `denial/themes/<id>.json` in `$XDG_DATA_HOME` or one of
+`$XDG_DATA_DIRS`, and `appearance.theme` in Denial's settings names it by its
+id. Open apps follow the settings and that file, with no build and no restart.
+
+```json
+{
+  "format": 1,
+  "id": "dusk",
+  "apps": {
+    "dark": { "canvas": "#14171D" },
+    "space": { "gutter": 8, "groupGap": { "touch": 20, "pointer": 12 } },
+    "states": { "hover": { "kind": "ink", "alpha": 0.1 }, "picked": "accent" }
+  }
+}
+```
+
+`apps` has the fields of `denial_look::Theme` in camelCase; one left out is
+Denial's own. `cargo run -p denial-look --example apps_section -- <id>` prints a
+theme with every field. An invalid file is refused whole, and an open app keeps
+the last good one. The format is in `libraries/denial-look/src/theme_file.rs`.
+
 ### Motion
 
 Animations are values a view keeps and draws from with the frame's

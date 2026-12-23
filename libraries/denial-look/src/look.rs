@@ -1,5 +1,6 @@
 //! The look an app takes from Denial's settings.
 
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use serde_json::Value;
@@ -48,7 +49,9 @@ impl Look {
         let wallpaper = wallpaper_accent_path()
             .and_then(|path| std::fs::read(path).ok())
             .and_then(|bytes| wallpaper_accent(&bytes));
-        Self::from_settings_and_wallpaper(&settings, wallpaper)
+        let look = Self::from_settings_and_wallpaper(&settings, wallpaper);
+        *last_loaded() = Some(look.theme);
+        look
     }
 
     pub fn from_settings(settings: &Value) -> Self {
@@ -257,6 +260,21 @@ pub(crate) const FALLBACK_FONTS: [&str; 5] = [
     "Cantarell",
     "DejaVu Sans",
 ];
+
+/// The theme [`Look::load`] last gave, which a watch made next starts from.
+pub(crate) fn last_loaded() -> MutexGuard<'static, Option<&'static Theme>> {
+    static LOADED: Mutex<Option<&'static Theme>> = Mutex::new(None);
+    LOADED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The id the settings name a theme by, if any, and the theme it gives now.
+pub(crate) fn chosen_now() -> (Option<String>, &'static Theme) {
+    let id = settings()["appearance"]["theme"]
+        .as_str()
+        .map(str::to_owned);
+    let theme = chosen_theme(id.as_deref());
+    (id, theme)
+}
 
 /// The theme `id` names; Denial's own when there is none, or when no theme
 /// has that id, which is said once.
