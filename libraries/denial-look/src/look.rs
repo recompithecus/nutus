@@ -1,5 +1,6 @@
 //! The look an app takes from Denial's settings.
 
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use serde_json::Value;
@@ -48,7 +49,10 @@ impl Look {
         let wallpaper = wallpaper_accent_path()
             .and_then(|path| std::fs::read(path).ok())
             .and_then(|bytes| wallpaper_accent(&bytes));
-        Self::from_settings_and_wallpaper(&settings, wallpaper)
+        let look = Self::from_settings_and_wallpaper(&settings, wallpaper);
+        let id = settings["appearance"]["theme"].as_str();
+        *loaded() = id.map(|id| (id.to_owned(), look.theme));
+        look
     }
 
     pub fn from_settings(settings: &Value) -> Self {
@@ -257,6 +261,23 @@ pub(crate) const FALLBACK_FONTS: [&str; 5] = [
     "Cantarell",
     "DejaVu Sans",
 ];
+
+/// The theme [`Look::load`] last gave, under the id the settings had for it.
+fn loaded() -> MutexGuard<'static, Option<(String, &'static Theme)>> {
+    static LOADED: Mutex<Option<(String, &'static Theme)>> = Mutex::new(None);
+    LOADED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The name of the file the loaded look's theme has, if it is installed.
+pub(crate) fn theme_file_name() -> Option<String> {
+    loaded().as_ref().map(|(id, _)| format!("{id}.json"))
+}
+
+/// Whether the id of the loaded look's theme now gives another theme.
+pub(crate) fn theme_changed() -> bool {
+    let loaded = loaded().clone();
+    loaded.is_some_and(|(id, theme)| chosen_theme(Some(&id)) != theme)
+}
 
 /// The theme `id` names; Denial's own when there is none, or when no theme
 /// has that id, which is said once.
