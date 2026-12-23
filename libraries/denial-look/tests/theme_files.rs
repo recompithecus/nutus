@@ -514,3 +514,33 @@ fn the_list_has_each_theme_s_name_source_and_swatch() {
             .all(|theme| theme.source == Source::Compiled)
     );
 }
+
+#[test]
+fn a_package_s_fonts_come_and_go_with_it() {
+    let home = Home::new("fonts");
+    let package = home.folder("data").join("fonts");
+    fs::create_dir_all(&package).unwrap();
+    fs::write(package.join("theme.json"), home.theme(8)).unwrap();
+    let mut app = App::open();
+    app.stays();
+    assert!(app.look.theme_fonts.is_empty());
+    // The folder made later, a file that is no font, then one that is.
+    let fonts = package.join("fonts");
+    fs::create_dir(&fonts).unwrap();
+    fs::write(fonts.join("licence.txt"), "OFL").unwrap();
+    app.stays();
+    let mut data = b"OTTO\0\x01\0\0\0\0\0\0name\0\0\0\0\0\0\0\x1c\0\0\0\x04".to_vec();
+    data.extend([0; 4]);
+    fs::write(fonts.join("a.otf"), &data).unwrap();
+    app.next_gutter();
+    assert_eq!(app.look.theme_fonts.len(), 1);
+    assert_eq!(app.look.theme_fonts[0].data(), data);
+    fs::remove_file(fonts.join("a.otf")).unwrap();
+    app.next_gutter();
+    assert!(app.look.theme_fonts.is_empty());
+    fs::write(fonts.join("a.otf"), &data).unwrap();
+    app.next_gutter();
+    home.choose("denial");
+    app.next_gutter();
+    assert!(app.look.theme_fonts.is_empty());
+}

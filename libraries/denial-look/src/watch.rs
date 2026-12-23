@@ -19,8 +19,8 @@ use std::path::{Path, PathBuf};
 use async_io::Async;
 
 use crate::apart::apart;
-use crate::theme::Theme;
-use crate::{files, installed, look};
+use crate::chosen::{Chosen, last_loaded};
+use crate::{files, fonts, installed};
 
 /// The file renamed into place, or written in place.
 const EVENTS: u32 = libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE;
@@ -41,7 +41,7 @@ pub struct SettingsWatch {
     /// The id of the chosen theme, and the theme the app was last told of,
     /// or had loaded before.
     chosen: Option<String>,
-    seen: Option<&'static Theme>,
+    seen: Option<Chosen>,
     /// What came and is not dealt with yet: a change of the settings or the
     /// accent, and one that may make the chosen theme another.
     settings_changed: bool,
@@ -62,8 +62,10 @@ enum Holds {
     Next(OsString),
     /// Its file or its package's folder.
     Theme,
-    /// A package's file.
+    /// A package's file, and its folder of fonts.
     Package,
+    /// The fonts.
+    Fonts,
 }
 
 impl SettingsWatch {
@@ -95,7 +97,7 @@ impl SettingsWatch {
             themes: Vec::new(),
             refused: BTreeSet::new(),
             chosen: None,
-            seen: *look::last_loaded(),
+            seen: last_loaded().clone(),
             settings_changed: false,
             // It may have changed since the app loaded it.
             theme_unsure: true,
@@ -111,21 +113,22 @@ impl SettingsWatch {
     pub async fn changed(&mut self) -> io::Result<()> {
         loop {
             if self.theme_unsure {
-                let mut read = apart(look::chosen_now).await;
+                let mut read = apart(Chosen::now).await;
                 if let Ok((chosen, _)) = &read
                     && *chosen != self.chosen
                 {
                     // What the new one's package gets is followed from here.
                     self.chosen = chosen.clone();
                     self.follow_theme_folders();
-                    read = apart(look::chosen_now).await;
+                    read = apart(Chosen::now).await;
                 }
                 self.theme_unsure = false;
                 let other = match read {
                     Ok((chosen, now)) => {
                         self.chosen = chosen;
-                        let before = self.seen.replace(now);
-                        before.is_some_and(|before| before != now)
+                        let other = self.seen.as_ref().is_some_and(|before| *before != now);
+                        self.seen = Some(now);
+                        other
                     }
                     // The settings are followed all the same.
                     Err(error) => {
@@ -221,13 +224,16 @@ impl SettingsWatch {
             }
             let chosen = self.chosen.iter().filter(|id| installed::is_id(id));
             for package in chosen.map(|id| folder.join(id)) {
-                // Not there: it is seen from its themes folder once it is.
-                if let Ok(descriptor) = watch(fd, &package, THEME_EVENTS | GONE) {
-                    themes.push(ThemeWatch {
-                        descriptor,
-                        folder: package,
-                        holds: Holds::Package,
-                    });
+                let fonts = package.join(fonts::FOLDER);
+                for (folder, holds) in [(package, Holds::Package), (fonts, Holds::Fonts)] {
+                    // Not there: it is seen from the folder it is to be in.
+                    if let Ok(descriptor) = watch(fd, &folder, THEME_EVENTS | GONE) {
+                        themes.push(ThemeWatch {
+                            descriptor,
+                            folder,
+                            holds,
+                        });
+                    }
                 }
             }
         }
@@ -253,7 +259,10 @@ impl ThemeWatch {
             (Holds::Theme, Some(id)) => {
                 name == id.as_bytes() || name.strip_suffix(b".json") == Some(id.as_bytes())
             }
-            (Holds::Package, _) => name == installed::PACKAGE_FILE.as_bytes(),
+            (Holds::Package, _) => {
+                name == installed::PACKAGE_FILE.as_bytes() || name == fonts::FOLDER.as_bytes()
+            }
+            (Holds::Fonts, _) => fonts::is_font(Path::new(OsStr::from_bytes(name))),
             (Holds::Theme, None) => false,
         };
         is && !(made && being_written(&self.folder.join(OsStr::from_bytes(name))))

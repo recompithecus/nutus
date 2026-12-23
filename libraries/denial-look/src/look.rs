@@ -1,13 +1,14 @@
 //! The look an app takes from Denial's settings.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use serde_json::Value;
 
 use crate::accent;
+use crate::chosen::{Chosen, last_loaded};
 use crate::files::{settings, wallpaper_accent, wallpaper_accent_path};
-use crate::theme::{self, Input, Theme};
+use crate::fonts::ThemeFont;
+use crate::theme::{Input, Theme};
 use crate::{
     Appearance, DEFAULT_ACCENT, GLASS_OPACITY, INTERFACE_ROUNDNESS, MIN_WINDOW_ALPHA, Spring,
     SpringParams, Tween, WINDOW_ROUNDNESS, palette, words,
@@ -17,6 +18,9 @@ pub struct Look {
     /// Every value the look is built from; `palette` is its colours in the
     /// appearance the user chose.
     pub theme: &'static Theme,
+    /// The fonts the theme's package brings, for the app's text system
+    /// (`denial_look_gpui::ui_font`).
+    pub theme_fonts: Vec<ThemeFont>,
     pub appearance: Appearance,
     pub palette: palette::Palette,
     pub accent: u32,
@@ -50,7 +54,10 @@ impl Look {
             .and_then(|path| std::fs::read(path).ok())
             .and_then(|bytes| wallpaper_accent(&bytes));
         let look = Self::from_settings_and_wallpaper(&settings, wallpaper);
-        *last_loaded() = Some(look.theme);
+        *last_loaded() = Some(Chosen {
+            theme: look.theme,
+            fonts: look.theme_fonts.clone(),
+        });
         look
     }
 
@@ -69,7 +76,10 @@ impl Look {
                 .filter(|n| n.is_finite())
                 .unwrap_or(default)
         };
-        let theme = chosen_theme(appearance["theme"].as_str());
+        let Chosen {
+            theme,
+            fonts: theme_fonts,
+        } = Chosen::of(appearance["theme"].as_str());
         // noPreference keeps Denial's dark fallback, as the shell does.
         let (scheme, palette) = match appearance["colorSchemePreference"].as_str() {
             Some("preferLight") => (Appearance::Light, theme.light),
@@ -115,6 +125,7 @@ impl Look {
         let base = theme.radii.base;
         Self {
             theme,
+            theme_fonts,
             appearance: scheme,
             palette,
             accent: accent.fill,
@@ -260,31 +271,3 @@ pub(crate) const FALLBACK_FONTS: [&str; 5] = [
     "Cantarell",
     "DejaVu Sans",
 ];
-
-/// The theme [`Look::load`] last gave, which a watch made next starts from.
-pub(crate) fn last_loaded() -> MutexGuard<'static, Option<&'static Theme>> {
-    static LOADED: Mutex<Option<&'static Theme>> = Mutex::new(None);
-    LOADED.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// The id the settings name a theme by, if any, and the theme it gives now.
-pub(crate) fn chosen_now() -> (Option<String>, &'static Theme) {
-    let id = settings()["appearance"]["theme"]
-        .as_str()
-        .map(str::to_owned);
-    let theme = chosen_theme(id.as_deref());
-    (id, theme)
-}
-
-/// The theme `id` names; Denial's own when there is none, or when no theme
-/// has that id, which is said once.
-fn chosen_theme(id: Option<&str>) -> &'static Theme {
-    static UNKNOWN: std::sync::Once = std::sync::Once::new();
-    let Some(id) = id else {
-        return &theme::DENIAL;
-    };
-    theme::by_id(id).unwrap_or_else(|| {
-        UNKNOWN.call_once(|| log::warn!("no theme {id:?}; Denial's own look instead"));
-        &theme::DENIAL
-    })
-}
