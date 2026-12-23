@@ -20,6 +20,9 @@ use crate::lock::{self, Checked};
 pub(in crate::settings) enum Ask {
     /// The account password and the PIN: the move to the PIN.
     Move,
+    /// The move, when a second keyring `login` (made by a PIN unlock) opens
+    /// with an older PIN: that PIN too, so its keys stay.
+    MoveOther,
     /// The PIN: a new keyring that the PIN opens.
     Create,
     /// The old PIN and the PIN now: the keyring follows a changed PIN.
@@ -36,6 +39,10 @@ pub(super) const WRONG_PIN: &str = "That is not your PIN. Type the PIN that unlo
 /// The account password did not open the keyring to move.
 pub(super) const WRONG_PASSWORD: &str =
     "That is not your account password. Nothing changed; your keyring is as it was.";
+/// A second keyring `login` opens with an older PIN and holds keys.
+pub(super) const OTHER_SAY: &str = "A second keyring, made when you unlocked with an older PIN, holds keys too. Type that older PIN as well, so they stay. Nothing changed yet.";
+/// The older PIN did not open the second keyring.
+pub(super) const WRONG_OTHER_PIN: &str = "That older PIN does not open the second keyring. Nothing is lost; your keyring is as it was.";
 /// The old PIN did not open the keyring.
 pub(super) const WRONG_OLD_PIN: &str =
     "That is not the old PIN. Nothing changed; the keyring still opens with it.";
@@ -57,9 +64,10 @@ pub(super) fn failed(ask: Ask, reached: Option<to_pin::Step>, error: &str) -> &'
     use to_pin::Step;
     let refused = error == crate::keyring::REFUSED;
     match (ask, reached) {
-        (Ask::Move, None) if refused => WRONG_PASSWORD,
-        (Ask::Move, Some(Step::Defaulted | Step::Removed)) => ALMOST,
-        (Ask::Move, Some(_)) => HALFWAY,
+        (Ask::Move | Ask::MoveOther, None) if refused => WRONG_PASSWORD,
+        (Ask::MoveOther, Some(Step::Cleared)) if refused => WRONG_OTHER_PIN,
+        (Ask::Move | Ask::MoveOther, Some(Step::Defaulted | Step::Removed)) => ALMOST,
+        (Ask::Move | Ask::MoveOther, Some(_)) => HALFWAY,
         (Ask::Follow | Ask::Back, _) if refused => WRONG_OLD_PIN,
         _ if error == crate::keyring::UNSUPPORTED => UNSUPPORTED,
         _ => OTHER,
@@ -103,7 +111,7 @@ impl Settings {
             .update(cx, |field, cx| field.set_placeholder("Old PIN", cx));
         self.show(Dialog::KeyringPin { ask, error }, cx);
         let first = match ask {
-            Ask::Move => &self.password,
+            Ask::Move | Ask::MoveOther => &self.password,
             Ask::Create => &self.pin,
             Ask::Follow | Ask::Back => &self.pin_again,
         };
@@ -126,9 +134,9 @@ impl Settings {
             if busy {
                 // While it runs: what is happening, not what to type.
                 match ask {
-                    Ask::Move => "Moving your keys to the keyring your PIN opens…",
-                    Ask::Create => "Creating the keyringâ¦",
-                    Ask::Follow | Ask::Back => "Changing the keyring's passwordâ¦",
+                    Ask::Move | Ask::MoveOther => "Moving your keys to the keyring your PIN opens…",
+                    Ask::Create => "Creating the keyring…",
+                    Ask::Follow | Ask::Back => "Changing the keyring's password…",
                 }
                 .to_owned()
             } else {
@@ -140,6 +148,12 @@ impl Settings {
                 "Open the keyring with your PIN",
                 said(&format!("Your account password, then your PIN. {MEANS}")),
                 vec![&self.password, &self.pin],
+                "Use my PIN",
+            ),
+            Ask::MoveOther => (
+                "Open the keyring with your PIN",
+                said(OTHER_SAY),
+                vec![&self.password, &self.pin, &self.pin_again],
                 "Use my PIN",
             ),
             Ask::Create => (
@@ -190,15 +204,19 @@ impl Settings {
         self.keyring_busy(true, cx);
         let running = cx.background_spawn(async move {
             // The PIN the keyring takes is the lock's, checked by the lock.
-            if matches!(ask, Ask::Move | Ask::Create | Ask::Follow)
+            if matches!(ask, Ask::Move | Ask::MoveOther | Ask::Create | Ask::Follow)
                 && lock::check_pin(&pin) != Checked::Confirmed
             {
-                return Err(WRONG_PIN);
+                return Err((ask, WRONG_PIN));
             }
             let reached = std::sync::Mutex::new(None);
             let began = std::time::Instant::now();
             let done = match ask {
-                Ask::Move => to_pin::move_to_pin(&password, &pin, &|step| {
+                Ask::Move | Ask::MoveOther => to_pin::move_to_pin(
+                    &password,
+                    &pin,
+                    (ask == Ask::MoveOther).then_some(old.as_str()),
+                    &|step| {
                     *reached.lock().unwrap_or_else(|e| e.into_inner()) = Some(step);
                     // A move that hangs stops at its next step, never goes on
                     // unseen: the dialog stays until it ends.
@@ -206,13 +224,21 @@ impl Settings {
                         return Err(to_pin::TIMED_OUT.into());
                     }
                     Ok(())
-                }),
+                    },
+                ),
                 Ask::Create => to_pin::create_with_pin(&pin),
                 Ask::Follow => to_pin::change(&old, &pin, true),
                 Ask::Back => to_pin::change(&old, &password, false),
             };
             let reached = *reached.lock().unwrap_or_else(|e| e.into_inner());
-            done.map_err(|e| failed(ask, reached, &e))
+            done.map_err(|e| {
+                if ask == Ask::Move && e == to_pin::OTHER_PIN {
+                    // Nothing changed yet: ask again, with the older PIN.
+                    (Ask::MoveOther, OTHER_SAY)
+                } else {
+                    (ask, failed(ask, reached, &e))
+                }
+            })
         });
         cx.spawn_in(window, async move |this, cx| {
             let result = running.await;
@@ -229,7 +255,7 @@ impl Settings {
                             cx,
                         );
                     }
-                    Err(error) => this.ask_keyring_pin(ask, Some(error), window, cx),
+                    Err((next, error)) => this.ask_keyring_pin(next, Some(error), window, cx),
                 }
             });
         })
@@ -407,6 +433,7 @@ impl Settings {
         let (dialog, state) = wanted.split_once(':').unwrap_or((wanted.as_str(), ""));
         let ask = match dialog {
             "keyring-move" => Ask::Move,
+            "keyring-move-other" => Ask::MoveOther,
             "keyring-create" => Ask::Create,
             "keyring-follow" => Ask::Follow,
             "keyring-back" => Ask::Back,

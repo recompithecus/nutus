@@ -141,7 +141,7 @@ fn live_setup_the_old_keyring() {
 fn live_move() {
     live();
     let stop = std::env::var("MOVE_STOP").ok();
-    let result = move_to_pin(ACCOUNT, PIN, &|step| {
+    let result = move_to_pin(ACCOUNT, PIN, None, &|step| {
         if stop.as_deref() == Some(format!("{step:?}").as_str()) {
             eprintln!("stopping at {step:?}");
             std::process::abort();
@@ -164,7 +164,7 @@ fn live_move_hangs() {
     let name = zbus::names::BusName::try_from(NAME).unwrap();
     let pid = dbus.get_connection_unix_process_id(name).unwrap() as libc::pid_t;
     let began = std::time::Instant::now();
-    let result = move_to_pin(ACCOUNT, PIN, &|step| {
+    let result = move_to_pin(ACCOUNT, PIN, None, &|step| {
         if format!("{step:?}") == hang {
             eprintln!("stopping the keyring service at {step:?}");
             // SAFETY: a signal to the test's own keyring daemon.

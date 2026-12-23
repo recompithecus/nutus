@@ -8,10 +8,13 @@
 //! An interruption at any step leaves one complete keyring that the
 //! default names: until `login` is the default, the old keyring is the
 //! default and untouched; from then on `login` holds every item, checked.
-//! A second run picks up where the first stopped: a `login` keyring that is
-//! not the default is a leftover of an earlier run, made with the PIN, and
-//! is removed first. The old keyring file is copied to the backup before
-//! anything changes. A keyring that already has the id `login` (made on a
+//! A `login` keyring already there is kept and joined, never removed: the
+//! PIN hand-off makes it at the first PIN unlock, apps may have saved in
+//! it, and a stopped run leaves it (`merge`). One that opens with an older
+//! PIN takes the PIN once that older PIN is given; only an empty one that
+//! opens with neither is replaced, after a copy of its file. A second run
+//! picks up where the first stopped. The old keyring file is copied to the
+//! backup before anything changes. A keyring that already has the id `login` (made on a
 //! machine without the rule) only changes its password.
 
 use std::collections::{BTreeMap, HashMap};
@@ -23,6 +26,7 @@ use zbus::blocking::{Connection, Proxy};
 use zbus::zvariant::{OwnedObjectPath, Value};
 
 use super::sealed::{Channel, Wire, collection_path, exists};
+use merge::{Act, Entry};
 use super::{COLLECTION, ITEM, NAME, Result, default, error, fail, run_prompt, say, service};
 
 /// The id the PIN hand-off opens.
@@ -114,8 +118,129 @@ fn set_default(bus: &Connection, collection: &OwnedObjectPath) -> Result<()> {
         .map_err(error)
 }
 
-/// Moves the keyring to `pin`, opening the old one with `account`.
-pub fn move_to_pin(account: &str, pin: &str, hook: &dyn Fn(Step) -> Result<()>) -> Result<()> {
+/// `login` opens with an older PIN and holds items: the move needs that
+/// PIN too (`move_to_pin`'s `other`).
+pub const OTHER_PIN: &str = "the login keyring opens with another PIN";
+
+/// Every item of `collection` with where it is and when it changed.
+fn entries(
+    bus: &Connection,
+    channel: &Channel,
+    collection: &OwnedObjectPath,
+) -> Result<Vec<Entry<OwnedObjectPath>>> {
+    let paths: Vec<OwnedObjectPath> = Proxy::new(bus, NAME, collection.as_str(), COLLECTION)
+        .and_then(|p| p.get_property("Items"))
+        .map_err(error)?;
+    let mut all = Vec::new();
+    for item in paths {
+        let proxy = Proxy::new(bus, NAME, item.as_str(), ITEM).map_err(error)?;
+        let wire: Wire = proxy.call("GetSecret", &(&channel.path,)).map_err(error)?;
+        all.push(Entry {
+            label: proxy.get_property("Label").map_err(error)?,
+            attributes: proxy
+                .get_property::<HashMap<String, String>>("Attributes")
+                .map_err(error)?
+                .into_iter()
+                .collect(),
+            content_type: wire.3.clone(),
+            secret: channel.unseal(&wire)?.to_vec(),
+            modified: proxy.get_property("Modified").map_err(error)?,
+            at: Some(item.clone()),
+        });
+    }
+    Ok(all)
+}
+
+/// How many items `collection` holds; readable while it is locked.
+fn count(bus: &Connection, collection: &OwnedObjectPath) -> Result<usize> {
+    Proxy::new(bus, NAME, collection.as_str(), COLLECTION)
+        .and_then(|p| p.get_property::<Vec<OwnedObjectPath>>("Items"))
+        .map(|items| items.len())
+        .map_err(error)
+}
+
+/// Adds `entry` to `collection`, beside any item with its attributes.
+fn add(bus: &Connection, channel: &Channel, collection: &OwnedObjectPath, entry: &Entry<OwnedObjectPath>) -> Result<()> {
+    let attributes: HashMap<&str, &str> = entry
+        .attributes
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
+    let properties = HashMap::from([
+        ("org.freedesktop.Secret.Item.Label", Value::from(entry.label.as_str())),
+        ("org.freedesktop.Secret.Item.Attributes", Value::from(attributes)),
+    ]);
+    let sealed = channel.seal(&entry.secret, &entry.content_type)?;
+    Proxy::new(bus, NAME, collection.as_str(), COLLECTION)
+        .and_then(|p| {
+            p.call::<_, _, (OwnedObjectPath, OwnedObjectPath)>("CreateItem", &(properties, sealed, false))
+        })
+        .map(drop)
+        .map_err(|e| fail("keyring to PIN: copy", e))
+}
+
+/// The item at `at` becomes an older copy (`merge::MARK`), in place.
+fn demote(bus: &Connection, entry: &Entry<OwnedObjectPath>) -> Result<()> {
+    let at = entry.at.as_ref().ok_or("an item without a path")?;
+    let older = merge::marked(entry);
+    let item = Proxy::new(bus, NAME, at.as_str(), ITEM).map_err(error)?;
+    item.set_property("Attributes", older.attributes.into_iter().collect::<HashMap<_, _>>())
+        .and_then(|()| item.set_property("Label", older.label))
+        .map_err(|e| fail("keyring to PIN: keep the older copy", e))
+}
+
+/// Makes `login` ready to take the items, opened with `pin`: made if
+/// there is none; the one there kept (the PIN hand-off makes it at the
+/// first PIN unlock, and apps may have saved in it), its password changed
+/// from `other` when it opens with an older PIN. Only an empty `login` that
+/// opens with neither is replaced, after a copy of its file.
+fn ready_target(bus: &Connection, channel: &Channel, pin: &str, other: Option<&str>, copy: &Backup) -> Result<()> {
+    let target = collection_path(PIN_ID);
+    if !exists(bus, &target)? {
+        let made = channel.create(PIN_ID, pin).map_err(|e| fail("keyring to PIN: create", e))?;
+        if made != target {
+            return Err(fail("keyring to PIN", format!("made {made}, not {target}")));
+        }
+        return Ok(());
+    }
+    lock_one(bus, &target)?;
+    if channel.unlock(&target, pin).is_ok() {
+        say("keyring to PIN: login is there and opens with the PIN; its items stay");
+        return Ok(());
+    }
+    if let Some(other) = other {
+        channel
+            .unlock(&target, other)
+            .map_err(|e| fail("keyring to PIN: open login with the other PIN", e))?;
+        channel
+            .change(&target, other, pin)
+            .map_err(|e| fail("keyring to PIN: login to the PIN", e))?;
+        say("keyring to PIN: login now opens with the PIN; its items stay");
+        return Ok(());
+    }
+    if count(bus, &target)? > 0 {
+        return Err(fail("keyring to PIN", OTHER_PIN));
+    }
+    let dir = keyrings_dir().ok_or("No data folder")?;
+    copy.keep_also(&dir.join(format!("{PIN_ID}.keyring")))
+        .map_err(|e| fail("keyring to PIN: backup of login", e))?;
+    delete(bus, &target)?;
+    let made = channel.create(PIN_ID, pin).map_err(|e| fail("keyring to PIN: create", e))?;
+    if made != target {
+        return Err(fail("keyring to PIN", format!("made {made}, not {target}")));
+    }
+    say("keyring to PIN: an empty login under another password was replaced");
+    Ok(())
+}
+
+/// Moves the keyring to `pin`, opening the old one with `account`, and a
+/// `login` that opens with an older PIN with `other`.
+pub fn move_to_pin(
+    account: &str,
+    pin: &str,
+    other: Option<&str>,
+    hook: &dyn Fn(Step) -> Result<()>,
+) -> Result<()> {
     say("keyring to PIN: start");
     let bus = bounded_bus()?;
     let channel = Channel::open(&bus)?;
@@ -144,77 +269,49 @@ pub fn move_to_pin(account: &str, pin: &str, hook: &dyn Fn(Step) -> Result<()>) 
     if !exists(&bus, &old)? {
         return Err("There is no keyring to move".into());
     }
-    let resuming = default(&bus)?.as_ref() == Some(&target);
     // Locked first, so the unlock proves the account password.
     lock_one(&bus, &old)?;
     channel
         .unlock(&old, account)
         .map_err(|e| fail("keyring to PIN: open the old keyring", e))?;
     hook(Step::Opened)?;
-    let before = items(&bus, &channel, &old)?;
-    if !resuming {
-        let dir = keyrings_dir().ok_or("No data folder")?;
-        let file = dir.join(format!("{}.keyring", id_of(&old)));
-        Backup::in_state(paths.state_dir())
-            .keep(&file, &backup::boot_id().unwrap_or_default())
-            .map_err(|e| fail("keyring to PIN: backup", e))?;
-        say("keyring to PIN: backed up");
-        hook(Step::BackedUp)?;
-        if exists(&bus, &target)? {
-            // A leftover of a stopped run, made with the PIN.
-            channel
-                .unlock(&target, pin)
-                .map_err(|e| fail("keyring to PIN: a second keyring is in the way", e))?;
-            delete(&bus, &target)?;
+    let from = entries(&bus, &channel, &old)?;
+    let copy = Backup::in_state(paths.state_dir());
+    let dir = keyrings_dir().ok_or("No data folder")?;
+    copy.keep(
+        &dir.join(format!("{}.keyring", id_of(&old))),
+        &backup::boot_id().unwrap_or_default(),
+    )
+    .map_err(|e| fail("keyring to PIN: backup", e))?;
+    say("keyring to PIN: backed up");
+    hook(Step::BackedUp)?;
+    hook(Step::Cleared)?;
+    ready_target(&bus, &channel, pin, other, &copy)?;
+    hook(Step::Created)?;
+    let into = entries(&bus, &channel, &target)?;
+    for act in merge::plan(&from, &into) {
+        match act {
+            Act::Add(entry) => add(&bus, &channel, &target, &entry)?,
+            Act::Demote(at) => {
+                let entry = into.iter().find(|e| e.at.as_ref() == Some(&at)).ok_or("a lost item")?;
+                demote(&bus, entry)?;
+            }
         }
-        hook(Step::Cleared)?;
-        let made = channel
-            .create(PIN_ID, pin)
-            .map_err(|e| fail("keyring to PIN: create", e))?;
-        if made != target {
-            return Err(fail("keyring to PIN", format!("made {made}, not {target}")));
-        }
-        hook(Step::Created)?;
-        for kept in &before {
-            let attributes: HashMap<&str, &str> = kept
-                .attributes
-                .iter()
-                .map(|(k, v)| (k.as_str(), v.as_str()))
-                .collect();
-            let properties = HashMap::from([
-                (
-                    "org.freedesktop.Secret.Item.Label",
-                    Value::from(kept.label.as_str()),
-                ),
-                (
-                    "org.freedesktop.Secret.Item.Attributes",
-                    Value::from(attributes),
-                ),
-            ]);
-            let sealed = channel.seal(&kept.secret, &kept.content_type)?;
-            Proxy::new(&bus, NAME, target.as_str(), COLLECTION)
-                .and_then(|p| {
-                    p.call::<_, _, (OwnedObjectPath, OwnedObjectPath)>(
-                        "CreateItem",
-                        &(properties, sealed, false),
-                    )
-                })
-                .map_err(|e| fail("keyring to PIN: copy", e))?;
-            hook(Step::CopiedOne)?;
-        }
-        hook(Step::Copied)?;
+        hook(Step::CopiedOne)?;
     }
-    let after = items(&bus, &channel, &target)?;
-    if after != before {
-        if !resuming {
-            let _ = delete(&bus, &target);
-        }
+    hook(Step::Copied)?;
+    let after = entries(&bus, &channel, &target)?;
+    if !merge::complete(&from, &into, &after) {
         return Err(fail(
             "keyring to PIN",
             "the copy does not match; the old keyring stays",
         ));
     }
-    say(&format!("keyring to PIN: {} items checked", after.len()));
+    say(&format!(
+        "keyring to PIN: {} items checked, {} were in login already",
+        after.len(),
+        into.len()
+    ));
     hook(Step::Checked)?;
     set_default(&bus, &target)?;
     hook(Step::Defaulted)?;
@@ -370,6 +467,13 @@ pub fn restore_copy() -> Result<()> {
     Ok(())
 }
 
+#[path = "merge.rs"]
+mod merge;
+
 #[cfg(test)]
 #[path = "to_pin_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "to_pin_login_tests.rs"]
+mod login_tests;
