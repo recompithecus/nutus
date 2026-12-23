@@ -25,6 +25,7 @@ pub mod motion;
 pub mod palette;
 pub mod spring;
 pub mod theme;
+pub mod theme_file;
 mod watch;
 pub mod words;
 
