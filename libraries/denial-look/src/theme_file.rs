@@ -56,7 +56,11 @@ impl ThemeFile {
         // The sections stay text until asked for: whatever is wrong in the
         // shell's does not matter here.
         let file: BTreeMap<String, Box<RawValue>> =
-            serde_json::from_slice(bytes).map_err(|error| error.to_string())?;
+            serde_json::from_slice(bytes).map_err(|error| match error.is_data() {
+                // serde would quote what it found, however long.
+                true => "not an object".to_owned(),
+                false => error.to_string(),
+            })?;
         let part = |key: &str| match file.get(key) {
             Some(raw) => serde_json::from_str::<Value>(raw.get())
                 .map(Some)
@@ -65,11 +69,15 @@ impl ThemeFile {
         };
         match part("format")? {
             Some(format) if format.as_f64() == Some(1.0) => {}
-            Some(format) => return Err(format!("format {format}, and this build reads 1")),
+            Some(format) => {
+                let format = quoted(&format.to_string());
+                return Err(format!("format {format}, and this build reads 1"));
+            }
             None => return Err("no format".into()),
         }
         let named = part("id")?.unwrap_or_default();
         if named.as_str() != Some(id) {
+            let named = quoted(&named.to_string());
             return Err(format!("its id is {named}, not its file's name"));
         }
         let Some(apps) = part("apps")? else {
@@ -82,7 +90,7 @@ impl ThemeFile {
             values: DENIAL,
             accents: owned(DENIAL.accents),
             fonts: DENIAL.fonts.iter().map(|&font| font.to_owned()).collect(),
-            unknown: beside.cloned().collect(),
+            unknown: beside.map(|key| quoted(key)).collect(),
         };
         theme.read(apps)?;
         Ok(Some(theme))
@@ -203,7 +211,8 @@ impl Reader {
         };
         for key in object.keys() {
             if !known.iter().any(|name| camel(name) == *key) {
-                self.unknown.push(format!("{}.{key}", self.path.join(".")));
+                self.unknown
+                    .push(format!("{}.{}", self.path.join("."), quoted(key)));
             }
         }
         Ok(object)
@@ -531,6 +540,16 @@ impl Token for AccentRule {
             AccentRule::Readable => json!("readable"),
             AccentRule::Floor { ratio } => json!({"kind": "floor", "ratio": ratio.write()}),
         }
+    }
+}
+
+/// What a file says, as a log line quotes it: on that line, and at most 80
+/// characters of it.
+fn quoted(text: &str) -> String {
+    let line: Vec<char> = text.escape_debug().take(81).collect();
+    match line.get(..79) {
+        Some(start) if line.len() > 80 => start.iter().collect::<String>() + "…",
+        _ => line.iter().collect(),
     }
 }
 

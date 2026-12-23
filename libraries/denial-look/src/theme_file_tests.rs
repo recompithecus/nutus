@@ -288,3 +288,53 @@ fn unknown_fields_beside_the_sections_are_named_too() {
         "shell": {"glow": 1}, "apps": {"mist": 2}});
     assert_eq!(parse(&file).unwrap().unknown, ["author", "apps.mist"]);
 }
+
+#[test]
+fn what_a_line_quotes_is_cut_and_on_one_line() {
+    let long = format!("a\n{}", "é".repeat(500));
+    let text = json!(long).to_string();
+    let error = ThemeFile::parse("dusk", text.as_bytes()).unwrap_err();
+    assert_eq!(error, "not an object");
+    let refused = [
+        json!({"format": long, "id": "dusk"}),
+        json!({"format": 1, "id": long}),
+    ];
+    for file in refused {
+        let error = parse(&file).unwrap_err();
+        assert!(
+            error.chars().count() < 140 && !error.contains('\n'),
+            "{error}"
+        );
+    }
+    let unknown = with_apps(json!({long.clone(): 1})).unwrap().unknown;
+    assert!(unknown[0].chars().count() <= 85, "{unknown:?}");
+    assert!(!unknown[0].contains('\n'), "{unknown:?}");
+}
+
+/// Whatever a file holds, reading it ends in a theme or in a refusal.
+#[test]
+fn a_broken_file_is_refused_and_nothing_else() {
+    let nest = |depth| format!("{}{}", "[".repeat(depth), "]".repeat(depth));
+    let file = |apps: &str| format!(r#"{{"format": 1, "id": "dusk", "apps": {apps}}}"#);
+    let marked = format!("\u{feff}{}", file("{}"));
+    for bad in [
+        marked,
+        file(&nest(500_000)),
+        file(&format!(r#"{{"x": {}}}"#, nest(200))),
+    ] {
+        assert!(ThemeFile::parse("dusk", bad.as_bytes()).is_err());
+    }
+    let whole = file(&apps_section(&DENIAL).to_string()).into_bytes();
+    assert!(ThemeFile::parse("dusk", &whole).is_ok());
+    for at in 0..whole.len() {
+        assert!(
+            ThemeFile::parse("dusk", &whole[..at]).is_err(),
+            "cut at {at}"
+        );
+        for byte in [0, b'"', b'9'] {
+            let mut changed = whole.clone();
+            changed[at] = byte;
+            let _ = ThemeFile::parse("dusk", &changed);
+        }
+    }
+}
