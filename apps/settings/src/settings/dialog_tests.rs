@@ -48,7 +48,26 @@ fn shown(
     let (view, mut cx) = super::test_window::open(cx);
     view.update(&mut cx, |this, cx| this.show(dialog, cx));
     super::test_window::frame(&cx);
+    settle(&view, &mut cx);
     (view, cx)
+}
+
+/// Waits, in real time, until the dialog has come in: its sheet rises
+/// BOTTOM_TRAVEL while it fades in, and a press whose down and up land on
+/// different frames of that rise is not a click (under load the test
+/// missed its own answer that way, 1 run in 4). A finger that holds a
+/// press through the first moments of a dialog misses the same way; the
+/// PIN dialogs' answer is off until typed into, so it cannot be one.
+fn settle(view: &gpui::Entity<Settings>, cx: &mut VisualTestContext) {
+    for _ in 0..100 {
+        let moving = view.read_with(cx, |this, _| this.dialog.running(std::time::Instant::now()));
+        if !moving {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        super::test_window::frame(cx);
+    }
+    super::test_window::frame(cx);
 }
 
 /// A finger's tap at `at`: down and up in place, as a touchscreen sends it.
