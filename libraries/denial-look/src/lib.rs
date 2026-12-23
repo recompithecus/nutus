@@ -12,7 +12,8 @@
 //! Every value comes from a [`Theme`]: Denial's own look ([`theme::DENIAL`])
 //! unless `appearance.theme` names another, a file in the data folders
 //! ([`theme_file`]) or one the build has ([`contributed`]). The constants below are Denial's
-//! own values, kept for apps that do not read the theme yet.
+//! own values; an app takes them from the theme: the shared lengths from
+//! [`gutter`] and its neighbours, which follow the theme while it is open.
 
 mod accent;
 mod apart;
@@ -24,6 +25,7 @@ mod files;
 pub mod floating;
 mod fonts;
 mod installed;
+mod live;
 mod look;
 mod marks;
 pub mod mobile;
@@ -42,6 +44,10 @@ pub use easing::{
     Tween, cubic_bezier, decelerate, ease_in, ease_in_cubic, ease_out_back, ease_out_cubic, stagger,
 };
 pub use fonts::ThemeFont;
+pub use live::{
+    content_edge, group_height, gutter, island_gap, nested_radius, session_input, set_theme,
+    touch_size,
+};
 pub use look::Look;
 pub use marks::MarkColours;
 pub use spring::{Spring, SpringParams, springs};
@@ -120,15 +126,6 @@ const DEFAULT_ACCENT: u32 = 0xD0BCFF;
 /// Accent text is shifted toward the foreground until it reaches this
 /// contrast against canvas.
 const ACCENT_TEXT_CONTRAST: f32 = 4.5;
-
-/// `R_child = max(R_min, R_container - d, 0.55 R_container)`: the corner
-/// follows its container's, and stays round where the gutter would take
-/// the whole radius.
-pub fn nested_radius(container: f32, inset: f32) -> f32 {
-    (container - inset)
-        .max(container * NESTED_SHARE)
-        .max(MIN_RADIUS)
-}
 
 #[cfg(test)]
 mod easing_tests;

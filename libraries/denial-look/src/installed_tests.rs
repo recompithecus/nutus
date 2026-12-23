@@ -47,7 +47,7 @@ fn dusk(installed: &mut Installed, folders: &Folders) -> Option<&'static Theme> 
 }
 
 fn gutter(theme: Option<&Theme>) -> Option<f32> {
-    theme.map(|theme| theme.space.gutter)
+    theme.map(|theme| theme.space.gutter.touch)
 }
 
 #[test]
@@ -145,7 +145,7 @@ fn a_file_without_a_section_for_apps_is_no_theme_here() {
     // An empty one is Denial's own values.
     fs::write(folders.user(), r#"{"format": 1, "id": "dusk", "apps": {}}"#).unwrap();
     let empty = dusk(&mut installed, &folders);
-    assert_eq!(gutter(empty), Some(DENIAL.space.gutter));
+    assert_eq!(gutter(empty), Some(DENIAL.space.gutter.touch));
     // Taken out of a file in use, it is as deleted: no last good theme.
     fs::write(folders.user(), shell_only).unwrap();
     assert_eq!(dusk(&mut installed, &folders), None);

@@ -240,6 +240,37 @@ pub fn control_fill(look: &Look) -> Hsla {
     fill(look, look.theme.states.control)
 }
 
+/// The fill of something under the finger, over whatever it is on.
+pub fn pressed_fill(look: &Look) -> Hsla {
+    fill(look, look.theme.states.pressed)
+}
+
+/// The fill of something under the pointer.
+pub fn hover_fill(look: &Look) -> Hsla {
+    fill(look, look.theme.states.hover)
+}
+
+/// A thing filled with `rgb`, such as an accent button, under the finger.
+pub fn pressed_on(look: &Look, rgb: u32) -> Hsla {
+    solid(on_fill(look, look.theme.states.pressed, rgb))
+}
+
+/// The same under the pointer.
+pub fn hover_on(look: &Look, rgb: u32) -> Hsla {
+    solid(on_fill(look, look.theme.states.hover, rgb))
+}
+
+/// `rgb` in the state `fill` draws: ink goes over it; a tier or none would
+/// take the colour away, so the panel's veil goes over it instead.
+fn on_fill(look: &Look, fill: Fill, rgb: u32) -> u32 {
+    let ink = |fill: Fill| match fill {
+        Fill::Ink(alpha) => Some(alpha),
+        _ => None,
+    };
+    let alpha = ink(fill).or_else(|| ink(look.theme.states.veil));
+    denial_look::lerp_rgb(rgb, look.palette.foreground, alpha.unwrap_or(0.0))
+}
+
 /// A state's fill from the theme, in the look's palette.
 pub fn fill(look: &Look, fill: Fill) -> Hsla {
     let (rgb, alpha) = fill.resolve(&look.palette, look.accent);
@@ -248,5 +279,32 @@ pub fn fill(look: &Look, fill: Fill) -> Hsla {
 
 /// Radius of a control inset by the gutter inside an island or group.
 pub fn control_radius(look: &Look) -> Pixels {
-    px(look.nested(look.group_radius(), look.theme.space.gutter))
+    px(look.nested(look.group_radius(), denial_look::gutter()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use denial_look::{CONTROL_FILL, HOVER_FILL, PRESSED_FILL, lerp_rgb, theme::Tier};
+
+    #[test]
+    fn denial_s_state_fills_are_the_ink_they_were() {
+        let look = Look::from_settings(&Default::default());
+        let ink = look.palette.foreground;
+        assert_eq!(pressed_fill(&look), color(ink, PRESSED_FILL));
+        assert_eq!(hover_fill(&look), color(ink, HOVER_FILL));
+        assert_eq!(control_fill(&look), color(ink, CONTROL_FILL));
+        let pressed = lerp_rgb(look.accent, ink, PRESSED_FILL);
+        assert_eq!(pressed_on(&look, look.accent), solid(pressed));
+        let hover = lerp_rgb(look.accent, ink, HOVER_FILL);
+        assert_eq!(hover_on(&look, look.accent), solid(hover));
+    }
+
+    #[test]
+    fn a_theme_that_presses_with_a_tier_keeps_a_button_s_colour() {
+        let look = Look::from_settings(&Default::default());
+        let ink = look.palette.foreground;
+        let tier = on_fill(&look, Fill::Tier(Tier::Control), 0xAA0000);
+        assert_eq!(tier, lerp_rgb(0xAA0000, ink, PRESSED_FILL));
+    }
 }

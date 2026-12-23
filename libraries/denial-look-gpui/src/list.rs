@@ -4,8 +4,7 @@
 //! screenful does. An item is an island on its own, or one row of an island
 //! that the list draws a row at a time, so a long island is virtual too.
 
-use denial_look::mobile::{CONTENT_EDGE, ISLAND_GAP};
-use denial_look::{Look, floating};
+use denial_look::{Look, content_edge, floating, island_gap};
 use gpui::{
     AnyElement, Context, Div, Hsla, List, ListAlignment, ListState, Pixels, Window, div, list,
     prelude::*, px,
@@ -18,7 +17,9 @@ use crate::{color, island_edge, island_fill};
 pub const OVERDRAW: f32 = 400.0;
 
 /// The state of a list that reads from the top; keep it in the view, and
-/// `reset` it when what the list shows changes.
+/// `reset` it when what the list shows changes. It remembers the height of
+/// every row it has shown: when the app takes another look, call its
+/// `remeasure`, which keeps the place.
 pub fn list_state(count: usize) -> ListState {
     ListState::new(count, ListAlignment::Top, px(OVERDRAW))
 }
@@ -173,12 +174,12 @@ pub fn island_list<V: 'static>(
             let top = if ix == 0 {
                 top
             } else if gap {
-                ISLAND_GAP
+                island_gap()
             } else {
                 0.0
             };
             div()
-                .px(px(CONTENT_EDGE))
+                .px(px(content_edge()))
                 .pt(px(top))
                 .when(ix + 1 == count, |item| item.pb(px(bottom)))
                 .child(element)
