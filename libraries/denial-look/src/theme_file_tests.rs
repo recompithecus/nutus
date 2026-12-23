@@ -242,3 +242,42 @@ fn every_field_of_a_theme_is_in_the_file() {
         );
     }
 }
+
+/// The ranges both readers of a theme file share, both ends in them.
+#[test]
+fn a_number_may_be_at_either_end_of_its_range() {
+    let least = f64::from(f32::MIN_POSITIVE);
+    for (name, field, least, most) in [
+        ("length", "/space/gutter", 0.0, 10_000.0),
+        ("text size", "/typeScale/title", 1.0, 200.0),
+        ("share", "/dark/shadowAlpha", 0.0, 1.0),
+        ("contrast", "/accent/ratio", 1.0, 21.0),
+        ("text ratio", "/appTextRatio", 0.25, 4.0),
+        ("stiffness", "/timing/control/stiffness", least, 100_000.0),
+        ("damping", "/timing/control/damping", least, 100_000.0),
+        ("duration", "/timing/slide", 0.0, 60_000.0),
+        ("weight", "/weights/strong", 1.0, 1_000.0),
+    ] {
+        let with = |number: f64| {
+            let mut apps = apps_section(&DENIAL);
+            apps["accent"] = json!({"kind": "floor", "ratio": 4.5});
+            *apps.pointer_mut(field).unwrap() = json!(number);
+            with_apps(apps)
+        };
+        for good in [least, most] {
+            assert!(with(good).is_ok(), "{name} {good}");
+        }
+        for bad in [least - 0.01, most * 1.001] {
+            assert!(with(bad).is_err(), "{name} {bad}");
+        }
+    }
+    // Above zero as an app holds it, not only as the file writes it.
+    assert!(with_apps(json!({"timing": {"control": {"damping": 1e-300}}})).is_err());
+}
+
+#[test]
+fn a_whole_number_may_have_a_point() {
+    let file = br#"{"format": 1.0, "id": "dusk", "apps": {"timing": {"slide": 90.0}}}"#;
+    let file = ThemeFile::parse("dusk", file).unwrap().unwrap();
+    assert_eq!(file.leak().timing.slide, 90);
+}

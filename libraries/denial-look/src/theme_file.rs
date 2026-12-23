@@ -23,14 +23,17 @@ use crate::theme::{
 type Range = RangeInclusive<f64>;
 /// For a field with no number of its own.
 const ANY: Range = f64::MIN..=f64::MAX;
+// The ranges are the shell's too, both ends included.
 const LENGTH: Range = 0.0..=10_000.0;
-const TEXT: Range = 1.0..=1_000.0;
+const TEXT: Range = 1.0..=200.0;
 const WEIGHT: Range = 1.0..=1_000.0;
 /// An alpha, an opacity, a part of a whole.
 const SHARE: Range = 0.0..=1.0;
 const MILLIS: Range = 0.0..=60_000.0;
-const SPRING: Range = 1.0..=100_000.0;
-const RATIO: Range = 0.1..=10.0;
+/// Above zero, as an app holds it.
+const SPRING: Range = f32::MIN_POSITIVE as f64..=100_000.0;
+/// The app text ratio.
+const RATIO: Range = 0.25..=4.0;
 /// WCAG's contrast, from none to black on white.
 const CONTRAST: Range = 1.0..=21.0;
 
@@ -239,7 +242,7 @@ impl Reader {
         match value.as_f64().filter(|number| range.contains(number)) {
             Some(number) => Ok(number),
             None => self.refuse(&format!(
-                "not a number from {} to {}",
+                "not a number from {:?} to {:?}",
                 range.start(),
                 range.end()
             )),
