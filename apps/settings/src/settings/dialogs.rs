@@ -558,7 +558,7 @@ impl Settings {
                 "cancel",
                 "Cancel",
                 Fill::Control,
-                true,
+                !self.dialog_held(),
                 cx,
                 |this, window, cx| this.dismiss(window, cx),
             ),

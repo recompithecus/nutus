@@ -1120,6 +1120,9 @@ impl Settings {
     /// Closes the dialog, and the keyboard with it. A password or PIN typed
     /// in it goes too.
     fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.dialog_held() {
+            return;
+        }
         // Closing a pairing question answers it: no.
         if matches!(self.dialog.active(), Some(Dialog::Pairing { .. })) {
             return self.answer_pairing(None, window, cx);

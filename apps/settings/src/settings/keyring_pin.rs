@@ -196,9 +196,16 @@ impl Settings {
                 return Err(WRONG_PIN);
             }
             let reached = std::sync::Mutex::new(None);
+            let began = std::time::Instant::now();
             let done = match ask {
                 Ask::Move => to_pin::move_to_pin(&password, &pin, &|step| {
                     *reached.lock().unwrap_or_else(|e| e.into_inner()) = Some(step);
+                    // A move that hangs stops at its next step, never goes on
+                    // unseen: the dialog stays until it ends.
+                    if began.elapsed() > to_pin::LIMIT {
+                        return Err(to_pin::TIMED_OUT.into());
+                    }
+                    Ok(())
                 }),
                 Ask::Create => to_pin::create_with_pin(&pin),
                 Ask::Follow => to_pin::change(&old, &pin, true),
@@ -334,22 +341,28 @@ impl Settings {
                     .py(px(self.m(self.theme().space.inset_y)))
                     .child(self.title_text(title))
                     .child(self.body_text(SharedString::from(said), self.ink3()))
-                    .children(self.button_rows(buttons)),
+                    .child(self.button_rows(buttons)),
             ),
         )
     }
 
     /// The island's buttons, two to a row.
-    fn button_rows(&self, buttons: Vec<gpui::Stateful<Div>>) -> Vec<Div> {
-        let mut rows = Vec::new();
+    fn button_rows(&self, buttons: Vec<gpui::Stateful<Div>>) -> Div {
+        let gap = px(self.m(self.theme().space.gap_control));
+        let mut rows = div().flex().flex_col().gap(gap).pt(gap);
         let mut left = buttons.into_iter().peekable();
         while left.peek().is_some() {
-            rows.push(self.buttons(left.by_ref().take(2)));
-        }
-        if let Some(first) = rows.first_mut() {
-            *first = std::mem::replace(first, div()).pt(px(self.m(self.theme().space.gap_control)));
+            rows = rows.child(self.buttons(left.by_ref().take(2)));
         }
         rows
+    }
+
+    /// While a keyring dialog's work runs, nothing closes the dialog:
+    /// neither Cancel, nor Back, nor a tap beside it. The work goes on
+    /// either way, and its end is what the dialog says.
+    pub(super) fn dialog_held(&self) -> bool {
+        self.keyring_is_busy()
+            && matches!(self.dialog.active(), Some(Dialog::KeyringPin { .. }))
     }
 
     fn ask_reset_keyring(&mut self, cx: &mut Context<Self>) {

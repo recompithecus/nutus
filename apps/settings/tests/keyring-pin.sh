@@ -26,6 +26,8 @@ timeout 300 dbus-run-session --config-file="$HOME/bus.conf" -- bash -ec '
 t() { "$1" --ignored --exact "keyring::to_pin::tests::$2" --nocapture --test-threads=1 2>&1 | grep -E "stopping|complete:|test result|thread|  left|  right|called" | sed "s/^/  /" || true; }
 dbus-monitor --session > "$HOME/bus.log" 2>&1 &
 t "$1" live_setup_the_old_keyring
+MOVE_HANG=CopiedOne t "$1" live_move_hangs
+t "$1" live_one_complete_keyring
 for step in Opened BackedUp Cleared Created CopiedOne Copied Checked Defaulted Removed; do
   MOVE_STOP=$step t "$1" live_move
   t "$1" live_one_complete_keyring

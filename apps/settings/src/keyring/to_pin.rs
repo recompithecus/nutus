@@ -23,7 +23,7 @@ use zbus::blocking::{Connection, Proxy};
 use zbus::zvariant::{OwnedObjectPath, Value};
 
 use super::sealed::{Channel, Wire, collection_path, exists};
-use super::{COLLECTION, ITEM, NAME, Result, bus, default, error, fail, run_prompt, say, service};
+use super::{COLLECTION, ITEM, NAME, Result, default, error, fail, run_prompt, say, service};
 
 /// The id the PIN hand-off opens.
 pub const PIN_ID: &str = "login";
@@ -115,9 +115,9 @@ fn set_default(bus: &Connection, collection: &OwnedObjectPath) -> Result<()> {
 }
 
 /// Moves the keyring to `pin`, opening the old one with `account`.
-pub fn move_to_pin(account: &str, pin: &str, hook: &dyn Fn(Step)) -> Result<()> {
+pub fn move_to_pin(account: &str, pin: &str, hook: &dyn Fn(Step) -> Result<()>) -> Result<()> {
     say("keyring to PIN: start");
-    let bus = bus()?;
+    let bus = bounded_bus()?;
     let channel = Channel::open(&bus)?;
     let target = collection_path(PIN_ID);
     let paths = Paths::current().ok_or("No home folder")?;
@@ -150,7 +150,7 @@ pub fn move_to_pin(account: &str, pin: &str, hook: &dyn Fn(Step)) -> Result<()> 
     channel
         .unlock(&old, account)
         .map_err(|e| fail("keyring to PIN: open the old keyring", e))?;
-    hook(Step::Opened);
+    hook(Step::Opened)?;
     let before = items(&bus, &channel, &old)?;
     if !resuming {
         let dir = keyrings_dir().ok_or("No data folder")?;
@@ -159,7 +159,7 @@ pub fn move_to_pin(account: &str, pin: &str, hook: &dyn Fn(Step)) -> Result<()> 
             .keep(&file, &backup::boot_id().unwrap_or_default())
             .map_err(|e| fail("keyring to PIN: backup", e))?;
         say("keyring to PIN: backed up");
-        hook(Step::BackedUp);
+        hook(Step::BackedUp)?;
         if exists(&bus, &target)? {
             // A leftover of a stopped run, made with the PIN.
             channel
@@ -167,14 +167,14 @@ pub fn move_to_pin(account: &str, pin: &str, hook: &dyn Fn(Step)) -> Result<()> 
                 .map_err(|e| fail("keyring to PIN: a second keyring is in the way", e))?;
             delete(&bus, &target)?;
         }
-        hook(Step::Cleared);
+        hook(Step::Cleared)?;
         let made = channel
             .create(PIN_ID, pin)
             .map_err(|e| fail("keyring to PIN: create", e))?;
         if made != target {
             return Err(fail("keyring to PIN", format!("made {made}, not {target}")));
         }
-        hook(Step::Created);
+        hook(Step::Created)?;
         for kept in &before {
             let attributes: HashMap<&str, &str> = kept
                 .attributes
@@ -200,9 +200,9 @@ pub fn move_to_pin(account: &str, pin: &str, hook: &dyn Fn(Step)) -> Result<()> 
                     )
                 })
                 .map_err(|e| fail("keyring to PIN: copy", e))?;
-            hook(Step::CopiedOne);
+            hook(Step::CopiedOne)?;
         }
-        hook(Step::Copied);
+        hook(Step::Copied)?;
     }
     let after = items(&bus, &channel, &target)?;
     if after != before {
@@ -215,11 +215,11 @@ pub fn move_to_pin(account: &str, pin: &str, hook: &dyn Fn(Step)) -> Result<()> 
         ));
     }
     say(&format!("keyring to PIN: {} items checked", after.len()));
-    hook(Step::Checked);
+    hook(Step::Checked)?;
     set_default(&bus, &target)?;
-    hook(Step::Defaulted);
+    hook(Step::Defaulted)?;
     delete(&bus, &old).map_err(|e| fail("keyring to PIN: remove the old keyring", e))?;
-    hook(Step::Removed);
+    hook(Step::Removed)?;
     paths.took_pin().map_err(error)?;
     say("keyring to PIN: done");
     Ok(())
@@ -229,7 +229,7 @@ pub fn move_to_pin(account: &str, pin: &str, hook: &dyn Fn(Step)) -> Result<()> 
 /// the PIN changes (`old` the PIN before) and when it goes (`new` the
 /// account password). On failure the keyring keeps `old`.
 pub fn change(old: &str, new: &str, to_pin: bool) -> Result<()> {
-    let bus = bus()?;
+    let bus = bounded_bus()?;
     let channel = Channel::open(&bus)?;
     let target = default(&bus)?.ok_or("There is no keyring")?;
     channel
@@ -249,7 +249,7 @@ pub fn change(old: &str, new: &str, to_pin: bool) -> Result<()> {
 /// Create keyring where the PIN opens it: `login`, the PIN, the default.
 pub fn create_with_pin(pin: &str) -> Result<()> {
     say("keyring create with the PIN: start");
-    let bus = bus()?;
+    let bus = bounded_bus()?;
     let channel = Channel::open(&bus)?;
     let made = channel
         .create(PIN_ID, pin)
@@ -267,7 +267,7 @@ pub fn create_with_pin(pin: &str) -> Result<()> {
 /// if any, stays: it may be the only way back to the keys.
 pub fn reset() -> Result<()> {
     say("keyring reset: start");
-    let bus = bus()?;
+    let bus = bounded_bus()?;
     if let Some(d) = default(&bus)? {
         delete(&bus, &d).map_err(|e| fail("keyring reset", e))?;
     }
@@ -281,6 +281,23 @@ pub fn reset() -> Result<()> {
 
 /// How often a wait for the keyring service looks again.
 const POLL: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// The longest a move or a password change may take before it stops, and
+/// (a quarter of it) the longest one call to the keyring service may take.
+/// A move takes moments; this only ends one that hangs.
+pub const LIMIT: std::time::Duration = std::time::Duration::from_secs(40);
+
+/// What a move that went past `LIMIT` stops with.
+pub const TIMED_OUT: &str = "the move took too long";
+
+/// The session bus, each call bounded: no call here waits for a person (no
+/// prompt), so one that does not answer is a keyring service that hangs.
+fn bounded_bus() -> Result<Connection> {
+    zbus::blocking::connection::Builder::session()
+        .map(|b| b.method_timeout(LIMIT / 4))
+        .and_then(|b| b.build())
+        .map_err(error)
+}
 
 /// Stops the Secret Service daemon when it is gnome-keyring's and ours,
 /// and waits for its name to go; the next call starts it again.
@@ -314,7 +331,7 @@ fn restart_daemon(bus: &Connection) -> Result<()> {
 /// opens goes. For a forgotten PIN.
 pub fn restore_copy() -> Result<()> {
     say("keyring restore: start");
-    let bus = bus()?;
+    let bus = bounded_bus()?;
     let paths = Paths::current().ok_or("No home folder")?;
     let copy = Backup::in_state(paths.state_dir());
     let old = collection_path("Login");

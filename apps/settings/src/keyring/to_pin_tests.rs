@@ -146,8 +146,38 @@ fn live_move() {
             eprintln!("stopping at {step:?}");
             std::process::abort();
         }
+        Ok(())
     });
     result.unwrap();
+}
+
+/// The keyring service hangs at MOVE_HANG (SIGSTOP): the move ends with an
+/// error within the bounded calls, the old keyring still the default. The
+/// service goes on after.
+#[test]
+#[ignore = "live: tests/keyring-pin.sh"]
+fn live_move_hangs() {
+    live();
+    let hang = std::env::var("MOVE_HANG").unwrap();
+    let bus = bus().unwrap();
+    let dbus = zbus::blocking::fdo::DBusProxy::new(&bus).unwrap();
+    let name = zbus::names::BusName::try_from(NAME).unwrap();
+    let pid = dbus.get_connection_unix_process_id(name).unwrap() as libc::pid_t;
+    let began = std::time::Instant::now();
+    let result = move_to_pin(ACCOUNT, PIN, &|step| {
+        if format!("{step:?}") == hang {
+            eprintln!("stopping the keyring service at {step:?}");
+            // SAFETY: a signal to the test's own keyring daemon.
+            unsafe { libc::kill(pid, libc::SIGSTOP) };
+        }
+        Ok(())
+    });
+    // SAFETY: as above.
+    unsafe { libc::kill(pid, libc::SIGCONT) };
+    let took = began.elapsed();
+    eprintln!("complete: the move ended in {} s: {result:?}", took.as_secs());
+    assert!(result.is_err(), "a hung service ends the move");
+    assert!(took < LIMIT, "within the limit");
 }
 
 /// After any stop: one complete keyring is the default.
