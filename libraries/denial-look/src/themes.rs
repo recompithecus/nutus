@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use crate::theme::{self, DENIAL, Theme};
+use crate::theme::{self, DENIAL, Surfaces, Theme};
 use crate::{Appearance, installed};
 
 /// Where a theme comes from.
@@ -27,6 +27,9 @@ pub struct Listed {
     pub id: String,
     pub name: String,
     pub source: Source,
+    /// What it makes the shell's and the apps' surfaces of; none leaves it to
+    /// the user's transparency setting.
+    pub surfaces: Option<Surfaces>,
     /// The accent it suggests, 0xRRGGBB: what `appearance.accentSource` as
     /// `theme` takes while it is in use.
     pub accent: Option<u32>,
@@ -83,6 +86,7 @@ pub fn list() -> Vec<Listed> {
             Listed {
                 id,
                 name: found.name,
+                surfaces: found.surfaces,
                 accent: found.accent,
                 source: match found.place.package {
                     Some(folder) => Source::Package(folder),
@@ -99,6 +103,7 @@ pub fn list() -> Vec<Listed> {
         id: theme.id.to_owned(),
         name: name.to_owned(),
         source,
+        surfaces: None,
         accent: None,
         theme,
         shell_only: false,

@@ -9,7 +9,7 @@ use crate::chosen::{Chosen, last_loaded};
 use crate::files::{settings, wallpaper_accent, wallpaper_accent_path};
 use crate::fonts::ThemeFont;
 use crate::live;
-use crate::theme::{Input, Surfaces, Theme};
+use crate::theme::{Ink, Input, Surfaces, Theme};
 use crate::{
     Appearance, DEFAULT_ACCENT, GLASS_OPACITY, INTERFACE_ROUNDNESS, MIN_WINDOW_ALPHA, Spring,
     SpringParams, Tween, WINDOW_ROUNDNESS, palette, words,
@@ -22,6 +22,9 @@ pub struct Look {
     /// The fonts the theme's package brings, for the app's text system
     /// (`denial_look_gpui::ui_font`).
     pub theme_fonts: Vec<ThemeFont>,
+    /// What the theme makes surfaces of, whatever the user's transparency
+    /// setting is; none leaves it to the setting.
+    pub surfaces: Option<Surfaces>,
     /// The accent the theme suggests, 0xRRGGBB: the accent only while
     /// `appearance.accentSource` is `theme`.
     pub suggested_accent: Option<u32>,
@@ -62,6 +65,7 @@ impl Look {
         *last_loaded() = Some(Chosen {
             theme: look.theme,
             fonts: look.theme_fonts.clone(),
+            surfaces: look.surfaces,
             accent: look.suggested_accent,
         });
         look
@@ -85,6 +89,7 @@ impl Look {
         let Chosen {
             theme,
             fonts: theme_fonts,
+            surfaces,
             accent: suggested_accent,
         } = Chosen::of(appearance["theme"].as_str());
         // noPreference keeps Denial's dark fallback, as the shell does.
@@ -109,10 +114,10 @@ impl Look {
         // shared opacity.
         let glass_number =
             |key: &str, default: f32| number(&glass[key], number(&glass["opacity"], default));
-        let mode = match (theme.surfaces, appearance["transparencyMode"].as_str()) {
-            (Some(Surfaces::Opaque), _) => Some("off"),
-            (Some(Surfaces::Glass), mode) => mode.filter(|mode| *mode == "blur"),
-            (None, mode) => mode,
+        let mode = match surfaces {
+            Some(Surfaces::Opaque) => Some("off"),
+            Some(Surfaces::Glass) => Some("glass"),
+            None => appearance["transparencyMode"].as_str(),
         };
         let (window_alpha, panel_alpha) = match mode {
             // Match ShellAppearanceSettings, which defaults to glass when omitted.
@@ -143,6 +148,7 @@ impl Look {
         Self {
             theme,
             theme_fonts,
+            surfaces,
             suggested_accent,
             appearance: scheme,
             palette,
@@ -167,6 +173,44 @@ impl Look {
         self.accent = accent.fill;
         self.on_accent = accent.on_fill;
         self.accent_text = accent.text;
+    }
+
+    /// The size of text that Denial's own look draws at `own`: the theme's
+    /// role for it. Text larger than a heading is its app's own, as a clock's
+    /// time is.
+    pub fn text_size(&self, own: f32) -> f32 {
+        if !self.theme.parts.roles || own > 22.0 {
+            return own;
+        }
+        let scale = &self.theme.type_scale;
+        let role = match own {
+            18.0.. => scale.heading,
+            15.0.. => scale.title,
+            12.0.. => scale.body,
+            _ => scale.caption,
+        };
+        role.at(live::session_input())
+    }
+
+    /// The weight of text that Denial's own look draws at `own`: a theme with
+    /// roles has one for the names you act on and one for the rest.
+    pub fn text_weight(&self, own: f32) -> f32 {
+        let weights = &self.theme.weights;
+        match (self.theme.parts.roles, own) {
+            (false, _) => own,
+            (true, 500.0..) => weights.medium,
+            (true, _) => weights.regular,
+        }
+    }
+
+    /// The colour of `ink`.
+    pub fn ink(&self, ink: Ink) -> u32 {
+        match ink {
+            Ink::Accent => self.accent_text,
+            Ink::Foreground => self.palette.foreground,
+            Ink::Secondary => self.palette.secondary,
+            Ink::Tertiary => self.palette.tertiary,
+        }
     }
 
     /// Radius of a floating group or island placed `INSET` from the window

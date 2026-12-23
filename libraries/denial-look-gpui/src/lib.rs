@@ -9,9 +9,10 @@ mod icons;
 pub mod input;
 mod list;
 pub mod motion;
+pub mod parts;
 pub mod sheet;
 
-use denial_look::theme::Fill;
+use denial_look::theme::{Fill, Surfaces};
 use denial_look::{Look, floating, mobile};
 use gpui::{BoxShadow, Div, Hsla, Pixels, Styled, div, point, prelude::*, px, relative, rgba};
 
@@ -75,12 +76,20 @@ pub fn backing(look: &Look) -> Hsla {
     color(rgb, alpha)
 }
 
+/// Whether the theme tells things in flow apart by their tone alone, on
+/// opaque surfaces: no glass, no edge, no shadow but under what floats.
+pub(crate) fn flat(look: &Look) -> bool {
+    look.surfaces == Some(Surfaces::Opaque) && !look.theme.elevation.island_shadow
+}
+
 /// The floating shadow of groups and lone islands.
 pub fn shadow(look: &Look) -> Vec<BoxShadow> {
+    let shadow = &look.theme.elevation.floating;
+    let input = denial_look::session_input();
     vec![BoxShadow {
         color: color(0x000000, look.palette.shadow_alpha),
-        offset: point(px(0.), px(floating::SHADOW_OFFSET_Y)),
-        blur_radius: px(floating::SHADOW_BLUR),
+        offset: point(px(0.), px(shadow.offset.at(input))),
+        blur_radius: px(shadow.blur.at(input)),
         spread_radius: px(0.),
         inset: false,
     }]
@@ -142,6 +151,9 @@ pub fn island(look: &Look) -> Div {
 /// every touch over it, so a drag on its list never scrolls the screen
 /// under it. Put it on a [`modal_layer`].
 pub fn modal_island(look: &Look) -> Div {
+    if flat(look) {
+        return parts::menu(look);
+    }
     island(look)
         .backdrop_blur(px(floating::BACKDROP_BLUR))
         .occlude()
@@ -202,6 +214,9 @@ pub fn glass_island(look: &Look) -> Div {
 /// floating edge and shadow. It takes the touches over content scrolling
 /// under it.
 pub fn glass_group(look: &Look) -> Div {
+    if flat(look) {
+        return island_run(look).occlude();
+    }
     div()
         .occlude()
         .backdrop_blur(px(floating::BACKDROP_BLUR))
@@ -216,6 +231,10 @@ pub fn glass_group(look: &Look) -> Div {
 /// glass tint never below the chip floor. Its text is the foreground, or the
 /// error color with an icon; never the secondary color.
 pub fn chip(look: &Look) -> Div {
+    let tint = match flat(look) {
+        true => solid(look.palette.raised),
+        false => color(look.palette.glass, look.chip_alpha()),
+    };
     div()
         .flex_none()
         .flex()
@@ -224,10 +243,10 @@ pub fn chip(look: &Look) -> Div {
         .px(px(11.))
         .py(px(3.))
         .rounded_full()
-        .bg(color(look.palette.glass, look.chip_alpha()))
+        .bg(tint)
         .border(px(floating::EDGE_WIDTH))
         .border_color(color(look.palette.foreground, look.palette.edge_alpha))
-        .text_size(px(mobile::CHIP_TEXT))
+        .text_size(parts::text(look, mobile::CHIP_TEXT))
         .line_height(relative(1.3))
         .text_color(solid(look.palette.foreground))
         .whitespace_nowrap()

@@ -3,8 +3,9 @@
 //! `apps` section holds [`Theme`]'s fields under their names in camelCase,
 //! with lengths in an app's own units; the shell reads `shell` and nothing
 //! here looks at it. A field left out keeps Denial's own value. One that is
-//! wrong refuses the section: no theme is applied in part. `null` is wrong
-//! too, but for `surfaces`, the one field a theme may have none of.
+//! wrong refuses the section: no theme is applied in part. No field of a
+//! theme is optional, so `null` is always wrong in it. `surfaces` and
+//! `suggests`, beside the sections, are the shell's and the apps' alike.
 //!
 //! [`tokens!`] lists each part's fields once, for reading and for writing.
 
@@ -17,8 +18,9 @@ use serde_json::{Map, Value, json};
 use crate::palette::Palette;
 use crate::spring::SpringParams;
 use crate::theme::{
-    AccentRule, DENIAL, Elevation, Fill, MarkGround, Metric, PictureMark, Radii, Shadow, Sizes,
-    Space, States, Surfaces, Theme, Tier, Timing, TypeScale, Weights,
+    AccentRule, Case, DENIAL, Elevation, Fill, Ink, Label, LabelPlace, MarkGround, Metric, Parts,
+    PictureMark, Radii, Shadow, Sizes, Space, States, Surfaces, Theme, Tier, Timing, TypeScale,
+    Weights,
 };
 
 type Range = RangeInclusive<f64>;
@@ -44,6 +46,8 @@ const CONTRAST: Range = 1.0..=21.0;
 pub(crate) struct Parsed {
     /// What a picker shows, when the file has one.
     pub name: Option<String>,
+    /// What the theme makes surfaces of, if it says.
+    pub surfaces: Option<Surfaces>,
     /// The accent the theme suggests, 0xRRGGBB.
     pub accent: Option<u32>,
     /// None for a file without an `apps` section: a theme for the shell only.
@@ -132,6 +136,12 @@ impl ThemeFile {
 
     /// What the rest of `file` says, once it is known to be the theme's.
     fn sections(id: &str, file: &Sections, name: Option<String>) -> Result<Parsed, Refused> {
+        let surfaces = match part(file, "surfaces")? {
+            None | Some(Value::Null) => None,
+            Some(Value::String(kind)) if kind == "opaque" => Some(Surfaces::Opaque),
+            Some(Value::String(kind)) if kind == "glass" => Some(Surfaces::Glass),
+            Some(_) => return Err("surfaces: not opaque or glass".to_owned().into()),
+        };
         let mut reader = Reader {
             path: vec!["suggests".into()],
             unknown: Vec::new(),
@@ -139,7 +149,7 @@ impl ThemeFile {
         let mut accent = None;
         if let Some(suggests) = part(file, "suggests")? {
             let object = reader.object(&suggests, &["accent"])?;
-            if object.contains_key("accent") {
+            if object.get("accent").is_some_and(|accent| !accent.is_null()) {
                 let mut color = 0;
                 reader.field(object, "accent", &mut color, &ANY)?;
                 accent = Some(color);
@@ -148,11 +158,14 @@ impl ThemeFile {
         let Some(apps) = part(file, "apps")? else {
             return Ok(Parsed {
                 name,
+                surfaces,
                 accent,
                 apps: None,
             });
         };
-        let known = ["format", "id", "name", "suggests", "shell", "apps"];
+        let known = [
+            "format", "id", "name", "surfaces", "suggests", "shell", "apps",
+        ];
         let beside = file.keys().filter(|key| !known.contains(&key.as_str()));
         let mut theme = Self {
             id: id.to_owned(),
@@ -165,6 +178,7 @@ impl ThemeFile {
         theme.read(apps)?;
         Ok(Parsed {
             name,
+            surfaces,
             accent,
             apps: Some(theme),
         })
@@ -431,7 +445,7 @@ macro_rules! tokens {
 
 tokens!(Theme {
     ANY: dark light states type_scale weights space sizes radii elevation timing accent
-        picture_mark surfaces;
+        picture_mark parts;
     RATIO: app_text_ratio;
 });
 tokens!(Palette {
@@ -460,6 +474,12 @@ tokens!(Radii {
 tokens!(Elevation {
     ANY: island_shadow floating row_dividers;
     LENGTH: hairline;
+});
+tokens!(Parts {
+    ANY: roles label place place_slides action unread;
+});
+tokens!(Label {
+    ANY: place case ink;
 });
 tokens!(Shadow {
     LENGTH: offset blur;
@@ -574,48 +594,36 @@ impl Token for Metric {
     }
 }
 
-/// `null` is no choice, as leaving it out is where Denial makes none.
-impl Token for Option<Surfaces> {
-    fn read(&mut self, value: &Value, _: &Range, reader: &mut Reader) -> Result<(), String> {
-        *self = match value {
-            Value::Null => None,
-            _ => match value.as_str() {
-                Some("opaque") => Some(Surfaces::Opaque),
-                Some("glass") => Some(Surfaces::Glass),
-                _ => return reader.refuse("not opaque or glass"),
-            },
-        };
-        Ok(())
-    }
+/// Reads and writes a choice without data by its names.
+macro_rules! names {
+    ($type:ty { $($name:literal: $value:path),+ $(,)? }) => {
+        impl Token for $type {
+            fn read(&mut self, value: &Value, _: &Range, reader: &mut Reader) -> Result<(), String> {
+                *self = match value.as_str() {
+                    $(Some($name) => $value,)+
+                    _ => return reader.refuse(&format!("not one of {}", [$($name),+].join(", "))),
+                };
+                Ok(())
+            }
 
-    fn write(&self) -> Value {
-        match self {
-            None => Value::Null,
-            Some(Surfaces::Opaque) => json!("opaque"),
-            Some(Surfaces::Glass) => json!("glass"),
+            fn write(&self) -> Value {
+                json!(match self {
+                    $($value => $name,)+
+                })
+            }
         }
-    }
+    };
 }
 
-impl Token for Tier {
-    fn read(&mut self, value: &Value, _: &Range, reader: &mut Reader) -> Result<(), String> {
-        *self = match value.as_str() {
-            Some("canvas") => Tier::Canvas,
-            Some("raised") => Tier::Raised,
-            Some("control") => Tier::Control,
-            _ => return reader.refuse("not canvas, raised or control"),
-        };
-        Ok(())
-    }
-
-    fn write(&self) -> Value {
-        json!(match self {
-            Tier::Canvas => "canvas",
-            Tier::Raised => "raised",
-            Tier::Control => "control",
-        })
-    }
-}
+names!(Tier { "canvas": Tier::Canvas, "raised": Tier::Raised, "control": Tier::Control });
+names!(Ink {
+    "accent": Ink::Accent,
+    "foreground": Ink::Foreground,
+    "secondary": Ink::Secondary,
+    "tertiary": Ink::Tertiary,
+});
+names!(LabelPlace { "inside": LabelPlace::Inside, "above": LabelPlace::Above });
+names!(Case { "upper": Case::Upper, "sentence": Case::Sentence });
 
 impl Token for Fill {
     fn read(&mut self, value: &Value, _: &Range, reader: &mut Reader) -> Result<(), String> {

@@ -4,7 +4,8 @@ use super::{ThemeFile, apps_section, camel, settles, unreadable};
 use crate::contributed;
 use crate::spring::SpringParams;
 use crate::theme::{
-    AccentRule, DENIAL, Fill, MarkGround, Metric, PictureMark, Surfaces, Theme, Tier,
+    AccentRule, Case, DENIAL, Fill, Ink, Label, LabelPlace, MarkGround, Metric, PictureMark,
+    Surfaces, Theme, Tier,
 };
 
 fn parse(file: &Value) -> Result<ThemeFile, String> {
@@ -465,16 +466,28 @@ fn text_that_does_not_read_refuses_the_section() {
 
 #[test]
 fn surfaces_are_opaque_glass_or_the_user_s_choice() {
-    for (value, expected) in [
-        (json!("opaque"), Some(Surfaces::Opaque)),
-        (json!("glass"), Some(Surfaces::Glass)),
-        (json!(null), None),
-    ] {
-        assert_eq!(theme(json!({"surfaces": value})).surfaces, expected);
+    let surfaces = |section: &str, value: Value| {
+        let file = json!({"format": 1, "id": "dusk", "surfaces": value, section: {}});
+        let file = ThemeFile::parse("dusk", file.to_string().as_bytes());
+        file.map(|file| file.surfaces)
+            .map_err(|refused| refused.log)
+    };
+    // For the whole theme, whichever section it has.
+    for section in ["shell", "apps"] {
+        assert_eq!(
+            surfaces(section, json!("opaque")),
+            Ok(Some(Surfaces::Opaque))
+        );
+        assert_eq!(surfaces(section, json!("glass")), Ok(Some(Surfaces::Glass)));
+        assert_eq!(surfaces(section, json!(null)), Ok(None));
+        for wrong in [json!("blur"), json!(true)] {
+            let refused = surfaces(section, wrong).unwrap_err();
+            assert_eq!(refused, "surfaces: not opaque or glass");
+        }
     }
-    assert_eq!(theme(json!({})).surfaces, None);
-    assert!(with_apps(json!({"surfaces": "blur"})).is_err());
-    assert!(with_apps(json!({"surfaces": true})).is_err());
+    // In a section, as it was, it is a field no theme has.
+    let old = with_apps(json!({"surfaces": "opaque"})).unwrap();
+    assert_eq!(old.unknown, ["apps.surfaces"]);
 }
 
 #[test]
@@ -488,11 +501,8 @@ fn a_file_may_suggest_an_accent() {
         Some(0xC7B7FA)
     );
     assert_eq!(accent(json!({})).unwrap(), None);
-    for wrong in [
-        json!({"accent": "lavender"}),
-        json!({"accent": null}),
-        json!([]),
-    ] {
+    assert_eq!(accent(json!({"accent": null})).unwrap(), None);
+    for wrong in [json!({"accent": "lavender"}), json!([])] {
         let refused = accent(wrong).unwrap_err();
         assert!(refused.log.starts_with("suggests"), "{refused:?}");
     }
@@ -538,4 +548,27 @@ fn a_refusal_has_one_plain_line() {
         assert_eq!(refused.reason, reason, "{file}");
         assert_eq!(refused.name.as_deref(), name, "{file}");
     }
+}
+
+#[test]
+fn the_parts_apps_share_are_read_and_denial_s_are_as_they_were() {
+    let given = theme(json!({"parts": {
+        "roles": true,
+        "label": {"place": "above", "case": "sentence", "ink": "tertiary"},
+        "place": {"kind": "tier", "tier": "control"},
+        "placeSlides": false,
+        "unread": {"kind": "ink", "alpha": 1},
+    }}));
+    let parts = &given.parts;
+    let label = Label {
+        place: LabelPlace::Above,
+        case: Case::Sentence,
+        ink: Ink::Tertiary,
+    };
+    assert_eq!((parts.roles, parts.label), (true, label));
+    assert_eq!(parts.place, Fill::Tier(Tier::Control));
+    assert_eq!((parts.place_slides, parts.unread), (false, Fill::Ink(1.0)));
+    assert_eq!(parts.action, DENIAL.parts.action);
+    let refused = with_apps(json!({"parts": {"label": {"case": "capital"}}})).unwrap_err();
+    assert!(refused.starts_with("apps.parts.label.case: "), "{refused}");
 }
