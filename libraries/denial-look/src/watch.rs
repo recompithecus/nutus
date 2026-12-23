@@ -35,7 +35,11 @@ pub struct SettingsWatch {
     /// The id of the chosen theme, and the theme the app was last told of,
     /// or had loaded before.
     chosen: Option<String>,
-    seen: &'static Theme,
+    seen: Option<&'static Theme>,
+    /// What came and is not dealt with yet: a change of the settings or the
+    /// accent, and one that may make the chosen theme another.
+    settings_changed: bool,
+    theme_unsure: bool,
 }
 
 /// A folder watched for the chosen theme's file, or for the folder on the
@@ -70,14 +74,15 @@ impl SettingsWatch {
             // then there is none to follow.
             names.extend(watch_for(&fd, &accent).ok());
         }
-        let loaded = *look::last_loaded();
-        let (chosen, now) = look::chosen_now();
         let mut watch = Self {
             inotify: Async::new(fd)?,
             names,
             themes: Vec::new(),
-            chosen,
-            seen: loaded.unwrap_or(now),
+            chosen: None,
+            seen: *look::last_loaded(),
+            settings_changed: false,
+            // It may have changed since the app loaded it.
+            theme_unsure: true,
         };
         watch.follow_theme_folders();
         Ok(watch)
@@ -89,23 +94,26 @@ impl SettingsWatch {
     /// file for each edit, to say nothing when the theme is still the same.
     pub async fn changed(&mut self) -> io::Result<()> {
         loop {
-            let (settings, theme) = self.events().await?;
-            if !(settings || theme) {
-                continue;
+            if self.theme_unsure {
+                let (chosen, now) = look::chosen_now();
+                self.theme_unsure = false;
+                self.chosen = chosen;
+                let before = self.seen.replace(now);
+                let other = before.is_some_and(|before| before != now);
+                if std::mem::take(&mut self.settings_changed) || other {
+                    return Ok(());
+                }
             }
-            self.follow_theme_folders();
-            let (chosen, now) = look::chosen_now();
-            self.chosen = chosen;
-            let other = std::mem::replace(&mut self.seen, now) != now;
-            if settings || other {
-                return Ok(());
+            self.events().await?;
+            if self.theme_unsure {
+                self.follow_theme_folders();
             }
         }
     }
 
-    /// The next events: whether any was for the settings or the accent, and
-    /// whether any was on the way to the chosen theme's file.
-    async fn events(&mut self) -> io::Result<(bool, bool)> {
+    /// Takes the next events: any for the settings or the accent, and any on
+    /// the way to the chosen theme's file.
+    async fn events(&mut self) -> io::Result<()> {
         let mut buffer = [0u8; 4096];
         let length = self
             .inotify
@@ -143,7 +151,9 @@ impl SettingsWatch {
             });
             events = events.get(EVENT_HEADER + size..).unwrap_or_default();
         }
-        Ok((settings, theme))
+        self.settings_changed |= settings;
+        self.theme_unsure |= settings || theme;
+        Ok(())
     }
 
     /// Watches the theme folders as they are now, and the folders above

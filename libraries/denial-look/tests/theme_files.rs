@@ -234,6 +234,7 @@ fn a_theme_behind_a_symlink_is_followed_to_where_it_is_replaced() {
     while app.changes(Duration::from_millis(150)) {}
     let mut app = App::open();
     assert_eq!(app.look.theme.space.gutter, 8.0);
+    app.stays();
     symlink(&third, &beside).unwrap();
     fs::rename(&beside, home.root.join("system")).unwrap();
     app.stays();
@@ -292,4 +293,17 @@ fn each_watch_in_a_process_sees_the_change() {
     fs::write(home.file(), home.theme(9)).unwrap();
     assert_eq!(first.next_gutter(), 9.0);
     assert_eq!(second.next_gutter(), 9.0);
+}
+
+#[test]
+fn an_edit_between_loading_and_watching_is_seen() {
+    let home = Home::new("gap");
+    fs::create_dir_all(home.folder("data")).unwrap();
+    fs::write(home.file(), home.theme(8)).unwrap();
+    let look = Look::load();
+    fs::write(home.file(), home.theme(9)).unwrap();
+    let watch = SettingsWatch::new().unwrap();
+    let mut app = App { watch, look };
+    assert_eq!(app.next_gutter(), 9.0);
+    app.stays();
 }
