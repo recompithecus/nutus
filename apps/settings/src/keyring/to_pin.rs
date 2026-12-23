@@ -243,6 +243,22 @@ pub fn move_to_pin(
 ) -> Result<()> {
     say("keyring to PIN: start");
     let bus = bounded_bus()?;
+    if exists(&bus, &collection_path(PIN_ID))? && count(&bus, &collection_path(PIN_ID)).is_err() {
+        // A login the PIN hand-off made in this session is in the list,
+        // but gnome-keyring 50 serves no object for it until it starts
+        // again (seen on aka: "no skeleton found"). It starts again here,
+        // before anything opens; keyrings are locked after it.
+        say("keyring to PIN: login is listed but not served; the keyring service starts again");
+        restart_daemon(&bus)?;
+        let mut tries = 0;
+        while count(&bus, &collection_path(PIN_ID)).is_err() {
+            tries += 1;
+            if tries > 30 {
+                return Err(fail("keyring to PIN", "the keyring service did not serve login after it started again"));
+            }
+            std::thread::sleep(POLL);
+        }
+    }
     let channel = Channel::open(&bus)?;
     let target = collection_path(PIN_ID);
     let paths = Paths::current().ok_or("No home folder")?;
