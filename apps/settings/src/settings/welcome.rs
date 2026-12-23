@@ -98,7 +98,7 @@ const TILING: [&str; 12] = [
 
 /// Where the tour is.
 pub(super) struct Welcome {
-    step: usize,
+    pub(super) step: usize,
     /// Leaving at the first step asks once before it does.
     leaving: bool,
     /// Why finishing did not close the tour.
@@ -126,9 +126,7 @@ impl Welcome {
     }
 
     pub(super) fn animating(&self, now: Instant) -> bool {
-        self.launch.running(now)
-            || self.step_enter.running(now)
-            || self.commands_enter.running(now)
+        self.launch.running(now) || self.step_enter.running(now) || self.commands_enter.running(now)
     }
 }
 
@@ -273,11 +271,7 @@ impl Settings {
                                 .max_w_full()
                                 .truncate()
                                 .text_size(px(13.))
-                                .font_weight(if active {
-                                    strong
-                                } else {
-                                    FontWeight::NORMAL
-                                })
+                                .font_weight(if active { strong } else { FontWeight::NORMAL })
                                 .text_color(solid(label_ink))
                                 .child(say(label)),
                         )
@@ -476,6 +470,7 @@ impl Settings {
         ends: (bool, bool),
         cx: &mut Context<Self>,
         choose: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+        live: bool,
     ) -> Stateful<Div> {
         let accent = self.look.accent;
         let on_accent = self.look.on_accent;
@@ -492,18 +487,18 @@ impl Settings {
                 .border_color(color(ring, 0.25 * (1.0 - t)).blend(color(accent, t)))
                 .bg(color(accent, t));
             if t > 0.05 {
-                circle = circle.child(
-                    div()
-                        .opacity(t)
-                        .child(icon(Icon::Read, px(14.), solid(on_accent))),
-                );
+                circle = circle.child(div().opacity(t).child(icon(
+                    Icon::Read,
+                    px(14.),
+                    solid(on_accent),
+                )));
             }
             circle
         });
         let row = self
             .row(id, glyph, title, detail.map(say), ends)
             .child(mark);
-        self.live(row, true, cx, move |this, _, cx| choose(this, cx))
+        self.live(row, live, cx, move |this, _, cx| choose(this, cx))
     }
 
     fn welcome_windows(&self, cx: &mut Context<Self>) -> Vec<Div> {
@@ -533,6 +528,7 @@ impl Settings {
                             cx,
                         );
                     },
+                    true,
                 )
             },
         );
@@ -546,11 +542,17 @@ impl Settings {
     }
 
     fn welcome_look(&self, cx: &mut Context<Self>) -> Vec<Div> {
-        let material = self
-            .kept("appearance.transparencyMode")
-            .and_then(Value::as_str)
-            .unwrap_or("glass")
-            .to_owned();
+        // A theme that picks its surfaces takes this over, as it does the
+        // Surfaces row of Wallpaper and style.
+        let taken = self.theme_sets_surfaces();
+        let material = match self.theme_material() {
+            Some(picked) => MATERIALS[picked].0,
+            None => self
+                .kept("appearance.transparencyMode")
+                .and_then(Value::as_str)
+                .unwrap_or("glass"),
+        }
+        .to_owned();
         // On glass the tint is the theme; elsewhere the colour scheme is.
         let light = if material == "glass" {
             self.kept("appearance.glass.appearance") == Some(&json!("light"))
@@ -558,7 +560,7 @@ impl Settings {
             self.kept("appearance.colorSchemePreference") == Some(&json!("preferLight"))
         };
         let materials = self.rows_island(MATERIALS.iter(), 0., |&(value, title), ends| {
-            self.welcome_choice(
+            let choice = self.welcome_choice(
                 value,
                 None,
                 title,
@@ -575,8 +577,29 @@ impl Settings {
                         cx,
                     );
                 },
-            )
+                taken.is_none(),
+            );
+            match &taken {
+                Some(why) => choice
+                    .opacity(self.theme().states.disabled)
+                    .role(gpui::Role::RadioButton)
+                    .aria_label(say(title))
+                    .aria_toggled(if material == value {
+                        gpui::Toggled::True
+                    } else {
+                        gpui::Toggled::False
+                    })
+                    .aria_description(why.clone())
+                    .aria_disabled(true),
+                None => choice,
+            }
         });
+        let materials = div()
+            .flex()
+            .flex_col()
+            .gap(px(self.m(self.theme().space.label_below)))
+            .child(materials)
+            .children(taken.map(|why| self.caption(why).px(px(self.row_pad()))));
         let themes = [
             ("welcome-light", Icon::Display, "Light", Appearance::Light),
             ("welcome-dark", Icon::Moon, "Dark", Appearance::Dark),
@@ -597,6 +620,7 @@ impl Settings {
                         cx,
                     );
                 },
+                true,
             )
         });
         vec![

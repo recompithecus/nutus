@@ -593,6 +593,7 @@ impl Settings {
         if !welcome && !settings.screen.is_page("sound") {
             settings.read_call_volume(cx);
         }
+        settings.settle_theme(cx);
         settings.follow_screen(cx);
         settings
     }

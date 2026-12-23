@@ -205,7 +205,10 @@ impl Settings {
     /// Reads the themes when a page that shows them opens, and again while
     /// it shows.
     pub(super) fn follow_themes(&mut self, cx: &mut Context<Self>) {
-        let shows = self.screen == Screen::Themes || self.screen.is_page("style");
+        let shows = self.screen == Screen::Themes
+            || self.screen.is_page("style")
+            // Welcome names the theme that picks its surfaces.
+            || self.welcome.is_some();
         if shows {
             let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
             let folder = themes::folder().unwrap_or_default();
@@ -268,7 +271,7 @@ impl Settings {
     /// a render only reads it.
     pub(super) fn settle_theme(&mut self, cx: &Context<Self>) {
         let name = self.themes.names.get(self.look.theme.id);
-        self.themes.reasons = Reasons::of(name);
+        self.themes.reasons = Reasons::of(name, self.look.theme.surfaces);
         let system = cx.text_system();
         let widths = |text, weight, size| {
             let mut font = self.font.clone();

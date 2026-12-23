@@ -306,8 +306,11 @@ where its value lives (`src/settings/bound.rs`):
   that one.
 - What a theme takes over (`src/settings/surfaces.rs`): under a theme that
   sets `surfaces`, the Surfaces row shows the theme's pick, faint and still,
-  with "<Name> sets this", and the glass and blur rows it has no use for say
-  "Not used with <Name>". The user's values stay as saved and apply again
+  with "<Name> sets this"; Welcome's Window material does the same. The glass and
+  blur rows it has no use for are faint and still, and the reason, "Not used
+  with <Name>", is said once: by the Material effects card when nothing in it
+  is used, by the row itself when only some are not. A screen reader has it on
+  every row. The user's values stay as saved and apply again
   under a theme that leaves `surfaces` out. A new glass or blur setting
   belongs here once the catalog gives it `.only("style.material", ...)`.
 - The wallpaper (`src/wallpaper.rs`): Denial's own and the pictures in the

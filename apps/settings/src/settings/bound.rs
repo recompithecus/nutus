@@ -296,9 +296,6 @@ impl Settings {
 
     /// The line under a row's title.
     pub(super) fn detail(&self, item: &Item) -> Option<SharedString> {
-        if let Some(why) = self.taken_over(item) {
-            return Some(why);
-        }
         if self.held_opaque(item) {
             return Some("Stays at 100% until you allow transparent windows".into());
         }

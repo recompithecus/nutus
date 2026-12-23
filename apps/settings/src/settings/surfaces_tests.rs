@@ -99,9 +99,10 @@ fn a_solid_theme_takes_over_surfaces_and_every_row_under_it(cx: &mut TestAppCont
     assert!(free.is_empty(), "still free: {free:?}");
     page.view.read_with(&page.cx, |this, _| {
         assert_eq!(this.picked_now(surfaces()), Some(SOLID));
-        assert_eq!(this.detail(surfaces()).unwrap(), "Slate sets this");
-        let angle = catalog::find("style.glassLightAngle").unwrap();
-        assert_eq!(this.detail(angle).unwrap(), "Not used with Slate");
+        assert_eq!(this.taken_over(surfaces()).unwrap(), "Slate sets this");
+        let frost = catalog::find("style.frost").unwrap();
+        assert_eq!(this.taken_over(frost).unwrap(), "Not used with Slate");
+        assert_eq!(this.detail(frost).unwrap(), "How much glass blurs");
         let roundness = catalog::find("style.corners").unwrap();
         assert_eq!(this.taken_over(roundness), None);
     });
@@ -129,7 +130,7 @@ fn a_glass_theme_leaves_the_glass_to_the_user(cx: &mut TestAppContext) {
         assert!(!free.contains(&"style.quality"), "with {kept}");
         page.view.read_with(&page.cx, |this, _| {
             assert_eq!(this.picked_now(surfaces()), Some(GLASS));
-            assert_eq!(this.detail(surfaces()).unwrap(), "Haze sets this");
+            assert_eq!(this.taken_over(surfaces()).unwrap(), "Haze sets this");
         });
     }
 }
@@ -214,4 +215,71 @@ fn a_screen_reader_is_told_why(cx: &mut TestAppContext) {
         assert!(row.contains(part), "{part} in {row}");
     }
     assert!(told(&nodes, "Not used with Slate"));
+}
+
+/// The sections of the Material effects card.
+fn card() -> &'static [Section] {
+    let Some(catalog::Content::Settings(sections)) =
+        catalog::page("style").map(|page| &page.content)
+    else {
+        panic!("the style page");
+    };
+    sections
+        .chunk_by(|a, b| a.disclosure == b.disclosure)
+        .find(|group| group[0].disclosure == Some("Material effects"))
+        .unwrap()
+}
+
+#[gpui::test]
+fn the_card_says_it_once_and_a_mixed_one_leaves_it_to_its_rows(cx: &mut TestAppContext) {
+    let mut page = shown("blur", cx);
+    let said = |page: &Page| {
+        page.view.read_with(&page.cx, |this, _| {
+            let by_rows = rows().into_iter().filter(|item| {
+                this.applies(item) && this.taken_over(item).is_some() && !this.said_by_card(item)
+            });
+            let by_rows: Vec<_> = by_rows.map(|item| item.key).collect();
+            (this.unused_card(card()), by_rows)
+        })
+    };
+    assert_eq!(said(&page), (None, vec![]));
+    assert!(page.cx.debug_bounds("card-note").is_none());
+    wear(&mut page, "solid");
+    assert_eq!(said(&page), (Some("Not used with Slate".into()), vec![]));
+    assert!(page.cx.debug_bounds("card-note").is_some());
+    wear(&mut page, "clear");
+    let rows = vec!["style.quality", "style.panels", "style.cards"];
+    assert_eq!(said(&page), (None, rows));
+}
+
+#[gpui::test]
+fn welcome_leaves_the_surfaces_to_a_theme_that_sets_them(cx: &mut TestAppContext) {
+    let mut page = shown("glass", cx);
+    page.view.update(&mut page.cx, |this, cx| {
+        let mut welcome = super::super::welcome::Welcome::new(&this.look);
+        welcome.step = 3;
+        this.welcome = Some(welcome);
+        cx.notify();
+    });
+    wear(&mut page, "solid");
+    page.settle();
+    let tap_blur = |page: &mut Page| {
+        let row = page.cx.debug_bounds("row-blur").expect("Blur is drawn");
+        page.cx
+            .simulate_click(row.center(), gpui::Modifiers::none());
+    };
+    tap_blur(&mut page);
+    let said = read_aloud(&mut page);
+    let rows = said
+        .iter()
+        .filter(|node| node["description"] == "Slate sets this");
+    assert_eq!(rows.count(), 3, "each of the three choices says why");
+    assert!(page.applied().is_empty());
+    wear(&mut page, "ink");
+    tap_blur(&mut page);
+    page.until_applied(1);
+    assert_eq!(
+        page.applied()[0].1["appearance"],
+        json!({"transparencyMode": "blur"})
+    );
 }
