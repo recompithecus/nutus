@@ -16,6 +16,7 @@ denial-look-gpui = { path = "../../libraries/denial-look-gpui" }
 denial-packages = { path = "../../libraries/denial-packages" }
 # The keyring's encrypted session, to save a key, and the declined marker.
 denial-keyring = { path = "../../libraries/denial-keyring" }
+zeroize = "1"
 # Phonewave's shared AI providers: the providers file, each task's order and
 # limits, and the runtime history. Off by default: Denial builds Settings from
 # this repository and gpui, and this pulls Phonewave in (feature ai-providers).
