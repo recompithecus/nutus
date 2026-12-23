@@ -46,7 +46,12 @@ fn shown(
 ) -> (gpui::Entity<Settings>, VisualTestContext) {
     no_buses();
     let (view, mut cx) = super::test_window::open(cx);
-    view.update(&mut cx, |this, cx| this.show(dialog, cx));
+    // With motion off the sheet is where it ends up at once. Drawn while it
+    // rises, its buttons have moved on by the time the test taps them.
+    view.update(&mut cx, |this, cx| {
+        this.look.duration_scale = 0.0;
+        this.show(dialog, cx);
+    });
     super::test_window::frame(&cx);
     (view, cx)
 }
