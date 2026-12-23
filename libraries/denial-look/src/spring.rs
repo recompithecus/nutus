@@ -139,8 +139,9 @@ impl Spring {
         self.last = Some(now);
         let mut left = elapsed.min(LONGEST_FRAME) / self.scale;
         while left > 0.0 {
-            // Semi-implicit Euler.
-            let step = left.min(STEP);
+            // Semi-implicit Euler, which flies off when a step damps more
+            // than the whole velocity.
+            let step = left.min(STEP).min(1.0 / self.params.damping);
             let force = -self.params.stiffness * (self.value - self.target)
                 - self.params.damping * self.velocity;
             self.velocity += force * step;
@@ -178,6 +179,23 @@ mod tests {
             peak = peak.max(value);
         }
         peak
+    }
+
+    /// Every spring a theme file may give, up to its largest numbers.
+    #[test]
+    fn a_stiff_or_heavily_damped_spring_does_not_fly_off() {
+        for stiffness in [1.0, 900.0, 100_000.0] {
+            for damping in [60.0, 1_000.0, 100_000.0] {
+                let start = Instant::now();
+                let mut spring = Spring::new(SpringParams::new(stiffness, damping), 0.0, 1.0);
+                spring.set_target(1.0, start);
+                let peak = run(&mut spring, start, 240);
+                assert!(
+                    peak.is_finite() && peak < 2.0 && spring.value() > -1.0,
+                    "{stiffness}, {damping}: {peak}"
+                );
+            }
+        }
     }
 
     #[test]
