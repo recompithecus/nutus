@@ -10,7 +10,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use crate::files::theme_dirs;
 use crate::theme::{DENIAL, Theme};
-use crate::theme_file::ThemeFile;
+use crate::theme_file::{Refused, ThemeFile};
 
 /// The theme's file in a package's folder.
 pub(crate) const PACKAGE_FILE: &str = "theme.json";
@@ -32,8 +32,12 @@ pub(crate) struct Found {
     pub place: Place,
     /// What it is called: its id when the file has no name.
     pub name: String,
-    /// None when the file has no section for apps.
+    /// The accent it suggests, 0xRRGGBB.
+    pub accent: Option<u32>,
+    /// None when the file has no section for apps, or never read well.
     pub theme: Option<&'static Theme>,
+    /// Why the file is refused as it is now, in one plain line.
+    pub problem: Option<String>,
 }
 
 /// The installed theme `id`, read again if its file changed.
@@ -71,8 +75,17 @@ struct Version {
     /// The content, or why it could not be read.
     read: Result<Vec<u8>, String>,
     /// What it gave; while it is refused, what the last good one of its id
-    /// did: the name, and the theme if it had a section for apps.
-    gave: Option<(String, Option<&'static Theme>)>,
+    /// did, if there was one.
+    gave: Option<Gave>,
+    refused: Option<Refused>,
+}
+
+/// What a file gives, as [`Found`] has it.
+#[derive(Clone)]
+struct Gave {
+    name: String,
+    accent: Option<u32>,
+    theme: Option<&'static Theme>,
 }
 
 impl Installed {
@@ -85,7 +98,7 @@ impl Installed {
 
     /// The theme in the first of `dirs` that has a file for `id`; a bad one
     /// does not send the search on to the next folder. None when there is
-    /// no file, or when it is refused and none before it was good.
+    /// no file.
     fn find(&mut self, dirs: &[PathBuf], id: &str) -> Option<Found> {
         let Some(place) = is_id(id).then(|| first_place(dirs, id)).flatten() else {
             self.files.remove(id);
@@ -95,29 +108,47 @@ impl Installed {
         let before = self.files.get(id);
         if before.is_none_or(|version| version.read != read) {
             let last_good = before.and_then(|version| version.gave.clone());
-            let gave = self.gives(id, &place.file, &read).or(last_good);
-            self.files.insert(id.to_owned(), Version { read, gave });
+            let (gave, refused) = match self.gives(id, &place.file, &read) {
+                Ok(gave) => (Some(gave), None),
+                Err(refused) => {
+                    log::warn!("{} is refused: {}", place.file.display(), refused.log);
+                    (last_good, Some(refused))
+                }
+            };
+            let version = Version {
+                read,
+                gave,
+                refused,
+            };
+            self.files.insert(id.to_owned(), version);
         }
-        let (name, theme) = self.files.get(id)?.gave.clone()?;
-        Some(Found { place, name, theme })
+        let version = self.files.get(id)?;
+        let refused = version.refused.as_ref();
+        let named = refused.and_then(|refused| refused.name.clone());
+        let gave = version.gave.clone().unwrap_or(Gave {
+            name: named.unwrap_or(id.to_owned()),
+            accent: None,
+            theme: None,
+        });
+        Some(Found {
+            place,
+            name: gave.name,
+            accent: gave.accent,
+            theme: gave.theme,
+            problem: refused.map(|refused| refused.reason.clone()),
+        })
     }
 
-    /// What `read` from `file` gives; none, and a line in the log, when it is
-    /// refused.
+    /// What `read` from `file` gives.
     fn gives(
         &mut self,
         id: &str,
         file: &Path,
         read: &Result<Vec<u8>, String>,
-    ) -> Option<(String, Option<&'static Theme>)> {
-        let bytes = read.as_deref().map_err(String::clone);
-        let parsed = match bytes.and_then(|bytes| ThemeFile::parse(id, bytes)) {
-            Ok(parsed) => parsed,
-            Err(error) => {
-                log::warn!("{} is refused: {error}", file.display());
-                return None;
-            }
-        };
+    ) -> Result<Gave, Refused> {
+        let bytes = read.as_deref();
+        let bytes = bytes.map_err(|error| Refused::new(error, "its file cannot be read"))?;
+        let parsed = ThemeFile::parse(id, bytes)?;
         let theme = parsed.apps.map(|theme| {
             if !theme.unknown.is_empty() {
                 let unknown = theme.unknown.join(", ");
@@ -125,7 +156,11 @@ impl Installed {
             }
             self.keep(theme)
         });
-        Some((parsed.name.unwrap_or(id.to_owned()), theme))
+        Ok(Gave {
+            name: parsed.name.unwrap_or(id.to_owned()),
+            accent: parsed.accent,
+            theme,
+        })
     }
 
     /// `file` as a theme for good: the one already kept with its values, if

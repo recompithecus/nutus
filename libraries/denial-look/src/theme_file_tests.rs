@@ -1,12 +1,16 @@
 use serde_json::{Value, json};
 
-use super::{ThemeFile, apps_section, camel, settles};
+use super::{ThemeFile, apps_section, camel, settles, unreadable};
 use crate::contributed;
 use crate::spring::SpringParams;
-use crate::theme::{AccentRule, DENIAL, Fill, MarkGround, Metric, PictureMark, Theme, Tier};
+use crate::theme::{
+    AccentRule, DENIAL, Fill, MarkGround, Metric, PictureMark, Surfaces, Theme, Tier,
+};
 
 fn parse(file: &Value) -> Result<ThemeFile, String> {
-    ThemeFile::parse("dusk", file.to_string().as_bytes()).map(|file| file.apps.expect("a section"))
+    ThemeFile::parse("dusk", file.to_string().as_bytes())
+        .map(|file| file.apps.expect("a section"))
+        .map_err(|refused| refused.log)
 }
 
 fn with_apps(apps: Value) -> Result<ThemeFile, String> {
@@ -40,6 +44,7 @@ fn what_is_left_out_is_denial_s_at_any_depth() {
 fn each_kind_of_value_is_read() {
     let given = theme(json!({
         "dark": {"canvas": "#14171D", "raised": "#ff22262d"},
+        "light": {},
         "states": {
             "control": {"kind": "tier", "tier": "control"},
             "pressed": {"kind": "ink"},
@@ -86,14 +91,29 @@ fn one_wrong_field_refuses_the_section_and_is_named() {
         (json!({"typeScale": {"title": 0}}), "apps.typeScale.title"),
         (json!({"appTextRatio": 0}), "apps.appTextRatio"),
         (
-            json!({"dark": {"shadowAlpha": 1.5}}),
+            json!({"dark": {"shadowAlpha": 1.5}, "light": {}}),
             "apps.dark.shadowAlpha",
         ),
-        (json!({"dark": {"canvas": "22211F"}}), "apps.dark.canvas"),
-        (json!({"dark": {"canvas": "#22211"}}), "apps.dark.canvas"),
-        (json!({"dark": {"canvas": "#+2211F"}}), "apps.dark.canvas"),
-        (json!({"dark": {"canvas": "#8022211F"}}), "apps.dark.canvas"),
-        (json!({"dark": {"canvas": 0x22211F}}), "apps.dark.canvas"),
+        (
+            json!({"dark": {"canvas": "22211F"}, "light": {}}),
+            "apps.dark.canvas",
+        ),
+        (
+            json!({"dark": {"canvas": "#22211"}, "light": {}}),
+            "apps.dark.canvas",
+        ),
+        (
+            json!({"dark": {"canvas": "#+2211F"}, "light": {}}),
+            "apps.dark.canvas",
+        ),
+        (
+            json!({"dark": {"canvas": "#8022211F"}, "light": {}}),
+            "apps.dark.canvas",
+        ),
+        (
+            json!({"dark": {"canvas": 0x22211F}, "light": {}}),
+            "apps.dark.canvas",
+        ),
         (json!({"timing": {"slide": 2.5}}), "apps.timing.slide"),
         (json!({"timing": {"slide": -1}}), "apps.timing.slide"),
         (
@@ -307,7 +327,7 @@ fn unknown_fields_beside_the_sections_are_named_too() {
 fn what_a_line_quotes_is_cut_and_on_one_line() {
     let long = format!("a\n{}", "é".repeat(500));
     let text = json!(long).to_string();
-    let error = ThemeFile::parse("dusk", text.as_bytes()).unwrap_err();
+    let error = ThemeFile::parse("dusk", text.as_bytes()).unwrap_err().log;
     assert_eq!(error, "not an object");
     let refused = [
         json!({"format": long, "id": "dusk"}),
@@ -407,5 +427,115 @@ fn a_spring_settles_when_its_slowest_rate_is_one() {
                 assert_eq!(settles(spring), rate >= 1.0, "{k}, {c}: {rate}");
             }
         }
+    }
+}
+
+#[test]
+fn text_that_does_not_read_refuses_the_section() {
+    let with = |palette: Value| {
+        // Both appearances are checked, one as the other.
+        let dark = with_apps(json!({"dark": palette, "light": {}}));
+        let light = with_apps(json!({"dark": {}, "light": palette}));
+        [dark, light].map(|file| file.map(|_| ()).err())
+    };
+    let ink = |foreground: &str, secondary: &str| {
+        json!({"canvas": "#000000", "raised": "#000000", "control": "#000000",
+            "panel": "#000000", "foreground": foreground, "secondary": secondary})
+    };
+    // On black, #757575 is 4.56:1 and #747474 4.49; #5A5A5A is 3.05 and
+    // #585858 2.95.
+    assert_eq!(with(ink("#757575", "#5A5A5A")), [None, None]);
+    for (palette, text) in [
+        (ink("#747474", "#5A5A5A"), "foreground on canvas is 4.49:1"),
+        (ink("#757575", "#585858"), "secondary on canvas is 2.95:1"),
+    ] {
+        let [dark, light] = with(palette).map(Option::unwrap);
+        assert!(dark.starts_with(&format!("apps.dark: {text}")), "{dark}");
+        assert!(light.starts_with(&format!("apps.light: {text}")), "{light}");
+    }
+    // Each surface counts, not the ground alone.
+    for surface in ["canvas", "raised", "control", "panel"] {
+        let [dark, _] = with(json!({surface: "#F2F1EF"}));
+        assert!(dark.unwrap().contains(&format!("on {surface}")));
+    }
+    for palette in [&DENIAL.dark, &DENIAL.light] {
+        assert_eq!(unreadable(palette), None);
+    }
+}
+
+#[test]
+fn surfaces_are_opaque_glass_or_the_user_s_choice() {
+    for (value, expected) in [
+        (json!("opaque"), Some(Surfaces::Opaque)),
+        (json!("glass"), Some(Surfaces::Glass)),
+        (json!(null), None),
+    ] {
+        assert_eq!(theme(json!({"surfaces": value})).surfaces, expected);
+    }
+    assert_eq!(theme(json!({})).surfaces, None);
+    assert!(with_apps(json!({"surfaces": "blur"})).is_err());
+    assert!(with_apps(json!({"surfaces": true})).is_err());
+}
+
+#[test]
+fn a_file_may_suggest_an_accent() {
+    let accent = |suggests: Value| {
+        let file = json!({"format": 1, "id": "dusk", "suggests": suggests, "apps": {}});
+        ThemeFile::parse("dusk", file.to_string().as_bytes()).map(|file| file.accent)
+    };
+    assert_eq!(
+        accent(json!({"accent": "#C7B7FA"})).unwrap(),
+        Some(0xC7B7FA)
+    );
+    assert_eq!(accent(json!({})).unwrap(), None);
+    for wrong in [
+        json!({"accent": "lavender"}),
+        json!({"accent": null}),
+        json!([]),
+    ] {
+        let refused = accent(wrong).unwrap_err();
+        assert!(refused.log.starts_with("suggests"), "{refused:?}");
+    }
+}
+
+/// What the page of themes says of a file that does not work.
+#[test]
+fn a_refusal_has_one_plain_line() {
+    let apps =
+        |apps: Value| json!({"format": 1, "id": "dusk", "name": "Dusk", "apps": apps}).to_string();
+    for (file, name, reason) in [
+        (
+            "{\n\n  \"format\" 1}".to_owned(),
+            None,
+            "not valid JSON, line 3",
+        ),
+        ("[]".to_owned(), None, "not a theme file"),
+        (json!({"id": "dusk"}).to_string(), None, "not a theme file"),
+        (
+            json!({"format": 2, "id": "dusk"}).to_string(),
+            None,
+            "made for another version of Denial",
+        ),
+        (
+            json!({"format": 1, "id": "dawn"}).to_string(),
+            None,
+            "its id is not its file's name",
+        ),
+        (apps(json!({"dark": {}})), Some("Dusk"), "no light colours"),
+        (apps(json!({"light": {}})), Some("Dusk"), "no dark colours"),
+        (
+            apps(json!({"dark": {"foreground": "#22211F"}, "light": {}})),
+            Some("Dusk"),
+            "text too close to its background",
+        ),
+        (
+            apps(json!({"space": {"gutter": -1}})),
+            Some("Dusk"),
+            "space.gutter has a value that does not work",
+        ),
+    ] {
+        let refused = ThemeFile::parse("dusk", file.as_bytes()).unwrap_err();
+        assert_eq!(refused.reason, reason, "{file}");
+        assert_eq!(refused.name.as_deref(), name, "{file}");
     }
 }

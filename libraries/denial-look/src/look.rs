@@ -8,7 +8,7 @@ use crate::accent;
 use crate::chosen::{Chosen, last_loaded};
 use crate::files::{settings, wallpaper_accent, wallpaper_accent_path};
 use crate::fonts::ThemeFont;
-use crate::theme::{Input, Theme};
+use crate::theme::{Input, Surfaces, Theme};
 use crate::{
     Appearance, DEFAULT_ACCENT, GLASS_OPACITY, INTERFACE_ROUNDNESS, MIN_WINDOW_ALPHA, Spring,
     SpringParams, Tween, WINDOW_ROUNDNESS, palette, words,
@@ -21,6 +21,9 @@ pub struct Look {
     /// The fonts the theme's package brings, for the app's text system
     /// (`denial_look_gpui::ui_font`).
     pub theme_fonts: Vec<ThemeFont>,
+    /// The accent the theme suggests, 0xRRGGBB: the accent only while
+    /// `appearance.accentSource` is `theme`.
+    pub suggested_accent: Option<u32>,
     pub appearance: Appearance,
     pub palette: palette::Palette,
     pub accent: u32,
@@ -57,6 +60,7 @@ impl Look {
         *last_loaded() = Some(Chosen {
             theme: look.theme,
             fonts: look.theme_fonts.clone(),
+            accent: look.suggested_accent,
         });
         look
     }
@@ -79,25 +83,36 @@ impl Look {
         let Chosen {
             theme,
             fonts: theme_fonts,
+            accent: suggested_accent,
         } = Chosen::of(appearance["theme"].as_str());
         // noPreference keeps Denial's dark fallback, as the shell does.
         let (scheme, palette) = match appearance["colorSchemePreference"].as_str() {
             Some("preferLight") => (Appearance::Light, theme.light),
             _ => (Appearance::Dark, theme.dark),
         };
-        let accent = match (
-            appearance["accentSource"].as_str(),
-            appearance["customAccentColor"].as_u64(),
-        ) {
-            (Some("custom"), Some(argb)) => (argb & 0xFF_FFFF) as u32,
-            _ => wallpaper.unwrap_or(DEFAULT_ACCENT),
+        let custom = appearance["customAccentColor"].as_u64();
+        let custom = custom.map(|argb| (argb & 0xFF_FFFF) as u32);
+        let kept = match appearance["accentSource"].as_str() {
+            // With nothing suggested, the theme's is the user's own.
+            Some("theme") => suggested_accent.or(custom),
+            Some("custom") => custom,
+            _ => None,
+        };
+        let accent = match kept {
+            Some(accent) => accent,
+            None => wallpaper.unwrap_or(DEFAULT_ACCENT),
         };
         let glass = &appearance["glass"];
         // As the shell reads the glass: a missing control takes the older
         // shared opacity.
         let glass_number =
             |key: &str, default: f32| number(&glass[key], number(&glass["opacity"], default));
-        let (window_alpha, panel_alpha) = match appearance["transparencyMode"].as_str() {
+        let mode = match (theme.surfaces, appearance["transparencyMode"].as_str()) {
+            (Some(Surfaces::Opaque), _) => Some("off"),
+            (Some(Surfaces::Glass), mode) => mode.filter(|mode| *mode == "blur"),
+            (None, mode) => mode,
+        };
+        let (window_alpha, panel_alpha) = match mode {
             // Match ShellAppearanceSettings, which defaults to glass when omitted.
             Some("glass") | None => (
                 glass_number("windowOpacity", GLASS_OPACITY),
@@ -126,6 +141,7 @@ impl Look {
         Self {
             theme,
             theme_fonts,
+            suggested_accent,
             appearance: scheme,
             palette,
             accent: accent.fill,

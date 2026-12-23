@@ -13,6 +13,8 @@ use crate::theme::{self, DENIAL, Theme};
 pub(crate) struct Chosen {
     pub theme: &'static Theme,
     pub fonts: Vec<ThemeFont>,
+    /// The accent it suggests, 0xRRGGBB.
+    pub accent: Option<u32>,
 }
 
 impl Chosen {
@@ -23,24 +25,30 @@ impl Chosen {
         let own = Self {
             theme: &DENIAL,
             fonts: Vec::new(),
+            accent: None,
         };
         let Some(id) = id.filter(|id| *id != DENIAL.id) else {
             return own;
         };
         let found = installed::by_id(id);
+        // Of a theme for the shell only, the apps take the accent.
+        let accent = found.as_ref().and_then(|found| found.accent);
         if let Some(theme) = found.as_ref().and_then(|found| found.theme) {
             let package = found.and_then(|found| found.place.package);
-            let fonts = fonts::of(package.as_deref());
-            return Self { theme, fonts };
+            return Self {
+                theme,
+                fonts: fonts::of(package.as_deref()),
+                accent,
+            };
         }
-        match theme::contributed().find(|theme| theme.id == id) {
-            Some(theme) => Self { theme, ..own },
-            None => {
-                if found.is_none() {
-                    UNKNOWN.call_once(|| log::warn!("no theme {id:?}; Denial's own look instead"));
-                }
-                own
-            }
+        let compiled = theme::contributed().find(|theme| theme.id == id);
+        if compiled.is_none() && found.is_none() {
+            UNKNOWN.call_once(|| log::warn!("no theme {id:?}; Denial's own look instead"));
+        }
+        Self {
+            theme: compiled.unwrap_or(&DENIAL),
+            accent,
+            ..own
         }
     }
 

@@ -382,6 +382,15 @@ pub enum AccentRule {
     Floor { ratio: f32 },
 }
 
+/// Whether the desktop shows through what an app is drawn on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Surfaces {
+    /// Never, whatever the user's transparency setting is.
+    Opaque,
+    /// As glass, at the user's opacities, also when they turned it off.
+    Glass,
+}
+
 /// Every value an app's look is built from.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {
@@ -396,6 +405,8 @@ pub struct Theme {
     pub sizes: Sizes,
     pub radii: Radii,
     pub elevation: Elevation,
+    /// None leaves it to the user's transparency setting.
+    pub surfaces: Option<Surfaces>,
     pub timing: Timing,
     pub accent: AccentRule,
     /// The accent colours Settings offers besides the wallpaper's and a
@@ -502,6 +513,7 @@ pub const DENIAL: Theme = Theme {
         hairline: floating::EDGE_WIDTH,
         row_dividers: true,
     },
+    surfaces: None,
     timing: Timing {
         launch_delay: motion::LAUNCH_DELAY,
         launch_step: motion::LAUNCH_STEP,
