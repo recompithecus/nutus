@@ -123,7 +123,7 @@ impl Focusable for Sensors {
 impl Sensors {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let look = Look::load();
-        let font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+        let font = denial_look_gpui::ui_font(&look, cx);
         let (shown, showing) = async_channel::unbounded();
         let (updates, received) = async_channel::unbounded();
         let visible = window.visibility().is_visible();
@@ -188,7 +188,7 @@ impl Sensors {
             }
             let look = cx.background_spawn(async { Look::load() }).await;
             let taken = this.update(cx, |view, cx| {
-                view.font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+                view.font = denial_look_gpui::ui_font(&look, cx);
                 view.look = look;
                 cx.notify();
             });

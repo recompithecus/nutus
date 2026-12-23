@@ -580,7 +580,7 @@ impl Calls {
     fn font(look: &Look, cx: &App) -> Font {
         Font {
             fallbacks: Some(FontFallbacks::from_fonts(vec![EMOJI_FONT.into()])),
-            ..gpui::font(look.font_family(&cx.text_system().all_font_names()))
+            ..denial_look_gpui::ui_font(&look, cx)
         }
     }
 

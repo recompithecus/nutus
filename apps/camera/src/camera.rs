@@ -195,7 +195,7 @@ impl Camera {
         let (status_top, insets) = denial_look_gpui::under_status_bar(window, cx, |this: &mut Self| &mut this.status_top);
         let look = camera_look();
         let mut camera = Self {
-            font: gpui::font(look.font_family(&cx.text_system().all_font_names())),
+            font: denial_look_gpui::ui_font(&look, cx),
             look,
             focus_handle: cx.focus_handle(),
             commands,
@@ -291,7 +291,7 @@ impl Camera {
             }
             let look = cx.background_spawn(async { camera_look() }).await;
             let taken = this.update(cx, |view, cx| {
-                view.font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+                view.font = denial_look_gpui::ui_font(&look, cx);
                 view.look = look;
                 cx.notify();
             });

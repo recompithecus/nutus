@@ -66,6 +66,11 @@ id. Open apps follow the settings and that file, with no build and no restart.
 }
 ```
 
+`denial/themes/<id>/theme.json`, a package, is the same file with room beside
+it: `fonts/` in the package holds up to eight TrueType or OpenType fonts, which
+an app loads while the theme is in use. `denial_look::themes::list` is what a
+page that picks a theme shows.
+
 `apps` has the fields of `denial_look::Theme` in camelCase; one left out is
 Denial's own. `cargo run -p denial-look --example apps_section -- <id>` prints a
 theme with every field. An invalid file is refused whole, and an open app keeps

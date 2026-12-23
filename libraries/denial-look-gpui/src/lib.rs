@@ -4,6 +4,7 @@
 //! values come from `denial-look`; this crate only builds elements from
 //! them.
 
+mod fonts;
 mod icons;
 pub mod input;
 mod list;
@@ -14,6 +15,7 @@ use denial_look::theme::Fill;
 use denial_look::{Look, floating, mobile};
 use gpui::{BoxShadow, Div, Hsla, Pixels, Styled, div, point, prelude::*, px, relative, rgba};
 
+pub use fonts::ui_font;
 pub use icons::{Assets, Icon, icon};
 pub use list::{Item, OVERDRAW, Segment, grid_row, grid_rows, island_list, keep_count, list_state};
 

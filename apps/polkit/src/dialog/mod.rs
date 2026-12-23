@@ -135,7 +135,7 @@ pub fn run(kind: Kind) {
                 files::bind_keys(cx);
             }
             let names = cx.text_system().all_font_names();
-            let font = gpui::font(look.font_family(&names));
+            let font = denial_look_gpui::ui_font(&look, cx);
             let mono = MONOSPACE
                 .iter()
                 .find(|family| names.iter().any(|name| name == *family))

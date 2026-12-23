@@ -353,7 +353,7 @@ impl Focusable for Files {
 impl Files {
     pub fn new(initial: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let look = Look::load();
-        let font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+        let font = denial_look_gpui::ui_font(&look, cx);
         let prefs = Preferences::load();
         let home = home_dir();
 
@@ -555,7 +555,7 @@ impl Files {
             let look = cx.background_spawn(async { Look::load() }).await;
             let ok = this.update(cx, |view, cx| {
                 let now = Instant::now();
-                view.font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+                view.font = denial_look_gpui::ui_font(&look, cx);
                 view.search_input.update(cx, |i, cx| i.restyle(&look, cx));
                 view.path_input.update(cx, |i, cx| i.restyle(&look, cx));
                 view.sheet_input.update(cx, |i, cx| i.restyle(&look, cx));
