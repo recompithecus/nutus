@@ -288,7 +288,7 @@ impl Tasks {
             .justify_center()
             .rounded(px(side * 0.24))
             .grounded(control(&self.look))
-            .child(icon(glyph, px((side * 0.58).round()), self.ink()))
+            .child(icon(glyph, px((side * 0.58).round()), control(&self.look).ink()))
     }
 }
 

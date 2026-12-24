@@ -349,7 +349,7 @@ impl Settings {
                         .child(icon(
                             Icon::Search,
                             px(18.),
-                            solid(self.look.palette.secondary),
+                            denial_look_gpui::control(&self.look).secondary(),
                         ))
                         .child(
                             div()

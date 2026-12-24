@@ -587,7 +587,7 @@ impl Settings {
                 icon(
                     Icon::Search,
                     px(self.icon_size()),
-                    solid(self.look.palette.secondary),
+                    denial_look_gpui::control(&self.look).secondary(),
                 ),
                 &self.country_field,
             ))
@@ -916,7 +916,7 @@ impl Settings {
                 icon(
                     Icon::Search,
                     px(self.icon_size()),
-                    solid(self.look.palette.secondary),
+                    denial_look_gpui::control(&self.look).secondary(),
                 ),
                 &self.layout_field,
             ))

@@ -15,12 +15,22 @@ const BARE: [(&str, &str); 6] = [
 ];
 
 /// The palette's own inks, however an app writes them.
-const INKS: [&str; 4] = [
+const INKS: [&str; 10] = [
     "palette.foreground",
     "palette.secondary",
     "palette.tertiary",
     "palette.error",
+    "self.ink()",
+    "self.ink2()",
+    "self.ink3()",
+    "kit.ink()",
+    "kit.ink2()",
+    "kit.ink3()",
 ];
+
+/// What starts something that stands on a control: its fill, or a text field
+/// that is given what leads it.
+const STANDS: [&str; 3] = [".grounded(", "self.field(", ".boxed("];
 
 /// How far under a control's fill what stands on it is looked for.
 const REACH: usize = 40;
@@ -56,6 +66,11 @@ fn collect(dir: &Path, files: &mut Vec<PathBuf>) {
     }
 }
 
+/// Whether the line asks a ground for its ink.
+fn reads(line: &str) -> bool {
+    line.contains(".reads(") || line.contains(".mark(")
+}
+
 fn indent(line: &str) -> usize {
     line.len() - line.trim_start().len()
 }
@@ -72,8 +87,13 @@ fn by_hand(source: &str) -> Vec<(usize, String)> {
                 found.push((ix + 1, format!("{fill} take {instead}")));
             }
         }
-        if !line.contains(".grounded(") {
+        if !STANDS.iter().any(|on| line.contains(on)) {
             continue;
+        }
+        // What is made for the field on the line before counts too.
+        let led = line.contains("self.field(") && ix > 0 && lines[ix - 1].contains("icon(");
+        if led && INKS.iter().any(|ink| lines[ix - 1].contains(ink)) && !reads(&lines[ix - 1]) {
+            found.push((ix, "a field's glyph; take its ink of the control".to_owned()));
         }
         // The rest of the element: as far in as its fill, or further.
         let on_it = lines[ix..]
@@ -83,7 +103,7 @@ fn by_hand(source: &str) -> Vec<(usize, String)> {
             .take_while(|(at, next)| *at == 0 || next.trim().is_empty() || indent(next) >= indent(line));
         for (at, next) in on_it {
             if let Some(ink) = INKS.iter().find(|ink| next.contains(*ink))
-                && !next.contains(".reads(")
+                && !reads(next)
             {
                 let what = format!("{ink} on a control; take it of its ground");
                 found.push((ix + at + 1, what));
@@ -107,6 +127,10 @@ fn the_guard_sees_a_pair_made_by_hand() {
     assert!(lines(good).is_empty());
     let read = "  .grounded(ground)\n  .text_color(solid(ground.reads(look.palette.error)))";
     assert!(lines(read).is_empty());
+    let field = "self.field(\n  icon(Icon::Search, size, solid(self.look.palette.secondary)),";
+    assert_eq!(lines(field), [2]);
+    let glyph = "let glyph = icon(Icon::Search, size, self.ink3());\nself.field(glyph, input)";
+    assert_eq!(lines(glyph), [1]);
     // What comes after the element stands on something else.
     let after = "  .grounded(control(look));\n  .text_color(solid(look.palette.secondary))";
     assert!(lines(after).is_empty());

@@ -737,7 +737,7 @@ impl Messages {
             return self
                 .top_row()
                 .child(self.field(
-                    icon(Icon::Search, px(ICON), solid(self.look.palette.secondary)),
+                    icon(Icon::Search, px(ICON), control(&self.look).secondary()),
                     &self.search,
                 ))
                 .child(self.button(
