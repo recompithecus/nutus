@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 
 use crate::theme::{DENIAL, Theme};
-use crate::theme_file::{ThemeFile, apps_section};
+use crate::theme_file::ThemeFile;
 
 /// The theme a file with `apps` gives.
 fn given(apps: Value) -> &'static Theme {
@@ -10,22 +10,7 @@ fn given(apps: Value) -> &'static Theme {
     parsed.apps.expect("it has a section for the apps").leak()
 }
 
-/// Every length and text size at `length`, or at the nearest the format has.
-fn all_at(length: f64) -> &'static Theme {
-    let section = apps_section(&DENIAL);
-    let fields = |part: &str, value: f64| -> Value {
-        let keys = section[part].as_object().unwrap().keys();
-        keys.map(|key| (key.clone(), json!(value))).collect()
-    };
-    given(json!({
-        "sizes": fields("sizes", length),
-        "space": fields("space", length),
-        "typeScale": fields("typeScale", length.clamp(1.0, 200.0)),
-        "radii": {"base": length, "groupInset": length, "min": length},
-        "elevation": {"hairline": length, "floating": {"offset": length, "blur": length}},
-        "timing": {"launchRise": length, "arriveRise": length},
-    }))
-}
+use super::theme_at_every_length as all_at;
 
 #[test]
 fn denial_is_within_its_bounds() {

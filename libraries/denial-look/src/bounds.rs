@@ -112,6 +112,31 @@ impl Theme {
     }
 }
 
+/// For the tests of what is drawn: the theme of a file that gives every length,
+/// and every text size, as `length`, or the nearest the format has.
+#[doc(hidden)]
+pub fn theme_at_every_length(length: f64) -> &'static Theme {
+    use serde_json::{Value, json};
+    let section = crate::theme_file::apps_section(&crate::theme::DENIAL);
+    let fields = |part: &str, value: f64| -> Value {
+        let keys = section[part].as_object().into_iter().flat_map(|part| part.keys());
+        keys.map(|key| (key.clone(), json!(value))).collect()
+    };
+    let apps = json!({
+        "sizes": fields("sizes", length),
+        "space": fields("space", length),
+        "typeScale": fields("typeScale", length.clamp(1.0, 200.0)),
+        "radii": {"base": length, "groupInset": length, "min": length},
+        "elevation": {"hairline": length, "floating": {"offset": length, "blur": length}},
+        "timing": {"launchRise": length, "arriveRise": length},
+        "parts": {"roles": true},
+    });
+    let file = json!({"format": 1, "id": "lengths", "apps": apps}).to_string();
+    let parsed = crate::theme_file::ThemeFile::parse("lengths", file.as_bytes());
+    let theme = parsed.ok().and_then(|file| file.apps);
+    theme.map_or(&crate::theme::DENIAL, crate::theme_file::ThemeFile::leak)
+}
+
 #[cfg(test)]
 #[path = "bounds_tests.rs"]
 mod tests;

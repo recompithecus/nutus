@@ -17,6 +17,13 @@ pub struct Link {
 }
 
 impl Link {
+    /// One with nobody at its other end.
+    #[cfg(test)]
+    pub fn loose() -> Self {
+        let (stream, _) = UnixStream::pair().unwrap();
+        Self { stream }
+    }
+
     /// Connects to the socket the variable `socket` names and says the token
     /// `token` names. The messages that arrive come out of the receiver,
     /// which closes when the other end does.
