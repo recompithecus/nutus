@@ -1,4 +1,5 @@
-//! Real process and window readings from asama, for grouping tests.
+//! Process and window readings as a phone gives them, for grouping tests. The
+//! numbers are real; the site, the titles and the reader app are made up.
 use super::{Pid, Proc, desktop::Catalog, linux, windows::Windows};
 use std::collections::HashMap;
 
@@ -12,12 +13,12 @@ impl Phone {
         |pid| self.cgroups.get(&pid).map_or("", String::as_str)
     }
 }
-/// The processes in `fixtures/asama-procs.txt` and the windows Denial
+/// The processes in `fixtures/phone-procs.txt` and the windows Denial
 /// reported for them.
-pub(crate) fn asama() -> Phone {
+pub(crate) fn phone() -> Phone {
     let mut procs = vec![];
     let mut cgroups = HashMap::new();
-    let text = include_str!("../fixtures/asama-procs.txt");
+    let text = include_str!("../fixtures/phone-procs.txt");
     for block in text.split("\n\n").filter(|b| b.starts_with("stat:")) {
         let field = |key: &str| {
             block
@@ -28,7 +29,7 @@ pub(crate) fn asama() -> Phone {
         let mut p = linux::stat(field("stat"), 4096).unwrap().p;
         p.uid = linux::uid(field("status")).unwrap();
         p.user = if p.uid == 1000 {
-            "simon".into()
+            "user".into()
         } else {
             p.uid.to_string()
         };
@@ -40,20 +41,20 @@ pub(crate) fn asama() -> Phone {
         procs.push(p);
     }
     procs.sort_by_key(|p| p.pid);
-    let windows = serde_json::from_str(include_str!("../fixtures/asama-windows.json")).unwrap();
+    let windows = serde_json::from_str(include_str!("../fixtures/phone-windows.json")).unwrap();
     Phone {
         procs,
         cgroups,
         windows,
     }
 }
-/// The desktop entries asama has for these apps, as installed.
+/// The desktop entries a phone has for these apps, as installed.
 pub(crate) fn catalog() -> Catalog {
     let mut catalog = Catalog::default();
     for (id, data) in [
         (
-            "reader-native",
-            "[Desktop Entry]\nName=Rellure\nExec=env SLINT_FULLSCREEN=1 READER_DEVICE_NAME=Asama LD_LIBRARY_PATH=/run/opengl-driver/lib /nix/store/gqr3s3jl5y2ava67d3p1ngs40l58y7bc-reader-native-0.1.0/bin/reader-native",
+            "pocket-reader",
+            "[Desktop Entry]\nName=Pocket Reader\nExec=env SLINT_FULLSCREEN=1 READER_DEVICE_NAME=Phone LD_LIBRARY_PATH=/run/opengl-driver/lib /nix/store/0a1b2c3d4f5g6h7i8j9k0l1m2n3p4q5r-pocket-reader-0.1.0/bin/pocket-reader",
         ),
         (
             "chromium-browser",
