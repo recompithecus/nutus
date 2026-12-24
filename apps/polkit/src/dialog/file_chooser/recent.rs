@@ -131,13 +131,13 @@ mod tests {
 
     const XBEL: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <xbel version="1.0">
-  <bookmark href="file:///home/simon/Pictures/Screenshots/Screenshot-1797257574-136.png" added="2026-12-14T14:13:06.440342Z" modified="2026-12-20T01:44:39.659425Z" visited="2026-12-14T14:13:06.440343Z">
+  <bookmark href="file:///home/user/Pictures/Screenshots/Screenshot-1797257574-136.png" added="2026-12-14T14:13:06.440342Z" modified="2026-12-20T01:44:39.659425Z" visited="2026-12-14T14:13:06.440343Z">
     <info/>
   </bookmark>
-  <bookmark href="file:///home/simon/My%20Files/a&amp;b.txt" added="2026-12-15T03:51:27Z" modified="2026-12-15T03:51:27Z">
+  <bookmark href="file:///home/user/My%20Files/a&amp;b.txt" added="2026-12-15T03:51:27Z" modified="2026-12-15T03:51:27Z">
   </bookmark>
   <bookmark href="sftp://host/share/x" modified="2026-12-19T00:00:00Z"></bookmark>
-  <bookmark href="file:///home/simon/Pictures/Screenshots/Screenshot-1797257574-136.png" modified="2026-12-01T00:00:00Z"></bookmark>
+  <bookmark href="file:///home/user/Pictures/Screenshots/Screenshot-1797257574-136.png" modified="2026-12-01T00:00:00Z"></bookmark>
 </xbel>"#;
 
     #[test]
@@ -150,8 +150,8 @@ mod tests {
         assert_eq!(
             paths,
             [
-                "/home/simon/Pictures/Screenshots/Screenshot-1797257574-136.png",
-                "/home/simon/My Files/a&b.txt"
+                "/home/user/Pictures/Screenshots/Screenshot-1797257574-136.png",
+                "/home/user/My Files/a&b.txt"
             ]
         );
         assert_eq!(used[0].at, seconds("2026-12-20T01:44:39Z").unwrap());

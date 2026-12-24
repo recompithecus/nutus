@@ -92,7 +92,7 @@ impl Ai {
             })
         };
         let form = Form {
-            address: field("http://aka:8000/v1", false, cx),
+            address: field("http://desk:8000/v1", false, cx),
             key: field("Optional for a server of your own", true, cx),
             name: field("Shown in every list", false, cx),
             testing: false,
