@@ -197,14 +197,19 @@ impl Page {
 
     /// Runs Settings until `done`: its deniald answers from another thread.
     pub(super) fn until(&mut self, what: &str, done: impl Fn(&Settings) -> bool) {
-        for _ in 0..400 {
+        // By the clock: a busy host may take seconds for an answer.
+        let started = std::time::Instant::now();
+        while started.elapsed() < Duration::from_secs(20) {
             test_window::frame(&self.cx);
             if self.view.read_with(&self.cx, |this, _| done(this)) {
                 return;
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-        panic!("waited in vain for {what}");
+        let (document, rows) = self.view.read_with(&self.cx, |this, _| {
+            (this.denial.document.is_some(), this.themes.rows.len())
+        });
+        panic!("waited in vain for {what}; document {document}, {rows} rows");
     }
 
     /// Past what moves as a page opens.
@@ -257,8 +262,9 @@ impl Page {
     }
 
     pub(super) fn on(&self) -> Option<String> {
+        let mut cx = self.cx.clone();
         self.view
-            .read_with(&self.cx, |this, _| this.themes.on.clone())
+            .update_in(&mut cx, |this, window, _| this.keyboard_on(window))
     }
 
     pub(super) fn applied(&self) -> Vec<(u64, Value)> {

@@ -57,6 +57,7 @@ mod system;
 mod page_tests;
 #[cfg(test)]
 mod test_window;
+mod theme_list;
 mod themes;
 mod wallpapers;
 mod welcome;
@@ -783,6 +784,9 @@ impl Settings {
         let leaving = std::mem::replace(&mut self.screen, screen);
         if !back {
             self.scrolls.insert(self.screen.key(), ScrollHandle::new());
+            if self.screen == Screen::Themes {
+                self.themes.list.to_top();
+            }
         }
         self.top_away = ScrollAway::shown(self.scrolled(&self.screen).unwrap_or(0.0));
         self.arrival = Arrival {

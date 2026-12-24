@@ -10,9 +10,7 @@
 //! A look opens no file unless one changed, and a window nobody sees takes
 //! none.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
-use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use denial_look::theme::shell_length;
@@ -20,13 +18,11 @@ use denial_look::themes::{self, Listed, Source, Stamp, Swatch};
 use denial_look::words::{fill, tr};
 use denial_look::{Appearance, Look, Metric, Tween};
 use denial_look_gpui::{Icon, icon, solid};
-use gpui::{
-    Bounds, Context, Div, FocusHandle, KeyDownEvent, Pixels, Role, SharedString, Stateful, Task,
-    Toggled, Window, canvas, div, prelude::*, px,
-};
+use gpui::{Context, Div, Role, SharedString, Stateful, Task, Toggled, div, prelude::*, px};
 use serde_json::{Value, json};
 
 use super::surfaces::Reasons;
+use super::theme_list::ThemeList;
 use super::{Layer, Screen, Settings};
 use crate::denial;
 
@@ -43,8 +39,6 @@ pub(super) const DOOR: &str = "style.theme";
 /// from: a theme's radius belongs to a group at least this high.
 const SWATCH: Metric = Metric::shell(34.0, 20.0);
 const SWATCH_OF: Metric = Metric::shell(78.0, 78.0);
-/// The line around the row the keyboard is on.
-const RING: Metric = Metric::shell(2.0, 2.0);
 /// Of a theme change's time, the part the old look takes to leave.
 const LEAVES: (u64, u64) = (2, 5);
 
@@ -131,11 +125,12 @@ fn words(text: &str) -> impl Iterator<Item = &str> {
     text.split(ends).filter(|word| !word.is_empty())
 }
 
-/// Whether room is to be made for the words: one is too wide for `beside`
+/// Whether room is to be made for `words`, the narrowest first: one is too wide for `beside`
 /// and fits in `without`. A word too wide for either breaks in both, so it
 /// takes nothing from the page.
-fn gives_way(mut words: impl Iterator<Item = f32>, beside: f32, without: f32) -> bool {
-    words.any(|word| word > beside && word <= without)
+fn gives_way(words: &[f32], beside: f32, without: f32) -> bool {
+    let next = words.partition_point(|&word| word <= beside);
+    words.get(next).is_some_and(|&word| word <= without)
 }
 
 /// `path` with `~` for the home folder.
@@ -184,16 +179,15 @@ pub(super) struct Themes {
     /// The window is not on any screen: minimized, covered, or the display
     /// asleep.
     unseen: bool,
-    /// The rows the keyboard stops at, by theme, and [`DOOR`].
-    stops: HashMap<String, FocusHandle>,
-    /// The stop the keyboard is on, while the keyboard is what is used.
-    pub(super) on: Option<String>,
-    /// Where each stop was last drawn, in the window.
-    drawn: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
+    /// The rows as the page draws them, and the keyboard on them.
+    pub(super) list: ThemeList,
+    /// The one line under the rows.
+    note: SharedString,
     fade: Option<Fade>,
     /// Why the rows the look's theme took over are still (`surfaces`).
     pub(super) reasons: Reasons,
-    /// How wide each word of the names and of the lines under them is drawn.
+    /// How wide each word of the names and of the lines under them is drawn,
+    /// the narrowest first.
     words: Vec<f32>,
 }
 
@@ -218,10 +212,11 @@ impl Settings {
 
     /// The name of the theme in use: nothing until the themes are read.
     pub(super) fn theme_name(&self) -> SharedString {
-        let row = self
-            .theme_in_use()
-            .and_then(|id| self.themes.rows.iter().find(|row| row.id == id));
-        row.map(|row| row.name.clone()).unwrap_or_default()
+        let Some(id) = self.theme_in_use().filter(|_| !self.themes.rows.is_empty()) else {
+            return SharedString::default();
+        };
+        let name = self.themes.names.get(id).cloned();
+        name.unwrap_or_else(|| id.to_owned().into())
     }
 
     /// Whether the themes, or the name of the one in use, are on screen.
@@ -243,6 +238,7 @@ impl Settings {
     /// Reads the themes when a page that shows them opens, and looks for
     /// changes while it shows.
     pub(super) fn follow_themes(&mut self, cx: &mut Context<Self>) {
+        self.make_door(cx);
         if !self.shows_themes() {
             self.themes.reading = None;
             return;
@@ -292,13 +288,8 @@ impl Settings {
         };
         self.settle_reasons();
         let rows = with_missing(installed, self.theme_in_use(), &self.themes.names);
-        for id in rows.iter().filter(|row| row.usable).map(|row| &row.id) {
-            self.themes
-                .stops
-                .entry(id.clone())
-                .or_insert_with(|| cx.focus_handle().tab_index(0).tab_stop(true));
-        }
         if self.themes.rows != rows {
+            self.themes.list.reconcile(&self.themes.rows, &rows, cx);
             self.themes.rows = rows;
             self.settle_theme(cx);
             cx.notify();
@@ -324,7 +315,12 @@ impl Settings {
         let words = self.themes.rows.iter().flat_map(|row| {
             widths(&row.name, self.medium(), title).chain(widths(&row.detail, self.regular(), body))
         });
-        self.themes.words = words.collect();
+        let mut words: Vec<_> = words.collect();
+        words.sort_by(f32::total_cmp);
+        self.themes.words = words;
+        self.themes.note = self.themes_note_words();
+        // The rows may be of another height now; the place is kept.
+        self.themes.list.state.remeasure();
     }
 
     /// The reasons by the name of the look's theme. A theme for the shell
@@ -339,43 +335,23 @@ impl Settings {
 
     /// Whether the swatches leave the page to the words: where a word would
     /// break beside them and is whole without.
-    fn words_need_the_swatch(&self) -> bool {
+    pub(super) fn words_need_the_swatch(&self) -> bool {
         let without = self.plan.content - 2.0 * self.row_pad() - self.icon_size() - self.row_gap();
         let beside = without - self.swatch_side() - self.row_gap();
-        gives_way(self.themes.words.iter().copied(), beside, without)
+        gives_way(&self.themes.words, beside, without)
     }
 
-    /// The page's parts: the list with its line under it.
-    pub(super) fn themes_screen(&self, layer: Layer, cx: &mut Context<Self>) -> Vec<Div> {
-        if self.themes.rows.is_empty() {
-            return Vec::new();
-        }
-        let in_use = self.theme_in_use();
-        let swatches = !self.words_need_the_swatch();
-        let indent = if swatches {
-            self.row_pad() + self.swatch_side() + self.row_gap()
-        } else {
-            self.row_pad()
-        };
-        let rows = self.rows_island(self.themes.rows.iter(), indent, |row, _| {
-            self.theme_row(row, in_use == Some(row.id.as_str()), swatches, layer, cx)
-        });
+    /// The one line under the list.
+    pub(super) fn themes_note(&self) -> Div {
         let space = &self.theme().space;
-        let note = self
-            .body_text(self.themes_note(), self.ink3())
+        self.body_text(self.themes.note.clone(), self.ink3())
             .pt(px(self.m(space.label_below)))
-            .px(px(self.m(space.inset)));
-        let list = div()
-            .id("themes")
-            .role(Role::RadioGroup)
-            .aria_label(tr("Theme"))
-            .child(rows);
-        vec![div().flex().flex_col().child(list).child(note)]
+            .px(px(self.m(space.inset)))
     }
 
-    /// The one line under the list: what stays the user's, or, while Denial's
-    /// is the only theme there is, where another goes.
-    fn themes_note(&self) -> SharedString {
+    /// What it says: what stays the user's, or, while Denial's is the only
+    /// theme there is, where another goes.
+    fn themes_note_words(&self) -> SharedString {
         let installed = self.themes.installed.as_ref().map_or(0, Vec::len);
         if installed > 1 {
             return tr("Your accent, dark or light, roundness and font stay as you set them when the theme changes.").into();
@@ -389,14 +365,14 @@ impl Settings {
 
     /// One theme's row. One that cannot be used has its name faint and takes
     /// no tap; its reason stays as easy to read as any detail.
-    fn theme_row(
+    pub(super) fn theme_row(
         &self,
         theme: &ThemeRow,
-        in_use: bool,
         swatches: bool,
         layer: Layer,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        let in_use = self.theme_in_use() == Some(theme.id.as_str());
         let name = self
             .title_text(theme.name.clone())
             .when(!theme.usable, |name| {
@@ -435,7 +411,6 @@ impl Settings {
         if !theme.usable {
             return row.cursor_default();
         }
-        let row = self.stop(row, &theme.id, layer);
         self.live(row, layer.live(), cx, move |this, _, cx| {
             this.pick_theme(&id, cx)
         })
@@ -456,7 +431,7 @@ impl Settings {
         self.list_themes(cx);
     }
 
-    fn swatch_side(&self) -> f32 {
+    pub(super) fn swatch_side(&self) -> f32 {
         self.m(self.theme().spec(SWATCH))
     }
 
@@ -508,133 +483,6 @@ impl Settings {
                         .bg(solid(rgb)),
                 )
         }))
-    }
-}
-
-/// The keyboard on the page and on the row that opens it: Tab, and on the
-/// page Up and Down, move between the rows; Enter or Space picks. Moving
-/// changes nothing: a theme changes the whole desktop, so it is picked on
-/// purpose.
-impl Settings {
-    /// `row` as a place the keyboard stops at, with a line around its
-    /// highlight's shape while the keyboard is on it.
-    pub(super) fn stop(&self, row: Stateful<Div>, id: &str, layer: Layer) -> Stateful<Div> {
-        let Some(handle) = self.themes.stops.get(id).filter(|_| layer.live()) else {
-            return row;
-        };
-        let drawn = self.themes.drawn.clone();
-        let place = id.to_owned();
-        let inset = px(self.m(self.theme().space.highlight));
-        let ring = (self.themes.on.as_deref() == Some(id)).then(|| {
-            div()
-                .absolute()
-                .top(inset)
-                .bottom(inset)
-                .left(inset)
-                .right(inset)
-                .rounded(px(self.nested_corner()))
-                .border(px(self.m(self.theme().spec(RING))))
-                .border_color(self.ink2())
-        });
-        row.track_focus(handle)
-            .child(
-                canvas(
-                    move |bounds, _, _| {
-                        drawn.borrow_mut().insert(place, bounds);
-                    },
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .size_full()
-                .top_0()
-                .left_0(),
-            )
-            .children(ring)
-    }
-
-    /// Before each draw: which stop the keyboard is on, and the focus back
-    /// on the window from a row that is gone.
-    pub(super) fn settle_stops(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let themes = &mut self.themes;
-        if self.screen.is_page("style") {
-            themes
-                .stops
-                .entry(DOOR.to_owned())
-                .or_insert_with(|| cx.focus_handle().tab_index(0).tab_stop(true));
-        }
-        let rows = &themes.rows;
-        let mut lost = false;
-        themes.stops.retain(|id, stop| {
-            let there = id == DOOR || rows.iter().any(|row| row.usable && row.id == *id);
-            lost |= !there && stop.is_focused(window);
-            there
-        });
-        if lost {
-            window.focus(&self.focus_handle, cx);
-        }
-        self.themes.on = self
-            .focused_stop(window)
-            .filter(|_| window.last_input_was_keyboard());
-    }
-
-    fn focused_stop(&self, window: &Window) -> Option<String> {
-        let mut stops = self.themes.stops.iter();
-        let (id, _) = stops.find(|(_, stop)| stop.is_focused(window))?;
-        Some(id.clone())
-    }
-
-    pub(super) fn theme_keys(
-        &mut self,
-        event: &KeyDownEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let page = self.screen == Screen::Themes;
-        if self.dialog.is_open() || !(page || self.screen.is_page("style")) {
-            return;
-        }
-        let modifiers = event.keystroke.modifiers;
-        if modifiers.control || modifiers.alt || modifiers.platform {
-            return;
-        }
-        match event.keystroke.key.as_str() {
-            "tab" if modifiers.shift => window.focus_prev(cx),
-            "tab" => window.focus_next(cx),
-            "down" if page => window.focus_next(cx),
-            "up" if page => window.focus_prev(cx),
-            _ => return,
-        }
-        cx.stop_propagation();
-        self.reveal_stop(window);
-        cx.notify();
-    }
-
-    /// Scrolls the page as far as it takes to show the whole of the row the
-    /// keyboard is on, clear of the bar over it.
-    fn reveal_stop(&mut self, window: &Window) {
-        let row = self
-            .focused_stop(window)
-            .and_then(|id| self.themes.drawn.borrow().get(&id).copied());
-        let Some(row) = row else { return };
-        let screen = self.screen.clone();
-        let scroll = self.scroll(&screen);
-        let view = scroll.bounds();
-        let (above, below) = if self.wide {
-            (self.gap(), self.gap())
-        } else {
-            (self.content_top(&screen), self.list_bottom(Instant::now()))
-        };
-        let (top, bottom) = (view.top() + px(above), view.bottom() - px(below));
-        let by = if row.top() < top {
-            top - row.top()
-        } else if row.bottom() > bottom {
-            bottom - row.bottom()
-        } else {
-            return;
-        };
-        let mut offset = scroll.offset();
-        offset.y = (offset.y + by).clamp(-scroll.max_offset().y, px(0.));
-        scroll.set_offset(offset);
     }
 }
 

@@ -17,7 +17,10 @@ use gpui::{BoxShadow, Div, Hsla, Pixels, Styled, div, point, prelude::*, px, rel
 
 pub use fonts::ui_font;
 pub use icons::{Assets, Icon, icon};
-pub use list::{Item, OVERDRAW, Segment, grid_row, grid_rows, island_list, keep_count, list_state};
+pub use list::{
+    Column, Item, OVERDRAW, Segment, grid_row, grid_rows, island_column, island_list, keep_count,
+    list_state,
+};
 
 /// Lays the app's windows out at Denial's app size
 /// ([`denial_look::app_zoom`]) for what they are. Call it before the app

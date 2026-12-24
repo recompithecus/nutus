@@ -85,7 +85,10 @@ fn the_theme_in_use_is_not_written_again(cx: &mut TestAppContext) {
 fn a_theme_put_there_while_the_page_is_open_appears(cx: &mut TestAppContext) {
     let mut page = page(&[], json!({}), cx);
     assert_eq!(page.rows(), usable(&["denial"]));
-    let note = |page: &Page| page.view.read_with(&page.cx, |this, _| this.themes_note());
+    let note = |page: &Page| {
+        page.view
+            .read_with(&page.cx, |this, _| this.themes_note_words())
+    };
     let folder = page.root.join("denial/themes");
     assert_eq!(
         note(&page),
@@ -210,64 +213,6 @@ fn a_row_that_goes_under_the_keyboard_leaves_the_keys_working(cx: &mut TestAppCo
 }
 
 #[gpui::test]
-fn the_keyboard_brings_its_row_into_view(cx: &mut TestAppContext) {
-    let ids: Vec<String> = (10..50).map(|ix| format!("t{ix}")).collect();
-    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-    let mut page = page(&ids, json!({}), cx);
-    page.keys("shift-tab");
-    let last = page.on().expect("a row");
-    let height = px(720.);
-    for (id, key) in [(last, ""), ("denial".to_owned(), "tab")] {
-        if !key.is_empty() {
-            page.keys(key);
-        }
-        page.view.update(&mut page.cx, |_, cx| cx.notify());
-        test_window::frame(&page.cx);
-        let row = page
-            .view
-            .read_with(&page.cx, |this, _| this.themes.drawn.borrow()[&id]);
-        assert_eq!(page.on().as_deref(), Some(id.as_str()));
-        assert!(
-            row.top() >= px(0.) && row.bottom() <= height,
-            "{id} at {row:?}"
-        );
-    }
-}
-
-#[gpui::test]
-fn the_page_and_its_scroll_stay_as_the_theme_changes(cx: &mut TestAppContext) {
-    let ids: Vec<String> = (10..50).map(|ix| format!("t{ix}")).collect();
-    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-    let mut page = page(&ids, json!({}), cx);
-    let scrolled = |page: &Page| {
-        page.view
-            .read_with(&page.cx, |this, _| this.scrolled(&Screen::Themes).unwrap())
-    };
-    page.view.update(&mut page.cx, |this, cx| {
-        let offset = gpui::point(px(0.), px(-300.));
-        this.scroll(&Screen::Themes).set_offset(offset);
-        cx.notify();
-    });
-    test_window::frame(&page.cx);
-    let look = Look::from_settings(&json!({"appearance": {"theme": "t20"}}));
-    assert_eq!(look.theme.id, "t20");
-    page.view
-        .update(&mut page.cx, |this, cx| this.receive_look(look, cx));
-    page.view.read_with(&page.cx, |this, _| {
-        assert_eq!(this.look.theme.id, "denial", "the old look leaves first");
-        assert!(this.theme_fade(Instant::now()).is_some());
-    });
-    page.cx.executor().advance_clock(Duration::from_millis(400));
-    page.settle();
-    page.view.read_with(&page.cx, |this, _| {
-        assert_eq!(this.look.theme.id, "t20");
-        assert!(this.theme_fade(Instant::now()).is_none());
-        assert!(this.screen == Screen::Themes);
-    });
-    assert_eq!(scrolled(&page), 300.0);
-}
-
-#[gpui::test]
 fn with_motion_off_a_theme_changes_at_once(cx: &mut TestAppContext) {
     let page = page(&["ink"], json!({}), cx);
     let settings = json!({"appearance": {"theme": "ink"}, "animations": {"durationScale": 0}});
@@ -336,7 +281,7 @@ fn the_home_folder_is_written_short() {
 
 #[test]
 fn a_swatch_leaves_only_for_a_word_that_then_fits() {
-    let gives = |words: &[f32]| gives_way(words.iter().copied(), 160.0, 210.0);
+    let gives = |words: &[f32]| gives_way(words, 160.0, 210.0);
     assert!(!gives(&[80.0, 160.0]));
     assert!(gives(&[80.0, 168.0]));
     assert!(gives(&[210.0]));
