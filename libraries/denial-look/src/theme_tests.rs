@@ -205,8 +205,8 @@ fn a_status_colour_on_a_tint_of_itself_reads() {
             assert_eq!(on_own_tint(status, 0.18, palette.raised), status);
         }
     }
-    // 3.2:1 on the surface alone, less on its own tint: the stronger ink.
-    let (status, surface) = (0x6A6A6A, 0x101010);
+    // 3.3:1 on the surface alone, less on its own tint: the stronger ink.
+    let (status, surface) = (0x666666, 0x101010);
     let fill = lerp_rgb(surface, status, 0.18);
     assert!(contrast(status, surface) >= 3.0 && contrast(status, fill) < 3.0);
     let ink = on_own_tint(status, 0.18, surface);
