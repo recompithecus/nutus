@@ -12,7 +12,7 @@ use gpui::{
 };
 
 use crate::{
-    Segment, bar_fill, chip, color, control_fill, fill, glass_group, island_edge, island_fill, lifted, shadow, solid,
+    Segment, bar_fill, chip, Ground, color, control, fill, glass_group, island_edge, island_fill, lifted, shadow, solid,
 };
 
 fn at(metric: Metric) -> f32 {
@@ -235,8 +235,8 @@ pub fn plate<E: IntoElement>(look: &Look, own: Plate, glyph: impl Fn(Pixels, Hsl
         .flex()
         .items_center()
         .justify_center()
-        .bg(control_fill(look))
-        .child(glyph(px(own.glyph), own.ink));
+        .bg(control(look).bare())
+        .child(glyph(px(own.glyph), control(look).mark(own.ink)));
     match own.radius {
         Some(radius) => plate.rounded(radius),
         None => plate.rounded_full(),
@@ -411,7 +411,8 @@ pub fn secondary(look: &Look) -> (Hsla, u32) {
         Fill::Clear => palette.secondary,
         _ => palette.foreground,
     };
-    (fill(look, own), ink)
+    let ground = Ground::of(look, own);
+    (ground.bare(), ground.reads(ink))
 }
 
 /// Text and glyphs on `fill`: the accent's own, the foreground on a tier of
@@ -446,6 +447,11 @@ pub fn mark_fill(look: &Look) -> Hsla {
     }
 }
 
+/// [`mark_fill`] on `ground`, as a field's cursor is.
+pub(crate) fn mark_on(look: &Look, ground: &Ground) -> Hsla {
+    ground.mark(mark_fill(look))
+}
+
 /// A shadow under something in the flow, as a large avatar is; none in a
 /// theme that keeps its shadow for what floats.
 pub fn flow_shadow(look: &Look) -> Vec<BoxShadow> {
@@ -468,11 +474,35 @@ pub struct Choice {
 impl Choice {
     pub fn of(look: &Look) -> Self {
         let states = &look.theme.states;
+        Self::new(look, states.segment_track, states.picked)
+    }
+
+    /// As [`Choice::of`], where the options share one track and the picked
+    /// one's fill is drawn over it.
+    pub fn in_track(look: &Look) -> Self {
+        let states = &look.theme.states;
+        let track = Ground::of(look, states.segment_track);
+        let picked = track.with(look, states.picked);
         Self {
-            rest: fill(look, states.segment_track),
-            picked: fill(look, states.picked),
-            ink: look.palette.foreground,
-            picked_ink: ink_on(look, opaque(look, states.picked)),
+            picked_ink: match states.picked {
+                Fill::Accent => look.on_accent,
+                Fill::Secondary | Fill::Ink(_) => picked.reads(Self::of(look).picked_ink),
+                _ => picked.reads(look.palette.foreground),
+            },
+            ..Self::of(look)
+        }
+    }
+
+    fn new(look: &Look, off: Fill, on: Fill) -> Self {
+        let (rest, picked) = (Ground::of(look, off), Ground::of(look, on));
+        Self {
+            rest: rest.bare(),
+            picked: picked.bare(),
+            ink: rest.reads(look.palette.foreground),
+            picked_ink: match on {
+                Fill::Accent => look.on_accent,
+                _ => picked.reads(ink_on(look, opaque(look, on))),
+            },
         }
     }
 
@@ -489,14 +519,13 @@ impl Choice {
 
     fn between(look: &Look, on: Fill) -> Self {
         let off = look.theme.states.control;
-        Self {
-            rest: fill(look, off),
-            picked: fill(look, on),
-            ink: look.palette.foreground,
-            picked_ink: match on == off {
-                true => look.accent_text,
-                false => ink_on(look, opaque(look, on)),
+        let choice = Self::new(look, off, on);
+        match on == off {
+            true => Self {
+                picked_ink: Ground::of(look, on).reads(look.accent_text),
+                ..choice
             },
+            false => choice,
         }
     }
 
@@ -537,7 +566,10 @@ impl Choice {
 pub fn tint(look: &Look, alpha: f32) -> (Hsla, Hsla) {
     match look.theme.states.picked {
         Fill::Accent => (solid(look.accent).opacity(alpha), solid(look.accent_text)),
-        picked => (fill(look, picked), solid(look.palette.foreground)),
+        picked => {
+            let ground = Ground::of(look, picked);
+            (ground.bare(), ground.ink())
+        }
     }
 }
 
@@ -548,7 +580,7 @@ pub fn toggle_tint(look: &Look, alpha: f32, on: bool) -> (Hsla, Hsla) {
     if !look.theme.parts.roles {
         return match on {
             true => tint(look, alpha),
-            false => (control_fill(look), solid(look.palette.secondary)),
+            false => (control(look).bare(), control(look).secondary()),
         };
     }
     let choice = Choice::toggles(look);
