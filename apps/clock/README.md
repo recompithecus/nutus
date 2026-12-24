@@ -53,6 +53,11 @@ On desktop systems where `denial-clock-wake` is not installed, Clock still runs
 fully with `denial-clockd` (auto-spawned beside the binary if not already on
 the session bus) and reports "While awake" on the Alarms banner.
 
+An alarm plays at the volume of the sound output. The alarm editor warns when
+that is zero or muted (`wpctl`). When no player can play the tone,
+`denial-clockd` logs it, posts a notification that the alarm makes no sound, and
+keeps trying.
+
 ## Keyboard shortcuts (desktop)
 
 - `1` / `2` / `3` / `4`: switch between Alarms, World Clock, Timers, Stopwatch

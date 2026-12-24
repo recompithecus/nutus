@@ -5,6 +5,7 @@
 mod alarms;
 mod parts;
 mod ringing;
+mod sound;
 mod stopwatch;
 mod timers;
 mod world;
@@ -139,6 +140,8 @@ pub struct Clock {
     next_alarm_detail: String,
     alarm_list: ListState,
     editor: Overlay<AlarmEditor>,
+    /// The sound was off when the editor opened.
+    silent: bool,
     // Dedicated fast-ticking sub-entities (AGENTS.md Rule 4).
     world: Entity<WorldClockView>,
     timers: Entity<TimersView>,
@@ -273,6 +276,7 @@ impl Clock {
             next_alarm_detail: String::new(),
             alarm_list: list_state(2),
             editor: Overlay::default(),
+            silent: false,
             world,
             timers,
             stopwatch,
@@ -594,6 +598,7 @@ impl Clock {
         self.haptics.click();
         let editor = AlarmEditor::new_blank(&self.look, cx);
         self.editor.open(editor, &self.look);
+        self.check_sound(cx);
         self.sync_fab(cx);
         cx.notify();
     }
@@ -608,6 +613,7 @@ impl Clock {
             self.haptics.tick();
             let editor = AlarmEditor::from_alarm(&alarm, &self.look, cx);
             self.editor.open(editor, &self.look);
+            self.check_sound(cx);
             self.sync_fab(cx);
             cx.notify();
         }

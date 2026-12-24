@@ -1038,7 +1038,8 @@ impl Clock {
                     .flex_col()
                     .gap(px(2.))
                     .child(vibrate_row)
-                    .child(gradual_row),
+                    .child(gradual_row)
+                    .children(self.silent_warning()),
             );
 
         let container = if self.wide {
