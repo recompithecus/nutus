@@ -95,6 +95,7 @@
 5 libraries/denial-look-gpui/src/input.rs
 6 libraries/denial-look-gpui/src/lib.rs
 2 libraries/denial-look-gpui/src/list.rs
+7 libraries/denial-look-gpui/src/parts.rs
 5 libraries/denial-plugins/src/manager.rs
 1 libraries/denial-plugins/src/notifications.rs
 7 libraries/denial-plugins/src/rebuild.rs
