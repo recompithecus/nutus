@@ -91,15 +91,18 @@ impl ThemeRow {
             }),
             usable: problem.is_none(),
             detail: detail.into(),
-            name: theme.name.into(),
+            name: match theme.name.trim() {
+                "" => theme.id.clone().into(),
+                name => name.to_owned().into(),
+            },
             id: theme.id,
         }
     }
 
     /// The theme in use, `id`, once it is no longer installed.
-    fn missing(id: &str, name: Option<&SharedString>) -> Self {
+    fn missing(id: &str, name: SharedString) -> Self {
         Self {
-            name: name.cloned().unwrap_or_else(|| id.to_owned().into()),
+            name,
             detail: tr("Not installed. Denial's look is used instead").into(),
             swatches: None,
             usable: false,
@@ -146,12 +149,12 @@ fn shown_path(path: &std::path::Path, home: Option<&std::path::Path>) -> String 
 fn with_missing(
     mut installed: Vec<ThemeRow>,
     in_use: Option<&str>,
-    names: &HashMap<String, SharedString>,
+    name_of: impl Fn(&str) -> SharedString,
 ) -> Vec<ThemeRow> {
     let Some(id) = in_use.filter(|id| installed.iter().all(|row| row.id != **id)) else {
         return installed;
     };
-    let row = ThemeRow::missing(id, names.get(id));
+    let row = ThemeRow::missing(id, name_of(id));
     let name = row.name.to_lowercase();
     let after = installed
         .iter()
@@ -210,13 +213,20 @@ impl Settings {
         Some(kept.unwrap_or(DENIAL))
     }
 
-    /// The name of the theme in use: nothing until the themes are read.
+    /// The name of the theme in use, never empty: while Denial does not
+    /// answer, the look's theme is the one.
     pub(super) fn theme_name(&self) -> SharedString {
-        let Some(id) = self.theme_in_use().filter(|_| !self.themes.rows.is_empty()) else {
-            return SharedString::default();
-        };
-        let name = self.themes.names.get(id).cloned();
-        name.unwrap_or_else(|| id.to_owned().into())
+        self.name_of(self.theme_in_use().unwrap_or(self.look.theme.id))
+    }
+
+    /// What the theme `id` is called: its id until the list has been read, or
+    /// when it was never in it.
+    fn name_of(&self, id: &str) -> SharedString {
+        match self.themes.names.get(id) {
+            Some(name) => name.clone(),
+            None if id == DENIAL => "Denial".into(),
+            None => id.to_owned().into(),
+        }
     }
 
     /// Whether the themes, or the name of the one in use, are on screen.
@@ -239,7 +249,10 @@ impl Settings {
     /// changes while it shows.
     pub(super) fn follow_themes(&mut self, cx: &mut Context<Self>) {
         self.make_door(cx);
-        if !self.shows_themes() {
+        // Once as the window opens, wherever: a page that names a theme then
+        // has the name from its first frame.
+        let first = self.themes.installed.is_none();
+        if !self.shows_themes() && !first {
             self.themes.reading = None;
             return;
         }
@@ -248,7 +261,10 @@ impl Settings {
         self.themes.folder = shown_path(&folder, home.as_deref()).into();
         self.themes.reading = Some(cx.spawn(async move |this, cx| {
             loop {
-                let Ok(last) = this.update(cx, |view, _| view.themes.stamp.clone()) else {
+                let asked = this.update(cx, |view, _| {
+                    (view.themes.stamp.clone(), view.shows_themes())
+                });
+                let Ok((last, follows)) = asked else {
                     return;
                 };
                 let read = cx.background_spawn(async move {
@@ -264,6 +280,9 @@ impl Settings {
                     if taken.is_err() {
                         return;
                     }
+                }
+                if !follows {
+                    return;
                 }
                 cx.background_executor().timer(READ).await;
             }
@@ -287,7 +306,7 @@ impl Settings {
             return;
         };
         self.settle_reasons();
-        let rows = with_missing(installed, self.theme_in_use(), &self.themes.names);
+        let rows = with_missing(installed, self.theme_in_use(), |id| self.name_of(id));
         if self.themes.rows != rows {
             self.themes.list.reconcile(&self.themes.rows, &rows, cx);
             self.themes.rows = rows;
@@ -330,7 +349,7 @@ impl Settings {
             DENIAL => self.theme_in_use().unwrap_or(DENIAL),
             id => id,
         };
-        self.themes.reasons = Reasons::of(self.themes.names.get(id), self.look.surfaces);
+        self.themes.reasons = Reasons::of(&self.name_of(id), self.look.surfaces);
     }
 
     /// Whether the swatches leave the page to the words: where a word would

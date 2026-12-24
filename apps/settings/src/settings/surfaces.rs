@@ -13,7 +13,7 @@
 use std::rc::Rc;
 
 use denial_look::theme::Surfaces;
-use denial_look::words::{fill, tr};
+use denial_look::words::fill;
 use denial_look_gpui::say;
 use gpui::{Context, Div, Role, SharedString, Stateful, Toggled, div, prelude::*, px};
 
@@ -38,13 +38,12 @@ pub(super) struct Reasons {
 }
 
 impl Reasons {
-    pub(super) fn of(name: Option<&SharedString>, surfaces: Option<Surfaces>) -> Self {
+    pub(super) fn of(name: &str, surfaces: Option<Surfaces>) -> Self {
         let all = option_of(surfaces).is_some_and(|picked| {
             !catalog::items().any(|(_, _, item)| {
                 goes_with(item).is_some_and(|options| options.contains(&picked))
             })
         });
-        let name = name.map_or(tr("The theme"), |name| name.as_ref());
         Self {
             sets: fill("{name} sets this", &[("name", name)]).into(),
             unused: fill("Not used with {name}", &[("name", name)]).into(),

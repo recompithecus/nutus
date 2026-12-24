@@ -436,3 +436,101 @@ fn welcome_looks_for_themes_only_where_it_names_one(cx: &mut TestAppContext) {
         }
     });
 }
+
+/// What the accent's menu calls the theme's own colour, and what the two rows
+/// of Wallpaper and style that name a theme show.
+fn names_shown(page: &mut Page) -> (String, String, String) {
+    let theme = page.view.read_with(&page.cx, |this, _| this.look.theme.id);
+    page.view.update(&mut page.cx, |this, cx| {
+        this.look.suggested_accent = Some(0x9F_D3C7);
+        let accent = crate::catalog::find("style.accent").unwrap();
+        this.choose(accent, cx);
+        let Some(super::super::Dialog::PickColour { options, .. }) = this.dialog.shown() else {
+            panic!("the accent's menu is up over {theme}");
+        };
+        let menu = options[1].0.to_string();
+        this.close_dialog();
+        let row = this.shown(crate::catalog::find(DOOR).unwrap()).to_string();
+        (menu, this.accent_name().to_string(), row)
+    })
+}
+
+fn named(name: &str) -> (String, String, String) {
+    let accent = format!("{name}'s accent");
+    (accent.clone(), accent, name.to_owned())
+}
+
+#[gpui::test]
+fn a_theme_with_no_name_goes_by_its_id(cx: &mut TestAppContext) {
+    let kept = json!({"theme": "ink", "accentSource": "theme"});
+    let mut page = page(&[], kept, cx);
+    let file = json!({"format": 1, "id": "ink", "apps": {}});
+    for (name, shown) in [
+        (None, "ink"),
+        (Some(""), "ink"),
+        (Some(" "), "ink"),
+        (Some("Tar"), "Tar"),
+    ] {
+        let mut file = file.clone();
+        if let Some(name) = name {
+            file["name"] = json!(name);
+        }
+        page.put("ink", &file.to_string());
+        page.read_again();
+        assert_eq!(names_shown(&mut page), named(shown), "with {name:?}");
+        page.view.read_with(&page.cx, |this, _| {
+            assert_eq!(this.themes.rows[1].name, shown)
+        });
+    }
+}
+
+#[gpui::test]
+fn a_theme_has_a_name_before_the_list_is_read(cx: &mut TestAppContext) {
+    let mut page = page(
+        &["ink"],
+        json!({"theme": "ink", "accentSource": "theme"}),
+        cx,
+    );
+    assert_eq!(names_shown(&mut page), named("Ink"));
+    page.view.update(&mut page.cx, |this, _| {
+        this.themes = Themes::default();
+    });
+    assert_eq!(names_shown(&mut page), named("ink"));
+}
+
+#[gpui::test]
+fn a_theme_has_a_name_while_denial_does_not_answer(cx: &mut TestAppContext) {
+    let mut page = page(
+        &["ink"],
+        json!({"theme": "ink", "accentSource": "theme"}),
+        cx,
+    );
+    let look = Look::from_settings(&json!({"appearance": {"theme": "ink"}}));
+    page.view.update(&mut page.cx, |this, _| {
+        this.look = look;
+        this.denial.document = None;
+    });
+    let (menu, _, row) = names_shown(&mut page);
+    assert_eq!((menu.as_str(), row.as_str()), ("Ink's accent", "Ink"));
+}
+
+#[gpui::test]
+fn the_names_are_read_before_a_page_asks_for_them(cx: &mut TestAppContext) {
+    let page = page(&["ink"], json!({"theme": "ink"}), cx);
+    let mut cx = page.cx.clone();
+    page.view.update_in(&mut cx, |this, window, cx| {
+        this.themes = Themes::default();
+        this.open(Screen::Home, window, cx);
+    });
+    for _ in 0..200 {
+        test_window::frame(&cx);
+        if page
+            .view
+            .read_with(&cx, |this, _| this.theme_name() == "Ink")
+        {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("no name on the home screen");
+}
