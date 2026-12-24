@@ -91,7 +91,7 @@ is on disk, origin top left, floats. No recognised text ever appears.
 
 ```json
 {"v":1,"command":"check","status":"found","context":"screenshot",
- "path":"/home/simon/Pictures/Screenshots/Screenshot-1797.png",
+ "path":"/home/user/Pictures/Screenshots/Screenshot-1797.png",
  "width":1224,"height":2720,
  "count":3,
  "title":"3 private details",
@@ -143,7 +143,7 @@ nothing read.
 ```json
 {"v":1,"command":"hide","status":"hidden","path":"/abs/Screenshot-1797.png",
  "count":3,"sha256":"<hex of the new file>",
- "original":{"path":"/home/simon/.local/state/denial-privacy/originals/<sha256>.png","expires_ms":1797871234000},
+ "original":{"path":"/home/user/.local/state/denial-privacy/originals/<sha256>.png","expires_ms":1797871234000},
  "timing":{"total_ms":95,"read_ms":null}}
 ```
 
