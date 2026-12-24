@@ -5,8 +5,10 @@
 //! says why and takes no tap; one that is in use but no longer installed
 //! keeps its row, so the check never moves to a theme nobody picked.
 //!
-//! The folders are read off the thread that draws, when the page opens and
-//! every [`READ`] while it shows, so a theme put there shows up by itself.
+//! The folders are looked at off the thread that draws, when the page opens
+//! and every [`READ`] while it shows, so a theme put there shows up by itself.
+//! A look opens no file unless one changed, and a window nobody sees takes
+//! none.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -14,7 +16,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use denial_look::theme::shell_length;
-use denial_look::themes::{self, Listed, Source, Swatch};
+use denial_look::themes::{self, Listed, Source, Stamp, Swatch};
 use denial_look::words::{fill, tr};
 use denial_look::{Appearance, Look, Metric, Tween};
 use denial_look_gpui::{Icon, icon, solid};
@@ -28,7 +30,7 @@ use super::surfaces::Reasons;
 use super::{Layer, Screen, Settings};
 use crate::denial;
 
-/// How often the folders are read while a theme's name or row shows.
+/// How often the folders are looked at while a theme's name or row shows.
 pub(super) const READ: Duration = Duration::from_secs(2);
 /// Denial's own theme: also what a missing `appearance.theme` means.
 const DENIAL: &str = "denial";
@@ -177,6 +179,11 @@ pub(super) struct Themes {
     /// Where a new theme goes, as the page writes it.
     folder: SharedString,
     reading: Option<Task<()>>,
+    /// The files as they were when `installed` was read.
+    stamp: Option<Stamp>,
+    /// The window is not on any screen: minimized, covered, or the display
+    /// asleep.
+    unseen: bool,
     /// The rows the keyboard stops at, by theme, and [`DOOR`].
     stops: HashMap<String, FocusHandle>,
     /// The stop the keyboard is on, while the keyboard is what is used.
@@ -217,39 +224,54 @@ impl Settings {
         row.map(|row| row.name.clone()).unwrap_or_default()
     }
 
-    /// Reads the themes when a page that shows them opens, and again while
-    /// it shows.
-    pub(super) fn follow_themes(&mut self, cx: &mut Context<Self>) {
-        let shows = self.screen == Screen::Themes
-            || self.screen.is_page("style")
+    /// Whether the themes, or the name of the one in use, are on screen.
+    fn shows_themes(&self) -> bool {
+        let shows = match &self.welcome {
             // Welcome names the theme that picks its surfaces.
-            || self.welcome.is_some();
-        if shows {
-            let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
-            let folder = themes::folder().unwrap_or_default();
-            self.themes.folder = shown_path(&folder, home.as_deref()).into();
+            Some(welcome) => welcome.shows_look(),
+            None => self.screen == Screen::Themes || self.screen.is_page("style"),
+        };
+        shows && !self.themes.unseen
+    }
+
+    /// The window came on a screen, or left all of them.
+    pub(super) fn themes_seen(&mut self, seen: bool, cx: &mut Context<Self>) {
+        self.themes.unseen = !seen;
+        self.follow_themes(cx);
+    }
+
+    /// Reads the themes when a page that shows them opens, and looks for
+    /// changes while it shows.
+    pub(super) fn follow_themes(&mut self, cx: &mut Context<Self>) {
+        if !self.shows_themes() {
+            self.themes.reading = None;
+            return;
         }
-        self.themes.reading = shows.then(|| {
-            cx.spawn(async move |this, cx| {
-                loop {
-                    let read = cx
-                        .background_spawn(async {
-                            themes::list()
-                                .into_iter()
-                                .map(ThemeRow::of)
-                                .collect::<Vec<_>>()
-                        })
-                        .await;
-                    if this
-                        .update(cx, |view, cx| view.take_themes(read, cx))
-                        .is_err()
-                    {
+        let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+        let folder = themes::folder().unwrap_or_default();
+        self.themes.folder = shown_path(&folder, home.as_deref()).into();
+        self.themes.reading = Some(cx.spawn(async move |this, cx| {
+            loop {
+                let Ok(last) = this.update(cx, |view, _| view.themes.stamp.clone()) else {
+                    return;
+                };
+                let read = cx.background_spawn(async move {
+                    let (stamp, themes) = themes::list_after(last.as_ref())?;
+                    let rows: Vec<_> = themes.into_iter().map(ThemeRow::of).collect();
+                    Some((stamp, rows))
+                });
+                if let Some((stamp, read)) = read.await {
+                    let taken = this.update(cx, |view, cx| {
+                        view.themes.stamp = Some(stamp);
+                        view.take_themes(read, cx);
+                    });
+                    if taken.is_err() {
                         return;
                     }
-                    cx.background_executor().timer(READ).await;
                 }
-            })
-        });
+                cx.background_executor().timer(READ).await;
+            }
+        }));
     }
 
     /// Takes the installed themes as just read.

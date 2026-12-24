@@ -24,6 +24,8 @@ use crate::denial::{self, Appearance};
 /// The steps, as the strip at the top names them.
 const STEPS: [&str; 5] = ["Welcome", "Shortcuts", "Layout", "Appearance", "Support"];
 
+/// The step with the choices of the desktop's look.
+const LOOK: usize = 3;
 /// Each step's scroll position, by its own key.
 const SCROLLS: [&str; 5] = [
     "welcome-start",
@@ -120,6 +122,11 @@ impl Welcome {
         }
     }
 
+    /// The step with the look's choices, which a theme may take over.
+    pub(super) fn shows_look(&self) -> bool {
+        self.step == LOOK
+    }
+
     pub(super) fn tick(&mut self, now: Instant) {
         self.step_enter.tick(now);
         self.commands_enter.tick(now);
@@ -170,7 +177,7 @@ impl Settings {
             0 => self.welcome_start(),
             1 => self.welcome_shortcuts(),
             2 => self.welcome_windows(cx),
-            3 => self.welcome_look(cx),
+            LOOK => self.welcome_look(cx),
             _ => self.welcome_support(cx),
         };
         let page = div()
@@ -805,7 +812,7 @@ impl Settings {
             )
     }
 
-    fn welcome_to(&mut self, step: usize, cx: &mut Context<Self>) {
+    pub(super) fn welcome_to(&mut self, step: usize, cx: &mut Context<Self>) {
         let next = step.min(STEPS.len() - 1);
         if let Some(welcome) = &mut self.welcome {
             let prev = welcome.step;
@@ -819,6 +826,7 @@ impl Settings {
                 welcome.commands_enter.rise(&self.look);
             }
             welcome.error = None;
+            self.follow_themes(cx);
             cx.notify();
         }
     }

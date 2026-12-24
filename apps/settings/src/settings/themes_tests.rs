@@ -404,3 +404,90 @@ fn an_id_too_long_to_keep_is_refused_and_never_written(cx: &mut TestAppContext) 
     page.until_applied(1);
     assert_eq!(page.applied()[0].1["appearance"]["theme"], longest);
 }
+
+/// Whether a file in the theme folder is read, by anyone.
+struct Opened(std::os::fd::OwnedFd);
+
+impl Opened {
+    fn watch(page: &Page) -> Self {
+        use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+        let folder = page.root.join("denial/themes");
+        let folder = std::ffi::CString::new(folder.to_str().unwrap()).unwrap();
+        // SAFETY: inotify_init1 takes flags only and returns a new
+        // descriptor, which nothing else owns.
+        let fd = unsafe { OwnedFd::from_raw_fd(libc::inotify_init1(libc::IN_NONBLOCK)) };
+        // SAFETY: folder is a NUL-terminated string that outlives the call.
+        let watch =
+            unsafe { libc::inotify_add_watch(fd.as_raw_fd(), folder.as_ptr(), libc::IN_ACCESS) };
+        assert!(watch >= 0);
+        Self(fd)
+    }
+
+    fn any(&self) -> bool {
+        use std::os::fd::AsRawFd;
+        let mut buffer = [0u8; 4096];
+        // SAFETY: read writes at most buffer.len() bytes into buffer.
+        let read =
+            unsafe { libc::read(self.0.as_raw_fd(), buffer.as_mut_ptr().cast(), buffer.len()) };
+        let mut events = &buffer[..usize::try_from(read).unwrap_or(0)];
+        let mut files = 0;
+        while events.len() >= 16 {
+            let number = |at: usize| u32::from_ne_bytes(events[at..at + 4].try_into().unwrap());
+            // Listing the folder is an event too, of the folder.
+            files += usize::from(number(4) & libc::IN_ISDIR == 0);
+            events = &events[16 + number(12) as usize..];
+        }
+        files > 0
+    }
+}
+
+#[gpui::test]
+fn an_idle_page_opens_no_theme_file(cx: &mut TestAppContext) {
+    let mut page = page(&["ash", "ink"], json!({}), cx);
+    // Past the time a file that just changed is read once more.
+    std::thread::sleep(Duration::from_millis(3100));
+    page.read_again();
+    let opened = Opened::watch(&page);
+    for _ in 0..3 {
+        page.read_again();
+    }
+    assert!(!opened.any(), "nothing changed, and a file was read");
+    page.put("ink", &theme("ink").replace("Ink", "Tar"));
+    page.read_again();
+    assert!(opened.any());
+    page.view.read_with(&page.cx, |this, _| {
+        assert_eq!(this.themes.rows[2].name, "Tar")
+    });
+}
+
+#[gpui::test]
+fn a_window_nobody_sees_looks_for_no_themes(cx: &mut TestAppContext) {
+    let mut page = page(&["ink"], json!({}), cx);
+    page.cx
+        .simulate_visibility_change(gpui::WindowVisibility::Hidden);
+    page.put("ash", &theme("ash"));
+    for _ in 0..3 {
+        page.read_again();
+    }
+    let asleep = page
+        .view
+        .read_with(&page.cx, |this, _| this.themes.rows.len());
+    assert_eq!(asleep, 2);
+    page.cx
+        .simulate_visibility_change(gpui::WindowVisibility::Visible);
+    page.until("the new theme", |this| this.themes.rows.len() == 3);
+}
+
+#[gpui::test]
+fn welcome_looks_for_themes_only_where_it_names_one(cx: &mut TestAppContext) {
+    let page = page(&["ink"], json!({}), cx);
+    let mut cx = page.cx.clone();
+    page.view.update(&mut cx, |this, cx| {
+        this.welcome = Some(super::super::welcome::Welcome::new(&this.look));
+        for (step, follows) in [(0, false), (3, true), (4, false)] {
+            this.welcome_to(step, cx);
+            this.follow_themes(cx);
+            assert_eq!(this.themes.reading.is_some(), follows, "at step {step}");
+        }
+    });
+}

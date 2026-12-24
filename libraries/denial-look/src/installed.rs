@@ -58,6 +58,13 @@ pub(crate) fn all() -> Vec<(String, Found)> {
     found.collect()
 }
 
+/// Where every installed theme is, none of them opened.
+pub(crate) fn places(dirs: &[PathBuf]) -> impl Iterator<Item = Place> {
+    ids(dirs)
+        .into_iter()
+        .filter_map(move |id| first_place(dirs, &id))
+}
+
 fn installed() -> MutexGuard<'static, Installed> {
     static INSTALLED: Mutex<Installed> = Mutex::new(Installed::new());
     INSTALLED.lock().unwrap_or_else(PoisonError::into_inner)

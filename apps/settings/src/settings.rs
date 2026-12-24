@@ -431,6 +431,9 @@ impl Settings {
                 |this, _, _: &Submitted, window, cx| this.submit_dialog(window, cx),
             ),
         ];
+        subscriptions.push(cx.observe_window_visibility(window, |this, seen, _, cx| {
+            this.themes_seen(seen.is_visible(), cx)
+        }));
         // Denial stops lifting the window for the keyboard and reports it
         // instead; elsewhere the window stays as it is.
         if window.handle_keyboard_inset() {

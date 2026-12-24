@@ -32,6 +32,7 @@ pub mod mobile;
 pub mod motion;
 pub mod palette;
 pub mod spring;
+mod stamp;
 pub mod theme;
 pub mod theme_file;
 pub mod themes;
