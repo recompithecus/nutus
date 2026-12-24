@@ -16,7 +16,7 @@ use denial_look::theme::{Fill, Surfaces};
 use denial_look::{Look, floating, mobile};
 use gpui::{BoxShadow, Div, Hsla, Pixels, Styled, div, point, prelude::*, px, relative, rgba};
 
-pub use fonts::{trusted, trusted_font, ui_font};
+pub use fonts::{Faces, package_faces, trusted, trusted_font, ui_font};
 pub use icons::{Assets, Icon, icon};
 pub use list::{Item, OVERDRAW, Segment, grid_row, grid_rows, island_list, keep_count, list_state, remeasure};
 

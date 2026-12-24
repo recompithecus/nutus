@@ -341,7 +341,7 @@ impl Focusable for Packages {
 impl Packages {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let look = Look::load();
-        let font = denial_look_gpui::ui_font(&look, cx);
+        let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
         let search = cx.new(|cx| TextInput::new(tr("Search apps and packages"), &look, 1, cx));
         let mut subscriptions = vec![cx.observe(&search, |this, _, cx| this.find(cx))];
         // On a phone Packages reaches the top of the screen: what scrolls
@@ -458,7 +458,7 @@ impl Packages {
             let look = cx.background_spawn(async { Look::load() }).await;
             let taken = this.update(cx, |view, cx| {
                 let now = Instant::now();
-                let font = denial_look_gpui::ui_font(&look, cx);
+                let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
                 let was = (view.look.as_ref(), &view.font);
                 denial_look_gpui::remeasure(was, (&look, &font), view.lists.all());
                 view.font = font;

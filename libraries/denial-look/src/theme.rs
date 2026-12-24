@@ -462,6 +462,9 @@ pub struct Parts {
     /// that is off has the control fill. Where both have the same, the text of
     /// the one that is on takes the accent.
     pub toggled: Fill,
+    /// As `toggled`, for one that is a circle: a weekday's letter, a call's
+    /// Mute.
+    pub round_toggled: Fill,
     /// The dot on something not read yet.
     pub unread: Fill,
     /// Your side of a conversation.
@@ -614,6 +617,7 @@ pub const DENIAL: Theme = Theme {
         action: Fill::Accent,
         secondary: Fill::Ink(crate::CONTROL_FILL),
         toggled: Fill::Accent,
+        round_toggled: Fill::Accent,
         unread: Fill::Accent,
         own: Fill::Accent,
         mark: Ink::Accent,

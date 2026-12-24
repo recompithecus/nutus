@@ -265,7 +265,7 @@ fn is_phone() -> bool {
 impl Browser {
     pub fn new(address: &str, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let look = Rc::new(Look::load());
-        let font = denial_look_gpui::ui_font(&look, cx);
+        let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
         let search = cx.new(|cx| TextInput::new(say("Search or enter address"), &look, 1, cx));
         let search_focus = search.focus_handle(cx);
         let mut subscriptions = vec![
@@ -590,7 +590,7 @@ impl Browser {
             }
             let look = cx.background_spawn(async { Look::load() }).await;
             let taken = this.update(cx, |view, cx| {
-                let font = denial_look_gpui::ui_font(&look, cx);
+                let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
                 let lists = view.listed.iter().map(|listed| &listed.state);
                 let lists = lists.chain([&view.tab_list]);
                 let was = (view.look.as_ref(), &view.font);

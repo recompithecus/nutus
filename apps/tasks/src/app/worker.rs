@@ -10,7 +10,7 @@ impl Tasks {
                 let look = Look::load();
                 if this
                     .update(cx, |v, cx| {
-                        let font = super::figures(ui::ui_font(&look, cx));
+                        let font = super::figures(ui::ui_font(&look, ui::Faces::Installed, cx));
                         let lists = [&v.list, &v.detail_list];
                         ui::remeasure((&v.look, &v.font), (&look, &font), lists);
                         v.font = font;

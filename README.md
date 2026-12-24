@@ -76,11 +76,12 @@ no build and no restart.
 
 `denial/themes/<id>/theme.json`, a package, is the same file with room beside
 it: `fonts/` in the package holds up to eight TrueType or OpenType fonts of at
-most 8 MiB, which an app loads while the theme is in use. `fonts` in `apps`
-names their families. A font whose family the
-system has is left out for the system's. Where a person proves who they are, or
-allows or removes something, no package's font is drawn
-(`denial_look_gpui::trusted`). An app keeps a font it has loaded until it ends: after the
+most 8 MiB, which an app loads while the theme is in use. An app that
+asks for a secret, or whether to allow, remove or answer something, never loads
+them (`denial_look_gpui::Faces::Installed`); it still draws with a family the
+theme names and the system has. `fonts` in `apps`
+names their families. A font whose family the system has is left out for the
+system's. An app keeps a font it has loaded until it ends: after the
 theme changes the family is not offered, and a font file changed in place shows
 its new shape once the app starts again. `denial_look::themes::list` is what a
 page that picks a theme shows, the ones that do not work included.
@@ -110,6 +111,7 @@ the last good one. The format is in `libraries/denial-look/src/theme_file.rs`.
 | `action` | a fill: the button that starts what a screen is for | `accent` |
 | `secondary` | a fill: the button beside it, Cancel; with `clear` its text is the secondary colour | ink at 0.08 |
 | `toggled` | a fill: an option that is on where several can be, or none. One that is off has `states.control`; where both are the same, the text of the one that is on takes the accent | `accent` |
+| `roundToggled` | a fill: as `toggled`, for an option that is a circle, a weekday or a call's Mute; with `{"kind": "ink", "alpha": 1}` the circle is the text's colour and its letter dark on it, the other way round in a light look | `accent` |
 | `unread` | a fill: the dot on something not read | `accent` |
 | `own` | a fill: your side of a conversation | `accent` |
 | `mark` | an ink, as `label.ink`: what a search matched, a clock's hand, the caret | `accent` |
