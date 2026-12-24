@@ -381,6 +381,12 @@ impl Link {
         Link { socket }
     }
 
+    /// A deniald at `socket`, for tests.
+    #[cfg(test)]
+    pub fn at(socket: PathBuf) -> Self {
+        Link { socket }
+    }
+
     /// Sends `method` and reads its first answer, keeping the connection
     /// for more when `stream` wants them.
     async fn ask(

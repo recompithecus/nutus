@@ -98,6 +98,7 @@
 1 apps/settings/src/settings/screen.rs
 1 apps/settings/src/settings/shortcuts.rs
 4 apps/settings/src/settings/system.rs
+1 apps/settings/src/settings/themes.rs
 53 apps/settings/src/settings/wallpapers.rs
 31 apps/settings/src/settings/welcome.rs
 3 apps/settings/src/wallhaven.rs

@@ -10,6 +10,7 @@ impl Settings {
         self.arrival.running(now)
             || self.dialog.running(now)
             || self.notice.running(now)
+            || self.theme_changing(now)
             || self.keyboard.motion.running(now)
             || self.wallpapers.target_enter.running(now)
             || self.wallpapers.tab_enter.running(now)
@@ -139,6 +140,7 @@ impl Settings {
             Screen::App { id } => self.app_screen(id, layer, cx),
             Screen::PluginOptions { page } => self.plugin_options_screen(page, layer, cx),
             Screen::Charging { from_battery } => self.charging_screen(*from_battery, layer, cx),
+            Screen::Themes => self.themes_screen(layer, cx),
             Screen::AccentCustom => self.accent_custom_screen(layer, cx),
         }
     }
@@ -390,6 +392,7 @@ impl Settings {
             Screen::SuggestionLanguages => "Suggestion languages".into(),
             Screen::KeyboardLayouts => "Keyboard layout".into(),
             Screen::Charging { .. } => "Battery and charging".into(),
+            Screen::Themes => "Theme".into(),
             Screen::AccentCustom => "Custom accent colour".into(),
             Screen::PluginOptions { page } => self.plugin_page_title(page),
             Screen::AndroidApp { package } => self
@@ -629,7 +632,16 @@ impl Render for Settings {
         if self.animating(now) {
             window.request_animation_frame();
         }
+        self.settle_stops(window, cx);
         let root = self.render_root(window, now, cx);
+        // While a theme changes, the contents fade and the ground stays.
+        let root = match self.theme_fade(now) {
+            Some(shown) => div()
+                .size_full()
+                .bg(backing(&self.look))
+                .child(root.bg(gpui::transparent_black()).opacity(shown)),
+            None => root,
+        };
         if self.appeared.borrow_mut().finish_render() {
             window.request_animation_frame();
         }
@@ -683,6 +695,7 @@ impl Settings {
             .key_context("Settings")
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(Self::back))
+            .on_key_down(cx.listener(Self::theme_keys))
             .bg(backing(&self.look))
             .font(self.font.clone())
             .text_color(solid(self.look.palette.foreground));

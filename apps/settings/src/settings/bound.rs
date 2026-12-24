@@ -202,6 +202,9 @@ impl Settings {
                     _ => self.picked(each),
                 })
                 .is_some_and(|picked| options.contains(&picked))
+                // What the theme picked over the user's Surfaces shows its own too.
+                || (key == super::surfaces::MATERIAL
+                    && self.theme_material().is_some_and(|picked| options.contains(&picked)))
         })
     }
 
@@ -226,7 +229,7 @@ impl Settings {
             }
             "language.system" => Some(self.language_picked()),
             "notifications.pushBackend" => Some(crate::push::backend_index(self.push.as_ref())),
-            "style.accent" => Some(self.accent_choice().index(self.accents())),
+            "style.accent" => Some(self.accent_choice().index(self.accent_offer())),
             _ => None,
         }
     }
@@ -248,6 +251,9 @@ impl Settings {
                 Some(1) => "1 finger".into(),
                 Some(fingers) => fill("{count} fingers", &[("count", &fingers.to_string())]).into(),
             };
+        }
+        if item.key == super::themes::DOOR {
+            return self.theme_name();
         }
         if item.key == "style.font" {
             return self
@@ -516,6 +522,7 @@ impl Settings {
             }, cx),
             Kind::Action(_) if item.key == "style.cursorImport" => self.import_cursor(cx),
             Kind::Action(said) => self.note(said, cx),
+            Kind::Opens if item.key == super::themes::DOOR => self.open(Screen::Themes, window, cx),
             Kind::Opens if item.key.starts_with("power.") => self.choose_idle_power(item, cx),
             Kind::Opens if item.key == "style.font" => self.choose_font(cx),
             Kind::Opens if item.key == "style.wallpaper" => {

@@ -50,9 +50,13 @@ mod schedule;
 mod screen;
 mod shortcuts;
 mod state;
+mod surfaces;
 mod system;
 #[cfg(test)]
+mod page_tests;
+#[cfg(test)]
 mod test_window;
+mod themes;
 mod wallpapers;
 mod welcome;
 
@@ -122,6 +126,8 @@ pub struct Settings {
     environment_name: Entity<TextInput>,
     environment_value: Entity<TextInput>,
     shortcuts: shortcuts::Shortcuts,
+    /// The installed themes, read while Wallpaper and style or Theme shows.
+    themes: themes::Themes,
     /// The first-start tour, when this is Welcome and not Settings.
     welcome: Option<welcome::Welcome>,
     expanded_sections: HashSet<&'static str>,
@@ -467,6 +473,7 @@ impl Settings {
             environment_name,
             environment_value,
             shortcuts: shortcuts::Shortcuts::default(),
+            themes: themes::Themes::default(),
             welcome: welcome_state,
             expanded_sections: HashSet::new(),
             cursors: cursor::Cursors::default(),
@@ -586,6 +593,7 @@ impl Settings {
         if !welcome && !settings.screen.is_page("sound") {
             settings.read_call_volume(cx);
         }
+        settings.settle_theme(cx);
         settings.follow_screen(cx);
         settings
     }
@@ -601,7 +609,7 @@ impl Settings {
                 return eprintln!("settings: following Denial's settings: {error}");
             }
             let look = cx.background_spawn(async { Look::load() }).await;
-            let taken = this.update(cx, |view, cx| view.take_look(look, cx));
+            let taken = this.update(cx, |view, cx| view.receive_look(look, cx));
             if taken.is_err() {
                 return;
             }
@@ -638,6 +646,7 @@ impl Settings {
         self.search
             .update(cx, |search, cx| search.set_text_size(size, cx));
         self.look = look;
+        self.settle_theme(cx);
         cx.notify();
     }
 
@@ -694,6 +703,7 @@ impl Settings {
             let taken = this.update(cx, |view, cx| {
                 view.denial.document = document;
                 view.denial.read = true;
+                view.list_themes(cx);
                 if view.screen == Screen::Wallpapers && view.wallpapers.lock_screen {
                     view.read_lock_wallpaper(cx);
                 }
@@ -818,6 +828,7 @@ impl Settings {
         self.follow_developer(cx);
         self.follow_profile(cx);
         self.follow_shortcuts(cx);
+        self.follow_themes(cx);
         self.follow_volume(cx);
         self.follow_input(cx);
         self.follow_clock(cx);
@@ -981,7 +992,7 @@ impl Settings {
             } => Screen::SavedNetworks,
             Screen::Network { .. } | Screen::SavedNetworks => wifi,
             Screen::Device { .. } => catalog::page("bluetooth").map_or(Screen::Home, Screen::Page),
-            Screen::Wallpapers | Screen::AccentCustom => {
+            Screen::Wallpapers | Screen::AccentCustom | Screen::Themes => {
                 catalog::page("style").map_or(Screen::Home, Screen::Page)
             }
             Screen::MonitorWallpapers => {

@@ -512,8 +512,11 @@ impl Settings {
     pub(super) fn frame_lit(&self, id: impl Into<ElementId>, selected: bool) -> Stateful<Div> {
         let pad = self.row_pad();
         let pad_y = self.m(self.theme().space.inset_y);
+        let id: ElementId = id.into();
         div()
-            .id(id)
+            .id(id.clone())
+            // Found by tests as `row-<id>`; nothing in a release build.
+            .debug_selector(move || format!("row-{id}"))
             .relative()
             .min_h(px(self.m(self.theme().space.row_floor)))
             .px(px(pad))

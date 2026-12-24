@@ -26,7 +26,7 @@ fn confirm(done: &Rc<Cell<bool>>) -> Dialog {
 /// process: Settings follows NetworkManager, UPower, BlueZ and more, and
 /// without a bus each follower gives up at once, so no test touches the
 /// machine's services.
-fn no_buses() {
+pub(super) fn no_buses() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         let nowhere = "unix:path=/nonexistent/settings-test-bus";
@@ -46,8 +46,13 @@ fn shown(
 ) -> (gpui::Entity<Settings>, VisualTestContext) {
     no_buses();
     let (view, mut cx) = super::test_window::open(cx);
-    view.update(&mut cx, |this, cx| this.show(dialog, cx));
-    cx.run_until_parked();
+    // With motion off the sheet is where it ends up at once. Drawn while it
+    // rises, its buttons have moved on by the time the test taps them.
+    view.update(&mut cx, |this, cx| {
+        this.look.duration_scale = 0.0;
+        this.show(dialog, cx);
+    });
+    super::test_window::frame(&cx);
     (view, cx)
 }
 
