@@ -204,7 +204,7 @@ impl FileChooser {
         let height = kit.m(kit.theme().sizes.field);
         let name = self.name.read(cx).text().to_owned();
         let mark = super::rows::mark(Kind::File(file_type(&name)));
-        let glyph = || mark.draw(px(kit.glyph()), kit.ink3());
+        let glyph = || mark.draw(px(kit.glyph()), kit.tier2().mark(kit.ink3()));
         // Beside Replace, which writes over a file, it is no theme's drawing.
         let glyph = match self.armed {
             true => built_in_icons(glyph),
