@@ -154,7 +154,7 @@ exactly 0 → `0%` in secondary; no sample yet → `–` (top bar rule); memory 
 | **Keeps the screen on** | an idle inhibitor on a visible surface (`idle_inhibit.rs`), or a logind block inhibitor | `Keeps the screen on` (Display icon) | which surface, since when | State column |
 | Delays sleep | logind delay inhibitor (NetworkManager, ModemManager, rtkit, deniald) | not on the row | `Delays sleep: turns off networks first` | no |
 | **CPU floor** | deniald raises the uclamp floor of the focused fullscreen game's frame threads (`cpu_scheduling::game_floors`, `frame_timeline.rs`) | `Game, Denial keeps its CPU up` (Gamepad icon) | `Frame threads at least 75% of a big core while it has focus` | State column `CPU floor` |
-| Runs as another user | owner is not simon (korri, root, 10xxx) | no | `Runs as korri` + Lock icon on Force close | User column |
+| Runs as another user | owner is not user (korri, root, 10xxx) | no | `Runs as korri` + Lock icon on Force close | User column |
 
 Order of facts on one second line when several apply: Keeps the screen on, CPU floor,
 Paused. Only the first shows; the detail shows all.
@@ -237,8 +237,8 @@ wide-short pane **1600×240**; landscape with split keys: full-width band about 
 │╭ [Apps|Processes]   [⌕ Filter  (/)                 ]   Sort: CPU ▾   (⋯) ╮            │
 │╭ Phone ───────────╮ Name                     CPU▾  Memory  GPU  Battery  State  User  │
 ││ CPU ╱╲_╱‾╲_ 38%  │ ██████[H] Hades           25%   2.4 GB  61%  about 31% CPU floor korri│
-││ ▇▅▃▆▂▇ ▇█        │ ██▌   [C] Forgerie        11%   1.8 GB   4%  about 9%           simon│
-││ 6 cores 3.6 GHz  │ ▌     [D] Denial         2.5%   0.27 GB  9%  about 3%           simon│
+││ ▇▅▃▆▂▇ ▇█        │ ██▌   [C] Forgerie        11%   1.8 GB   4%  about 9%            user│
+││ 6 cores 3.6 GHz  │ ▌     [D] Denial         2.5%   0.27 GB  9%  about 3%            user│
 ││ 2 cores 4.6 GHz  │ …                                                                  │
 ││ GPU ╱‾╲_ 41%     │                                       ╭ side sheet 400 ─────────╮  │
 ││ Memory ▓▓▓▒░ 50% │                                       │ Hades           (✕)     │  │

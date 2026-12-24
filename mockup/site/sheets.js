@@ -31,7 +31,7 @@ function factsFor(g, sg) {
   }
   if (g.restarts) out.push(fact('recent', 'systemd starts it again when it stops.'));
   const owner = groupOwner(g);
-  if (owner !== 'simon') out.push(fact('lock', /^\d+$/.test(owner) ? `Runs as Android user ${owner}` : `Runs as ${owner}`));
+  if (owner !== 'user') out.push(fact('lock', /^\d+$/.test(owner) ? `Runs as Android user ${owner}` : `Runs as ${owner}`));
   if (g.unit) out.push(fact('settings', `Unit <span class="mono">${esc(g.unit).replace(/([-.])/g, "$1<wbr>")}</span>`));
   return out.join('');
 }
@@ -98,7 +98,7 @@ export function procSheet(p, ctx) {
   const g = BY_ID.get(p.group);
   const L = ctx.loading;
   const z = p.stat.startsWith('Z');
-  const hidden = S.stress === 'noaccess' && p.user !== 'simon' && !/^\d+$/.test(p.user);
+  const hidden = S.stress === 'noaccess' && p.user !== 'user' && !/^\d+$/.test(p.user);
   const cpu = L || hidden ? null : s?.cpu;
   const parent = BY_PID.get(p.ppid);
   const lock = needsPolkit(p.user) ? icon('lock', 18) : '';

@@ -18,7 +18,7 @@ function sortValue(g, ctx) {
   const col = ctx.P.table ? S.sortCol : S.measure;
   const sg = ctx.sample.groups.get(g.id);
   if (col === 'name') return g.name.toLowerCase();
-  if (col === 'user') return g.owner ?? 'simon';
+  if (col === 'user') return g.owner ?? 'user';
   if (col === 'state') return g.facts?.[0] ?? '~';
   return valueOf(g, sg, col, false) ?? -1;
 }

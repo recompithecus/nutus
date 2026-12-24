@@ -1,14 +1,14 @@
 # Task manager — build contract (workflow task-manager-build)
 
 Approved mock-up: /tmp/asama-procmock (README.md, BRIEF.md, SKILL-ALIGN.md, CONTEXT.md, site/plan.js,
-site/plan.test.mjs, shots/skill/after-*.png, shots/graph-gap/*.png). Live: http://zao.hummingbird-lake.ts.net:8626/
+site/plan.test.mjs, shots/skill/after-*.png, shots/graph-gap/*.png). Live: http://desk.example-tailnet.ts.net:8626/
 Upstream proposal: https://github.com/denialwm/denial-apps/issues/11
 
 Rules for everyone: read ~/.agents/skills/denial-design/SKILL.md first (docs vs code → follow upstream's apps).
 Rust files < 1,500 lines, functions < 150, test modules in sibling files past 200 lines. No builds/tests on zao or
-asama: `cargo test`/`cargo check` run on aka over SSH (`ssh simon@aka`, copy the tree to /tmp/<name> there) under
+asama: `cargo test`/`cargo check` run on aka over SSH (`ssh user@build-host`, copy the tree to /tmp/<name> there) under
 `timeout` (about 3x normal). Nix builds go to fleet builders (zao has max-jobs 0; never override). Commit with
-author "Simon W. Jackson <simon@simonwjackson.io>". Do not push; the parent pushes at the Deploy stop.
+author "Example Person <person@example.com>". Do not push; the parent pushes at the Deploy stop.
 
 ## 1. Behaviour (what Simon sees) — the mock-up is the spec
 

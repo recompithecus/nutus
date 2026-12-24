@@ -10,11 +10,11 @@ let invalidate = () => {};
 export const onChange = (fn) => { invalidate = fn; };
 
 export const isAndroidUid = (u) => /^\d{4,5}$/.test(u);
-// Another user than simon (korri, root, a system user): Denial asks Polkit.
+// Another user than user (korri, root, a system user): Denial asks Polkit.
 export function needsPolkit(owner) {
-  return owner !== 'simon' && !isAndroidUid(owner);
+  return owner !== 'user' && !isAndroidUid(owner);
 }
-export const groupOwner = (g) => g.owner ?? 'simon';
+export const groupOwner = (g) => g.owner ?? 'user';
 
 // A notice. On the phone it is a chip for 1.8 s: one line of about 24
 // characters (MOBILE_APP_MATERIALS.md, Composition contract), so a longer

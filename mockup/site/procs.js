@@ -37,7 +37,7 @@ const PKG = {
 // pid → [readable name, command line] for the processes people look at.
 const NAMED = {
   903941: ['Hades.exe', HADES_CMD], 1476: ['korrid', '/run/current-system/sw/bin/korrid serve'],
-  21172: ['Chromium for Forgerie', 'chromium --app=https://forgerie.hummingbird-lake.ts.net/ --class=forgerie --ozone-platform=wayland'],
+  21172: ['Chromium for Forgerie', 'chromium --app=https://forgerie.example-tailnet.ts.net/ --class=forgerie --ozone-platform=wayland'],
   21283: ['Chromium renderer for Forgerie', 'chromium --type=renderer --app-id=forgerie --renderer-client-id=7'],
   907422: ['Chromium renderer for Forgerie', 'chromium --type=renderer --app-id=forgerie --renderer-client-id=41'],
   21271: ['Chromium renderer for Forgerie', 'chromium --type=renderer --app-id=forgerie --renderer-client-id=5'],
@@ -68,7 +68,7 @@ const NAMED = {
 
 // Processes asama has that the top-120 snapshot cut off: [pid, ppid, user, nice, stat, cpu, rssKB, threads, name, group].
 const EXTRA = [
-  [1936, 1, 'simon', 0, 'Ss', 0, 4200, 1, 'denial-session', 'denial'],
+  [1936, 1, 'user', 0, 'Ss', 0, 4200, 1, 'denial-session', 'denial'],
   [824615, 1, 'root', 0, 'Ss', 0, 5200, 2, 'droidloom-container', 'androidsys'],
   [903110, 1, 'korri', 0, 'Ss', 0, 6200, 2, 'korri-nested-sandbox', 'hades'],
   [903118, 1, 'korri', 0, 'Ssl', 0.2, 12400, 4, 'korri-game-audio', 'hades'],
@@ -92,10 +92,10 @@ const EXTRA = [
   [1215, 1, 'korrid', 0, 'Ssl', 0, 10600, 4, 'korri-plugin-admin', 'korri'],
   [1219, 1, 'root', 0, 'Ssl', 0, 6200, 2, 'korri-viewer-setup', 'korri'],
   [1260, 1, 'root', 0, 'Ss', 0, 3100, 1, 'agetty', 'system'],
-  [1888, 1878, 'simon', 0, 'Ss', 0, 5100, 1, 'dbus-broker', 'session'],
-  [1940, 1878, 'simon', 0, 'Ssl', 0, 7400, 4, 'gvfsd', 'session'],
-  [1951, 1878, 'simon', 0, 'Ssl', 0, 9900, 4, 'xdg-document-portal', 'portals'],
-  [2101, 1878, 'simon', 0, 'Ssl', 0, 6400, 3, 'mako', 'session'],
+  [1888, 1878, 'user', 0, 'Ss', 0, 5100, 1, 'dbus-broker', 'session'],
+  [1940, 1878, 'user', 0, 'Ssl', 0, 7400, 4, 'gvfsd', 'session'],
+  [1951, 1878, 'user', 0, 'Ssl', 0, 9900, 4, 'xdg-document-portal', 'portals'],
+  [2101, 1878, 'user', 0, 'Ssl', 0, 6400, 3, 'mako', 'session'],
 ];
 
 // Android's own daemons under the container's init (pid 824638).

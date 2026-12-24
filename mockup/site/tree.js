@@ -99,7 +99,7 @@ export function updateProcRow(el, p, r, ctx) {
   el.dataset.pid = p.pid;
   delete el.dataset.gid;
   const s = ctx.sample.procs.get(p.pid);
-  const hidden = S.stress === 'noaccess' && p.user !== 'simon' && !/^\d+$/.test(p.user);
+  const hidden = S.stress === 'noaccess' && p.user !== 'user' && !/^\d+$/.test(p.user);
   const cpu = ctx.loading || hidden ? null : s?.cpu ?? 0;
   const tl = el.querySelector('.tl');
   setHtml(tl, guidesHtml(r));

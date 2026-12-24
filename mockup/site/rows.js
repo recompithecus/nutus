@@ -20,7 +20,7 @@ export const share = (m, v) => (v == null ? 0 : m === 'mem' ? v / MEM_TOTAL : v 
 // "no access" stress case.
 export function hiddenBySystem(g) {
   const o = groupOwner(g);
-  return S.stress === 'noaccess' && o !== 'simon' && !isAndroidUid(o);
+  return S.stress === 'noaccess' && o !== 'user' && !isAndroidUid(o);
 }
 export function valueOf(g, sg, m, loading) {
   if (loading || !sg || hiddenBySystem(g)) return null;

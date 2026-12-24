@@ -3,7 +3,7 @@
 A Denial-first process manager for Simon's phone `asama`, built to be judged by
 touch. Plain HTML, CSS and ES modules; no build step. Not production code.
 
-- Live: **http://zao.hummingbird-lake.ts.net:8626/** (served no-store from `site/` by the parent's managed process).
+- Live: **http://desk.example-tailnet.ts.net:8626/** (served no-store from `site/` by the parent's managed process).
 - Brief: `BRIEF.md`. Context and real data: `CONTEXT.md`, `data/snapshot.txt`. Motion table and tokens: `DIRECTION.md`.
 - **Round 6 follows Simon's Denial design skill** (`~/.agents/skills/denial-design/SKILL.md`, top of `CONTEXT.md`): where docs and code differ, what upstream's apps do. `SKILL-ALIGN.md` has the commits read, one row per value changed (source, round 5 value, now), the doc-vs-code conflicts for upstream issues, and what the newly read sources changed. Shots: `shots/skill/` (`before-*` round 5, `after-*`, `pair-*`, `guides-*`, `crops/`). Round 5's code is kept in `site/_r5/` (served at `/_r5/`), round 4's in `site/_r4a/`.
 - Round 5 (`GUIDE.md`) made the written docs win; that was wrong under the skill and is reversed. `GUIDE.md` stays as the record of what the docs say.

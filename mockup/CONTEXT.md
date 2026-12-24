@@ -111,7 +111,7 @@ The children may search Mobbin again if they have the tool (iOS/Android app mana
 ## Serving
 - Site root: /tmp/asama-procmock/site (served already, no-cache, by the parent's
   managed process `asama-procmock-8626-nocache`). URL:
-  **http://zao.hummingbird-lake.ts.net:8626/**. Do not start another server on 8626.
+  **http://desk.example-tailnet.ts.net:8626/**. Do not start another server on 8626.
   Do not use the managed-process `clear` action.
 - Edits show on reload. Use `?v=` cache-busting on module imports anyway.
 
@@ -131,8 +131,8 @@ The children may search Mobbin again if they have the tool (iOS/Android app mana
 - README.md in /tmp/asama-procmock listing views, keys, URL params.
 
 ## Rules
-- Do not change asama. Read-only ssh (`ssh root@asama`) is allowed for data.
-- No builds or tests on zao: run any `node` test on aka (`ssh simon@aka`) under `timeout`.
+- Do not change asama. Read-only ssh (`ssh root@phone`) is allowed for data.
+- No builds or tests on zao: run any `node` test on aka (`ssh user@build-host`) under `timeout`.
   Headless screenshots/takes with agent-browser on zao are fine (they are review, not builds).
 - Files under 800 lines for JS/CSS/HTML; functions under 150 lines.
 - Plain English in UI copy; sentence case; no ALL-CAPS labels.
