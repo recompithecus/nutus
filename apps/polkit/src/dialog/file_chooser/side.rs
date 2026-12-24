@@ -200,18 +200,18 @@ mod tests {
     #[test]
     fn the_bookmark_shows_only_in_its_own_folder() {
         let places = [
-            folder("/home/simon", Group::Places),
-            folder("/home/simon/Pictures", Group::Places),
-            folder("/home/simon/Pictures/Screenshots", Group::Bookmarks),
+            folder("/home/user", Group::Places),
+            folder("/home/user/Pictures", Group::Places),
+            folder("/home/user/Pictures/Screenshots", Group::Bookmarks),
             folder("/", Group::Drives),
         ];
         let at = |path: &str| {
             selected(&places, &Location::Folder(PathBuf::from(path)))
                 .map(|place| place.name.as_str())
         };
-        assert_eq!(at("/home/simon/Pictures/Screenshots"), Some("Screenshots"));
-        assert_eq!(at("/home/simon/Pictures/Screenshots/old"), Some("Pictures"));
-        assert_eq!(at("/home/simon/spikes"), Some("simon"));
+        assert_eq!(at("/home/user/Pictures/Screenshots"), Some("Screenshots"));
+        assert_eq!(at("/home/user/Pictures/Screenshots/old"), Some("Pictures"));
+        assert_eq!(at("/home/user/spikes"), Some("user"));
         assert_eq!(at("/etc"), Some(""));
         assert_eq!(selected(&places, &Location::Recent), None);
     }
