@@ -68,6 +68,7 @@ pub(crate) fn of(package: Option<&Path>) -> Vec<ThemeFont> {
     static READ: Mutex<Read> = Mutex::new(Read {
         fonts: Vec::new(),
         refused: BTreeSet::new(),
+        past: BTreeSet::new(),
     });
     let mut read = READ.lock().unwrap_or_else(PoisonError::into_inner);
     read.take(versions(package))
@@ -75,19 +76,29 @@ pub(crate) fn of(package: Option<&Path>) -> Vec<ThemeFont> {
 
 struct Read {
     fonts: Vec<ThemeFont>,
+    /// Bad files, which stay bad until they are written again.
     refused: BTreeSet<Version>,
+    /// Good for all that is known, but past the most a package has: each
+    /// counts again when one before it goes. Said once.
+    past: BTreeSet<Version>,
 }
 
 impl Read {
     fn take(&mut self, versions: Vec<Version>) -> Vec<ThemeFont> {
         let mut fonts = Vec::new();
         for (ix, version) in versions.into_iter().enumerate() {
+            if ix >= MOST {
+                if self.past.insert(version.clone()) {
+                    let path = version.path.display();
+                    log::warn!("{path} is left out: a theme has at most {MOST} fonts");
+                }
+                continue;
+            }
             let known = self.fonts.iter().find(|font| font.version == version);
             let font = match known {
                 _ if self.refused.contains(&version) => continue,
-                Some(font) if ix < MOST => Ok(font.clone()),
-                _ if ix >= MOST => Err(format!("a theme has at most {MOST} fonts")),
-                _ => read(&version).map(|data| ThemeFont {
+                Some(font) => Ok(font.clone()),
+                None => read(&version).map(|data| ThemeFont {
                     version: version.clone(),
                     data,
                 }),

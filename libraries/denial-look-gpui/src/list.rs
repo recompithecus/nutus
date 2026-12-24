@@ -6,7 +6,7 @@
 
 use denial_look::{Look, content_edge, floating, island_gap};
 use gpui::{
-    AnyElement, Context, Div, Hsla, List, ListAlignment, ListState, Pixels, Window, div, list,
+    AnyElement, Context, Div, Font, Hsla, List, ListAlignment, ListState, Pixels, Window, div, list,
     prelude::*, px,
 };
 
@@ -18,10 +18,26 @@ pub const OVERDRAW: f32 = 400.0;
 
 /// The state of a list that reads from the top; keep it in the view, and
 /// `reset` it when what the list shows changes. It remembers the height of
-/// every row it has shown: when the app takes another look, call its
-/// `remeasure`, which keeps the place.
+/// every row it has shown: give it to [`remeasure`] when the app takes
+/// another look.
 pub fn list_state(count: usize) -> ListState {
     ListState::new(count, ListAlignment::Top, px(OVERDRAW))
+}
+
+/// Has `lists` measure their rows again, each keeping its place, when `now`,
+/// the look an app takes and its font, draws them in another size than `was`
+/// did. Settings change often and rarely that: a new colour or a saved switch
+/// costs no layout. Says whether it did.
+pub fn remeasure<'a>(
+    was: (&Look, &Font),
+    now: (&Look, &Font),
+    lists: impl IntoIterator<Item = &'a ListState>,
+) -> bool {
+    let same = was.1 == now.1 && was.0.theme.measures_as(now.0.theme);
+    if !same {
+        lists.into_iter().for_each(ListState::remeasure);
+    }
+    !same
 }
 
 /// Resets `state` to `count` items, back at the top, unless it already has
@@ -209,7 +225,88 @@ pub fn grid_row(columns: usize, gap: f32, cells: impl IntoIterator<Item = AnyEle
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use denial_look::theme::{DENIAL, Metric, Theme};
+    use gpui::{ListOffset, Render, TestAppContext, TestBackgroundExecutorExt};
+
     use super::*;
+
+    /// 200 rows as high as the theme's gap, each draw of one counted.
+    struct Rows {
+        list: ListState,
+        theme: &'static Theme,
+        drawn: Rc<Cell<usize>>,
+    }
+
+    impl Render for Rows {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let row = cx.processor(|this: &mut Self, _: usize, _, _| {
+                this.drawn.set(this.drawn.get() + 1);
+                let height = px(this.theme.space.group_gap.touch);
+                div().h(height).w_full().into_any_element()
+            });
+            div()
+                .size_full()
+                .child(list(self.list.clone(), row).size_full())
+        }
+    }
+
+    fn theme(gap: f32, accent: u32) -> &'static Theme {
+        let mut theme = DENIAL;
+        theme.space.group_gap = Metric::same(gap);
+        theme.dark.error = accent;
+        Box::leak(Box::new(theme))
+    }
+
+    #[gpui::test]
+    fn a_scrolled_list_measures_again_only_for_another_size(cx: &mut TestAppContext) {
+        let drawn = Rc::new(Cell::new(0));
+        let (view, mut cx) = cx.add_window_view(|_, _| Rows {
+            list: ListState::new(200, ListAlignment::Top, px(0.)),
+            theme: theme(40.0, 0xFF0000),
+            drawn: drawn.clone(),
+        });
+        let list = view.read_with(&cx, |view, _| view.list.clone());
+        cx.run_until_parked_with_frame();
+        list.scroll_to(ListOffset {
+            item_ix: 100,
+            offset_in_item: px(20.),
+        });
+        view.update(&mut cx, |_, cx| cx.notify());
+        cx.run_until_parked_with_frame();
+        let at = list.logical_scroll_top();
+        assert_eq!((at.item_ix, at.offset_in_item), (100, px(20.)));
+        let height = |ix: usize| list.bounds_for_item(ix).map(|bounds| bounds.size.height);
+        assert_eq!(height(100), Some(px(40.)));
+
+        let look = |theme| {
+            let mut look = Look::from_settings(&Default::default());
+            look.theme = theme;
+            look
+        };
+        let (sans, serif) = (gpui::font("Sans"), gpui::font("Serif"));
+        let before = look(theme(40.0, 0xFF0000));
+        // The same theme with another colour: nothing to do.
+        let red = look(theme(40.0, 0x00FF00));
+        assert!(!remeasure((&before, &sans), (&red, &sans), [&list]));
+        assert_eq!(height(100), Some(px(40.)));
+        // Another font may be higher, and another gap is.
+        assert!(remeasure((&before, &sans), (&red, &serif), [&list]));
+        let wide = look(theme(60.0, 0xFF0000));
+        assert!(remeasure((&red, &serif), (&wide, &serif), [&list]));
+        view.update(&mut cx, |view, cx| {
+            view.theme = wide.theme;
+            cx.notify();
+        });
+        cx.run_until_parked_with_frame();
+        // Half way through row 100 still, of its new height.
+        let at = list.logical_scroll_top();
+        assert_eq!((at.item_ix, at.offset_in_item), (100, px(30.)));
+        assert_eq!(height(100), Some(px(60.)));
+        assert!(drawn.get() > 0);
+    }
 
     #[test]
     fn segments_follow_their_key() {

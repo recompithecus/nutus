@@ -739,7 +739,8 @@ fn settles(spring: SpringParams) -> bool {
 }
 
 /// The text of `palette` that does not read on one of the surfaces it is
-/// drawn on, if any: the primary needs 4.5:1, the secondary 3:1.
+/// drawn on, if any: the primary needs 4.5:1, the others 3:1. What went wrong
+/// is said in the error ink. The shell checks its own section the same way.
 fn unreadable(palette: &Palette) -> Option<String> {
     let surfaces = [
         ("canvas", palette.canvas),
@@ -751,6 +752,8 @@ fn unreadable(palette: &Palette) -> Option<String> {
         [
             ("foreground", palette.foreground, 4.5),
             ("secondary", palette.secondary, 3.0),
+            ("tertiary", palette.tertiary, 3.0),
+            ("error", palette.error, 3.0),
         ]
         .into_iter()
         .map(|(text, ink, least)| (text, crate::contrast(ink, color), least))

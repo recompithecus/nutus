@@ -33,6 +33,7 @@ impl Drop for Package {
 const NONE: Read = Read {
     fonts: Vec::new(),
     refused: BTreeSet::new(),
+    past: BTreeSet::new(),
 };
 
 /// A header with one table, and that table's `length` bytes.
@@ -87,6 +88,19 @@ fn a_package_has_at_most_eight_fonts_of_eight_mebibytes() {
     large.put("a.ttf", &font(b"OTTO", most));
     large.put("b.ttf", &font(b"OTTO", most + 1));
     assert_eq!(large.read(&mut { NONE }), ["a.ttf"]);
+}
+
+#[test]
+fn the_ninth_font_counts_once_one_before_it_goes() {
+    let package = Package::new("ninth");
+    for ix in 0..9 {
+        package.put(&format!("{ix}.ttf"), &font(b"true", 8));
+    }
+    let mut read = NONE;
+    assert_eq!(package.read(&mut read).last().unwrap(), "7.ttf");
+    fs::remove_file(package.0.join(FOLDER).join("0.ttf")).unwrap();
+    let names = package.read(&mut read);
+    assert_eq!((names.len(), names.last().unwrap().as_str()), (8, "8.ttf"));
 }
 
 #[test]

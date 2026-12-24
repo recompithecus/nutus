@@ -3,6 +3,7 @@ use serde_json::{Value, json};
 use super::{ThemeFile, apps_section, camel, settles, unreadable};
 use crate::contributed;
 use crate::spring::SpringParams;
+use crate::palette::Palette;
 use crate::theme::{
     AccentRule, Case, DENIAL, Fill, Glyphs, Ink, Label, LabelPlace, MarkGround, Metric, PictureMark,
     Surfaces, Theme, Tier,
@@ -441,7 +442,13 @@ fn text_that_does_not_read_refuses_the_section() {
     };
     let ink = |foreground: &str, secondary: &str| {
         json!({"canvas": "#000000", "raised": "#000000", "control": "#000000",
-            "panel": "#000000", "foreground": foreground, "secondary": secondary})
+            "panel": "#000000", "foreground": foreground, "secondary": secondary,
+            "tertiary": "#5A5A5A", "error": "#C00000"})
+    };
+    let but = |field: &str, ink_of: &str| {
+        let mut palette = ink("#757575", "#5A5A5A");
+        palette[field] = json!(ink_of);
+        palette
     };
     // On black, #757575 is 4.56:1 and #747474 4.49; #5A5A5A is 3.05 and
     // #585858 2.95.
@@ -449,6 +456,9 @@ fn text_that_does_not_read_refuses_the_section() {
     for (palette, text) in [
         (ink("#747474", "#5A5A5A"), "foreground on canvas is 4.49:1"),
         (ink("#757575", "#585858"), "secondary on canvas is 2.95:1"),
+        // What is wrong must be readable too: a dark red on black is not.
+        (but("tertiary", "#585858"), "tertiary on canvas is 2.95:1"),
+        (but("error", "#B00000"), "error on canvas is 2."),
     ] {
         let [dark, light] = with(palette).map(Option::unwrap);
         assert!(dark.starts_with(&format!("apps.dark: {text}")), "{dark}");
@@ -461,6 +471,24 @@ fn text_that_does_not_read_refuses_the_section() {
     }
     for palette in [&DENIAL.dark, &DENIAL.light] {
         assert_eq!(unreadable(palette), None);
+    }
+}
+
+/// The least contrast of each ink that must read, over every surface.
+fn least(palette: &Palette) -> [f32; 4] {
+    let grounds = [palette.canvas, palette.raised, palette.control, palette.panel];
+    [palette.foreground, palette.secondary, palette.tertiary, palette.error].map(|ink| {
+        let ratios = grounds.map(|ground| crate::contrast(ink, ground));
+        ratios.into_iter().fold(f32::MAX, f32::min)
+    })
+}
+
+#[test]
+fn denial_s_quiet_and_error_inks_read_with_room() {
+    for (name, palette) in [("dark", &DENIAL.dark), ("light", &DENIAL.light)] {
+        let [_, _, tertiary, error] = least(palette);
+        println!("denial {name}: tertiary {tertiary:.2}, error {error:.2}");
+        assert!(tertiary.min(error) >= 3.0, "{name}");
     }
 }
 
