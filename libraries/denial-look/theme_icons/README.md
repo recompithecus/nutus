@@ -9,3 +9,8 @@ test on each side, and `diff -r` of the two folders must say nothing.
 - `good/`: files that must be read, each with a `.txt` of what must be read from it: a line a
   shape, `s` stroked, `f` filled, `-` neither, its opacity, its path. Numbers have at most 4 decimals.
 - `bad/`: files that must be refused.
+- `blank/`: files that are read and leave no ink on the grid, at any stroke a theme may give: the
+  icon counts as missing. Every file in `good/` leaves some.
+
+A drawing has at most 1024 pieces: a line or a curve each, also where one letter is followed by many,
+and each move and close. A circle is four.

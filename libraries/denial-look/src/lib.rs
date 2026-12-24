@@ -23,6 +23,7 @@ pub mod contributed;
 mod easing;
 mod files;
 mod icon_file;
+mod icon_ink;
 pub mod icons;
 pub mod floating;
 mod fonts;

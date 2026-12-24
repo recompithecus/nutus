@@ -106,6 +106,10 @@ impl IconFamily {
             }
             let file = icons.join(format!("{name}.svg"));
             match read(&file) {
+                Ok(Some(drawing)) if !drawing.leaves_ink(stroke) => {
+                    log::warn!("theme icon {} skipped: it draws nothing", file.display());
+                    None
+                }
                 Ok(drawing) => drawing.map(|drawing| drawing.svg(stroke)),
                 Err(why) => {
                     log::warn!("theme icon {} skipped: {why}", file.display());
@@ -174,23 +178,37 @@ pub(crate) fn of(package: Option<&Path>, refused: bool) -> Option<Arc<IconFamily
 /// What was read last, and the files as they were then.
 struct Read {
     package: PathBuf,
-    seen: BTreeMap<PathBuf, Version>,
+    seen: Seen,
     family: Option<Arc<IconFamily>>,
 }
 
 /// A file as it was when it was read: a later one differs in one of these.
 type Version = (u64, u64, u64, i64, i64);
 
+/// What a family is read from, as it was.
+#[derive(PartialEq, Eq)]
+struct Seen {
+    files: BTreeMap<PathBuf, Version>,
+    /// More than may be there, whatever they are: the family is left out.
+    crowded: bool,
+}
+
 /// The files a family is made of, through links.
-fn versions(package: &Path) -> BTreeMap<PathBuf, Version> {
-    let entries = std::fs::read_dir(package.join(FOLDER)).into_iter().flatten();
+fn versions(package: &Path) -> Seen {
+    let all = std::fs::read_dir(package.join(FOLDER))
+        .into_iter()
+        .flatten();
+    let crowded = all.take(MOST_FILES + 1).count() > MOST_FILES;
+    let entries = std::fs::read_dir(package.join(FOLDER))
+        .into_iter()
+        .flatten();
     let icons = entries
         .flatten()
         .map(|entry| entry.path())
         .filter(|path| is_icon(path))
         // One more than may be there is enough to say there are too many.
         .take(MOST_FILES + 1);
-    icons
+    let files = icons
         .chain([package.join(PACKAGE_FILE)])
         .filter_map(|path| {
             let file = std::fs::metadata(&path).ok()?;
@@ -198,7 +216,8 @@ fn versions(package: &Path) -> BTreeMap<PathBuf, Version> {
             let version = (file.dev(), file.ino(), file.len(), changed.0, changed.1);
             Some((path, version))
         })
-        .collect()
+        .collect();
+    Seen { files, crowded }
 }
 
 /// Whether `name` is one an icon of a package has.

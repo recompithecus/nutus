@@ -12,23 +12,27 @@
 
 use std::fmt::Write;
 
+use crate::icon_ink::leaves_ink;
+
 pub(crate) const LARGEST: usize = 64 * 1024;
 const MOST_SHAPES: usize = 32;
-const MOST_COMMANDS: usize = 1024;
+/// Lines, curves, moves and closes, not letters: one letter can stand for
+/// many.
+const MOST_PIECES: usize = 1024;
 const FURTHEST: f64 = 100.;
 
 /// A path command and its numbers.
-type Command = (char, Vec<f64>);
+pub(crate) type Command = (char, Vec<f64>);
 
 pub(crate) struct Drawing {
     shapes: Vec<Shape>,
 }
 
-struct Shape {
-    commands: Vec<Command>,
-    stroked: bool,
-    filled: bool,
-    opacity: f64,
+pub(crate) struct Shape {
+    pub(crate) commands: Vec<Command>,
+    pub(crate) stroked: bool,
+    pub(crate) filled: bool,
+    pub(crate) opacity: f64,
 }
 
 impl Drawing {
@@ -45,7 +49,7 @@ impl Drawing {
 
     fn parse(mut rest: &str) -> Result<Self, String> {
         let (mut open, mut closed, mut inside) = (false, false, None);
-        let (mut shapes, mut commands) = (Vec::new(), 0);
+        let (mut shapes, mut pieces) = (Vec::new(), 0);
         loop {
             rest = rest.trim_start();
             if let Some(comment) = rest.strip_prefix("<!--") {
@@ -88,9 +92,9 @@ impl Drawing {
                     return Err("more than 32 shapes".into());
                 }
                 let shape = tag.shape()?;
-                commands += shape.commands.len();
-                if commands > MOST_COMMANDS {
-                    return Err("more than 1024 path commands".into());
+                pieces += shape.pieces();
+                if pieces > MOST_PIECES {
+                    return Err("more than 1024 lines and curves".into());
                 }
                 shapes.push(shape);
                 inside = (!tag.empty).then_some(tag.name);
@@ -103,6 +107,11 @@ impl Drawing {
             return Err("no shapes".into());
         }
         Ok(Self { shapes })
+    }
+
+    /// Whether any of it shows with a stroke `width` wide.
+    pub(crate) fn leaves_ink(&self, width: f64) -> bool {
+        self.shapes.iter().any(|shape| leaves_ink(shape, width))
     }
 
     /// The drawing as an SVG for the apps' renderer, `stroke` wide in units
@@ -149,7 +158,26 @@ impl Drawing {
     }
 }
 
+/// How many numbers a piece of the path command `letter` takes.
+pub(crate) fn takes(letter: char) -> usize {
+    match letter.to_ascii_uppercase() {
+        'H' | 'V' => 1,
+        'M' | 'L' | 'T' => 2,
+        'S' | 'Q' => 4,
+        'C' => 6,
+        'A' => 7,
+        _ => 0,
+    }
+}
+
 impl Shape {
+    fn pieces(&self) -> usize {
+        let commands = self.commands.iter();
+        commands
+            .map(|(letter, numbers)| numbers.len().checked_div(takes(*letter)).unwrap_or(1))
+            .sum()
+    }
+
     fn path(&self, number: impl Fn(f64) -> String) -> String {
         let words = self.commands.iter().flat_map(|(letter, numbers)| {
             std::iter::once(letter.to_string()).chain(numbers.iter().map(|n| number(*n)))
@@ -408,15 +436,10 @@ impl Numbers<'_> {
         let mut commands: Vec<Command> = Vec::new();
         self.skip();
         while let Some(letter) = self.0.chars().next() {
-            let takes = match letter.to_ascii_uppercase() {
-                'Z' => 0,
-                'H' | 'V' => 1,
-                'M' | 'L' | 'T' => 2,
-                'S' | 'Q' => 4,
-                'C' => 6,
-                'A' => 7,
-                _ => return Err(format!("no path command \"{letter}\"")),
-            };
+            let takes = takes(letter);
+            if takes == 0 && !letter.eq_ignore_ascii_case(&'z') {
+                return Err(format!("no path command \"{letter}\""));
+            }
             if commands.is_empty() && !letter.eq_ignore_ascii_case(&'m') {
                 return Err("a path starts with a move".into());
             }

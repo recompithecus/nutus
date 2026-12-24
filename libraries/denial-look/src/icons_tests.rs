@@ -80,13 +80,31 @@ fn every_bad_file_is_refused() {
 }
 
 #[test]
+fn a_blank_file_leaves_no_ink_and_a_good_one_some() {
+    for (folder, inked) in [("blank", false), ("good", true)] {
+        for file in files(folder) {
+            let drawing = Drawing::read(&fs::read(&file).unwrap()).unwrap();
+            for width in [*STROKES.start(), DENIAL_STROKE, *STROKES.end()] {
+                assert_eq!(
+                    drawing.leaves_ink(width),
+                    inked,
+                    "{} at {width}",
+                    file.display()
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn a_file_cut_or_changed_anywhere_is_read_or_refused() {
     for file in files("good") {
         let svg = fs::read(&file).unwrap();
         for at in 0..svg.len() {
-            let _ = Drawing::read(&svg[..at]);
+            let _ = Drawing::read(&svg[..at]).map(|drawing| drawing.leaves_ink(2.));
             for with in ["\"", "<", "é", "-", "e", ".", "\0"] {
-                let _ = Drawing::read(&[&svg[..at], with.as_bytes(), &svg[at + 1..]].concat());
+                let changed = [&svg[..at], with.as_bytes(), &svg[at + 1..]].concat();
+                let _ = Drawing::read(&changed).map(|drawing| drawing.leaves_ink(2.));
             }
         }
     }
@@ -119,13 +137,23 @@ fn a_family_needs_four_fifths_of_what_the_apps_draw() {
 fn a_bad_file_is_left_out_alone_and_half_a_pair_with_its_half() {
     let package = Package::new("parts", 1000);
     package.icon("search", "<svg>");
+    let blank = fs::read_to_string(Path::new(SHARED).join("blank/transparent.svg")).unwrap();
+    package.icon("delete", &blank);
+    package.icon("favorite.on", &blank);
     package.icon("no-such-meaning", SHAPE);
     fs::remove_file(package.0.join("icons/pin.on.svg")).unwrap();
     let family = package.read().unwrap().unwrap();
-    for absent in ["search", "pin", "no-such-meaning"] {
+    for absent in [
+        "search",
+        "delete",
+        "pin",
+        "favorite",
+        "favorite.on",
+        "no-such-meaning",
+    ] {
         assert_eq!(family.svg(absent), None);
     }
-    assert!(family.svg("close").is_some() && family.svg("favorite.on").is_some());
+    assert!(family.svg("close").is_some() && family.svg("retry").is_some());
 }
 
 #[test]
@@ -135,6 +163,23 @@ fn more_than_a_thousand_files_leave_the_family_out() {
         fs::write(package.0.join(format!("icons/{file}.txt")), "").unwrap();
     }
     assert!(package.read().unwrap_err().contains("1000 files"));
+}
+
+#[test]
+fn a_kept_family_goes_when_the_files_are_too_many_to_read_it_again() {
+    let package = Package::new("crowd", 1000);
+    let other = |file: usize| package.0.join(format!("icons/note-{file}.txt"));
+    let before = versions(&package.0);
+    let there = fs::read_dir(package.0.join("icons")).unwrap().count();
+    for file in there..MOST_FILES {
+        fs::write(other(file), "").unwrap();
+    }
+    // A thousand may be there, and those that are no icons change nothing.
+    assert!(package.read().unwrap().is_some() && versions(&package.0) == before);
+    fs::write(other(MOST_FILES), "").unwrap();
+    assert!(package.read().is_err() && versions(&package.0) != before);
+    fs::remove_file(other(MOST_FILES)).unwrap();
+    assert!(versions(&package.0) == before);
 }
 
 #[test]
