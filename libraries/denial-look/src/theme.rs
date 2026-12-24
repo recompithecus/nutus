@@ -704,3 +704,20 @@ impl Theme {
         role.at(crate::live::session_input())
     }
 }
+
+impl Theme {
+    /// Whether what is drawn with either is as large: they differ at most in
+    /// colours, corners and motion, so a list's rows keep their heights.
+    pub fn measures_as(&self, other: &Theme) -> bool {
+        std::ptr::eq(self, other)
+            || (self.type_scale == other.type_scale
+                && self.weights == other.weights
+                && self.space == other.space
+                && self.sizes == other.sizes
+                && self.parts == other.parts
+                && self.components == other.components
+                && self.app_text_ratio == other.app_text_ratio
+                && self.elevation.hairline == other.elevation.hairline
+                && self.elevation.row_dividers == other.elevation.row_dividers)
+    }
+}

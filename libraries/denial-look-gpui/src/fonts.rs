@@ -41,7 +41,7 @@ struct Added {
 /// The app is drawn with `look` from here on: the shared lengths
 /// (`denial_look::gutter` and its neighbours) are its theme's, and this is
 /// its interface's font. Call it where the app takes a look, not in a render,
-/// and have every list measure its rows again (`ListState::remeasure`).
+/// and give its lists to [`crate::remeasure`] with it.
 ///
 /// GPUI has no way to give a font back, so one stays until the app ends. A
 /// family only another theme's package brought is not offered; and a font
