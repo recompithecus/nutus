@@ -83,14 +83,18 @@ impl Frame {
                 .bg(if on {
                     solid(accent)
                 } else {
-                    denial_look_gpui::pressed_fill(look)
+                    // In a theme's own look, the fill every switch has.
+                    match look.theme.id == denial_look::theme::DENIAL.id {
+                        true => denial_look_gpui::pressed_fill(look),
+                        false => denial_look_gpui::control(look).bare(),
+                    }
                 })
                 .border(px(floating::EDGE_WIDTH))
                 .border_color(color(look.palette.foreground, look.palette.edge_alpha))
                 .child(div().size(px(22.)).rounded_full().bg(solid(if on {
                     on_accent
                 } else {
-                    look.palette.foreground
+                    denial_look_gpui::control(look).reads(look.palette.foreground)
                 })))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     choose(this, index, (!on).to_string(), cx)

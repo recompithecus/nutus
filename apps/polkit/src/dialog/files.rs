@@ -465,13 +465,17 @@ impl Files {
     ) -> Stateful<Div> {
         let look = &self.frame.look;
         let foreground = look.palette.foreground;
-        let tiers = self.frame.tiers();
+        let themed = self.frame.themed();
         let choice = denial_look_gpui::parts::Choice::of(look);
         let t = f32::from(u8::from(picked));
-        let (ink, hover, pressed) = match tiers {
-            true => (choice.ink(t), hover_fill(look), pressed_fill(look)),
+        let (ink, hover, pressed) = match themed {
+            true => (
+                choice.ink(t),
+                choice.lit(picked, hover_fill(look)),
+                choice.lit(picked, pressed_fill(look)),
+            ),
             false => (
-                self.frame.ground().ink(),
+                solid(foreground),
                 color(foreground, Frame::HOVERED),
                 color(foreground, Frame::PRESSED),
             ),
@@ -488,20 +492,21 @@ impl Files {
             .whitespace_nowrap()
             .text_size(px(13.))
             .font_weight(weight)
-            .when(picked && !tiers, |face| {
+            .text_color(ink)
+            .when(picked && !themed, |face| {
                 face.bg(color(look.accent, 0.28))
             })
+            .when(themed, |face| face.bg(choice.fill(t)))
             .hover(move |style| style.bg(hover))
             .active(move |style| style.bg(pressed))
             .children(glyph.map(|glyph| icon(glyph, px(16.), ink)))
             .child(label);
-        if tiers {
-            // The picked one's tier is all that is drawn, as in the apps' choices.
+        if themed {
+            // The picked one's tier is all that is drawn, as in the apps'
+            // choices; on the face, so that a press takes its place.
             return div()
                 .id(id)
                 .rounded_full()
-                .bg(choice.fill(t))
-                .text_color(ink)
                 .h(px(CHIP))
                 .flex_none()
                 .cursor_pointer()

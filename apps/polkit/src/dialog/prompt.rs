@@ -473,7 +473,7 @@ impl Prompt {
                 .cursor_pointer();
             // Denial tells the picked one by its ink and its tick alone.
             self.frame
-                .row(row, selected && self.frame.tiers())
+                .row(row, selected && self.frame.themed())
                 .child(self.picture(Some(identity), SMALL_AVATAR))
                 .child(
                     div()

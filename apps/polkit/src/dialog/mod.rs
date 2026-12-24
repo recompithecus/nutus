@@ -427,6 +427,13 @@ impl Frame {
         }
     }
 
+    /// Whether another theme than Denial's own is in use. What is picked is
+    /// then always the shared choice, which is never drawn as what is not; a
+    /// tint of the accent may be the colour of what it lies on.
+    fn themed(&self) -> bool {
+        self.look.theme.id != denial_look::theme::DENIAL.id
+    }
+
     /// Fields and buttons stand on a control's fill, not on glass.
     fn on_controls(&self) -> bool {
         self.phone || self.tiers()
@@ -453,7 +460,7 @@ impl Frame {
     /// with tiers, so that the picked row's own tier shows on it.
     fn listed<E: Styled>(&self, element: E) -> E {
         let look = &self.look;
-        match self.tiers() {
+        match self.themed() {
             true => element
                 .rounded(px(look.group_radius()))
                 .bg(denial_look_gpui::island_fill(look)),
@@ -465,7 +472,7 @@ impl Frame {
     fn row(&self, row: Stateful<Div>, picked: bool) -> Stateful<Div> {
         let look = &self.look;
         let foreground = look.palette.foreground;
-        let (on, hover, pressed) = match self.tiers() {
+        let (on, hover, pressed) = match self.themed() {
             true => (selected_fill(look), hover_fill(look), pressed_fill(look)),
             false => (
                 color(look.accent, 0.18),
@@ -474,7 +481,7 @@ impl Frame {
             ),
         };
         let corner = control_radius(look);
-        row.when(self.tiers(), |row| row.rounded(corner))
+        row.when(self.themed(), |row| row.rounded(corner))
             .when(picked, |row| row.bg(on))
             .hover(move |s| s.bg(hover))
             .active(move |s| s.bg(pressed))
@@ -490,10 +497,10 @@ impl Frame {
             (true, false) => FontWeight(look.theme.weights.regular),
         };
         let ink = match picked {
-            true => mark_ink(look),
-            false => solid(look.palette.foreground),
+            true => look.ink(look.theme.parts.mark),
+            false => look.palette.foreground,
         };
-        (ink, weight)
+        (solid(ink), weight)
     }
 
     /// The card, as it is drawn where nothing shows through it.
@@ -602,52 +609,22 @@ impl Frame {
         primary: bool,
         live: bool,
     ) -> Stateful<Div> {
+        if self.on_controls() {
+            return self.flat_button(id, label, primary, live);
+        }
         let look = &self.look;
         let foreground = look.palette.foreground;
-        if self.on_controls() {
-            let (fill, ink, pressed, weight) = if primary {
-                let fill = parts::action(look);
-                let pressed = denial_look_gpui::pressed_on(look, fill);
-                let ink = parts::ink_on(look, fill);
-                (solid(fill), ink, pressed, FontWeight::SEMIBOLD)
-            } else {
-                let (fill, ink) = parts::secondary(look);
-                let pressed = parts::secondary_ground(look).lit(pressed_fill(look));
-                let weight = match self.tiers() {
-                    true => FontWeight::NORMAL,
-                    false => FontWeight::SEMIBOLD,
-                };
-                (fill, ink, pressed, weight)
-            };
-            let id = id.into();
-            let named = id.to_string();
-            return div()
-                .id(id)
-                .debug_selector(move || named)
-                .min_h(px(match self.phone {
-                    true => denial_look::touch_size(),
-                    false => DESKTOP_BUTTON,
-                }))
-                .min_w(px(84.))
-                .max_w_full()
-                .px(px(16.))
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(control_radius(look))
-                .whitespace_nowrap()
-                .text_size(px(if self.phone { 15. } else { 14. }))
-                .font_weight(parts::weight(look, weight))
-                .text_color(solid(ink))
-                .bg(fill)
-                .when(live, |button| {
-                    button.cursor_pointer().active(move |s| s.bg(pressed))
-                })
-                .when(!live, |button| button.opacity(self.faint()))
-                .child(denial_look_gpui::say(label));
-        }
         let radius = self.toolbar_radius();
+        // The tint, and what is drawn on it under a pointer.
+        let tint = (look.accent, if primary { 0.28 } else { 0.0 });
+        let ink = self.ground().reads_through(
+            foreground,
+            &[
+                &[tint],
+                &[tint, (foreground, Self::HOVERED)],
+                &[tint, (foreground, Self::PRESSED)],
+            ],
+        );
         let face = div()
             .id("face")
             .size_full()
@@ -659,7 +636,7 @@ impl Frame {
             .whitespace_nowrap()
             .text_size(px(14.))
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(color(foreground, if live { 1.0 } else { 0.45 }))
+            .text_color(color(ink, if live { 1.0 } else { 0.45 }))
             .child(denial_look_gpui::say(label));
         let face = if live {
             face.hover(move |s| s.bg(color(foreground, Self::HOVERED)))
@@ -683,23 +660,74 @@ impl Frame {
             .child(tint)
     }
 
+    /// [`Frame::button`] on a control's fill.
+    fn flat_button(
+        &self,
+        id: impl Into<ElementId>,
+        label: impl Into<SharedString>,
+        primary: bool,
+        live: bool,
+    ) -> Stateful<Div> {
+        let look = &self.look;
+        let (fill, ink, pressed, weight) = if primary {
+            let fill = parts::action(look);
+            let pressed = denial_look_gpui::pressed_on(look, fill);
+            let ink = parts::ink_on(look, fill);
+            (solid(fill), ink, pressed, FontWeight::SEMIBOLD)
+        } else {
+            let (fill, ink) = parts::secondary(look);
+            let pressed = parts::secondary_ground(look).lit(pressed_fill(look));
+            let weight = match self.tiers() {
+                true => FontWeight::NORMAL,
+                false => FontWeight::SEMIBOLD,
+            };
+            (fill, ink, pressed, weight)
+        };
+        let id = id.into();
+        let named = id.to_string();
+        div()
+            .id(id)
+            .debug_selector(move || named)
+            .min_h(px(match self.phone {
+                true => denial_look::touch_size(),
+                false => DESKTOP_BUTTON,
+            }))
+            .min_w(px(84.))
+            .max_w_full()
+            .px(px(16.))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .rounded(control_radius(look))
+            .whitespace_nowrap()
+            .text_size(px(if self.phone { 15. } else { 14. }))
+            .font_weight(parts::weight(look, weight))
+            .text_color(solid(ink))
+            .bg(fill)
+            .when(live, |button| {
+                button.cursor_pointer().active(move |s| s.bg(pressed))
+            })
+            .when(!live, |button| button.opacity(self.faint()))
+            .child(denial_look_gpui::say(label))
+    }
+
     /// One of a set of options, `picked` or not: a button in Denial's own
-    /// look, and in a theme with tiers the shared choice, whose picked one is
-    /// a tier with a heavier name.
+    /// look, and in any other the shared choice, whose picked one always shows.
     fn option(
         &self,
         id: impl Into<ElementId>,
         label: impl Into<SharedString>,
         picked: bool,
     ) -> Stateful<Div> {
-        if !self.tiers() {
+        if !self.themed() {
             return self.button(id, label, picked, true);
         }
         let look = &self.look;
         let choice = parts::Choice::of(look);
         let t = f32::from(u8::from(picked));
-        let pressed = pressed_fill(look);
-        self.button(id, label, picked, true)
+        let pressed = choice.lit(picked, pressed_fill(look));
+        self.flat_button(id, label, picked, true)
             .bg(choice.fill(t))
             .text_color(choice.ink(t))
             .active(move |s| s.bg(pressed))
