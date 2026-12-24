@@ -1,5 +1,6 @@
 //! The look an app takes from Denial's settings.
 
+use std::sync::Arc;
 use std::time::Instant;
 
 use serde_json::Value;
@@ -8,6 +9,7 @@ use crate::accent;
 use crate::chosen::{Chosen, last_loaded};
 use crate::files::{settings, wallpaper_accent, wallpaper_accent_path};
 use crate::fonts::ThemeFont;
+use crate::icons::IconFamily;
 use crate::live;
 use crate::theme::{Ink, Input, Surfaces, Theme};
 use crate::{
@@ -22,6 +24,8 @@ pub struct Look {
     /// The fonts the theme's package brings, for the app's text system
     /// (`denial_look_gpui::ui_font`).
     pub theme_fonts: Vec<ThemeFont>,
+    /// The icons it brings, which `denial_look_gpui::ui_font` puts in use.
+    pub theme_icons: Option<Arc<IconFamily>>,
     /// What the theme makes surfaces of, whatever the user's transparency
     /// setting is; none leaves it to the setting.
     pub surfaces: Option<Surfaces>,
@@ -65,6 +69,7 @@ impl Look {
         *last_loaded() = Some(Chosen {
             theme: look.theme,
             fonts: look.theme_fonts.clone(),
+            icons: look.theme_icons.clone(),
             surfaces: look.surfaces,
             accent: look.suggested_accent,
         });
@@ -89,6 +94,7 @@ impl Look {
         let Chosen {
             theme,
             fonts: theme_fonts,
+            icons: theme_icons,
             surfaces,
             accent: suggested_accent,
         } = Chosen::of(appearance["theme"].as_str());
@@ -148,6 +154,7 @@ impl Look {
         Self {
             theme,
             theme_fonts,
+            theme_icons,
             surfaces,
             suggested_accent,
             appearance: scheme,

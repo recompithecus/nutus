@@ -264,7 +264,7 @@ impl Settings {
         self.group()
             .child(self.row(
                 "wallpaper-folder",
-                Some(Icon::Photos),
+                Some(Icon::Wallpaper),
                 "Wallpaper folder",
                 Some(folder.unwrap_or_default().into()),
                 (true, false),

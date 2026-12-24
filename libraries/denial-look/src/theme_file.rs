@@ -164,7 +164,7 @@ impl ThemeFile {
             });
         };
         let known = [
-            "format", "id", "name", "surfaces", "suggests", "shell", "apps",
+            "format", "id", "name", "surfaces", "suggests", "icons", "shell", "apps",
         ];
         let beside = file.keys().filter(|key| !known.contains(&key.as_str()));
         let mut theme = Self {
@@ -175,6 +175,12 @@ impl ThemeFile {
             unknown: beside.map(|key| quoted(key)).collect(),
         };
         theme.unknown.extend(reader.unknown);
+        // A bad value there leaves only the icons out, which their reader says.
+        if let Ok(Some(Value::Object(icons))) = part(file, "icons") {
+            let unknown = icons.keys().filter(|key| *key != "stroke");
+            let unknown = unknown.map(|key| format!("icons.{}", quoted(key)));
+            theme.unknown.extend(unknown);
+        }
         theme.read(apps)?;
         Ok(Parsed {
             name,

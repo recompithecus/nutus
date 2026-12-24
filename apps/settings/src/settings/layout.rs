@@ -166,7 +166,7 @@ impl Settings {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let scroll = self.scroll(screen);
-        let parts = self.screen_parts(screen, layer, width, now, cx);
+        let parts = screen.draw(|| self.screen_parts(screen, layer, width, now, cx));
         let sliding = self.arrival.gone(now).is_some();
         let this = cx.entity().downgrade();
         let content =
@@ -336,7 +336,7 @@ impl Settings {
                     .w(px(width))
                     .opacity(opacity * self.arrival.group(now))
                     .bg(backing(&self.look))
-                    .child(self.top_contents(screen, layer, true, cx))
+                    .child(screen.draw(|| self.top_contents(screen, layer, true, cx)))
             })
         };
         let leaving = self
@@ -725,7 +725,7 @@ impl Settings {
         if self.wide {
             return root
                 .child(self.wide_layout(width, now, cx))
-                .children(self.menu_layer(now, cx))
+                .children(self.screen.draw(|| self.menu_layer(now, cx)))
                 .children(self.sensor_ring(viewport));
         }
         self.follow_scroll();
@@ -740,7 +740,7 @@ impl Settings {
         root.children(leaving)
             .child(shown)
             .child(self.top_group(width, now, cx))
-            .children(self.menu_layer(now, cx))
+            .children(self.screen.draw(|| self.menu_layer(now, cx)))
             .children(self.sensor_ring(viewport))
     }
 }

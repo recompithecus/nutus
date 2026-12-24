@@ -83,7 +83,19 @@ system has is left out for the system's. Where a person proves who they are, or
 allows or removes something, no package's font is drawn
 (`denial_look_gpui::trusted`). An app keeps a font it has loaded until it ends: after the
 theme changes the family is not offered, and a font file changed in place shows
-its new shape once the app starts again. `denial_look::themes::list` is what a
+its new shape once the app starts again.
+
+`icons/` in the package holds a drawing for each meaning,
+`icons/search.svg`, and `icons/favorite.on.svg` beside `icons/favorite.svg`
+for the few that can be on: `libraries/denial-look/theme_icons/meanings.json`
+lists them, and Denial's shell reads the same files. An app draws an
+`Icon` of `denial_look_gpui` from there, and Denial's own where the theme has
+none; under four fifths of what the apps draw, the family is left out whole.
+`icons.stroke` beside `apps` is the stroke, 0.5 to 4 of the 24. Where a person
+unlocks, types a secret, allows, refuses or removes something, an icon never
+comes from these files: `Icon::BuiltIn`, or `built_in_icons` round a page.
+
+`denial_look::themes::list` is what a
 page that picks a theme shows, the ones that do not work included.
 
 `apps` has the fields of `denial_look::Theme` in camelCase; one left out is

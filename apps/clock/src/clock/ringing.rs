@@ -106,8 +106,8 @@ impl Render for RingingView {
             }
         };
         let glyph = match alert.kind {
-            AlertKind::Alarm => Icon::Bell,
-            AlertKind::Timer => Icon::Timer,
+            AlertKind::Alarm => Icon::BuiltIn(&Icon::Bell),
+            AlertKind::Timer => Icon::BuiltIn(&Icon::Timer),
         };
 
         let draw_ink = ink(&look);
