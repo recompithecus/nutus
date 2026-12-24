@@ -207,7 +207,7 @@ fn an_id_has_at_most_64_characters_and_a_longer_one_is_listed() {
         .iter()
         .map(|(id, found)| (id.len(), found.theme.is_some(), found.problem.as_deref()))
         .collect();
-    let reason = "its file name is longer than 64 characters";
+    let reason = "its id is longer than 64 characters";
     assert_eq!(listed, [(64, true, None), (65, false, Some(reason))]);
 }
 
