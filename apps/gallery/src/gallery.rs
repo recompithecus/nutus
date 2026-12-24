@@ -476,19 +476,20 @@ impl Gallery {
             }
             let look = cx.background_spawn(async { Look::load() }).await;
             let alive = this.update(cx, |view, cx| {
-                view.font = denial_look_gpui::ui_font(&look, cx);
+                let font = denial_look_gpui::ui_font(&look, cx);
+                let lists = [
+                    &view.grid_list,
+                    &view.albums_list,
+                    &view.sidebar_albums_list,
+                ];
+                let was = (view.look.as_ref(), &view.font);
+                denial_look_gpui::remeasure(was, (&look, &font), lists);
+                view.font = font;
                 view.search.update(cx, |input, cx| input.restyle(&look, cx));
                 let now = Instant::now();
                 view.tab_indicator.restyle(&look, now);
                 view.sidebar_indicator.restyle(&look, now);
                 view.look = Rc::new(look);
-                for list in [
-                    &view.grid_list,
-                    &view.albums_list,
-                    &view.sidebar_albums_list,
-                ] {
-                    list.remeasure();
-                }
                 view.notify_browse(cx);
             });
             if alive.is_err() {

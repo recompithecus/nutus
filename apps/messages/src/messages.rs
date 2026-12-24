@@ -31,7 +31,9 @@ use denial_look::{
 };
 use denial_look_gpui::motion::{Notice as NoticeMotion, Overlay as OverlayMotion};
 use denial_look_gpui::parts::text;
-use denial_look_gpui::{Icon, backing, glass_group, modal_layer, modal_sheet, solid, trusted};
+use denial_look_gpui::{
+    Icon, backing, glass_group, modal_layer, modal_sheet, remeasure, solid, trusted,
+};
 use futures_lite::{Stream, StreamExt};
 use gpui::{
     AnyElement, App, AsyncApp, ClipboardItem, Context, Div, Entity, FocusHandle, Focusable, Font,
@@ -568,21 +570,21 @@ impl Messages {
     }
 
     fn take_look(&mut self, look: Look, cx: &mut Context<Self>) {
-        self.font = Self::font(&look, cx);
-        for input in [&self.search, &self.recipient, &self.composer] {
-            input.update(cx, |input, cx| input.restyle(&look, cx));
-        }
-        self.look = look;
-        for list in [
+        let font = Self::font(&look, cx);
+        let lists = [
             &self.thread_list,
             &self.rows,
             &self.archive,
             &self.found,
             &self.candidates,
             &self.blocked_list,
-        ] {
-            list.remeasure();
+        ];
+        remeasure((&self.look, &self.font), (&look, &font), lists);
+        self.font = font;
+        for input in [&self.search, &self.recipient, &self.composer] {
+            input.update(cx, |input, cx| input.restyle(&look, cx));
         }
+        self.look = look;
         cx.notify();
     }
 

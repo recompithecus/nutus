@@ -25,7 +25,7 @@ use denial_look::{Look, SettingsWatch, Tween, decelerate, gutter, lerp_rgb, moti
 use denial_look_gpui::parts::{Shown, Tab as BarTab, action, edge, ink_on, inset, place, tab_bar, text, unread, weight};
 use denial_look_gpui::motion::{ContentEnter, Indicator, Launch, Overlay, Reveal};
 use denial_look_gpui::{
-    Icon, backing, glass_group, hover_fill, island, list_state, shadow, solid,
+    Icon, backing, glass_group, hover_fill, island, list_state, remeasure, shadow, solid,
     under_status_bar,
 };
 use futures_lite::StreamExt;
@@ -314,7 +314,10 @@ impl Clock {
                 })
                 .await;
             let ok = this.update(cx, |view, cx| {
-                view.font = denial_look_gpui::ui_font(&look, cx);
+                let font = denial_look_gpui::ui_font(&look, cx);
+                let was = (view.look.as_ref(), &view.font);
+                let resized = remeasure(was, (&look, &font), [&view.alarm_list]);
+                view.font = font;
                 view.haptics.set_strength(vibration_strength);
                 view.twenty_four = twenty_four;
                 let look = Rc::new(look);
@@ -325,12 +328,15 @@ impl Clock {
                         .update(cx, |input, cx| input.restyle(&look, cx));
                 }
                 view.world
-                    .update(cx, |w, cx| w.restyle(look.clone(), twenty_four, cx));
-                view.timers
-                    .update(cx, |t, cx| t.restyle(look.clone(), twenty_four, cx));
+                    .update(cx, |w, cx| w.restyle(look.clone(), twenty_four, resized, cx));
+                view.timers.update(cx, |t, cx| {
+                    t.restyle(look.clone(), twenty_four, resized, cx)
+                });
                 view.stopwatch.update(cx, |s, cx| {
                     s.look = look.clone();
-                    s.lap_list.remeasure();
+                    if resized {
+                        s.lap_list.remeasure();
+                    }
                     cx.notify();
                 });
                 view.ringing_view.update(cx, |r, cx| {
@@ -339,7 +345,6 @@ impl Clock {
                     cx.notify();
                 });
                 view.restock_alarms();
-                view.alarm_list.remeasure();
                 cx.notify();
             });
             if ok.is_err() {

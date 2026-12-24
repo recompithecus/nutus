@@ -26,7 +26,7 @@ use denial_look::{
 };
 use denial_look_gpui::input::TextInput;
 use denial_look_gpui::parts::text;
-use denial_look_gpui::{backing, modal_layer, modal_sheet, solid, trusted};
+use denial_look_gpui::{backing, modal_layer, modal_sheet, remeasure, solid, trusted};
 use gpui::{
     AnyElement, App, AsyncApp, AsyncWindowContext, ClipboardItem, Context, Div, Entity,
     FocusHandle, Focusable, Font, FontFallbacks, KeyDownEvent, KeyboardInset, ListAlignment,
@@ -614,13 +614,13 @@ impl Calls {
             }
             let look = cx.background_spawn(async { Look::load() }).await;
             let taken = this.update(cx, |view, cx| {
-                view.font = Self::font(&look, cx);
+                let font = Self::font(&look, cx);
+                let lists = [&view.recents, &view.contacts, &view.found];
+                remeasure((&view.look, &view.font), (&look, &font), lists);
+                view.font = font;
                 view.search
                     .update(cx, |search, cx| search.restyle(&look, cx));
                 view.look = look;
-                for list in [&view.recents, &view.contacts, &view.found] {
-                    list.remeasure();
-                }
                 cx.notify();
             });
             if taken.is_err() {

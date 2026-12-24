@@ -107,9 +107,10 @@ impl Shots {
     }
 
     fn take_look(&mut self, look: Look, cx: &mut Context<Self>) {
-        self.font = denial_look_gpui::ui_font(&look, cx);
+        let font = denial_look_gpui::ui_font(&look, cx);
+        denial_look_gpui::remeasure((&self.look, &self.font), (&look, &font), [&self.list]);
+        self.font = font;
         self.look = look;
-        self.list.remeasure();
         cx.notify();
     }
 

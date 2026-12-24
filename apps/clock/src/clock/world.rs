@@ -152,12 +152,21 @@ impl WorldClockView {
         view
     }
 
-    pub fn restyle(&mut self, look: Rc<Look>, twenty_four: bool, cx: &mut Context<Self>) {
+    /// `resized`: the rows have other heights in this look.
+    pub fn restyle(
+        &mut self,
+        look: Rc<Look>,
+        twenty_four: bool,
+        resized: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.search_input
             .update(cx, |input, cx| input.restyle(&look, cx));
         self.look = look;
-        self.list.remeasure();
-        self.picker_list.remeasure();
+        if resized {
+            self.list.remeasure();
+            self.picker_list.remeasure();
+        }
         self.twenty_four = twenty_four;
         self.refresh_now(cx);
     }

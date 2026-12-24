@@ -590,10 +590,14 @@ impl Browser {
             }
             let look = cx.background_spawn(async { Look::load() }).await;
             let taken = this.update(cx, |view, cx| {
-                view.font = denial_look_gpui::ui_font(&look, cx);
+                let font = denial_look_gpui::ui_font(&look, cx);
+                let lists = view.listed.iter().map(|listed| &listed.state);
+                let lists = lists.chain([&view.tab_list]);
+                let was = (view.look.as_ref(), &view.font);
+                denial_look_gpui::remeasure(was, (&look, &font), lists);
+                view.font = font;
                 view.search.update(cx, |input, cx| input.restyle(&look, cx));
                 view.look = Rc::new(look);
-                view.remeasure_lists();
                 view.reset_bar();
                 cx.notify();
             });

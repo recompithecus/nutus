@@ -33,7 +33,7 @@ pub struct Listed {
     rows: Option<Vec<(Entry, Segment)>>,
     /// What is looked up in it.
     text: String,
-    state: ListState,
+    pub(crate) state: ListState,
     filter: Task<()>,
     _search: Subscription,
 }
@@ -62,14 +62,6 @@ impl List {
 }
 
 impl Browser {
-    /// Every row may have another height now: the look is another.
-    pub(crate) fn remeasure_lists(&self) {
-        self.tab_list.remeasure();
-        if let Some(listed) = &self.listed {
-            listed.state.remeasure();
-        }
-    }
-
     pub(crate) fn open_list(&mut self, list: List, window: &mut Window, cx: &mut Context<Self>) {
         self.ask_picture();
         let search = cx.new(|cx| TextInput::new(say(list.hint()), &self.look, 1, cx));

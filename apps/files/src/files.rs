@@ -557,15 +557,17 @@ impl Files {
             let look = cx.background_spawn(async { Look::load() }).await;
             let ok = this.update(cx, |view, cx| {
                 let now = Instant::now();
-                view.font = denial_look_gpui::ui_font(&look, cx);
+                let font = denial_look_gpui::ui_font(&look, cx);
+                let was = (view.look.as_ref(), &view.font);
+                let lists = [&view.list_state, &view.grid_state];
+                denial_look_gpui::remeasure(was, (&look, &font), lists);
+                view.font = font;
                 view.search_input.update(cx, |i, cx| i.restyle(&look, cx));
                 view.path_input.update(cx, |i, cx| i.restyle(&look, cx));
                 view.sheet_input.update(cx, |i, cx| i.restyle(&look, cx));
                 view.tab_indicator.restyle(&look, now);
                 view.places_indicator.restyle(&look, now);
                 view.look = Rc::new(look);
-                view.list_state.remeasure();
-                view.grid_state.remeasure();
                 if let Some(transfer) = &view.transfer {
                     let look = view.look.clone();
                     transfer.update(cx, |t, cx| {

@@ -232,9 +232,8 @@ struct Lists {
 }
 
 impl Lists {
-    /// Every row may have another height now: the look is another.
-    fn remeasure(&self) {
-        for list in [
+    fn all(&self) -> [&ListState; 7] {
+        [
             &self.search,
             &self.updates,
             &self.installed,
@@ -242,9 +241,7 @@ impl Lists {
             &self.system,
             &self.page,
             &self.device,
-        ] {
-            list.remeasure();
-        }
+        ]
     }
 }
 
@@ -461,11 +458,13 @@ impl Packages {
             let look = cx.background_spawn(async { Look::load() }).await;
             let taken = this.update(cx, |view, cx| {
                 let now = Instant::now();
-                view.font = denial_look_gpui::ui_font(&look, cx);
+                let font = denial_look_gpui::ui_font(&look, cx);
+                let was = (view.look.as_ref(), &view.font);
+                denial_look_gpui::remeasure(was, (&look, &font), view.lists.all());
+                view.font = font;
                 view.search.update(cx, |input, cx| input.restyle(&look, cx));
                 view.tab_indicator.restyle(&look, now);
                 view.look = Rc::new(look);
-                view.lists.remeasure();
                 if let Some(sheet) = &view.sheet {
                     let look = view.look.clone();
                     sheet.update(cx, |sheet, cx| {

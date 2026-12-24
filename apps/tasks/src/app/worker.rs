@@ -10,7 +10,10 @@ impl Tasks {
                 let look = Look::load();
                 if this
                     .update(cx, |v, cx| {
-                        v.font = super::figures(ui::ui_font(&look, cx));
+                        let font = super::figures(ui::ui_font(&look, cx));
+                        let lists = [&v.list, &v.detail_list];
+                        ui::remeasure((&v.look, &v.font), (&look, &font), lists);
+                        v.font = font;
                         v.field.update(cx, |f, cx| f.restyle(&look, cx));
                         v.look = look;
                         // Read here, off the frame: the settings changed.
@@ -18,8 +21,6 @@ impl Tasks {
                         v.compositor_scale = denial_look::app_zoom(denial_look::Surface::Layer)
                             / denial_look::APP_ZOOM;
                         v.layout_key = None;
-                        v.list.remeasure();
-                        v.detail_list.remeasure();
                         cx.notify();
                     })
                     .is_err()

@@ -276,9 +276,11 @@ impl<H: Host> Editor<H> {
 
     /// Denial's settings changed. The marks keep the font they were drawn in.
     fn take_look(&mut self, look: Look, cx: &mut Context<Self>) {
-        self.ui_font = denial_look_gpui::ui_font(&look, cx);
+        let font = denial_look_gpui::ui_font(&look, cx);
+        let was = (self.look.as_ref(), &self.ui_font);
+        denial_look_gpui::remeasure(was, (&look, &font), [&self.share_list]);
+        self.ui_font = font;
         self.look = Rc::new(look);
-        self.share_list.remeasure();
         // The layout is planned with the theme's lengths.
         self.k = constants();
         self.planned_for = Default::default();

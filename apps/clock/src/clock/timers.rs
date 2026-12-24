@@ -99,11 +99,20 @@ impl TimersView {
         }
     }
 
-    pub fn restyle(&mut self, look: Rc<Look>, twenty_four: bool, cx: &mut Context<Self>) {
+    /// `resized`: the rows have other heights in this look.
+    pub fn restyle(
+        &mut self,
+        look: Rc<Look>,
+        twenty_four: bool,
+        resized: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.label_input
             .update(cx, |input, cx| input.restyle(&look, cx));
         self.look = look;
-        self.list.remeasure();
+        if resized {
+            self.list.remeasure();
+        }
         self.twenty_four = twenty_four;
         cx.notify();
     }
