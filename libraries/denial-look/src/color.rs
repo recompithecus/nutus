@@ -40,6 +40,21 @@ pub const SHADE: f32 = 0.12;
 /// A press no stronger than this is Denial's own.
 pub const FAINT_PRESS: f32 = crate::PRESSED_FILL;
 
+/// The least contrast of what cannot be used right now, faded as it is.
+pub const FAINT_READS: f32 = 1.8;
+
+/// How much of an ink is drawn, `alpha` or more, for it to reach `least` on
+/// `ground` as it is painted.
+pub fn alpha_that_reads(ink: u32, alpha: f32, ground: u32, least: f32) -> f32 {
+    let mut alpha = alpha;
+    while alpha < 1.0 && contrast(lerp_rgb(ground, ink, alpha), ground) < least {
+        alpha = (alpha + STEP).min(1.0);
+    }
+    alpha
+}
+
+const STEP: f32 = 0.02;
+
 /// What asks for care, such as a time limit or Caps Lock.
 pub const WARNING: u32 = 0xF0A030;
 

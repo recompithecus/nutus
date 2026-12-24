@@ -60,3 +60,22 @@ fn back_fits_its_bar_whichever_length_is_out_of_hand() {
         assert!(sizes.bar.pointer >= sizes.target.pointer, "{what}");
     }
 }
+
+#[test]
+fn what_cannot_be_used_still_shows() {
+    let sets = [
+        json!({"states": {"disabled": 0}}),
+        json!({"states": {"disabled": 0, "control": {"kind": "ink", "alpha": 1}}}),
+        json!({"states": {"disabled": 0.1, "control": "secondary"}}),
+    ];
+    for set in sets {
+        let theme = given(set.clone());
+        for palette in [&theme.dark, &theme.light] {
+            let faint = |ink| crate::lerp_rgb(palette.raised, ink, theme.states.disabled);
+            let ratio = crate::contrast(faint(palette.foreground), palette.raised);
+            assert!(ratio >= crate::FAINT_READS, "{set}: {ratio:.2}:1");
+        }
+    }
+    let half = given(json!({"states": {"disabled": 0.5}}));
+    assert_eq!(half.states.disabled, 0.5);
+}

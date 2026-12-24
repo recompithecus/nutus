@@ -10,6 +10,7 @@
 use std::ops::RangeInclusive;
 
 use crate::theme::{Metric, Theme};
+use crate::{FAINT_READS, contrast, lerp_rgb, reads_on};
 
 type Bounds = RangeInclusive<f32>;
 
@@ -111,7 +112,32 @@ impl Theme {
         // What rises in starts on the screen.
         within(&mut self.timing.launch_rise, &(0.0..=48.0));
         within(&mut self.timing.arrive_rise, &(0.0..=48.0));
+        self.states.disabled = self.faint_that_reads();
         self
+    }
+
+    /// The opacity of what cannot be used: the theme's own, or as much more as
+    /// leaves its words and its fill apart. A whole button fades, so both do.
+    fn faint_that_reads(&self) -> f32 {
+        let reads = |faint: f32| {
+            [&self.dark, &self.light].into_iter().all(|palette| {
+                let (rgb, alpha) = self.states.control.resolve(palette, palette.foreground);
+                [palette.canvas, palette.raised, palette.panel].iter().all(|&under| {
+                    let fill = lerp_rgb(under, rgb, alpha);
+                    let ink = reads_on(palette.foreground, &[fill]);
+                    let painted = |colour| lerp_rgb(under, colour, faint);
+                    let on_fill = contrast(painted(ink), painted(fill)) >= FAINT_READS;
+                    let words = [palette.foreground, palette.tertiary];
+                    let bare = |&word| contrast(painted(word), under) >= FAINT_READS;
+                    on_fill && words.iter().all(bare)
+                })
+            })
+        };
+        let mut faint = self.states.disabled;
+        while faint < 1.0 && !reads(faint) {
+            faint = (faint + 0.02).min(1.0);
+        }
+        faint
     }
 }
 
