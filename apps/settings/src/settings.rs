@@ -24,6 +24,7 @@ mod dialogs;
 mod display_controls;
 mod environment;
 mod extra_dim;
+mod fields;
 mod fingers;
 mod home;
 mod idle_power;
@@ -148,6 +149,8 @@ pub struct Settings {
     /// Each screen's scroll position, by `Screen::key`. A page opened afresh
     /// starts at its top; one gone back to is where it was left.
     scrolls: HashMap<&'static str, ScrollHandle>,
+    /// Every text field below and the modules' own, for a change of look.
+    fields: fields::Fields,
     dialog: Overlay<Dialog>,
     /// The password dialog's field, and whether it shows what is typed.
     password: Entity<TextInput>,
@@ -292,6 +295,8 @@ impl Settings {
         cx: &mut Context<Self>,
     ) -> Self {
         let look = Look::load();
+        // Before the first field is made, so it knows them all.
+        let fields = fields::Fields::gather(cx);
         let search = cx.new(|cx| {
             let mut field = TextInput::new("Search settings", &look, 1, cx);
             // Search text is a row title's size, as the theme gives it.
@@ -482,6 +487,7 @@ impl Settings {
             top_away: ScrollAway::default(),
             top_bar_offset: ScrollHandle::new(),
             scrolls: HashMap::new(),
+            fields,
             dialog: Overlay::default(),
             password,
             revealed: false,
@@ -618,30 +624,7 @@ impl Settings {
 
     fn take_look(&mut self, look: Look, cx: &mut Context<Self>) {
         self.font = denial_look_gpui::ui_font(&look, cx);
-        for input in [
-            &self.search,
-            &self.password,
-            &self.hidden_name,
-            &self.environment_search,
-            &self.environment_name,
-            &self.environment_value,
-            &self.pin,
-            &self.code_field,
-            &self.name_field,
-            &self.finger_field,
-            &self.clock_field,
-            &self.output_field,
-            &self.wallhaven_field,
-            &self.country_field,
-            &self.city_field,
-            &self.push_server_field,
-            &self.push_auth_field,
-            &self.layout_field,
-            &self.input.layouts,
-            &self.input.options,
-        ] {
-            input.update(cx, |input, cx| input.restyle(&look, cx));
-        }
+        self.fields.restyle(&look, cx);
         let size = self.m(look.theme.type_scale.title);
         self.search
             .update(cx, |search, cx| search.set_text_size(size, cx));
