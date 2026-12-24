@@ -66,6 +66,11 @@ fn collect(dir: &Path, files: &mut Vec<PathBuf>) {
     }
 }
 
+/// Whether the line opens more brackets than it closes.
+fn open(line: &str) -> bool {
+    line.matches('(').count() > line.matches(')').count()
+}
+
 /// Whether the line asks a ground for its ink.
 fn reads(line: &str) -> bool {
     line.contains(".reads(") || line.contains(".mark(")
@@ -99,7 +104,11 @@ fn by_hand(source: &str) -> Vec<(usize, String)> {
         let on_it = lines[ix..]
             .iter()
             .enumerate()
-            .take(REACH)
+            .take(match line.contains(".grounded(") || open(line) {
+                true => REACH,
+                // The call ends on its line, and what is in it.
+                false => 1,
+            })
             .take_while(|(at, next)| *at == 0 || next.trim().is_empty() || indent(next) >= indent(line));
         for (at, next) in on_it {
             if let Some(ink) = INKS.iter().find(|ink| next.contains(*ink))
@@ -129,6 +138,8 @@ fn the_guard_sees_a_pair_made_by_hand() {
     assert!(lines(read).is_empty());
     let field = "self.field(\n  icon(Icon::Search, size, solid(self.look.palette.secondary)),";
     assert_eq!(lines(field), [2]);
+    let under = ".child(self.field(div(), input))\n.child(self.body_text(detail, self.ink3()))";
+    assert!(lines(under).is_empty());
     let glyph = "let glyph = icon(Icon::Search, size, self.ink3());\nself.field(glyph, input)";
     assert_eq!(lines(glyph), [1]);
     // What comes after the element stands on something else.
