@@ -51,3 +51,12 @@ fn every_length_at_its_most_leaves_room_for_the_rest() {
     // A highlight set in from both sides of the lowest row still shows.
     assert!(2.0 * theme.space.highlight.pointer < sizes.target.pointer);
 }
+
+#[test]
+fn back_fits_its_bar_whichever_length_is_out_of_hand() {
+    for (what, theme) in super::themes_of_every_length() {
+        let sizes = &theme.sizes;
+        assert!(sizes.bar.touch >= sizes.target.touch, "{what}");
+        assert!(sizes.bar.pointer >= sizes.target.pointer, "{what}");
+    }
+}

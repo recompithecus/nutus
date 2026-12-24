@@ -23,8 +23,7 @@ fn replace_can_be_answered_at_any_length(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
     let folder = tempfile::tempdir().unwrap();
     std::fs::write(folder.path().join("notes.txt"), "kept").unwrap();
-    let at = denial_look::theme_at_every_length;
-    for theme in [&DENIAL, at(0.0), at(10_000.0)] {
+    for (length, theme) in denial_look::themes_of_every_length() {
         for (phone, window) in [(true, (360., 640.)), (false, (900., 600.))] {
             let (view, mut cx) = cx.add_window_view(|window, cx| {
                 let mut look = Look::from_settings(&json!({}));
@@ -49,7 +48,7 @@ fn replace_can_be_answered_at_any_length(cx: &mut TestAppContext) {
             let input = if phone { Input::Touch } else { Input::Pointer };
             for (name, least) in [("accept", least(input)), ("name-field", least(input))] {
                 let bounds = cx.debug_bounds(name).expect("it is drawn");
-                let what = format!("{name} in {window:?}, {}: {bounds:?}", theme.id);
+                let what = format!("{name} in {window:?}, {length}: {bounds:?}");
                 assert!(bounds.size.height >= px(least - 0.01), "{what}");
                 assert!(bounds.size.width >= px(least - 0.01), "{what}");
                 assert!(bounds.left() >= px(0.) && bounds.top() >= px(0.), "{what}");

@@ -56,6 +56,9 @@ impl Theme {
         each(&mut sizes.segment, 36.0..=64.0, 24.0..=48.0);
         each(&mut sizes.bar, 48.0..=80.0, 24.0..=64.0);
         each(&mut sizes.slider_hit, 36.0..=64.0, 20.0..=48.0);
+        // Back stands in the bar, whole.
+        sizes.bar.touch = sizes.bar.touch.max(sizes.target.touch);
+        sizes.bar.pointer = sizes.bar.pointer.max(sizes.target.pointer);
         // What is drawn in it.
         both(&mut sizes.glyph, 12.0..=28.0);
         both(&mut sizes.plate, 0.0..=48.0);
@@ -112,6 +115,40 @@ impl Theme {
     }
 }
 
+/// For the tests of what is drawn: Denial's own theme, a file's that gives
+/// every length as nothing, one with each at its most, and one for each length
+/// that is alone at either end. With the name of what each does.
+#[doc(hidden)]
+pub fn themes_of_every_length() -> Vec<(String, &'static Theme)> {
+    use serde_json::json;
+    let most = 10_000.0;
+    let mut themes = vec![
+        ("Denial's".to_owned(), &crate::theme::DENIAL),
+        ("none".to_owned(), theme_at_every_length(0.0)),
+        ("the most".to_owned(), theme_at_every_length(most)),
+    ];
+    let section = crate::theme_file::apps_section(&crate::theme::DENIAL);
+    for (part, ends) in [
+        ("sizes", [0.0, most]),
+        ("space", [0.0, most]),
+        ("typeScale", [1.0, 200.0]),
+    ] {
+        let keys = section[part].as_object().into_iter().flat_map(|part| part.keys());
+        for (key, end) in keys.flat_map(|key| ends.map(|end| (key, end))) {
+            let apps = json!({"parts": {"roles": true}, part: {key: end}});
+            themes.push((format!("{part}.{key} at {end}"), of_apps(apps)));
+        }
+    }
+    themes
+}
+
+fn of_apps(apps: serde_json::Value) -> &'static Theme {
+    let file = serde_json::json!({"format": 1, "id": "lengths", "apps": apps}).to_string();
+    let parsed = crate::theme_file::ThemeFile::parse("lengths", file.as_bytes());
+    let theme = parsed.ok().and_then(|file| file.apps);
+    theme.map_or(&crate::theme::DENIAL, crate::theme_file::ThemeFile::leak)
+}
+
 /// For the tests of what is drawn: the theme of a file that gives every length,
 /// and every text size, as `length`, or the nearest the format has.
 #[doc(hidden)]
@@ -131,10 +168,7 @@ pub fn theme_at_every_length(length: f64) -> &'static Theme {
         "timing": {"launchRise": length, "arriveRise": length},
         "parts": {"roles": true},
     });
-    let file = json!({"format": 1, "id": "lengths", "apps": apps}).to_string();
-    let parsed = crate::theme_file::ThemeFile::parse("lengths", file.as_bytes());
-    let theme = parsed.ok().and_then(|file| file.apps);
-    theme.map_or(&crate::theme::DENIAL, crate::theme_file::ThemeFile::leak)
+    of_apps(apps)
 }
 
 #[cfg(test)]
