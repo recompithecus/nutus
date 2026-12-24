@@ -125,6 +125,7 @@
 5 libraries/denial-look-gpui/src/input.rs
 6 libraries/denial-look-gpui/src/lib.rs
 2 libraries/denial-look-gpui/src/list.rs
+7 libraries/denial-look-gpui/src/parts.rs
 1 libraries/denial-markup-kit/src/crop.rs
 2 libraries/denial-markup-kit/src/marks.rs
 2 libraries/denial-markup-kit/src/plan.rs
