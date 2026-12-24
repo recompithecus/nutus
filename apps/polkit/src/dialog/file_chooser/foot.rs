@@ -5,7 +5,7 @@
 
 use denial_look::mobile;
 use denial_look::palette::DESTRUCTIVE;
-use denial_look_gpui::solid;
+use denial_look_gpui::{solid, trusted};
 use gpui::{ClickEvent, Context, Div, SharedString, Stateful, div, prelude::*, px};
 
 use super::FileChooser;
@@ -296,6 +296,11 @@ impl FileChooser {
                 .text_size(px(kit.body()))
                 .children(lines)
         });
-        Some(div().py(px(kit.inset_y())).child(row).children(note))
+        let row = div().py(px(kit.inset_y())).child(row).children(note);
+        // Replace writes over a file: read in no package's letters.
+        Some(match act.armed {
+            true => trusted(&kit.look, cx, row),
+            false => row,
+        })
     }
 }

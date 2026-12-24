@@ -443,7 +443,7 @@ fn text_that_does_not_read_refuses_the_section() {
     let ink = |foreground: &str, secondary: &str| {
         json!({"canvas": "#000000", "raised": "#000000", "control": "#000000",
             "panel": "#000000", "foreground": foreground, "secondary": secondary,
-            "tertiary": "#5A5A5A", "error": "#C00000"})
+            "tertiary": "#5A5A5A", "error": "#C00000", "success": "#007000"})
     };
     let but = |field: &str, ink_of: &str| {
         let mut palette = ink("#757575", "#5A5A5A");
@@ -459,6 +459,7 @@ fn text_that_does_not_read_refuses_the_section() {
         // What is wrong must be readable too: a dark red on black is not.
         (but("tertiary", "#585858"), "tertiary on canvas is 2.95:1"),
         (but("error", "#B00000"), "error on canvas is 2."),
+        (but("success", "#005000"), "success on canvas is 2."),
     ] {
         let [dark, light] = with(palette).map(Option::unwrap);
         assert!(dark.starts_with(&format!("apps.dark: {text}")), "{dark}");
@@ -475,20 +476,20 @@ fn text_that_does_not_read_refuses_the_section() {
 }
 
 /// The least contrast of each ink that must read, over every surface.
-fn least(palette: &Palette) -> [f32; 4] {
+fn least(palette: &Palette) -> [f32; 3] {
     let grounds = [palette.canvas, palette.raised, palette.control, palette.panel];
-    [palette.foreground, palette.secondary, palette.tertiary, palette.error].map(|ink| {
+    [palette.tertiary, palette.error, palette.success].map(|ink| {
         let ratios = grounds.map(|ground| crate::contrast(ink, ground));
         ratios.into_iter().fold(f32::MAX, f32::min)
     })
 }
 
 #[test]
-fn denial_s_quiet_and_error_inks_read_with_room() {
+fn denial_s_quiet_inks_and_those_of_a_result_read() {
     for (name, palette) in [("dark", &DENIAL.dark), ("light", &DENIAL.light)] {
-        let [_, _, tertiary, error] = least(palette);
-        println!("denial {name}: tertiary {tertiary:.2}, error {error:.2}");
-        assert!(tertiary.min(error) >= 3.0, "{name}");
+        let [tertiary, error, success] = least(palette);
+        println!("denial {name}: tertiary {tertiary:.2}, error {error:.2}, success {success:.2}");
+        assert!(tertiary.min(error).min(success) >= 3.0, "{name}");
     }
 }
 

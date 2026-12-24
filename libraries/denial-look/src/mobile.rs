@@ -86,6 +86,8 @@ pub struct ScrollAway {
     /// The content's scroll offset when last followed.
     last: f32,
     away: f32,
+    /// How far it could go when last followed.
+    range: f32,
 }
 
 impl ScrollAway {
@@ -94,15 +96,23 @@ impl ScrollAway {
         Self {
             last: offset,
             away: 0.0,
+            range: 0.0,
         }
     }
 
     /// Follows the content to `offset`, lp scrolled from its start, and
     /// says how far up the top is now. It moves with the content, up to
     /// `range` away, and never further than the content has scrolled, so
-    /// at the start it is all there.
+    /// at the start it is all there. With another `range`, in a theme whose
+    /// top is higher, it stays away by the same share: the rows above have
+    /// other heights too, so how far the content moved says nothing.
     pub fn follow(&mut self, offset: f32, range: f32) -> f32 {
         let offset = offset.max(0.0);
+        if self.range > 0.0 && self.range != range {
+            self.away *= range / self.range;
+            self.last = offset;
+        }
+        self.range = range;
         self.away = (self.away + offset - self.last).clamp(0.0, range.min(offset));
         self.last = offset;
         self.away
