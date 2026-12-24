@@ -354,3 +354,27 @@ fn a_line_breaks_between_words_hyphens_and_slashes() {
     );
     assert!(words("来自文件").is_empty());
 }
+
+#[gpui::test]
+fn motion_turned_off_ends_a_fade_that_waits(cx: &mut TestAppContext) {
+    let page = page(&["ink", "ash"], json!({}), cx);
+    let look = |theme: &str, scale: u32| {
+        let settings =
+            json!({"appearance": {"theme": theme}, "animations": {"durationScale": scale}});
+        Look::from_settings(&settings)
+    };
+    let mut cx = page.cx.clone();
+    page.view.update(&mut cx, |this, cx| {
+        this.receive_look(look("ink", 1), cx);
+        assert_eq!(this.look.theme.id, "denial", "the old look leaves first");
+        this.receive_look(look("ash", 0), cx);
+        assert_eq!(this.look.theme.id, "ash");
+        assert!(!this.theme_changing(Instant::now()));
+        assert!(this.theme_fade(Instant::now()).is_none());
+    });
+    // Nothing the fade had started comes later.
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    page.view
+        .read_with(&cx, |this, _| assert_eq!(this.look.theme.id, "ash"));
+}

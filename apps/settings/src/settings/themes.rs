@@ -607,6 +607,12 @@ impl Settings {
     /// Takes `look` as Denial's settings now give it, through a fade when
     /// it is another theme's.
     pub(super) fn receive_look(&mut self, look: Look, cx: &mut Context<Self>) {
+        // Motion just turned off ends a fade that waits, too: dropped, its
+        // timer no longer comes.
+        if look.reduced_motion() {
+            self.themes.fade = None;
+            return self.take_look(look, cx);
+        }
         if let Some(next) = self
             .themes
             .fade
@@ -617,7 +623,7 @@ impl Settings {
             *next = look;
             return;
         }
-        if look.theme.id == self.look.theme.id || look.reduced_motion() {
+        if look.theme.id == self.look.theme.id {
             self.themes.fade = None;
             return self.take_look(look, cx);
         }
