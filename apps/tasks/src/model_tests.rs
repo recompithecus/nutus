@@ -165,7 +165,7 @@ fn second_line_never_repeats_the_island() {
     let s = sample();
     let line = |name: &str| fact(s.groups.iter().find(|g| g.name == name).unwrap(), false).1;
     assert_eq!(line("Hades"), "Korri game, 17 processes");
-    assert_eq!(line("Forgerie"), "12 processes");
+    assert_eq!(line("Notebook"), "12 processes");
     assert_eq!(line("Signal"), "2 processes");
     assert_eq!(line("Maps"), "");
     assert_eq!(line("Korri"), "korrid.service, 8 processes");
@@ -248,31 +248,31 @@ fn estimates_and_totals_read_as_the_mock_up() {
 #[test]
 fn rows_that_share_a_name_say_which_window() {
     let mut s = sample();
-    let forgerie = s
+    let notebook = s
         .groups
         .iter()
-        .find(|g| g.name == "Forgerie")
+        .find(|g| g.name == "Notebook")
         .unwrap()
         .clone();
     // asama: two Chromium web apps of pid 8406, two Markup processes whose
-    // windows are both titled "Markup" (windows.get, 2026-12-17).
+    // windows are both titled "Markup". The titles are made up.
     let window = |id: &str, title: &str| OpenWindow {
         id: id.into(),
         title: Some(title.into()),
     };
     let mut rows = vec![];
     for (id, name, title, paused) in [
-        ("11", "Chromium", "Forgerie", true),
+        ("11", "Chromium", "Notebook", true),
         (
             "31",
             "Chromium",
-            "My New Favorite Skill Is Effortless - YouTube",
+            "How to Bake Sourdough Bread at Home - YouTube",
             true,
         ),
         ("30", "Markup", "Markup", false),
         ("25", "Markup", "Markup", true),
     ] {
-        let mut g = forgerie.clone();
+        let mut g = notebook.clone();
         g.id = format!("window:{id}");
         g.name = name.into();
         g.window = Some(window(id, title));
@@ -284,16 +284,16 @@ fn rows_that_share_a_name_say_which_window() {
     let mut m = Model::new(1000);
     m.update(s);
     let fact = |id: &str| m.lines[&Key::Group(format!("window:{id}"))].fact.clone();
-    assert_eq!(fact("11"), "Forgerie, paused in background");
+    assert_eq!(fact("11"), "Notebook, paused in background");
     assert_eq!(
         fact("31"),
-        "My New Favorite Skill Is Effortless - YouTube, paused in background"
+        "How to Bake Sourdough Bread at Home - YouTube, paused in background"
     );
     assert_eq!(fact("25"), "Window 1, paused in background");
     assert_eq!(fact("30"), "Window 2");
     // A table without second lines shows the teller beside the name.
     let teller = |id: &str| m.lines[&Key::Group(format!("window:{id}"))].teller.clone();
-    assert_eq!(teller("11").as_deref(), Some("Forgerie"));
+    assert_eq!(teller("11").as_deref(), Some("Notebook"));
     assert_eq!(teller("25").as_deref(), Some("Window 1"));
     // A name that only one row has keeps its usual line.
     let one = sample();
@@ -304,7 +304,7 @@ fn rows_that_share_a_name_say_which_window() {
 fn own_row_says_this_app_and_never_force_closes() {
     let mut s = sample();
     let mut m = Model::new(1000);
-    let g = s.groups.iter_mut().find(|g| g.name == "Forgerie").unwrap();
+    let g = s.groups.iter_mut().find(|g| g.name == "Notebook").unwrap();
     m.me = g.pids[0];
     g.facts.paused = true;
     let key = Key::Group(g.id.clone());
@@ -328,7 +328,7 @@ fn detail_processes_rank_by_the_measure() {
     let g = s
         .groups
         .iter()
-        .find(|g| g.name == "Forgerie")
+        .find(|g| g.name == "Notebook")
         .unwrap()
         .clone();
     let key = Key::Group(g.id.clone());

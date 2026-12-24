@@ -316,19 +316,19 @@ impl Tasks {
         }
     }
 }
-/// The open rows asama showed (windows.get, 2026-12-17): two Chromium web
+/// Open rows as a phone shows them, with made-up titles: two Chromium web
 /// apps of one process, two Markup windows titled alike, and Tasks itself.
 fn twins(s: &mut denial_procs::Sample, me: &mut u32) {
-    let Some(base) = s.groups.iter().position(|g| g.name == "Forgerie") else {
+    let Some(base) = s.groups.iter().position(|g| g.name == "Notebook") else {
         return;
     };
     let template = s.groups.remove(base);
     for (id, name, title, pid) in [
-        ("11", "Chromium", "Forgerie", template.pids[0]),
+        ("11", "Chromium", "Notebook", template.pids[0]),
         (
             "31",
             "Chromium",
-            "My New Favorite Skill Is Effortless - YouTube",
+            "How to Bake Sourdough Bread at Home - YouTube",
             template.pids[0],
         ),
         ("25", "Markup", "Markup", 15424),
