@@ -5,24 +5,24 @@ use super::*;
 /// A phone set up as asama is: no `user-dirs.dirs`, two bookmarks, and of
 /// the XDG folders only Downloads, Pictures and Videos.
 fn asama() -> (Sources, HashSet<PathBuf>) {
-    let home = PathBuf::from("/home/simon");
+    let home = PathBuf::from("/home/user");
     let sources = Sources {
         home: home.clone(),
         config: home.join(".config"),
         user_dirs: None,
         bookmarks: Some(
-            "file:///home/simon/Pictures/Camera\nfile:///home/simon/Pictures/Screenshots\n".into(),
+            "file:///home/user/Pictures/Camera\nfile:///home/user/Pictures/Screenshots\n".into(),
         ),
         device: "Phone storage".into(),
         device_free: Some(544_000_000_000),
     };
     let there = [
-        "/home/simon",
-        "/home/simon/Downloads",
-        "/home/simon/Pictures",
-        "/home/simon/Pictures/Camera",
-        "/home/simon/Pictures/Screenshots",
-        "/home/simon/Videos",
+        "/home/user",
+        "/home/user/Downloads",
+        "/home/user/Pictures",
+        "/home/user/Pictures/Camera",
+        "/home/user/Pictures/Screenshots",
+        "/home/user/Videos",
     ]
     .into_iter()
     .map(PathBuf::from)
@@ -58,7 +58,7 @@ fn places_list_what_exists_in_their_order() {
 
 #[test]
 fn user_dirs_name_the_folders_and_can_turn_one_off() {
-    let home = Path::new("/home/simon");
+    let home = Path::new("/home/user");
     let text = "# comment\nXDG_DOWNLOAD_DIR=\"$HOME/Fetched\"\nXDG_MUSIC_DIR=\"$HOME/\"\nXDG_PICTURES_DIR=\"/media/photos\"\n";
     let folders = xdg_folders(home, Some(text));
     let paths: Vec<_> = folders
@@ -68,25 +68,22 @@ fn user_dirs_name_the_folders_and_can_turn_one_off() {
     assert_eq!(
         paths,
         [
-            ("/home/simon/Documents", "Documents"),
-            ("/home/simon/Fetched", "Downloads"),
+            ("/home/user/Documents", "Documents"),
+            ("/home/user/Fetched", "Downloads"),
             ("/media/photos", "Pictures"),
-            ("/home/simon/Videos", "Videos"),
+            ("/home/user/Videos", "Videos"),
         ]
     );
 }
 
 #[test]
 fn bookmarks_take_their_labels_and_decode_their_paths() {
-    let text = "file:///home/simon/My%20Pictures Photos\nfile:///home/simon/Games\nsftp://host/share Server\n\n";
+    let text = "file:///home/user/My%20Pictures Photos\nfile:///home/user/Games\nsftp://host/share Server\n\n";
     assert_eq!(
         bookmarks(text),
         [
-            (
-                PathBuf::from("/home/simon/My Pictures"),
-                "Photos".to_owned()
-            ),
-            (PathBuf::from("/home/simon/Games"), "Games".to_owned()),
+            (PathBuf::from("/home/user/My Pictures"), "Photos".to_owned()),
+            (PathBuf::from("/home/user/Games"), "Games".to_owned()),
         ]
     );
 }
@@ -95,7 +92,7 @@ fn bookmarks_take_their_labels_and_decode_their_paths() {
 fn a_bookmark_is_not_a_crumb_root() {
     let (sources, there) = asama();
     let places = places(&sources, |path| there.contains(path));
-    let screenshots = Location::Folder("/home/simon/Pictures/Screenshots".into());
+    let screenshots = Location::Folder("/home/user/Pictures/Screenshots".into());
     let crumbs = crumbs(&places, &screenshots);
     let shown: Vec<_> = crumbs
         .iter()
@@ -104,18 +101,18 @@ fn a_bookmark_is_not_a_crumb_root() {
     assert_eq!(shown, [("Pictures", true), ("Screenshots", false)]);
     assert_eq!(
         crumbs[0].location,
-        Location::Folder("/home/simon/Pictures".into())
+        Location::Folder("/home/user/Pictures".into())
     );
     // Outside every place: from the device's storage.
     let root = crumbs_names(&places, "/root");
     assert_eq!(root, ["Phone storage", "root"]);
     assert_eq!(crumbs_names(&places, "/"), ["Phone storage"]);
     assert_eq!(
-        crumbs_names(&places, "/home/simon/spikes/a"),
+        crumbs_names(&places, "/home/user/spikes/a"),
         ["Home", "spikes", "a"]
     );
     assert_eq!(
-        folder_name(&places, &Location::Folder("/home/simon".into())),
+        folder_name(&places, &Location::Folder("/home/user".into())),
         "Home"
     );
     assert_eq!(folder_name(&places, &Location::Recent), "Recent");
