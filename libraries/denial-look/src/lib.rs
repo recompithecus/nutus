@@ -39,7 +39,7 @@ mod watch;
 pub mod words;
 
 pub use accent::{Accent, from_hsl, to_hsl};
-pub use color::{contrast, lerp, lerp_rgb, on};
+pub use color::{contrast, lerp, lerp_rgb, on, on_own_tint};
 pub use easing::{
     Tween, cubic_bezier, decelerate, ease_in, ease_in_cubic, ease_out_back, ease_out_cubic, stagger,
 };

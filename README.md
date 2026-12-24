@@ -73,10 +73,11 @@ no build and no restart.
 
 `denial/themes/<id>/theme.json`, a package, is the same file with room beside
 it: `fonts/` in the package holds up to eight TrueType or OpenType fonts of at
-most 8 MiB, which an app loads while the theme is in use. An app that
-asks for a secret, or whether to allow, remove or answer something, never loads
-them (`denial_look_gpui::Faces::Installed`); it still draws with a family the
-theme names and the system has. `fonts` in `apps`
+most 8 MiB, which an app loads while the theme is in use. A package's font
+files show in the shell, and in apps only where no protected control is drawn:
+an app that asks for a secret, or whether to allow, remove or answer something,
+never loads them (`denial_look_gpui::Faces::Installed`). That is every app here
+but Sensors. They still draw with a family the theme names and the system has. `fonts` in `apps`
 names their families. A font whose family the system has is left out for the
 system's. An app keeps a font it has loaded until it ends: after the
 theme changes the family is not offered, and a font file changed in place shows
