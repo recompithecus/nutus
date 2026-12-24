@@ -141,6 +141,8 @@ pub enum Icon {
     Add,
     /// Write a new message.
     Compose,
+    /// Apps use less mobile data.
+    DataSaver,
     /// The light appearance.
     LightMode,
     /// It opens in another app.
@@ -162,7 +164,7 @@ pub enum Icon {
     BuiltIn(&'static Icon),
 }
 
-const ALL: [Icon; 130] = [
+const ALL: [Icon; 131] = [
     Icon::Accessibility,
     Icon::Airplane,
     Icon::Alert,
@@ -285,6 +287,7 @@ const ALL: [Icon; 130] = [
     Icon::Stopwatch,
     Icon::Add,
     Icon::Compose,
+    Icon::DataSaver,
     Icon::LightMode,
     Icon::OpenExternal,
     Icon::PhoneDevice,
@@ -355,7 +358,7 @@ impl Icon {
             Icon::Send => "send",
             Icon::Settings => "settings",
             Icon::Share => "share",
-            Icon::Shield => "shield",
+            Icon::Shield | Icon::DataSaver => "shield",
             Icon::Sim => "sim",
             Icon::Speaker | Icon::SpeakerDevice => "speaker",
             Icon::Star => "star",
@@ -437,14 +440,16 @@ impl Icon {
             Icon::ChevronUp => "collapse",
             Icon::Palette => "colour",
             Icon::Compose => "compose",
-            Icon::Read => "confirm",
+            Icon::Read | Icon::Check => "confirm",
             Icon::Moon => "dark-mode",
+            Icon::DataSaver => "data-saver",
             Icon::Chevron => "disclosure",
             Icon::New => "edit",
             Icon::Alert => "error",
             Icon::ChevronDown => "expand",
             Icon::Star => "favorite",
             Icon::Starred => "favorite.on",
+            Icon::FolderFilled => "folder",
             Icon::FolderPlus => "folder-new",
             Icon::Gridlines => "grid-lines",
             Icon::EyeOff => "hide",
@@ -454,9 +459,11 @@ impl Icon {
             Icon::Heart => "like",
             Icon::Lock => "locked",
             Icon::Unread => "mark-unread",
+            Icon::Mic => "microphone",
             Icon::Mute => "microphone-off",
             Icon::Network => "mobile-data",
             Icon::Audio => "music",
+            Icon::Wave => "noise-removal",
             Icon::Bell => "notifications",
             Icon::ExternalLink | Icon::OpenExternal => "open-external",
             Icon::ArrowUp => "parent-folder",
@@ -466,12 +473,15 @@ impl Icon {
             Icon::Pinned => "pin.on",
             Icon::Tree => "process-tree",
             Icon::Minus => "remove",
+            Icon::Grip => "reorder",
             Icon::Reset => "reset",
             Icon::Flip => "retry",
             Icon::Eye => "show",
             Icon::SpeakerDevice => "speaker-device",
             Icon::Delivered => "success",
             Icon::Cup => "support-project",
+            Icon::Scan => "text-in-picture",
+            Icon::Unlock => "unlocked",
             Icon::List => "view-list",
             Icon::Speaker => "volume",
             Icon::Wallpaper => "wallpaper",
@@ -610,7 +620,7 @@ impl Icon {
             Icon::Share => {
                 r#"<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.8l7.6-3.6M8.2 13.2l7.6 3.6"/>"#
             }
-            Icon::Shield => {
+            Icon::Shield | Icon::DataSaver => {
                 r#"<path d="M12 3l7.5 3v5.5c0 4.5-3.2 8.2-7.5 9.5-4.3-1.3-7.5-5-7.5-9.5V6z"/>"#
             }
             Icon::Sim => r#"<path d="M7 3h7l4 4v14H7z"/><path d="M10 12h5v5h-5z"/>"#,

@@ -28,7 +28,10 @@ const WHOLE: [(&str, &str); 6] = [
     ("layout.rs", "screen.draw(|| self.top_contents("),
     ("layout.rs", "screen.draw(|| self.menu_layer("),
     ("screen.rs", r#"["security", "permissions", "remote-control", "location"]"#),
-    ("screen.rs", "matches!(self, Screen::Fingers)"),
+    (
+        "screen.rs",
+        "Screen::Fingers | Screen::Keyring | Screen::Ai(AiScreen::Add | AiScreen::Provider(_))",
+    ),
 ];
 
 /// Files that draw no shared icon, as they ask for a password or a yes.

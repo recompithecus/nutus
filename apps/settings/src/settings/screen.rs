@@ -8,6 +8,7 @@ use denial_look::{Tween, decelerate, ease_out_cubic, motion, stagger};
 use denial_look_gpui::built_in_icons;
 
 use super::STAGGERED;
+use super::ai::AiScreen;
 use crate::catalog::{self, Content, Page};
 
 #[derive(Clone)]
@@ -192,11 +193,15 @@ impl Screen {
         matches!(self, Screen::Page(page) if page.id == id)
     }
 
-    /// Whether the phone's lock is set here, or what an app may do: no icon
-    /// on it comes from a theme's files.
+    /// Whether the phone's lock is set here, the keyring opened, a key typed,
+    /// or what an app may do said: no icon on it comes from a theme's files.
     pub(super) fn guards(&self) -> bool {
         const PAGES: [&str; 4] = ["security", "permissions", "remote-control", "location"];
-        matches!(self, Screen::Fingers) || PAGES.iter().any(|page| self.is_page(page))
+        let secret = matches!(
+            self,
+            Screen::Fingers | Screen::Keyring | Screen::Ai(AiScreen::Add | AiScreen::Provider(_))
+        );
+        secret || PAGES.iter().any(|page| self.is_page(page))
     }
 
     /// What `build` gives for this screen.
