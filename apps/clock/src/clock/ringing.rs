@@ -14,7 +14,7 @@ use denial_look::mobile::{GESTURE_INSET, touch_size};
 use denial_look::words::{fill, tr};
 use denial_look::{Look, Tween, decelerate, motion as look_motion, palette};
 use denial_look_gpui::parts::{action, ink_on, mark_ink, text, weight};
-use denial_look_gpui::{Icon, backing, control_fill, icon, island, motion, solid};
+use denial_look_gpui::{Icon, backing, control_fill, icon, island, motion, solid, trusted};
 use gpui::{Context, EventEmitter, FontWeight, Window, canvas, div, prelude::*, px};
 
 use super::parts::ink;
@@ -195,7 +195,8 @@ impl Render for RingingView {
                 .child(format!("{} (+{extra_count})", tr("Dismiss all")))
         });
 
-        div()
+        // Snooze and Dismiss, read half asleep, are never a package's letters.
+        trusted(&look, cx, div())
             .size_full()
             .relative()
             .bg(backing(&look))

@@ -75,3 +75,24 @@ fn the_guard_sees_a_copy() {
     assert_eq!(lines(".child(tr(\"Local time\").to_uppercase()),"), [1]);
     assert!(lines("// look.accent)\n.bg(solid(action(&look)))").is_empty());
 }
+
+/// A sheet asks for a PIN, or whether to remove something, so its text is
+/// never a package's font: `denial_look_gpui::trusted` around it says so.
+#[test]
+fn a_sheet_is_in_the_trusted_font() {
+    let apps = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps");
+    let mut problems = Vec::new();
+    for app in ["calls", "messages", "settings"] {
+        let mut files = Vec::new();
+        collect(&apps.join(app).join("src"), &mut files);
+        for file in files {
+            let source = std::fs::read_to_string(&file).unwrap();
+            for (ix, line) in source.lines().enumerate() {
+                if line.contains("modal_sheet(") && !line.contains("trusted(") {
+                    problems.push(format!("{}:{}", file.display(), ix + 1));
+                }
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}

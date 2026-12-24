@@ -19,7 +19,7 @@ use denial_look_gpui::input::TextInput;
 use denial_look_gpui::motion as gpui_motion;
 use denial_look_gpui::{
     Icon, Item, Segment, control_fill, control_radius, icon, island, island_list, modal_island,
-    modal_layer, modal_sheet, solid,
+    modal_layer, modal_sheet, solid, trusted,
 };
 use gpui::{Context, Div, Entity, FontWeight, SharedString, Stateful, div, prelude::*, px};
 
@@ -913,7 +913,8 @@ impl Clock {
                 |this, _, cx| this.close_editor(cx),
             ));
 
-        let footer = div()
+        // Delete, Cancel and Save.
+        let footer = trusted(&look, cx, div())
             .pt(px(8.))
             .flex()
             .items_center()

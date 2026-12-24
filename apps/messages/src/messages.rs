@@ -31,7 +31,7 @@ use denial_look::{
 };
 use denial_look_gpui::motion::{Notice as NoticeMotion, Overlay as OverlayMotion};
 use denial_look_gpui::parts::text;
-use denial_look_gpui::{Icon, backing, glass_group, modal_layer, modal_sheet, solid};
+use denial_look_gpui::{Icon, backing, glass_group, modal_layer, modal_sheet, solid, trusted};
 use futures_lite::{Stream, StreamExt};
 use gpui::{
     AnyElement, App, AsyncApp, ClipboardItem, Context, Div, Entity, FocusHandle, Focusable, Font,
@@ -2012,7 +2012,7 @@ impl Messages {
                     layer.on_click(cx.listener(|this, _, _, cx| this.dismiss(cx)))
                 })
                 .child(
-                    modal_sheet(&self.look)
+                    trusted(&self.look, cx, modal_sheet(&self.look))
                         .id("confirm-sheet")
                         .relative()
                         .top(px(motion::BOTTOM_TRAVEL * (1.0 - appear)))

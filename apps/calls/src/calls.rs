@@ -26,7 +26,7 @@ use denial_look::{
 };
 use denial_look_gpui::input::TextInput;
 use denial_look_gpui::parts::text;
-use denial_look_gpui::{backing, modal_layer, modal_sheet, solid};
+use denial_look_gpui::{backing, modal_layer, modal_sheet, solid, trusted};
 use gpui::{
     AnyElement, App, AsyncApp, AsyncWindowContext, ClipboardItem, Context, Div, Entity,
     FocusHandle, Focusable, Font, FontFallbacks, KeyDownEvent, KeyboardInset, ListAlignment,
@@ -1467,7 +1467,7 @@ impl Calls {
             Screen::Contacts => self.contacts_list(layer, now, cx),
             Screen::Keypad => div().into_any_element(),
             Screen::Person(who) => self.person(who, layer, now, cx),
-            Screen::Call => self.call_screen(layer, now),
+            Screen::Call => self.call_screen(layer, now, cx),
         };
         let bottom = match layer {
             Layer::Shown => self.arrival.bottom(now),
@@ -1556,7 +1556,7 @@ impl Calls {
                 .justify_end()
                 .on_click(cx.listener(|this, _, _, cx| this.dismiss(cx)))
                 .child(
-                    modal_sheet(&self.look)
+                    trusted(&self.look, cx, modal_sheet(&self.look))
                         .id("confirm-sheet")
                         .relative()
                         .top(px(motion::BOTTOM_TRAVEL * (1.0 - appear)))

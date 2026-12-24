@@ -3,7 +3,7 @@
 //! end), the rest above and below it, the panel kept inside the window. It
 //! replaces the dialog on the window's edge for every pick.
 
-use denial_look_gpui::{Icon, color, icon, say, solid};
+use denial_look_gpui::{Icon, color, icon, say, solid, trusted};
 use gpui::{
     BoxShadow, Context, Div, SharedString, Stateful, div, linear_color_stop, linear_gradient,
     point, prelude::*, px,
@@ -186,7 +186,8 @@ impl Settings {
                     this.pick(ix, window, cx)
                 }))
         });
-        div()
+        // A permission's answers are picked here too.
+        trusted(&self.look, cx, div())
             .id("menu")
             .role(gpui::Role::ListBox)
             .aria_label(say(options.title.clone()))

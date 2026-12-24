@@ -129,7 +129,10 @@ impl Settings {
             Screen::Wallpapers | Screen::MonitorWallpapers => {
                 self.wallpapers_screen(width, layer, now, cx)
             }
-            Screen::Fingers => self.fingers_screen(layer, cx),
+            Screen::Fingers => {
+                let parts = self.fingers_screen(layer, cx).into_iter();
+                parts.map(|part| trusted(&self.look, cx, part)).collect()
+            }
             Screen::Zones => self.zones_screen(layer, cx),
             Screen::Countries => self.countries_screen(false, layer, cx),
             Screen::WeatherCountries => self.countries_screen(true, layer, cx),

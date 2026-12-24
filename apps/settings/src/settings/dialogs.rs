@@ -7,7 +7,7 @@ use denial_look::words::fill;
 use denial_look::mobile::touch_size;
 use denial_look::{gutter, motion};
 use denial_look_gpui::input::TextInput;
-use denial_look_gpui::{Icon, control_fill, control_radius, modal_sheet, say, solid};
+use denial_look_gpui::{Icon, control_fill, control_radius, modal_sheet, say, solid, trusted};
 use gpui::{
     Context, Div, Entity, Focusable, ObjectFit, SharedString, Stateful, Window, div, img,
     prelude::*, px,
@@ -46,7 +46,9 @@ impl Settings {
         inset: f32,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        modal_sheet(&self.look)
+        // Every dialog, its fields, answers and errors: most ask for a PIN or
+        // a password, or whether to remove something.
+        trusted(&self.look, cx, modal_sheet(&self.look))
             .id("dialog-sheet")
             .relative()
             .top(px(motion::BOTTOM_TRAVEL * (1.0 - appear)))

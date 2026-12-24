@@ -11,8 +11,8 @@ use denial_look::gutter;
 use denial_look::mobile::{content_edge, group_height, touch_size};
 use denial_look::palette;
 use denial_look_gpui::parts::{text, toggle_tint, weight};
-use denial_look_gpui::{Icon, control_fill, control_radius, glass_group, icon, solid};
-use gpui::{AnyElement, Context, Div, FontWeight, Stateful, Window, div, prelude::*, px};
+use denial_look_gpui::{Icon, control_fill, control_radius, glass_group, icon, solid, trusted};
+use gpui::{AnyElement, App, Context, Div, FontWeight, Stateful, Window, div, prelude::*, px};
 
 use super::keypad::CALL;
 use super::parts::{Face, Fill, ICON, place};
@@ -40,7 +40,7 @@ impl Calls {
     }
 
     /// Whom the call is with, on the island at the top, and the tones sent.
-    pub(super) fn call_screen(&self, layer: Layer, now: Instant) -> AnyElement {
+    pub(super) fn call_screen(&self, layer: Layer, now: Instant, cx: &App) -> AnyElement {
         let Some(live) = &self.live else {
             return div().into_any_element();
         };
@@ -65,7 +65,7 @@ impl Calls {
                 self.secondary(detail),
             ],
         );
-        div()
+        trusted(&self.look, cx, div())
             .px(px(content_edge()))
             .pt(px(self.screen_top()))
             .child(place(island, self.item_motion(layer, 0, false, now)))
@@ -79,7 +79,7 @@ impl Calls {
         let active = layer.live() && !live.ended();
         if live.ringing_here() {
             return Some(
-                div()
+                trusted(&self.look, cx, div())
                     .flex()
                     .justify_around()
                     .pb(px(16.))
@@ -137,7 +137,7 @@ impl Calls {
             |this, window, cx| this.hang_up(window, cx),
         );
         Some(
-            div()
+            trusted(&self.look, cx, div())
                 .flex()
                 .flex_col()
                 .gap(px(gutter()))
@@ -340,7 +340,7 @@ impl Calls {
     ) -> Option<AnyElement> {
         let live = self.live.as_ref().filter(|live| !live.ended())?;
         let active = layer.live();
-        let mut bar = glass_group(&self.look)
+        let mut bar = trusted(&self.look, cx, glass_group(&self.look))
             .id("call-bar")
             .h(px(group_height()))
             .flex()

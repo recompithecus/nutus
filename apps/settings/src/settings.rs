@@ -70,7 +70,7 @@ use denial_look::{gutter, Look, SettingsWatch, motion};
 use denial_look_gpui::input::{Submitted, TextInput};
 use denial_look_gpui::motion::{Notice, Overlay};
 use denial_look_gpui::{
-    Icon, backing, chip, color, control_fill, icon, modal_layer, say, shadow, solid,
+    Icon, backing, chip, color, control_fill, icon, modal_layer, say, shadow, solid, trusted,
 };
 use gpui::{
     AnyElement, App, AsyncApp, Context, Div, ElementId, Entity, FocusHandle, Focusable, Font,
