@@ -205,7 +205,7 @@ mod tests {
                 props(vec![("Removable", Value::from(false))]),
             )]),
         );
-        let mounted = b"/run/media/simon/KINGSTON\0".to_vec();
+        let mounted = b"/run/media/user/KINGSTON\0".to_vec();
         objects.insert(
             path("/org/freedesktop/UDisks2/block_devices/sda1"),
             HashMap::from([
@@ -275,7 +275,7 @@ mod tests {
                 Drive {
                     object: "/org/freedesktop/UDisks2/block_devices/sda1".into(),
                     name: "KINGSTON".into(),
-                    mount: Some(PathBuf::from("/run/media/simon/KINGSTON")),
+                    mount: Some(PathBuf::from("/run/media/user/KINGSTON")),
                     free: None,
                 },
             ]
