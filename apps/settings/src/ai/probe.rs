@@ -154,7 +154,7 @@ mod tests {
     #[test]
     fn reach_follows_the_address() {
         assert_eq!(
-            reach("http://aka.hummingbird-lake.ts.net:8000/v1"),
+            reach("http://desk.example-tailnet.ts.net:8000/v1"),
             Some(Reach::Devices)
         );
         assert_eq!(reach("http://100.101.2.3:8000/v1"), Some(Reach::Devices));
