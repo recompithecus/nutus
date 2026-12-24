@@ -25,6 +25,17 @@ pub fn on(fill: u32) -> u32 {
     }
 }
 
+/// The ink for `status`, such as the error colour, written on a tint of itself
+/// at `alpha` over `surface`: its own colour while that reaches 3:1 there, else
+/// what reads best. The shell has the same rule.
+pub fn on_own_tint(status: u32, alpha: f32, surface: u32) -> u32 {
+    let fill = lerp_rgb(surface, status, alpha);
+    match contrast(status, fill) >= 3.0 {
+        true => status,
+        false => on(fill),
+    }
+}
+
 /// `color` moved toward `toward` until it reaches `ACCENT_TEXT_CONTRAST`
 /// against `ground`.
 pub(crate) fn readable_toward(color: u32, toward: u32, ground: u32) -> u32 {

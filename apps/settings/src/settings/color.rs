@@ -9,6 +9,7 @@ use std::f32::consts::PI;
 use std::rc::Rc;
 use std::time::Duration;
 
+use denial_look::on_own_tint;
 use denial_look::words::tr;
 use denial_look_gpui::{Icon, color as tint, control_fill, island, say, solid};
 use gpui::{
@@ -178,10 +179,11 @@ impl Settings {
     }
 
     fn badge(&self, text: &'static str, costly: bool) -> AnyElement {
+        let palette = &self.look.palette;
         let (fill, ink) = if costly {
             (
-                tint(self.look.palette.error, 0.18),
-                solid(self.look.palette.error),
+                tint(palette.error, 0.18),
+                solid(on_own_tint(palette.error, 0.18, palette.raised)),
             )
         } else {
             (solid(self.look.accent), solid(self.look.on_accent))
