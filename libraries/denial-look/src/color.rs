@@ -29,10 +29,42 @@ pub fn on(fill: u32) -> u32 {
 /// at `alpha` over `surface`: its own colour while that reaches 3:1 there, else
 /// what reads best. The shell has the same rule.
 pub fn on_own_tint(status: u32, alpha: f32, surface: u32) -> u32 {
-    let fill = lerp_rgb(surface, status, alpha);
-    match contrast(status, fill) >= 3.0 {
-        true => status,
-        false => on(fill),
+    reads_on(status, &[lerp_rgb(surface, status, alpha)])
+}
+
+/// The least contrast of text and glyphs on a fill a theme sets.
+pub const READS: f32 = 3.0;
+/// How far a filled thing is shaded while it is pressed, where a theme's own
+/// press would hide what is on it.
+pub const SHADE: f32 = 0.12;
+/// A press no stronger than this is Denial's own.
+pub const FAINT_PRESS: f32 = crate::PRESSED_FILL;
+
+/// What asks for care, such as a time limit or Caps Lock.
+const WARNING: u32 = 0xF0A030;
+
+/// The colour of a warning drawn on `drawn` in `theme`. No theme sets it, so
+/// under any but Denial's own it is held to what the theme's inks are.
+pub fn warning_on(theme: &crate::theme::Theme, drawn: u32) -> u32 {
+    match theme.id == crate::theme::DENIAL.id {
+        true => WARNING,
+        false => reads_on(WARNING, &[drawn]),
+    }
+}
+
+/// `ink` on a fill drawn as each of `drawn`: itself while it reaches
+/// [`READS`] on all of them, else the dark or the light foreground, whichever
+/// reads better where it reads worst.
+pub fn reads_on(ink: u32, drawn: &[u32]) -> u32 {
+    let least = |ink: u32| {
+        let ratios = drawn.iter().map(|&fill| contrast(ink, fill));
+        ratios.fold(f32::INFINITY, f32::min)
+    };
+    let (light, dark) = (palette::DARK.foreground, palette::LIGHT.foreground);
+    match least(ink) >= READS {
+        true => ink,
+        false if least(light) >= least(dark) => light,
+        false => dark,
     }
 }
 
