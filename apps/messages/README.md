@@ -29,6 +29,11 @@ conversation and Denial raises it. Drafts, pinned conversations and those
 marked unread are kept on the phone, in `$XDG_STATE_HOME/denial/messages/`
 (`src/local.rs`); dmail has no pins and cannot mark a conversation unread.
 
+A conversation is marked read in dmail, which other apps share, only while the
+user sees it: its window has the keyboard, and Denial has not suspended it, as it
+does behind the lock screen. What comes meanwhile stays unread until the user is
+back at that conversation (`src/messages/seen.rs`).
+
 Names and photos come from the contacts folder, `~/.local/share/contacts`,
 through `libraries/denial-contacts`, and follow its changes. Unknown numbers
 stay numbers. The composer grows to six lines, then scrolls; Enter starts a
