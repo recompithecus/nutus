@@ -31,7 +31,8 @@ const BESIDE: [&str; 5] = [
     "Noto Color Emoji",
 ];
 
-/// A font GPUI has from a theme, and the families it brought.
+/// A font GPUI has from a theme, and the names of its family as its file
+/// has them: another package may have brought the same family before.
 struct Added {
     font: ThemeFont,
     families: Vec<String>,
@@ -54,12 +55,12 @@ pub fn ui_font(look: &Look, cx: &App) -> gpui::Font {
     let mut fonts = known(cx);
     let Fonts { installed, added } = &mut *fonts;
     let text = cx.text_system();
-    let mut names = text.all_font_names();
     for font in &look.theme_fonts {
         if added.iter().any(|it| it.font == *font) {
             continue;
         }
-        let taken = match stands_in(&font.families(), installed) {
+        let mut families = font.families();
+        let taken = match stands_in(&families, installed) {
             true => Err("its family has no name, or one the system has".to_owned()),
             false => text
                 .add_fonts(vec![Cow::Owned(font.data().to_vec())])
@@ -67,20 +68,19 @@ pub fn ui_font(look: &Look, cx: &App) -> gpui::Font {
         };
         if let Err(error) = taken {
             eprintln!("a font of the theme was not taken: {error}");
+            families.clear();
         }
-        let with = text.all_font_names();
         added.push(Added {
             font: font.clone(),
-            families: new_names(&names, &with),
+            families,
         });
-        names = with;
     }
     let brought: Vec<_> = added
         .iter()
         .filter_map(|it| Some((it.font.folder()?.to_owned(), it.families.clone())))
         .collect();
     let in_use = look.theme_fonts.first().and_then(ThemeFont::folder);
-    gpui::font(look.font_family(&offered(names, &brought, in_use)))
+    gpui::font(look.font_family(&offered(text.all_font_names(), &brought, in_use)))
 }
 
 /// The font for where a person proves who they are, or allows, refuses or
@@ -149,10 +149,6 @@ fn trusted_family(family: String, installed: &[String]) -> String {
     }
 }
 
-fn new_names(before: &[String], after: &[String]) -> Vec<String> {
-    let is_new = |name: &&String| !before.contains(name);
-    after.iter().filter(is_new).cloned().collect()
-}
 
 /// `names` without the families that only packages not `in_use` brought.
 fn offered(
@@ -183,7 +179,8 @@ mod tests {
         let brought = [
             (PathBuf::from("/dusk/fonts"), names(&["Dusk Sans"])),
             (PathBuf::from("/mist/fonts"), names(&["Mist Sans"])),
-            // A second weight brings no new family.
+            // A second weight, and one GPUI did not take.
+            (PathBuf::from("/dusk/fonts"), names(&["Dusk Sans"])),
             (PathBuf::from("/dusk/fonts"), names(&[])),
         ];
         let with =
@@ -214,9 +211,16 @@ mod tests {
     }
 
     #[test]
-    fn a_font_s_families_are_the_ones_that_came_with_it() {
-        let before = names(&["Noto Sans"]);
-        let after = names(&["Dusk Sans", "Noto Sans"]);
-        assert_eq!(new_names(&before, &after), names(&["Dusk Sans"]));
+    fn two_packages_may_have_the_same_family() {
+        let installed = names(&["Dusk Sans", "Noto Sans"]);
+        let brought = [
+            (PathBuf::from("/dusk/fonts"), names(&["Dusk Sans"])),
+            (PathBuf::from("/night/fonts"), names(&["Dusk Sans"])),
+        ];
+        for folder in ["/dusk/fonts", "/night/fonts"] {
+            let with = offered(installed.clone(), &brought, Some(Path::new(folder)));
+            assert_eq!(with, installed, "{folder}");
+        }
+        assert_eq!(offered(installed, &brought, None), names(&["Noto Sans"]));
     }
 }
