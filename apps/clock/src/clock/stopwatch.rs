@@ -11,7 +11,7 @@ use denial_clock::schedule::format_stopwatch_ms;
 use denial_look::mobile::{content_edge, island_gap, touch_size};
 use denial_look::words::{fill, tr};
 use denial_look::{Look, Tween, ease_out_cubic, motion as look_motion};
-use denial_look_gpui::parts::{Row, action, ink_on, text, weight};
+use denial_look_gpui::parts::{Row, action, ink_on, inset, text, weight};
 use denial_look_gpui::{
     Icon, Item, Segment, island, island_list, keep_count, list_state, motion, solid,
 };
@@ -287,7 +287,7 @@ impl StopwatchView {
             );
 
         island(&look)
-            .p(px(22.))
+            .p(inset(&look, 22.))
             .flex()
             .flex_col()
             .items_center()

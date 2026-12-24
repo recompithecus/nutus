@@ -11,7 +11,10 @@ use denial_clock::tz::local_datetime;
 use denial_look::mobile::{GESTURE_INSET, touch_size};
 use denial_look::words::{fill, tr};
 use denial_look::{Look, motion};
-use denial_look_gpui::parts::{Choice, Row, in_row, inset, line_gap, mark_ink, text, tint, weight};
+use denial_look_gpui::parts::{
+    Choice, Plate, Row, inset, line_gap, mark_ink, plate, switch_in_row, text, tint, toggle_tint,
+    weight,
+};
 use denial_look_gpui::input::TextInput;
 use denial_look_gpui::motion as gpui_motion;
 use denial_look_gpui::{
@@ -21,7 +24,7 @@ use denial_look_gpui::{
 use gpui::{Context, Div, Entity, FontWeight, SharedString, Stateful, div, prelude::*, px};
 
 use super::Clock;
-use super::parts::{ButtonTone, Glyph, hoverable, icon_button, secondary, text_button, toggle};
+use super::parts::{ButtonTone, Glyph, hoverable, icon_button, secondary, switch_width, text_button, toggle};
 use crate::assets::ClockIcon;
 
 /// Pre-computed display fields for an alarm row so `render()` never formats.
@@ -303,18 +306,19 @@ impl Clock {
             .items_center()
             .gap(px(12.))
             .child(
-                div()
-                    .size(px(52.))
-                    .rounded_full()
-                    .bg(control_fill(&look))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(super::parts::render_glyph(
-                        Glyph::Clock(ClockIcon::Alarm),
-                        26.0,
-                        mark_ink(&look),
-                    )),
+                plate(
+                    &look,
+                    Plate {
+                        size: 52.0,
+                        radius: None,
+                        glyph: 26.0,
+                        ink: mark_ink(&look),
+                        telling: false,
+                    },
+                    |size, ink| {
+                        super::parts::render_glyph(Glyph::Clock(ClockIcon::Alarm), size.as_f32(), ink)
+                    },
+                ),
             )
             .child(
                 div()
@@ -433,7 +437,7 @@ impl Clock {
                         )
                         .children(snooze_pill),
                 )
-                .child(in_row(&look, toggle(
+                .child(switch_in_row(&look, switch_width(self.wide), toggle(
                     SharedString::from(format!("alarm-toggle-{}", row.id)),
                     &look,
                     enabled,
@@ -681,7 +685,7 @@ impl Clock {
         // Weekday repeat pills.
         let weekdays = WeekdaySet::new(editor.days);
         let mut day_row = div().flex().items_center().justify_between().gap(px(6.));
-        let choice = Choice::of(&look);
+        let choice = Choice::toggles(&look);
         for day in 0..7u8 {
             let on = weekdays.contains(day);
             let pill_size = if self.wide { 38.0 } else { 42.0 };
@@ -726,24 +730,16 @@ impl Clock {
             .into_iter()
             .map(|(label, mask)| {
                 let active = editor.days == mask;
-                let (picked, picked_ink) = tint(&look, 0.22);
+                let (ground, ink) = toggle_tint(&look, 0.22, active);
                 div()
                     .id(("ed-preset-day", mask as u32))
                     .px(px(10.))
                     .py(px(4.))
                     .rounded_full()
-                    .bg(if active {
-                        picked
-                    } else {
-                        choice.fill(0.0)
-                    })
+                    .bg(ground)
                     .text_size(text(&look, 12.))
                     .font_weight(weight(&look, FontWeight::MEDIUM))
-                    .text_color(if active {
-                        picked_ink
-                    } else {
-                        secondary(&look)
-                    })
+                    .text_color(ink)
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
@@ -754,6 +750,7 @@ impl Clock {
         );
 
         // Tone selector with preview.
+        let choice = Choice::of(&look);
         let mut tone_chips = div().flex().flex_wrap().gap(px(8.));
         for (tone_ix, tone) in AlarmTone::ALL.into_iter().enumerate() {
             let selected = editor.tone == tone;
@@ -943,7 +940,7 @@ impl Clock {
                         "ed-cancel",
                         &look,
                         tr("Cancel"),
-                        ButtonTone::Control,
+                        ButtonTone::Secondary,
                         true,
                         self.wide,
                         cx,

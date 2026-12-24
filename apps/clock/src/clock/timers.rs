@@ -423,7 +423,7 @@ impl TimersView {
 
         let mut presets = div().flex().flex_wrap().gap(px(8.));
         let pill_h = if self.wide { 34.0 } else { 40.0 };
-        let choice = Choice::of(&look);
+        let choice = Choice::toggles(&look);
         for (label, secs) in PRESETS {
             let selected = current_secs == secs;
             let pill = motion::eased(("preset-fill", secs), &look, selected, move |t| {

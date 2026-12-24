@@ -13,7 +13,9 @@ use denial_clock::tz::{WORLD_CITIES, local_datetime, local_timezone_name, zone_d
 use denial_look::mobile::{GESTURE_INSET, touch_size};
 use denial_look::words::tr;
 use denial_look::{Look, Tween, ease_out_cubic, motion as look_motion};
-use denial_look_gpui::parts::{Row, glyph_in_row, inset, label, line_gap, mark_ink, text, weight};
+use denial_look_gpui::parts::{
+    Plate, Row, glyph_in_row, inset, label, line_gap, mark_ink, plate, text, weight,
+};
 use denial_look_gpui::input::TextInput;
 use denial_look_gpui::motion::{self, Reveal};
 use denial_look_gpui::{
@@ -384,15 +386,17 @@ impl WorldClockView {
             .top(px(look_motion::NEW_MESSAGE_RISE * (1.0 - appear)))
             .opacity(appear)
             .child(
-                div()
-                    .flex_none()
-                    .size(px(36.))
-                    .rounded_full()
-                    .bg(control_fill(&look))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(icon(glyph, px(18.), glyph_color)),
+                plate(
+                    &look,
+                    Plate {
+                        size: 36.0,
+                        radius: None,
+                        glyph: 18.0,
+                        ink: glyph_color,
+                        telling: false,
+                    },
+                    |size, ink| icon(glyph, size, ink),
+                ),
             )
             .child(
                 div()

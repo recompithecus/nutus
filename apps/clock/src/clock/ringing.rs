@@ -129,9 +129,14 @@ impl Render for RingingView {
             .max_w(px(340.))
             .h(px(62.))
             .rounded_full()
-            .bg(control_fill(&look))
-            .border_1()
-            .border_color(solid(look.palette.foreground).opacity(0.14))
+            // Over the bare window, a tier under Dismiss; Denial's has an edge.
+            .map(|snooze| match look.theme.parts.roles {
+                true => snooze.bg(solid(look.palette.raised)),
+                false => snooze
+                    .bg(control_fill(&look))
+                    .border_1()
+                    .border_color(solid(look.palette.foreground).opacity(0.14)),
+            })
             .flex()
             .items_center()
             .justify_center()

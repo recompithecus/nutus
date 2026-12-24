@@ -3,7 +3,8 @@
 use denial_look::mobile::touch_size;
 use denial_look::{Look, lerp, lerp_rgb, palette};
 use denial_look_gpui::parts::{
-    action as action_fill, detail_ink, highlight, ink_on, mark_fill, switch_on, text, weight,
+    action as action_fill, detail_ink, highlight, ink_on, mark_fill, secondary as secondary_fill,
+    switch_on, text, weight,
 };
 use denial_look_gpui::{
     Icon, color, control_fill, control_radius, hover_fill, icon, pressed_fill, solid,
@@ -38,6 +39,10 @@ fn tone_colors(look: &Look, tone: ButtonTone) -> (Hsla, Hsla) {
             let fill = action_fill(look);
             (solid(fill), solid(ink_on(look, fill)))
         }
+        ButtonTone::Secondary => {
+            let (fill, ink) = secondary_fill(look);
+            (fill, solid(ink))
+        }
         ButtonTone::Destructive => (solid(palette::DESTRUCTIVE), solid(0xFFFFFF)),
         ButtonTone::Clear => (color(0x000000, 0.0), solid(look.palette.foreground)),
     }
@@ -61,6 +66,11 @@ pub fn hoverable(element: Stateful<Div>, look: &Look, wide: bool) -> Stateful<Di
         .active(move |s| s.bg(pressed))
 }
 
+/// The width of a [`toggle`]'s track.
+pub fn switch_width(wide: bool) -> f32 {
+    if wide { 44.0 } else { 50.0 }
+}
+
 /// Spring-animated toggle switch matching Denial Settings.
 pub fn toggle<V: 'static>(
     id: impl Into<ElementId>,
@@ -71,11 +81,8 @@ pub fn toggle<V: 'static>(
     action: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static,
 ) -> Stateful<Div> {
     let id = id.into();
-    let (track_w, track_h, pad) = if wide {
-        (44.0f32, 26.0f32, 3.0f32)
-    } else {
-        (50.0f32, 30.0f32, 3.0f32)
-    };
+    let track_w = switch_width(wide);
+    let (track_h, pad) = (if wide { 26.0f32 } else { 30.0f32 }, 3.0f32);
     let knob = track_h - 2.0 * pad;
     let travel = track_w - track_h;
     let (accent, on_accent) = switch_on(look);
@@ -148,8 +155,17 @@ pub enum ButtonTone {
     Control,
     /// The button that starts what the screen is for.
     Action,
+    /// Beside it, the one that leaves things as they are.
+    Secondary,
     Destructive,
     Clear,
+}
+
+impl ButtonTone {
+    /// Whether the press shows as a fill over it, not as a dimmed button.
+    fn quiet(self) -> bool {
+        matches!(self, Self::Control | Self::Clear | Self::Secondary)
+    }
 }
 
 /// Tactile button with text label.
@@ -188,14 +204,14 @@ pub fn text_button<V: 'static>(
         btn = btn
             .cursor_pointer()
             .when(
-                wide && matches!(tone, ButtonTone::Control | ButtonTone::Clear),
+                wide && tone.quiet(),
                 |el| {
                     let hover = hover_fill(look);
                     el.hover(move |s| s.bg(hover))
                 },
             )
             .active(move |s| {
-                if matches!(tone, ButtonTone::Control | ButtonTone::Clear) {
+                if tone.quiet() {
                     s.bg(pressed)
                 } else {
                     s.opacity(0.84)
@@ -251,14 +267,14 @@ pub fn icon_button<V: 'static>(
     let pressed = pressed_fill(look);
     btn.cursor_pointer()
         .when(
-            wide && matches!(tone, ButtonTone::Control | ButtonTone::Clear),
+            wide && tone.quiet(),
             |el| {
                 let hover = hover_fill(look);
                 el.hover(move |s| s.bg(hover))
             },
         )
         .active(move |s| {
-            if matches!(tone, ButtonTone::Control | ButtonTone::Clear) {
+            if tone.quiet() {
                 s.bg(pressed)
             } else {
                 s.opacity(0.84)
