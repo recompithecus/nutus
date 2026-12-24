@@ -844,7 +844,7 @@ impl Settings {
                 Some(say("The manual shows how to encrypt it")),
                 (true, true),
             )
-            .child(icon(Icon::Outgoing, px(20.), solid(error)));
+            .child(icon(Icon::OpenExternal, px(20.), solid(error)));
         let row = self.live(row, layer.live(), cx, |_, _, cx| {
             cx.open_url(match language() {
                 Language::Chinese => ENCRYPT_MANUAL_CHINESE,

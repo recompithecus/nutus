@@ -7,7 +7,9 @@ use denial_look::words::fill;
 use denial_look::mobile::touch_size;
 use denial_look::{gutter, motion};
 use denial_look_gpui::input::TextInput;
-use denial_look_gpui::{Icon, control_fill, control_radius, modal_sheet, say, solid, trusted};
+use denial_look_gpui::{
+    Icon, built_in_icons, control_fill, control_radius, modal_sheet, say, solid, trusted,
+};
 use gpui::{
     Context, Div, Entity, Focusable, ObjectFit, SharedString, Stateful, Window, div, img,
     prelude::*, px,
@@ -57,7 +59,8 @@ impl Settings {
             .px(px(gutter()))
             .pb(px(inset))
             .on_click(|_, _, cx| cx.stop_propagation())
-            .child(self.dialog_island(dialog, cx))
+            // Secrets are typed here, and what cannot be undone is confirmed.
+            .child(built_in_icons(|| self.dialog_island(dialog, cx)))
     }
 
     /// What a dialog shows.
