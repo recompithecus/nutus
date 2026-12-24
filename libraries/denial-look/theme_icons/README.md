@@ -10,7 +10,7 @@ test on each side, and `diff -r` of the two folders must say nothing.
   shape, `s` stroked, `f` filled, `-` neither, its opacity, its path. Numbers have at most 4 decimals.
 - `bad/`: files that must be refused.
 - `blank/`: files that are read and cannot be seen, at any stroke a theme may give: they leave no ink on
-  the grid, or none from a part whose opacity is 0.5 or more. The icon counts as missing. Every file
+  the grid, or none from a part whose opacity is 0.4 or more. The icon counts as missing. Every file
   in `good/` can be seen.
 
 A drawing has at most 1024 pieces: a line or a curve each, also where one letter is followed by many,

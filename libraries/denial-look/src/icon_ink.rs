@@ -15,7 +15,7 @@ struct Line {
 
 const GRID: f64 = 24.;
 /// A part fainter than this is only seen beside a stronger one.
-const FAINTEST: f64 = 0.5;
+const FAINTEST: f64 = 0.4;
 /// How far a flattened curve may lie from the curve, in units of the grid.
 const TOLERANCE: f64 = 0.012;
 /// Lines across the grid, a quarter of a unit apart, that look for a fill.
