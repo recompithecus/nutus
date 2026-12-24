@@ -17,8 +17,7 @@ use denial_look_gpui::{
 };
 use gpui::{Context, FontWeight, ListState, Task, Window, canvas, div, prelude::*, px};
 
-use super::parts::{ButtonTone, Glyph, icon_button, ink, secondary, text_button};
-use crate::assets::ClockIcon;
+use super::parts::{ButtonTone, icon_button, ink, secondary, text_button};
 use crate::draw;
 use crate::haptics::Haptics;
 
@@ -234,7 +233,7 @@ impl StopwatchView {
                 icon_button(
                     "sw-reset",
                     &look,
-                    Glyph::Std(Icon::Retry),
+                    Icon::Reset,
                     ButtonTone::Control,
                     true,
                     self.wide,
@@ -270,9 +269,9 @@ impl StopwatchView {
                     }))
                     .child(super::parts::render_glyph(
                         if running {
-                            Glyph::Std(Icon::Hold)
+                            Icon::Hold
                         } else {
-                            Glyph::Clock(ClockIcon::Play)
+                            Icon::Play
                         },
                         18.0,
                         solid(ink_on(&look, action(&look))),

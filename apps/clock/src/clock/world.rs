@@ -27,7 +27,7 @@ use gpui::{
     canvas, div, prelude::*, px,
 };
 
-use super::parts::{ButtonTone, Glyph, hoverable, icon_button, ink, secondary};
+use super::parts::{ButtonTone, hoverable, icon_button, ink, secondary};
 use crate::draw;
 use crate::haptics::Haptics;
 
@@ -440,7 +440,7 @@ impl WorldClockView {
             .child(glyph_in_row(&look, icon_button(
                 ("rm-city", ix),
                 &look,
-                Glyph::Std(Icon::Close),
+                Icon::Close,
                 ButtonTone::Clear,
                 true,
                 self.wide,
@@ -470,7 +470,7 @@ impl WorldClockView {
             .child(icon_button(
                 "picker-close",
                 &look,
-                Glyph::Std(Icon::Close),
+                Icon::Close,
                 ButtonTone::Clear,
                 true,
                 self.wide,
