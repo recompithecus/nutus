@@ -11,6 +11,7 @@ use denial_clock::schedule::format_stopwatch_ms;
 use denial_look::mobile::{content_edge, island_gap, touch_size};
 use denial_look::words::{fill, tr};
 use denial_look::{Look, Tween, ease_out_cubic, motion as look_motion};
+use denial_look_gpui::parts::{Row, action, ink_on, text, weight};
 use denial_look_gpui::{
     Icon, Item, Segment, island, island_list, keep_count, list_state, motion, solid,
 };
@@ -28,6 +29,14 @@ struct LapEntry {
     total_text: String,
     appear: Option<Tween>,
 }
+
+/// A lap's row, as Denial draws it.
+const LAP: Row = Row {
+    inset: 16.0,
+    inset_y: 12.0,
+    gap: 12.0,
+    divider: 16.0,
+};
 
 pub struct StopwatchView {
     pub look: Rc<Look>,
@@ -200,7 +209,7 @@ impl StopwatchView {
             .child(
                 div()
                     .text_size(px(if elapsed >= 3_600_000 { 30. } else { 38. }))
-                    .font_weight(FontWeight::BOLD)
+                    .font_weight(weight(&look, FontWeight::BOLD))
                     .text_color(solid(look.palette.foreground))
                     .child(readout),
             );
@@ -245,14 +254,14 @@ impl StopwatchView {
                     .h(px(if self.wide { 46. } else { touch_size() + 4. }))
                     .px(px(24.))
                     .rounded_full()
-                    .bg(solid(look.accent))
+                    .bg(solid(action(&look)))
                     .flex()
                     .items_center()
                     .justify_center()
                     .gap(px(8.))
-                    .text_size(px(15.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(solid(look.on_accent))
+                    .text_size(text(&look, 15.))
+                    .font_weight(weight(&look, FontWeight::SEMIBOLD))
+                    .text_color(solid(ink_on(&look, action(&look))))
                     .cursor_pointer()
                     .active(|s| s.opacity(0.84))
                     .on_click(cx.listener(|this, _, _, cx| {
@@ -266,7 +275,7 @@ impl StopwatchView {
                             Glyph::Clock(ClockIcon::Play)
                         },
                         18.0,
-                        solid(look.on_accent),
+                        solid(ink_on(&look, action(&look))),
                     ))
                     .child(if running {
                         tr("Pause")
@@ -302,16 +311,12 @@ impl StopwatchView {
         } else {
             None
         };
-        let row = div()
+        let row = LAP
+            .content(look)
             .relative()
             .top(px(-look_motion::NEW_MESSAGE_RISE * 0.6 * (1.0 - appear)))
             .opacity(appear)
-            .px(px(16.))
-            .py(px(12.))
-            .flex()
-            .items_center()
             .justify_between()
-            .gap(px(12.))
             .child(
                 div()
                     .flex()
@@ -319,17 +324,17 @@ impl StopwatchView {
                     .gap(px(10.))
                     .child(
                         div()
-                            .text_size(px(14.))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(text(look, 14.))
+                            .font_weight(weight(look, FontWeight::SEMIBOLD))
                             .text_color(solid(look.palette.foreground))
                             .child(fill("Lap {n}", &[("n", &lap.number.to_string())])),
                     )
-                    .children(badge.map(|(text, col)| {
+                    .children(badge.map(|(note, col)| {
                         div()
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(text(look, 12.))
+                            .font_weight(weight(look, FontWeight::SEMIBOLD))
                             .text_color(col)
-                            .child(text)
+                            .child(note)
                     })),
             )
             .child(
@@ -339,19 +344,19 @@ impl StopwatchView {
                     .gap(px(16.))
                     .child(
                         div()
-                            .text_size(px(14.))
+                            .text_size(text(look, 14.))
                             .text_color(secondary(look))
                             .child(format!("+{}", lap.split_text)),
                     )
                     .child(
                         div()
-                            .text_size(px(15.))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(text(look, 15.))
+                            .font_weight(weight(look, FontWeight::SEMIBOLD))
                             .text_color(solid(look.palette.foreground))
                             .child(lap.total_text.clone()),
                     ),
             );
-        Item::row(Segment::at(ix, self.laps.len()), Some(16.0), row)
+        Item::row(Segment::at(ix, self.laps.len()), Some(LAP.divider), row)
     }
 }
 

@@ -13,6 +13,7 @@ use denial_clock::tz::{WORLD_CITIES, local_datetime, local_timezone_name, zone_d
 use denial_look::mobile::{GESTURE_INSET, touch_size};
 use denial_look::words::tr;
 use denial_look::{Look, Tween, ease_out_cubic, motion as look_motion};
+use denial_look_gpui::parts::{Row, glyph_in_row, inset, label, line_gap, mark_ink, text, weight};
 use denial_look_gpui::input::TextInput;
 use denial_look_gpui::motion::{self, Reveal};
 use denial_look_gpui::{
@@ -27,6 +28,20 @@ use gpui::{
 use super::parts::{ButtonTone, Glyph, hoverable, icon_button, ink, secondary};
 use crate::draw;
 use crate::haptics::Haptics;
+
+/// A city's row, as Denial draws it.
+const CITY: Row = Row {
+    inset: 16.0,
+    inset_y: 12.0,
+    gap: 12.0,
+    divider: 64.0,
+};
+/// A city to pick.
+const PICK: Row = Row {
+    inset: 14.0,
+    divider: 14.0,
+    ..CITY
+};
 
 pub enum WorldEvent {
     CitiesChanged(Vec<WorldCity>),
@@ -310,36 +325,32 @@ impl WorldClockView {
             .flex_col()
             .gap(px(6.))
             .child(
-                div()
-                    .text_size(px(12.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(solid(look.accent_text))
-                    .child(tr("Local time").to_uppercase()),
+                label(&look, tr("Local time")),
             )
             .child(
                 div()
                     .text_size(px(if self.wide { 42. } else { 34. }))
-                    .font_weight(FontWeight::BOLD)
+                    .font_weight(weight(&look, FontWeight::BOLD))
                     .text_color(solid(look.palette.foreground))
                     .child(self.digital_text.clone()),
             )
             .child(
                 div()
-                    .text_size(px(14.))
-                    .font_weight(FontWeight::MEDIUM)
+                    .text_size(text(&look, 14.))
+                    .font_weight(weight(&look, FontWeight::MEDIUM))
                     .text_color(solid(look.palette.foreground))
                     .child(self.date_text.clone()),
             )
             .child(
                 div()
-                    .text_size(px(13.))
+                    .text_size(text(&look, 13.))
                     .text_color(secondary(&look))
                     .truncate()
                     .child(self.tz_text.clone()),
             );
 
         island(&look)
-            .p(px(20.))
+            .p(inset(&look, 20.))
             .flex()
             .items_center()
             .gap(px(20.))
@@ -363,19 +374,15 @@ impl WorldClockView {
             Icon::Moon
         };
         let glyph_color = if row_data.daytime {
-            solid(look.accent_text)
+            mark_ink(&look)
         } else {
             secondary(&look)
         };
-        let row = div()
+        let row = CITY
+            .content(&look)
             .relative()
             .top(px(look_motion::NEW_MESSAGE_RISE * (1.0 - appear)))
             .opacity(appear)
-            .px(px(16.))
-            .py(px(12.))
-            .flex()
-            .items_center()
-            .gap(px(12.))
             .child(
                 div()
                     .flex_none()
@@ -393,18 +400,18 @@ impl WorldClockView {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .gap(px(2.))
+                    .gap(line_gap(&look, 2.))
                     .child(
                         div()
-                            .text_size(px(16.))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(text(&look, 16.))
+                            .font_weight(weight(&look, FontWeight::SEMIBOLD))
                             .truncate()
                             .text_color(solid(look.palette.foreground))
                             .child(row_data.city.clone()),
                     )
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_size(text(&look, 13.))
                             .text_color(secondary(&look))
                             .truncate()
                             .child(format!("{} · {}", row_data.offset_text, row_data.zone)),
@@ -412,12 +419,12 @@ impl WorldClockView {
             )
             .child(
                 div()
-                    .text_size(px(22.))
-                    .font_weight(FontWeight::BOLD)
+                    .text_size(text(&look, 22.))
+                    .font_weight(weight(&look, FontWeight::BOLD))
                     .text_color(solid(look.palette.foreground))
                     .child(row_data.time_text.clone()),
             )
-            .child(icon_button(
+            .child(glyph_in_row(&look, icon_button(
                 ("rm-city", ix),
                 &look,
                 Glyph::Std(Icon::Close),
@@ -426,8 +433,8 @@ impl WorldClockView {
                 self.wide,
                 cx,
                 move |this, _, cx| this.remove_city(ix, cx),
-            ));
-        Item::row(Segment::at(ix, self.city_rows.len()), Some(64.0), row)
+            )));
+        Item::row(Segment::at(ix, self.city_rows.len()), Some(CITY.divider), row)
     }
 
     fn picker_overlay(&self, progress: f32, cx: &mut Context<Self>) -> Stateful<gpui::Div> {
@@ -437,13 +444,13 @@ impl WorldClockView {
             .flex()
             .items_center()
             .justify_between()
-            .px(px(18.))
+            .px(inset(&look, 18.))
             .pt(px(16.))
             .pb(px(10.))
             .child(
                 div()
-                    .text_size(px(18.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(text(&look, 18.))
+                    .font_weight(weight(&look, FontWeight::SEMIBOLD))
                     .text_color(solid(look.palette.foreground))
                     .child(tr("Add city")),
             )
@@ -458,7 +465,7 @@ impl WorldClockView {
                 |this, _, cx| this.close_picker(cx),
             ));
 
-        let search_box = div().px(px(18.)).pb(px(10.)).child(
+        let search_box = div().px(inset(&look, 18.)).pb(px(10.)).child(
             div()
                 .h(px(touch_size()))
                 .px(px(12.))
@@ -490,7 +497,7 @@ impl WorldClockView {
                                 .py(px(24.))
                                 .flex()
                                 .justify_center()
-                                .text_size(px(14.))
+                                .text_size(text(&look, 14.))
                                 .text_color(secondary(&look))
                                 .child(tr("No matching cities")),
                         );
@@ -502,51 +509,42 @@ impl WorldClockView {
                 };
                 let (city, region, zone, time_text) =
                     (hit.city, hit.region, hit.zone, hit.time_text.clone());
-                let row = hoverable(
-                    div()
-                        .id(("pick-city", ix))
-                        .px(px(14.))
-                        .py(px(12.))
-                        .flex()
-                        .items_center()
+                let row = PICK.content(&look).id(("pick-city", ix));
+                let row = hoverable(row, &look, view.wide)
                         .justify_between()
-                        .gap(px(12.))
                         .child(
                             div()
                                 .flex_1()
                                 .min_w_0()
                                 .flex()
                                 .flex_col()
-                                .gap(px(2.))
+                                .gap(line_gap(&look, 2.))
                                 .child(
                                     div()
-                                        .text_size(px(15.))
-                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_size(text(&look, 15.))
+                                        .font_weight(weight(&look, FontWeight::SEMIBOLD))
                                         .text_color(solid(look.palette.foreground))
                                         .child(city),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(12.))
+                                        .text_size(text(&look, 12.))
                                         .text_color(secondary(&look))
                                         .child(format!("{region} · {zone}")),
                                 ),
                         )
                         .child(
                             div()
-                                .text_size(px(16.))
-                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_size(text(&look, 16.))
+                                .font_weight(weight(&look, FontWeight::SEMIBOLD))
                                 .text_color(solid(look.palette.foreground))
                                 .child(time_text),
-                        ),
-                    &look,
-                    view.wide,
-                )
+                        )
                 .on_click(cx.listener(move |this, _, _, cx| {
                     cx.stop_propagation();
                     this.add_city(city, zone, cx);
                 }));
-                Item::row(Segment::at(ix, view.picker_hits.len()), Some(14.0), row)
+                Item::row(Segment::at(ix, view.picker_hits.len()), Some(PICK.divider), row)
             },
         ));
 

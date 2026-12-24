@@ -13,6 +13,7 @@ use denial_clock::tz::local_datetime;
 use denial_look::mobile::{GESTURE_INSET, touch_size};
 use denial_look::words::{fill, tr};
 use denial_look::{Look, Tween, decelerate, motion as look_motion, palette};
+use denial_look_gpui::parts::{action, ink_on, mark_ink, text, weight};
 use denial_look_gpui::{Icon, backing, control_fill, icon, island, motion, solid};
 use gpui::{Context, EventEmitter, FontWeight, Window, canvas, div, prelude::*, px};
 
@@ -134,8 +135,8 @@ impl Render for RingingView {
             .flex()
             .items_center()
             .justify_center()
-            .text_size(px(18.))
-            .font_weight(FontWeight::SEMIBOLD)
+            .text_size(text(&look, 18.))
+            .font_weight(weight(&look, FontWeight::SEMIBOLD))
             .text_color(solid(look.palette.foreground))
             .cursor_pointer()
             .active(|s| s.opacity(0.75))
@@ -154,13 +155,13 @@ impl Render for RingingView {
             .max_w(px(340.))
             .h(px(66.))
             .rounded_full()
-            .bg(solid(look.accent))
+            .bg(solid(action(&look)))
             .flex()
             .items_center()
             .justify_center()
-            .text_size(px(19.))
-            .font_weight(FontWeight::BOLD)
-            .text_color(solid(look.on_accent))
+            .text_size(text(&look, 19.))
+            .font_weight(weight(&look, FontWeight::BOLD))
+            .text_color(solid(ink_on(&look, action(&look))))
             .cursor_pointer()
             .active(|s| s.opacity(0.8))
             .on_click(cx.listener(move |_, _, _, cx| {
@@ -178,8 +179,8 @@ impl Render for RingingView {
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_size(px(14.))
-                .font_weight(FontWeight::SEMIBOLD)
+                .text_size(text(&look, 14.))
+                .font_weight(weight(&look, FontWeight::SEMIBOLD))
                 .text_color(solid(palette::DESTRUCTIVE))
                 .cursor_pointer()
                 .on_click(cx.listener(|_, _, _, cx| {
@@ -232,11 +233,11 @@ impl Render for RingingView {
                             .flex()
                             .items_center()
                             .gap(px(10.))
-                            .child(icon(glyph, px(20.), solid(look.accent_text)))
+                            .child(icon(glyph, px(20.), mark_ink(&look)))
                             .child(
                                 div()
-                                    .text_size(px(15.))
-                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_size(text(&look, 15.))
+                                    .font_weight(weight(&look, FontWeight::SEMIBOLD))
                                     .text_color(solid(look.palette.foreground))
                                     .child(title),
                             ),
@@ -254,14 +255,14 @@ impl Render for RingingView {
                     .gap(px(8.))
                     .child(
                         div()
-                            .text_size(px(76.))
-                            .font_weight(FontWeight::BOLD)
+                            .text_size(text(&look, 76.))
+                            .font_weight(weight(&look, FontWeight::BOLD))
                             .text_color(solid(look.palette.foreground))
                             .child(big_time),
                     )
                     .child(
                         div()
-                            .text_size(px(16.))
+                            .text_size(text(&look, 16.))
                             .text_color(solid(look.palette.secondary))
                             .child(format!(
                                 "{}, {} {}",

@@ -2,6 +2,9 @@
 
 use denial_look::mobile::touch_size;
 use denial_look::{Look, lerp, lerp_rgb, palette};
+use denial_look_gpui::parts::{
+    action as action_fill, detail_ink, highlight, ink_on, mark_fill, switch_on, text, weight,
+};
 use denial_look_gpui::{
     Icon, color, control_fill, control_radius, hover_fill, icon, pressed_fill, solid,
 };
@@ -18,12 +21,26 @@ pub fn ink(look: &Look) -> Ink {
         foreground: solid(look.palette.foreground),
         secondary: solid(look.palette.secondary),
         control: control_fill(look),
-        accent: solid(look.accent),
+        accent: mark_fill(look),
     }
 }
 
+/// What explains the words over it.
 pub fn secondary(look: &Look) -> Hsla {
-    solid(look.palette.secondary)
+    detail_ink(look)
+}
+
+/// The fill and the ink of a button in `tone`.
+fn tone_colors(look: &Look, tone: ButtonTone) -> (Hsla, Hsla) {
+    match tone {
+        ButtonTone::Control => (control_fill(look), solid(look.palette.foreground)),
+        ButtonTone::Action => {
+            let fill = action_fill(look);
+            (solid(fill), solid(ink_on(look, fill)))
+        }
+        ButtonTone::Destructive => (solid(palette::DESTRUCTIVE), solid(0xFFFFFF)),
+        ButtonTone::Clear => (color(0x000000, 0.0), solid(look.palette.foreground)),
+    }
 }
 
 pub fn spring_config(look: &Look) -> Option<SpringConfig> {
@@ -31,8 +48,11 @@ pub fn spring_config(look: &Look) -> Option<SpringConfig> {
 }
 
 /// Applies pointer hover fill only in wide (desktop) mode; touchscreens avoid
-/// sticky hover states.
+/// sticky hover states. `element` gets its children after this.
 pub fn hoverable(element: Stateful<Div>, look: &Look, wide: bool) -> Stateful<Div> {
+    if look.theme.parts.roles {
+        return highlight(look, element.cursor_pointer(), wide);
+    }
     let hover = hover_fill(look);
     let pressed = pressed_fill(look);
     element
@@ -58,8 +78,7 @@ pub fn toggle<V: 'static>(
     };
     let knob = track_h - 2.0 * pad;
     let travel = track_w - track_h;
-    let accent = look.accent;
-    let on_accent = look.on_accent;
+    let (accent, on_accent) = switch_on(look);
     let fg = look.palette.foreground;
     let control = control_fill(look);
     let target = if on { 1.0 } else { 0.0 };
@@ -127,7 +146,8 @@ pub fn toggle<V: 'static>(
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ButtonTone {
     Control,
-    Accent,
+    /// The button that starts what the screen is for.
+    Action,
     Destructive,
     Clear,
 }
@@ -144,12 +164,7 @@ pub fn text_button<V: 'static>(
     cx: &mut Context<V>,
     action: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static,
 ) -> Stateful<Div> {
-    let (bg, fg) = match tone {
-        ButtonTone::Control => (control_fill(look), solid(look.palette.foreground)),
-        ButtonTone::Accent => (solid(look.accent), solid(look.on_accent)),
-        ButtonTone::Destructive => (solid(palette::DESTRUCTIVE), solid(0xFFFFFF)),
-        ButtonTone::Clear => (color(0x000000, 0.0), solid(look.palette.foreground)),
-    };
+    let (bg, fg) = tone_colors(look, tone);
     let h = if wide { 38.0 } else { touch_size() };
     let mut btn = div()
         .id(id)
@@ -162,8 +177,8 @@ pub fn text_button<V: 'static>(
         .items_center()
         .justify_center()
         .gap(px(8.))
-        .text_size(px(14.))
-        .font_weight(FontWeight::SEMIBOLD)
+        .text_size(text(look, 14.))
+        .font_weight(weight(look, FontWeight::SEMIBOLD))
         .text_color(fg)
         .when(!enabled, |el| el.opacity(0.4))
         .child(label.into());
@@ -220,12 +235,7 @@ pub fn icon_button<V: 'static>(
     action: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static,
 ) -> Stateful<Div> {
     let size = if wide { 40.0 } else { touch_size() };
-    let (bg, fg) = match tone {
-        ButtonTone::Control => (control_fill(look), solid(look.palette.foreground)),
-        ButtonTone::Accent => (solid(look.accent), solid(look.on_accent)),
-        ButtonTone::Destructive => (solid(palette::DESTRUCTIVE), solid(0xFFFFFF)),
-        ButtonTone::Clear => (color(0x000000, 0.0), solid(look.palette.foreground)),
-    };
+    let (bg, fg) = tone_colors(look, tone);
     let btn = div()
         .id(id)
         .flex_none()
