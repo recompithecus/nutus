@@ -52,7 +52,8 @@ profile changes.
 
 A theme is a file, `denial/themes/<id>.json` in `$XDG_DATA_HOME` or one of
 `$XDG_DATA_DIRS`, and `appearance.theme` in Denial's settings names it by its
-id. Open apps follow the settings and that file, with no build and no restart.
+id, of at most 64 characters. Open apps follow the settings and that file, with
+no build and no restart.
 
 ```json
 {

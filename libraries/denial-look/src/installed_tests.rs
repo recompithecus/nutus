@@ -192,6 +192,26 @@ fn a_file_through_symlinks_loads_and_one_too_large_does_not() {
 }
 
 #[test]
+fn an_id_has_at_most_64_characters_and_a_longer_one_is_listed() {
+    let (most, longer) = ("a".repeat(64), "a".repeat(65));
+    assert!(is_id(&most) && !is_id(&longer));
+    let folders = Folders::new("long");
+    for id in [&most, &longer] {
+        let file = format!(r#"{{"format": 1, "id": "{id}", "apps": {{}}}}"#);
+        fs::write(folders.dirs[0].join(format!("{id}.json")), file).unwrap();
+    }
+    let mut installed = Installed::new();
+    assert!(installed.find(&folders.dirs, &longer).is_none());
+    let every = installed.every(&folders.dirs);
+    let listed: Vec<_> = every
+        .iter()
+        .map(|(id, found)| (id.len(), found.theme.is_some(), found.problem.as_deref()))
+        .collect();
+    let reason = "its file name is longer than 64 characters";
+    assert_eq!(listed, [(64, true, None), (65, false, Some(reason))]);
+}
+
+#[test]
 fn an_id_is_a_plain_name_and_never_denial_s() {
     for id in ["dusk", "design-language", "0", "4-up"] {
         assert!(is_id(id), "{id}");

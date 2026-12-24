@@ -51,11 +51,7 @@ pub(crate) fn by_id(id: &str) -> Option<Found> {
 pub(crate) fn all() -> Vec<(String, Found)> {
     let dirs = theme_dirs();
     let mut installed = installed();
-    let found = ids(&dirs).into_iter().filter_map(|id| {
-        let found = installed.find(&dirs, &id)?;
-        Some((id, found))
-    });
-    found.collect()
+    installed.every(&dirs)
 }
 
 fn installed() -> MutexGuard<'static, Installed> {
@@ -97,6 +93,27 @@ impl Installed {
             files: BTreeMap::new(),
             themes: Vec::new(),
         }
+    }
+
+    /// Every theme in `dirs` and its id, the ones that cannot be used too.
+    fn every(&mut self, dirs: &[PathBuf]) -> Vec<(String, Found)> {
+        let found = ids(dirs).into_iter().filter_map(|id| {
+            let found = match is_id(&id) {
+                true => self.find(dirs, &id)?,
+                false => Found {
+                    place: first_place(dirs, &id)?,
+                    name: id.clone(),
+                    surfaces: None,
+                    accent: None,
+                    theme: None,
+                    problem: Some(format!(
+                        "its file name is longer than {LONGEST_ID} characters"
+                    )),
+                },
+            };
+            Some((id, found))
+        });
+        found.collect()
     }
 
     /// The theme in the first of `dirs` that has a file for `id`; a bad one
@@ -181,8 +198,16 @@ impl Installed {
     }
 }
 
-/// `[a-z0-9][a-z0-9-]*`, and not Denial's own.
+/// The most characters an id has, in the shell and Denial's settings too.
+const LONGEST_ID: usize = 64;
+
+/// `[a-z0-9][a-z0-9-]*`, at most [`LONGEST_ID`] of them, and not Denial's
+/// own.
 pub(crate) fn is_id(id: &str) -> bool {
+    id.len() <= LONGEST_ID && is_written_as_id(id)
+}
+
+fn is_written_as_id(id: &str) -> bool {
     let plain = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit();
     id != DENIAL.id
         && id.bytes().next().is_some_and(plain)
@@ -228,7 +253,7 @@ fn ids(dirs: &[PathBuf]) -> BTreeSet<String> {
             let name = entry.file_name().into_string().ok()?;
             Some(name.strip_suffix(".json").unwrap_or(&name).to_owned())
         })
-        .filter(|id| is_id(id))
+        .filter(|id| is_written_as_id(id))
         .collect()
 }
 
