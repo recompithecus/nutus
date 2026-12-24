@@ -15,3 +15,7 @@ test on each side, and `diff -r` of the two folders must say nothing.
 
 A drawing has at most 1024 pieces: a line or a curve each, also where one letter is followed by many,
 and each move and close. A circle is four.
+
+A family has at most 1000 files named `*.svg`, and one with more is left out whole. Other files beside
+them count for nothing and change nothing. Only the walk itself ends, at 10000 entries of
+any kind: a folder with more is left out whole too, for it is listed in no fixed order.

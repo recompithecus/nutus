@@ -157,29 +157,46 @@ fn a_bad_file_is_left_out_alone_and_half_a_pair_with_its_half() {
 }
 
 #[test]
-fn more_than_a_thousand_files_leave_the_family_out() {
+fn a_thousand_icons_are_the_most_whatever_is_beside_them() {
     let package = Package::new("many", 1000);
-    for file in 0..1000 {
-        fs::write(package.0.join(format!("icons/{file}.txt")), "").unwrap();
+    let icons = package.0.join("icons");
+    let first = package.read().unwrap().unwrap();
+    let there = fs::read_dir(&icons).unwrap().count();
+    let before = versions(&package.0);
+    for file in 0..1500 {
+        fs::write(icons.join(format!("note-{file}.txt")), "").unwrap();
     }
-    assert!(package.read().unwrap_err().contains("1000 files"));
+    fs::write(icons.join(".svg"), "").unwrap();
+    // Other files change nothing: no count, and nothing to read again.
+    assert!(before.is_ok() && versions(&package.0) == before);
+    for file in there..MOST_FILES {
+        package.icon(&format!("more-{file}"), SHAPE);
+    }
+    assert_eq!(package.read(), Ok(Some(first)));
+    let full = versions(&package.0);
+    assert_eq!(full.as_ref().map(BTreeMap::len), Ok(MOST_FILES));
+    package.icon("one-more", SHAPE);
+    let why = package.read().unwrap_err();
+    assert!(why.contains("1000 icons"), "{why}");
+    assert_eq!(versions(&package.0), Err(why));
+    fs::remove_file(icons.join("one-more.svg")).unwrap();
+    assert!(package.read().unwrap().is_some() && versions(&package.0) == full);
 }
 
 #[test]
-fn a_kept_family_goes_when_the_files_are_too_many_to_read_it_again() {
+fn the_walk_of_a_folder_ends() {
     let package = Package::new("crowd", 1000);
-    let other = |file: usize| package.0.join(format!("icons/note-{file}.txt"));
+    let icons = package.0.join("icons");
     let before = versions(&package.0);
-    let there = fs::read_dir(package.0.join("icons")).unwrap().count();
-    for file in there..MOST_FILES {
+    let other = |file: usize| icons.join(format!("note-{file}"));
+    for file in fs::read_dir(&icons).unwrap().count()..MOST_ENTRIES {
         fs::write(other(file), "").unwrap();
     }
-    // A thousand may be there, and those that are no icons change nothing.
     assert!(package.read().unwrap().is_some() && versions(&package.0) == before);
-    fs::write(other(MOST_FILES), "").unwrap();
-    assert!(package.read().is_err() && versions(&package.0) != before);
-    fs::remove_file(other(MOST_FILES)).unwrap();
-    assert!(versions(&package.0) == before);
+    fs::write(other(MOST_ENTRIES), "").unwrap();
+    let why = package.read().unwrap_err();
+    assert!(why.contains("10000 entries"), "{why}");
+    assert_eq!(versions(&package.0), Err(why));
 }
 
 #[test]
