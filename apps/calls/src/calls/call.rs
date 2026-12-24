@@ -141,7 +141,7 @@ impl Calls {
                 .flex()
                 .flex_col()
                 .gap(px(gutter()))
-                .when(live.ended(), |zone| zone.opacity(0.5))
+                .when(live.ended(), |zone| zone.opacity(self.look.theme.states.disabled))
                 .child(upper)
                 .child(
                     div()
@@ -288,7 +288,7 @@ impl Calls {
             .gap(px(6.))
             .py(px(6.))
             .rounded(control_radius(&self.look))
-            .when(!active, |control| control.opacity(0.5))
+            .when(!active, |control| control.opacity(self.look.theme.states.disabled))
             .child(
                 div()
                     .size(px(CONTROL))

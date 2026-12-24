@@ -11,7 +11,7 @@ use denial_look::words::fill;
 use denial_look_gpui::input::{Submitted, TextInput, press_anywhere};
 use denial_look_gpui::motion::{self, Blink, Presence, Pulse, Shake};
 use denial_look_gpui::parts::{mark_fill, mark_ink};
-use denial_look_gpui::{color, control, say, solid};
+use denial_look_gpui::{color, control, quieter, say, solid};
 use gpui::{
     Bounds, ClickEvent, ContentMask, Context, Div, Entity, FocusHandle, Focusable, FontWeight,
     ObjectFit, SharedString, Stateful, Task, Window, canvas, div, fill as paint, img, point,
@@ -441,7 +441,12 @@ impl Prompt {
                     div()
                         .w_full()
                         .text_size(px(11.5))
-                        .text_color(color(look.palette.secondary, 0.7))
+                        .text_color(quieter(
+                            look,
+                            look.palette.secondary,
+                            0.7,
+                            self.frame.card(),
+                        ))
                         .truncate()
                         .child(identity.name.clone()),
                 )

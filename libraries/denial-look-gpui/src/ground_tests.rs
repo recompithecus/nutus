@@ -164,3 +164,29 @@ fn denial_keeps_its_own_inks_and_fills() {
         }
     }
 }
+
+#[test]
+fn a_quieter_ink_and_a_selection_read_as_they_are_painted() {
+    for fill in FILLS {
+        for look in looks(|theme| {
+            theme.id = "other";
+            theme.states.control = fill;
+        }) {
+            for ground in surfaces(&look) {
+                let quiet = quieter(&look, look.palette.secondary, 0.7, ground);
+                let ratio = contrast(drawn(quiet, ground), ground);
+                assert!(ratio >= READS, "{ratio:.2}:1 on {ground:06X}");
+            }
+            for accent in [look.accent, 0xFFFFFF, 0x000000, 0x808080] {
+                let caret = control(&look).mark(solid(accent));
+                assert_reads(&look, "a caret", control(&look).bare(), &[caret]);
+                let selected = selection(&look, solid(accent), true);
+                let ground = control(&look);
+                for under in ground.drawn {
+                    let ratio = contrast(ground.ink, drawn(selected, under));
+                    assert!(ratio >= READS, "{fill:?}, {accent:06X}: {ratio:.2}:1");
+                }
+            }
+        }
+    }
+}

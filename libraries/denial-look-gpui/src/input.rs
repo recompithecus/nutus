@@ -187,6 +187,8 @@ pub struct TextInput {
     placeholder: SharedString,
     /// Cursor and selection.
     accent: Hsla,
+    /// Under the text that is selected.
+    selected: Hsla,
     theme: &'static Theme,
     placeholder_color: u32,
     /// It stands on the fill of a control, as most fields do.
@@ -288,6 +290,7 @@ impl TextInput {
             content: SharedString::default(),
             placeholder: placeholder.into(),
             accent: marks(look, true),
+            selected: crate::ground::selection(look, marks(look, true), true),
             theme: look.theme,
             placeholder_color: placeholder_ink(look, true),
             on_control: true,
@@ -370,6 +373,7 @@ impl TextInput {
     pub fn on_island(mut self, look: &Look) -> Self {
         self.on_control = false;
         self.accent = marks(look, false);
+        self.selected = crate::ground::selection(look, self.accent, false);
         self.placeholder_color = placeholder_ink(look, false);
         self
     }
@@ -387,6 +391,7 @@ impl TextInput {
     /// Takes the colors of a changed look.
     pub fn restyle(&mut self, look: &Look, cx: &mut Context<Self>) {
         self.accent = marks(look, self.on_control);
+        self.selected = crate::ground::selection(look, self.accent, self.on_control);
         self.theme = look.theme;
         self.trusted = crate::trusted_font(look, cx);
         self.placeholder_color = placeholder_ink(look, self.on_control);
@@ -1180,7 +1185,7 @@ impl Element for TextElement {
             Metrics::of(window),
             window,
         );
-        let accent = input.accent;
+        let (accent, selected) = (input.accent, input.selected);
         let selected_range =
             input.shown(input.selected_range.start)..input.shown(input.selected_range.end);
         let cursor_at = if input.content.is_empty() {
@@ -1214,7 +1219,7 @@ impl Element for TextElement {
             (Vec::new(), Some(cursor))
         } else {
             let rows = layout.selection(selected_range, bounds);
-            let rows = rows.into_iter().map(|row| fill(row, accent.opacity(0.35)));
+            let rows = rows.into_iter().map(|row| fill(row, selected));
             (rows.collect(), None)
         };
         PrepaintState {

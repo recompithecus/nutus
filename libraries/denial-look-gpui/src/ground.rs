@@ -8,7 +8,9 @@
 //! elsewhere, is thinned instead until they read.
 
 use denial_look::theme::Fill;
-use denial_look::{Look, READS, SHADE, contrast, lerp_rgb, palette, reads_on, warning_on};
+use denial_look::{
+    Look, READS, SHADE, alpha_that_reads, contrast, lerp_rgb, palette, reads_on, warning_on,
+};
 use gpui::{Hsla, Styled};
 
 use crate::{color, solid};
@@ -23,6 +25,8 @@ pub struct Ground {
     secondary: u32,
     /// Whether an ink of the theme's gave way on it.
     gave_way: bool,
+    /// Whether the theme is Denial's own, whose marks are as they were drawn.
+    denial: bool,
 }
 
 /// The fill of a control inside an island or group, with its inks.
@@ -68,6 +72,7 @@ impl Ground {
             ink,
             secondary,
             gave_way: (ink, secondary) != (palette.foreground, palette.secondary),
+            denial: look.theme.id == denial_look::theme::DENIAL.id,
         }
     }
 
@@ -98,11 +103,12 @@ impl Ground {
     }
 
     /// What stands out on it in a colour of its own, as a cursor or a
-    /// telling glyph does: `ink`, unless the theme's inks gave way here.
+    /// telling glyph does: `ink`, unless it does not read here.
     pub fn mark(&self, ink: Hsla) -> Hsla {
-        match self.gave_way {
-            true => self.ink(),
-            false => ink,
+        let reads = |&under: &u32| contrast(rgb(ink), under) >= READS;
+        match self.denial || (!self.gave_way && self.drawn.iter().all(reads)) {
+            true => ink,
+            false => self.ink(),
         }
     }
 
@@ -122,6 +128,43 @@ impl Ground {
         };
         solid(shades.into_iter().find(reads).unwrap_or(self.drawn[0]))
     }
+}
+
+/// `ink` at `alpha` as words are written on `ground`: more of it where it
+/// would not reach 3:1 as it is painted. Denial's own is as it was drawn.
+pub fn quieter(look: &Look, ink: u32, alpha: f32, ground: u32) -> Hsla {
+    if look.theme.id == denial_look::theme::DENIAL.id {
+        return color(ink, alpha);
+    }
+    color(ink, alpha_that_reads(ink, alpha, ground, READS))
+}
+
+/// How much of a field's accent lies under the text that is selected.
+const SELECTED: f32 = 0.35;
+
+/// The fill of selected text: thinned until the text reads on it.
+pub(crate) fn selection(look: &Look, accent: Hsla, on_control: bool) -> Hsla {
+    if look.theme.id == denial_look::theme::DENIAL.id {
+        return accent.opacity(SELECTED);
+    }
+    let over = rgb(accent);
+    let ground = control(look);
+    let (under, ink) = match on_control {
+        true => (ground.drawn, ground.ink),
+        false => (surfaces(look), look.palette.foreground),
+    };
+    let reads = |alpha| {
+        let on = |&under: &u32| contrast(ink, lerp_rgb(under, over, alpha)) >= READS;
+        under.iter().all(on)
+    };
+    accent.opacity(thinned(SELECTED, 0.0, reads))
+}
+
+/// An opaque colour as it is written.
+fn rgb(colour: Hsla) -> u32 {
+    let rgb = colour.to_rgb();
+    let channel = |value: f32| (value * 255.0).round() as u32;
+    (channel(rgb.r) << 16) | (channel(rgb.g) << 8) | channel(rgb.b)
 }
 
 /// Puts an element on a [`Ground`].

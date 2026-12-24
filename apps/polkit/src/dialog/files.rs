@@ -562,7 +562,10 @@ impl Files {
             .child(icon(
                 Icon::Back,
                 px(18.),
-                color(foreground, if has_parent { 1.0 } else { 0.45 }),
+                match has_parent {
+                    true => self.frame.ground().ink(),
+                    false => self.frame.ground().ink().opacity(self.frame.faint()),
+                },
             ));
         div().flex().items_center().gap(px(10.)).child(up).child(
             div()

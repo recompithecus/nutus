@@ -419,6 +419,14 @@ impl Frame {
         self.look.theme.parts.roles
     }
 
+    /// The opacity of a button that cannot be used now.
+    fn faint(&self) -> f32 {
+        match self.tiers() {
+            true => self.look.theme.states.disabled,
+            false => 0.45,
+        }
+    }
+
     /// Fields and buttons stand on a control's fill, not on glass.
     fn on_controls(&self) -> bool {
         self.phone || self.tiers()
@@ -636,7 +644,7 @@ impl Frame {
                 .when(live, |button| {
                     button.cursor_pointer().active(move |s| s.bg(pressed))
                 })
-                .when(!live, |button| button.opacity(0.45))
+                .when(!live, |button| button.opacity(self.faint()))
                 .child(denial_look_gpui::say(label));
         }
         let radius = self.toolbar_radius();
@@ -659,12 +667,15 @@ impl Frame {
         } else {
             face
         };
+        let id = id.into();
+        let named = id.to_string();
         let tint = div()
             .size_full()
             .rounded(radius)
             .when(primary, |tint| tint.bg(color(look.accent, 0.28)))
             .child(face);
         self.toolbar(div().id(id))
+            .debug_selector(move || named)
             .h(px(DESKTOP_BUTTON))
             .min_w(px(84.))
             .flex_none()
