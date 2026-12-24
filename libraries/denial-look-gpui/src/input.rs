@@ -205,7 +205,8 @@ pub struct TextInput {
     /// The text is a secret, such as a password: shown as one dot per
     /// character, and never copied out.
     secret: bool,
-    text_size: f32,
+    /// The size its app gave it; else the theme's for [`TEXT`].
+    text_size: Option<f32>,
     /// The field draws its own cursor.
     caret: bool,
 }
@@ -237,7 +238,7 @@ impl TextInput {
             scroll: ScrollHandle::new(),
             reveal: false,
             secret: false,
-            text_size: TEXT,
+            text_size: None,
             caret: true,
         }
     }
@@ -254,7 +255,7 @@ impl TextInput {
 
     /// The size of the text and the placeholder.
     pub fn set_text_size(&mut self, size: f32, cx: &mut Context<Self>) {
-        self.text_size = size;
+        self.text_size = Some(size);
         cx.notify();
     }
 
@@ -1242,7 +1243,7 @@ impl Render for TextInput {
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .line_height(px(LINE))
-            .text_size(px(self.theme.text_size(self.text_size)))
+            .text_size(px(self.text_size.unwrap_or(self.theme.text_size(TEXT))))
             .child(TextElement { input: cx.entity() })
     }
 }
