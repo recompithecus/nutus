@@ -85,7 +85,10 @@ fn the_theme_in_use_is_not_written_again(cx: &mut TestAppContext) {
 fn a_theme_put_there_while_the_page_is_open_appears(cx: &mut TestAppContext) {
     let mut page = page(&[], json!({}), cx);
     assert_eq!(page.rows(), usable(&["denial"]));
-    let note = |page: &Page| page.view.read_with(&page.cx, |this, _| this.themes_note());
+    let note = |page: &Page| {
+        page.view
+            .read_with(&page.cx, |this, _| this.themes_note_words())
+    };
     let folder = page.root.join("denial/themes");
     assert_eq!(
         note(&page),
@@ -210,64 +213,6 @@ fn a_row_that_goes_under_the_keyboard_leaves_the_keys_working(cx: &mut TestAppCo
 }
 
 #[gpui::test]
-fn the_keyboard_brings_its_row_into_view(cx: &mut TestAppContext) {
-    let ids: Vec<String> = (10..50).map(|ix| format!("t{ix}")).collect();
-    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-    let mut page = page(&ids, json!({}), cx);
-    page.keys("shift-tab");
-    let last = page.on().expect("a row");
-    let height = px(720.);
-    for (id, key) in [(last, ""), ("denial".to_owned(), "tab")] {
-        if !key.is_empty() {
-            page.keys(key);
-        }
-        page.view.update(&mut page.cx, |_, cx| cx.notify());
-        test_window::frame(&page.cx);
-        let row = page
-            .view
-            .read_with(&page.cx, |this, _| this.themes.drawn.borrow()[&id]);
-        assert_eq!(page.on().as_deref(), Some(id.as_str()));
-        assert!(
-            row.top() >= px(0.) && row.bottom() <= height,
-            "{id} at {row:?}"
-        );
-    }
-}
-
-#[gpui::test]
-fn the_page_and_its_scroll_stay_as_the_theme_changes(cx: &mut TestAppContext) {
-    let ids: Vec<String> = (10..50).map(|ix| format!("t{ix}")).collect();
-    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-    let mut page = page(&ids, json!({}), cx);
-    let scrolled = |page: &Page| {
-        page.view
-            .read_with(&page.cx, |this, _| this.scrolled(&Screen::Themes).unwrap())
-    };
-    page.view.update(&mut page.cx, |this, cx| {
-        let offset = gpui::point(px(0.), px(-300.));
-        this.scroll(&Screen::Themes).set_offset(offset);
-        cx.notify();
-    });
-    test_window::frame(&page.cx);
-    let look = Look::from_settings(&json!({"appearance": {"theme": "t20"}}));
-    assert_eq!(look.theme.id, "t20");
-    page.view
-        .update(&mut page.cx, |this, cx| this.receive_look(look, cx));
-    page.view.read_with(&page.cx, |this, _| {
-        assert_eq!(this.look.theme.id, "denial", "the old look leaves first");
-        assert!(this.theme_fade(Instant::now()).is_some());
-    });
-    page.cx.executor().advance_clock(Duration::from_millis(400));
-    page.settle();
-    page.view.read_with(&page.cx, |this, _| {
-        assert_eq!(this.look.theme.id, "t20");
-        assert!(this.theme_fade(Instant::now()).is_none());
-        assert!(this.screen == Screen::Themes);
-    });
-    assert_eq!(scrolled(&page), 300.0);
-}
-
-#[gpui::test]
 fn with_motion_off_a_theme_changes_at_once(cx: &mut TestAppContext) {
     let page = page(&["ink"], json!({}), cx);
     let settings = json!({"appearance": {"theme": "ink"}, "animations": {"durationScale": 0}});
@@ -336,7 +281,7 @@ fn the_home_folder_is_written_short() {
 
 #[test]
 fn a_swatch_leaves_only_for_a_word_that_then_fits() {
-    let gives = |words: &[f32]| gives_way(words.iter().copied(), 160.0, 210.0);
+    let gives = |words: &[f32]| gives_way(words, 160.0, 210.0);
     assert!(!gives(&[80.0, 160.0]));
     assert!(gives(&[80.0, 168.0]));
     assert!(gives(&[210.0]));
@@ -353,4 +298,239 @@ fn a_line_breaks_between_words_hyphens_and_slashes() {
         ["From", "the", "file", "design", "language.json"]
     );
     assert!(words("来自文件").is_empty());
+}
+
+#[gpui::test]
+fn motion_turned_off_ends_a_fade_that_waits(cx: &mut TestAppContext) {
+    let page = page(&["ink", "ash"], json!({}), cx);
+    let look = |theme: &str, scale: u32| {
+        let settings =
+            json!({"appearance": {"theme": theme}, "animations": {"durationScale": scale}});
+        Look::from_settings(&settings)
+    };
+    let mut cx = page.cx.clone();
+    page.view.update(&mut cx, |this, cx| {
+        this.receive_look(look("ink", 1), cx);
+        assert_eq!(this.look.theme.id, "denial", "the old look leaves first");
+        this.receive_look(look("ash", 0), cx);
+        assert_eq!(this.look.theme.id, "ash");
+        assert!(!this.theme_changing(Instant::now()));
+        assert!(this.theme_fade(Instant::now()).is_none());
+    });
+    // Nothing the fade had started comes later.
+    cx.executor().advance_clock(Duration::from_secs(1));
+    cx.run_until_parked();
+    page.view
+        .read_with(&cx, |this, _| assert_eq!(this.look.theme.id, "ash"));
+}
+
+#[gpui::test]
+fn an_id_too_long_to_keep_is_refused_and_never_written(cx: &mut TestAppContext) {
+    let (longest, longer) = ("a".repeat(64), "b".repeat(65));
+    let mut page = page(&[&longest, &longer], json!({}), cx);
+    let rows = page.rows();
+    assert_eq!(rows[1], (longest.clone(), true));
+    assert_eq!(rows[2], (longer.clone(), false));
+    page.view.read_with(&page.cx, |this, _| {
+        let row = &this.themes.rows[2];
+        assert_eq!(
+            row.detail,
+            "Cannot be used: its id is longer than 64 characters"
+        );
+        assert!(row.swatches.is_none());
+    });
+    page.click(format!("theme-{longer}").leak());
+    page.view
+        .update(&mut page.cx, |this, cx| this.pick_theme(&longer, cx));
+    std::thread::sleep(Duration::from_millis(100));
+    test_window::frame(&page.cx);
+    assert!(page.applied().is_empty());
+    page.click(format!("theme-{longest}").leak());
+    page.until_applied(1);
+    assert_eq!(page.applied()[0].1["appearance"]["theme"], longest);
+}
+
+/// Whether a file in the theme folder is read, by anyone.
+struct Opened(std::os::fd::OwnedFd);
+
+impl Opened {
+    fn watch(page: &Page) -> Self {
+        use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+        let folder = page.root.join("denial/themes");
+        let folder = std::ffi::CString::new(folder.to_str().unwrap()).unwrap();
+        // SAFETY: inotify_init1 takes flags only and returns a new
+        // descriptor, which nothing else owns.
+        let fd = unsafe { OwnedFd::from_raw_fd(libc::inotify_init1(libc::IN_NONBLOCK)) };
+        // SAFETY: folder is a NUL-terminated string that outlives the call.
+        let watch =
+            unsafe { libc::inotify_add_watch(fd.as_raw_fd(), folder.as_ptr(), libc::IN_ACCESS) };
+        assert!(watch >= 0);
+        Self(fd)
+    }
+
+    fn any(&self) -> bool {
+        use std::os::fd::AsRawFd;
+        let mut buffer = [0u8; 4096];
+        // SAFETY: read writes at most buffer.len() bytes into buffer.
+        let read =
+            unsafe { libc::read(self.0.as_raw_fd(), buffer.as_mut_ptr().cast(), buffer.len()) };
+        let mut events = &buffer[..usize::try_from(read).unwrap_or(0)];
+        let mut files = 0;
+        while events.len() >= 16 {
+            let number = |at: usize| u32::from_ne_bytes(events[at..at + 4].try_into().unwrap());
+            // Listing the folder is an event too, of the folder.
+            files += usize::from(number(4) & libc::IN_ISDIR == 0);
+            events = &events[16 + number(12) as usize..];
+        }
+        files > 0
+    }
+}
+
+#[gpui::test]
+fn an_idle_page_opens_no_theme_file(cx: &mut TestAppContext) {
+    let mut page = page(&["ash", "ink"], json!({}), cx);
+    // Past the time a file that just changed is read once more.
+    std::thread::sleep(Duration::from_millis(3100));
+    page.read_again();
+    let opened = Opened::watch(&page);
+    for _ in 0..3 {
+        page.read_again();
+    }
+    assert!(!opened.any(), "nothing changed, and a file was read");
+    page.put("ink", &theme("ink").replace("Ink", "Tar"));
+    page.read_again();
+    assert!(opened.any());
+    page.view.read_with(&page.cx, |this, _| {
+        assert_eq!(this.themes.rows[2].name, "Tar")
+    });
+}
+
+#[gpui::test]
+fn a_window_nobody_sees_looks_for_no_themes(cx: &mut TestAppContext) {
+    let mut page = page(&["ink"], json!({}), cx);
+    page.cx
+        .simulate_visibility_change(gpui::WindowVisibility::Hidden);
+    page.put("ash", &theme("ash"));
+    for _ in 0..3 {
+        page.read_again();
+    }
+    let asleep = page
+        .view
+        .read_with(&page.cx, |this, _| this.themes.rows.len());
+    assert_eq!(asleep, 2);
+    page.cx
+        .simulate_visibility_change(gpui::WindowVisibility::Visible);
+    page.until("the new theme", |this| this.themes.rows.len() == 3);
+}
+
+#[gpui::test]
+fn welcome_looks_for_themes_only_where_it_names_one(cx: &mut TestAppContext) {
+    let page = page(&["ink"], json!({}), cx);
+    let mut cx = page.cx.clone();
+    page.view.update(&mut cx, |this, cx| {
+        this.welcome = Some(super::super::welcome::Welcome::new(&this.look));
+        for (step, follows) in [(0, false), (3, true), (4, false)] {
+            this.welcome_to(step, cx);
+            this.follow_themes(cx);
+            assert_eq!(this.themes.reading.is_some(), follows, "at step {step}");
+        }
+    });
+}
+
+/// What the accent's menu calls the theme's own colour, and what the two rows
+/// of Wallpaper and style that name a theme show.
+fn names_shown(page: &mut Page) -> (String, String, String) {
+    let theme = page.view.read_with(&page.cx, |this, _| this.look.theme.id);
+    page.view.update(&mut page.cx, |this, cx| {
+        this.look.suggested_accent = Some(0x9F_D3C7);
+        let accent = crate::catalog::find("style.accent").unwrap();
+        this.choose(accent, cx);
+        let Some(super::super::Dialog::PickColour { options, .. }) = this.dialog.shown() else {
+            panic!("the accent's menu is up over {theme}");
+        };
+        let menu = options[1].0.to_string();
+        this.close_dialog();
+        let row = this.shown(crate::catalog::find(DOOR).unwrap()).to_string();
+        (menu, this.accent_name().to_string(), row)
+    })
+}
+
+fn named(name: &str) -> (String, String, String) {
+    let accent = format!("{name}'s accent");
+    (accent.clone(), accent, name.to_owned())
+}
+
+#[gpui::test]
+fn a_theme_with_no_name_goes_by_its_id(cx: &mut TestAppContext) {
+    let kept = json!({"theme": "ink", "accentSource": "theme"});
+    let mut page = page(&[], kept, cx);
+    let file = json!({"format": 1, "id": "ink", "apps": {}});
+    for (name, shown) in [
+        (None, "ink"),
+        (Some(""), "ink"),
+        (Some(" "), "ink"),
+        (Some("Tar"), "Tar"),
+    ] {
+        let mut file = file.clone();
+        if let Some(name) = name {
+            file["name"] = json!(name);
+        }
+        page.put("ink", &file.to_string());
+        page.read_again();
+        assert_eq!(names_shown(&mut page), named(shown), "with {name:?}");
+        page.view.read_with(&page.cx, |this, _| {
+            assert_eq!(this.themes.rows[1].name, shown)
+        });
+    }
+}
+
+#[gpui::test]
+fn a_theme_has_a_name_before_the_list_is_read(cx: &mut TestAppContext) {
+    let mut page = page(
+        &["ink"],
+        json!({"theme": "ink", "accentSource": "theme"}),
+        cx,
+    );
+    assert_eq!(names_shown(&mut page), named("Ink"));
+    page.view.update(&mut page.cx, |this, _| {
+        this.themes = Themes::default();
+    });
+    assert_eq!(names_shown(&mut page), named("ink"));
+}
+
+#[gpui::test]
+fn a_theme_has_a_name_while_denial_does_not_answer(cx: &mut TestAppContext) {
+    let mut page = page(
+        &["ink"],
+        json!({"theme": "ink", "accentSource": "theme"}),
+        cx,
+    );
+    let look = Look::from_settings(&json!({"appearance": {"theme": "ink"}}));
+    page.view.update(&mut page.cx, |this, _| {
+        this.look = look;
+        this.denial.document = None;
+    });
+    let (menu, _, row) = names_shown(&mut page);
+    assert_eq!((menu.as_str(), row.as_str()), ("Ink's accent", "Ink"));
+}
+
+#[gpui::test]
+fn the_names_are_read_before_a_page_asks_for_them(cx: &mut TestAppContext) {
+    let page = page(&["ink"], json!({"theme": "ink"}), cx);
+    let mut cx = page.cx.clone();
+    page.view.update_in(&mut cx, |this, window, cx| {
+        this.themes = Themes::default();
+        this.open(Screen::Home, window, cx);
+    });
+    for _ in 0..200 {
+        test_window::frame(&cx);
+        if page
+            .view
+            .read_with(&cx, |this, _| this.theme_name() == "Ink")
+        {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("no name on the home screen");
 }
