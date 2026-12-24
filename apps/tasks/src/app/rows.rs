@@ -208,6 +208,7 @@ impl Tasks {
                 },
                 self.piece(segment, separator, row).into_any_element(),
             ),
+            Item::Under(element) => Item::Under(element),
             Item::None => Item::None,
         }
     }
