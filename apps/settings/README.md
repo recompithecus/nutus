@@ -296,8 +296,10 @@ where its value lives (`src/settings/bound.rs`):
   in `appearance.theme`. A tap writes that key and no other. A theme is a
   file `<id>.json` or a folder `<id>/` with `theme.json` in
   `$XDG_DATA_HOME/denial/themes`, else `~/.local/share/denial/themes`; the
-  folders are read every two seconds while the page shows, so one put there
-  appears by itself. A theme that does not work says why and cannot be
+  folders are looked at every two seconds while a theme's name or the list is on
+  a screen, and a file is read only after it changed, so one put there appears
+  by itself. An id longer than 64 characters is refused: Denial's settings do
+  not keep it. A theme that does not work says why and cannot be
   picked. One in use that is no longer installed keeps its row and its check
   until another is picked. Tab, Up and Down move between the rows; Enter or
   Space picks. When the theme in use suggests an accent, the accent's menu
