@@ -179,17 +179,7 @@ impl Look {
     /// role for it. Text larger than a heading is its app's own, as a clock's
     /// time is.
     pub fn text_size(&self, own: f32) -> f32 {
-        if !self.theme.parts.roles || own > 22.0 {
-            return own;
-        }
-        let scale = &self.theme.type_scale;
-        let role = match own {
-            18.0.. => scale.heading,
-            15.0.. => scale.title,
-            12.0.. => scale.body,
-            _ => scale.caption,
-        };
-        role.at(live::session_input())
+        self.theme.text_size(own)
     }
 
     /// The weight of text that Denial's own look draws at `own`: a theme with

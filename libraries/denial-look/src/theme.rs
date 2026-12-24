@@ -443,6 +443,11 @@ pub struct Parts {
     pub action: Fill,
     /// The dot on something not read yet.
     pub unread: Fill,
+    /// Your side of a conversation.
+    pub own: Fill,
+    /// Words and glyphs that stand out from the text around them: what a
+    /// search matched, a link.
+    pub mark: Ink,
 }
 
 /// Whether the desktop shows through what the shell and the apps are drawn
@@ -587,6 +592,8 @@ pub const DENIAL: Theme = Theme {
         place_slides: true,
         action: Fill::Accent,
         unread: Fill::Accent,
+        own: Fill::Accent,
+        mark: Ink::Accent,
     },
     timing: Timing {
         launch_delay: motion::LAUNCH_DELAY,
@@ -653,4 +660,21 @@ pub fn by_id(id: &str) -> Option<&'static Theme> {
     crate::installed::by_id(id)
         .and_then(|found| found.theme)
         .or_else(|| contributed().find(|theme| theme.id == id))
+}
+
+impl Theme {
+    /// [`crate::Look::text_size`], for what keeps no look.
+    pub fn text_size(&self, own: f32) -> f32 {
+        if !self.parts.roles || own > 22.0 {
+            return own;
+        }
+        let scale = &self.type_scale;
+        let role = match own {
+            18.0.. => scale.heading,
+            15.0.. => scale.title,
+            12.0.. => scale.body,
+            _ => scale.caption,
+        };
+        role.at(crate::live::session_input())
+    }
 }

@@ -4,19 +4,36 @@
 //! leaves a measure to the app, the app passes the one it has, and a theme
 //! with roles puts its own in its place.
 
-use denial_look::theme::{Case, Fill, LabelPlace, Metric};
-use denial_look::{Look, floating, island_gap, lerp_rgb, mobile, on, touch_size};
+use denial_look::theme::{Case, Fill, Ink, LabelPlace, Metric};
+use denial_look::{Look, floating, gutter, island_gap, lerp, lerp_rgb, mobile, on, touch_size};
 use gpui::{
-    AnyElement, Div, FontWeight, Hsla, Pixels, SharedString, Stateful, div, prelude::*, px,
+    AnyElement, BoxShadow, Div, ElementId, FontWeight, Hsla, Pixels, SharedString, Stateful, div, prelude::*, px,
     relative,
 };
 
 use crate::{
-    Segment, bar_fill, color, fill, glass_group, island_edge, island_fill, lifted, shadow, solid,
+    Segment, bar_fill, chip, color, fill, glass_group, island_edge, island_fill, lifted, shadow, solid,
 };
 
 fn at(metric: Metric) -> f32 {
     metric.at(denial_look::session_input())
+}
+
+/// From a card's or a bar's edge to what is in it, so that it lines up with
+/// the rows and the names of groups.
+pub fn inset(look: &Look, own: f32) -> Pixels {
+    px(match look.theme.parts.roles {
+        true => at(look.theme.space.inset),
+        false => own,
+    })
+}
+
+/// From the window's edge to what floats or scrolls by itself.
+pub fn edge(look: &Look, own: f32) -> Pixels {
+    px(match look.theme.parts.roles {
+        true => gutter(),
+        false => own,
+    })
 }
 
 /// The size of text that Denial's own look draws at `own`.
@@ -56,12 +73,16 @@ pub fn label(look: &Look, name: impl Into<SharedString>) -> Div {
         })
 }
 
-/// A line between two rows, from `indent` in; none where the theme tells
-/// rows apart by their space.
-pub fn divider(look: &Look, indent: f32) -> Option<Div> {
+/// The colour of a line between two rows; none where the theme tells rows
+/// apart by their space.
+pub fn divider_ink(look: &Look) -> Option<Hsla> {
     let line = color(look.palette.separator, look.palette.separator_alpha);
-    let dividers = look.theme.elevation.row_dividers;
-    dividers.then(|| div().h(px(1.)).ml(px(indent)).bg(line))
+    look.theme.elevation.row_dividers.then_some(line)
+}
+
+/// A line between two rows, from `indent` in.
+pub fn divider(look: &Look, indent: f32) -> Option<Div> {
+    divider_ink(look).map(|line| div().h(px(1.)).ml(px(indent)).bg(line))
 }
 
 /// What an app's own rows measure in Denial's look.
@@ -100,17 +121,93 @@ impl Row {
     }
 }
 
-/// A button at a row's end. In a theme with roles its touch area reaches into
-/// the row's insets, so it neither makes the row higher nor moves its glyph in
-/// from the group's edge.
-pub fn in_row<E: Styled>(look: &Look, button: E) -> E {
-    if !look.theme.parts.roles {
-        return button;
+/// Between a name and the line under it, in one block of text.
+pub fn line_gap(look: &Look, own: f32) -> Pixels {
+    px(match look.theme.parts.roles {
+        true => at(look.theme.space.gap_line),
+        false => own,
+    })
+}
+
+/// What a row's highlight follows the press of.
+const ROW: &str = "denial-row";
+
+/// A row to press. Its highlight is a pill set in from the row in a theme with
+/// roles, so two of them never touch; in Denial's own look it fills the row,
+/// the corners of the group's last row with it.
+pub fn row(look: &Look, own: &Row, id: impl Into<ElementId>, segment: Segment) -> Stateful<Div> {
+    let content = own.content(look).id(id).cursor_pointer();
+    if look.theme.parts.roles {
+        return highlight(look, content, false);
     }
-    let reach = ((touch_size() - at(look.theme.sizes.glyph)) / 2.0).max(0.0);
-    let inset_y = at(look.theme.space.inset_y);
-    let inset = at(look.theme.space.inset);
-    button.my(-px(reach.min(inset_y))).mr(-px(reach.min(inset)))
+    let pressed = crate::pressed_fill(look);
+    content
+        .when(segment.last, |row| {
+            row.rounded_b(px(look.group_radius()))
+        })
+        .active(move |row| row.bg(pressed))
+}
+
+/// The highlight of a theme with roles on `row`, which has no children yet:
+/// they are drawn over it. A pointer lights it too with `hover`.
+pub fn highlight(look: &Look, row: Stateful<Div>, hover: bool) -> Stateful<Div> {
+    let inset = at(look.theme.space.highlight);
+    let (pressed, hovered) = (crate::pressed_fill(look), crate::hover_fill(look));
+    let pill = div()
+        .id("press")
+        .absolute()
+        .inset(px(inset))
+        .rounded(px(look.nested(look.group_radius(), inset)))
+        .when(hover, |pill| pill.group_hover(ROW, move |pill| pill.bg(hovered)))
+        .group_active(ROW, move |pill| pill.bg(pressed));
+    row.relative().group(ROW).child(pill)
+}
+
+/// How far the touch area of an icon button reaches past its glyph.
+fn reach(look: &Look) -> f32 {
+    ((touch_size() - at(look.theme.sizes.glyph)) / 2.0).max(0.0)
+}
+
+/// A control at a row's end: a switch, a button with a name or a fill. In a
+/// theme with roles its touch area reaches into the row's insets over and
+/// under it, so it does not make the row higher.
+pub fn in_row<E: Styled>(look: &Look, control: E) -> E {
+    match look.theme.parts.roles {
+        true => control.my(-px(reach(look).min(at(look.theme.space.inset_y)))),
+        false => control,
+    }
+}
+
+/// An icon button without a fill at a row's end: as [`in_row`], with its
+/// glyph on the row's inset and not in from it.
+pub fn glyph_in_row<E: Styled>(look: &Look, button: E) -> E {
+    match look.theme.parts.roles {
+        true => in_row(look, button).mr(-px(reach(look).min(at(look.theme.space.inset)))),
+        false => button,
+    }
+}
+
+/// The track and the knob of a switch that is on: the accent's one place in
+/// an app, but for Undo.
+pub fn switch_on(look: &Look) -> (u32, u32) {
+    (look.accent, look.on_accent)
+}
+
+/// A group's name, on its first row.
+pub struct Name {
+    text: SharedString,
+    /// Whether it opens its list: nothing is above it.
+    top: bool,
+}
+
+impl Name {
+    /// The name `text` on item `ix` of a list.
+    pub fn at(ix: usize, text: impl Into<SharedString>) -> Self {
+        Self {
+            text: text.into(),
+            top: ix == 0,
+        }
+    }
 }
 
 /// One row's share of a group, where a list draws a long group a row at a
@@ -119,9 +216,7 @@ pub fn in_row<E: Styled>(look: &Look, button: E) -> E {
 pub struct GroupRow {
     pub segment: Segment,
     /// The group's name, on its first row.
-    pub label: Option<SharedString>,
-    /// Whether it is the list's first: nothing is above its name.
-    pub top: bool,
+    pub name: Option<Name>,
     /// An opaque fill in place of the group's.
     pub fill: Option<Hsla>,
     /// How far it is lifted off its group by a long press.
@@ -132,8 +227,7 @@ impl GroupRow {
     pub fn draw(self, look: &Look, own: &Row, row: impl IntoElement) -> Div {
         let Self {
             segment,
-            label: name,
-            top,
+            name,
             fill,
             lift,
         } = self;
@@ -163,12 +257,12 @@ impl GroupRow {
             LabelPlace::Inside => (None, name),
         };
         let space = &look.theme.space;
-        let gap = match (&above, top) {
-            (Some(_), false) => at(space.label_above),
+        let gap = match &above {
+            Some(name) if !name.top => at(space.label_above),
             _ => island_gap(),
         };
         let above = above.map(|name| {
-            label(look, name)
+            label(look, name.text)
                 .px(px(own.inset(look)))
                 .pb(px(at(space.label_below)))
         });
@@ -177,7 +271,7 @@ impl GroupRow {
             .children(above)
             .child(
                 island
-                    .children(inside.map(|name| inner_label(look, own, name)))
+                    .children(inside.map(|name| inner_label(look, own, name.text)))
                     .children(
                         (!segment.first)
                             .then(|| divider(look, own.divider))
@@ -217,6 +311,30 @@ pub fn named_group(
     }
 }
 
+/// A section of a page that scrolls as a whole, `island` under its name: a
+/// chip over it in Denial's look, else the section's name as in a list. The
+/// page keeps `island_gap` between its sections; `top` opens it.
+pub fn captioned(look: &Look, own: &Row, name: &str, top: bool, island: Div) -> Div {
+    if !look.theme.parts.roles {
+        return div()
+            .flex()
+            .flex_col()
+            .gap(px(gutter()))
+            .child(div().flex().child(chip(look).child(name.to_owned())))
+            .child(island);
+    }
+    let space = &look.theme.space;
+    let above = match top {
+        true => 0.0,
+        false => (at(space.label_above) - island_gap()).max(0.0),
+    };
+    let name = label(look, name.to_owned()).px(px(own.inset(look)));
+    div()
+        .pt(px(above))
+        .child(name.pb(px(at(space.label_below))))
+        .child(island)
+}
+
 /// The colour of `fill` where it is opaque: a theme's button and its shown
 /// place are.
 fn opaque(look: &Look, fill: Fill) -> u32 {
@@ -239,6 +357,82 @@ pub fn ink_on(look: &Look, fill: u32) -> u32 {
         palette.foreground
     } else {
         on(fill)
+    }
+}
+
+/// Your side of a conversation.
+pub fn own(look: &Look) -> u32 {
+    opaque(look, look.theme.parts.own)
+}
+
+/// Words and glyphs that stand out from the text around them.
+pub fn mark_ink(look: &Look) -> Hsla {
+    solid(look.ink(look.theme.parts.mark))
+}
+
+/// What is drawn to stand out, as a timer's ring or a clock's hand is: the
+/// accent itself where the theme marks with it, which text may not take.
+pub fn mark_fill(look: &Look) -> Hsla {
+    match look.theme.parts.mark {
+        Ink::Accent => solid(look.accent),
+        ink => solid(look.ink(ink)),
+    }
+}
+
+/// A shadow under something in the flow, as a large avatar is; none in a
+/// theme that keeps its shadow for what floats.
+pub fn flow_shadow(look: &Look) -> Vec<BoxShadow> {
+    match look.theme.elevation.island_shadow {
+        true => shadow(look),
+        false => Vec::new(),
+    }
+}
+
+/// The colours of an option, and of the picked one, for what is drawn on the
+/// way between them.
+#[derive(Clone, Copy)]
+pub struct Choice {
+    rest: Hsla,
+    pub picked: Hsla,
+    ink: u32,
+    picked_ink: u32,
+}
+
+impl Choice {
+    pub fn of(look: &Look) -> Self {
+        let states = &look.theme.states;
+        Self {
+            rest: fill(look, states.segment_track),
+            picked: fill(look, states.picked),
+            ink: look.palette.foreground,
+            picked_ink: ink_on(look, opaque(look, states.picked)),
+        }
+    }
+
+    /// The fill, `t` of the way to picked.
+    pub fn fill(&self, t: f32) -> Hsla {
+        let (a, b) = (self.rest.to_rgb(), self.picked.to_rgb());
+        gpui::Rgba {
+            r: lerp(a.r, b.r, t),
+            g: lerp(a.g, b.g, t),
+            b: lerp(a.b, b.b, t),
+            a: lerp(a.a, b.a, t),
+        }
+        .into()
+    }
+
+    /// Its text, `t` of the way to picked.
+    pub fn ink(&self, t: f32) -> Hsla {
+        solid(lerp_rgb(self.ink, self.picked_ink, t))
+    }
+}
+
+/// A small mark on something chosen or put off, its fill and its text: a
+/// faint accent at `alpha`, else the fill of what is picked.
+pub fn tint(look: &Look, alpha: f32) -> (Hsla, Hsla) {
+    match look.theme.states.picked {
+        Fill::Accent => (solid(look.accent).opacity(alpha), solid(look.accent_text)),
+        picked => (fill(look, picked), solid(look.palette.foreground)),
     }
 }
 
@@ -279,7 +473,8 @@ pub fn menu(look: &Look) -> Div {
         .shadow(shadow(look))
 }
 
-const PILL_WIDTH: f32 = 56.0;
+/// The width of the mark on the shown tab.
+pub const PILL_WIDTH: f32 = 56.0;
 const PILL_HEIGHT: f32 = 28.0;
 const PILL_TOP: f32 = 6.0;
 
@@ -292,30 +487,53 @@ pub struct Tab {
     pub badge: Option<AnyElement>,
 }
 
+/// Where a [`tab_bar`] is.
+pub struct Shown {
+    pub tab: usize,
+    /// Where its mark is, on its way there.
+    pub sliding: f32,
+    /// Whether the colours go along with it; else they change half way.
+    pub blend: bool,
+    /// The mark's width in Denial's look, [`PILL_WIDTH`] but for apps that
+    /// drew their own.
+    pub pill: f32,
+    /// The window's width, for an app that placed its mark in pixels: those
+    /// round apart from a share of the width.
+    pub window: Option<f32>,
+}
+
 /// A tab bar at the window's bottom edge: opaque, the window's full width,
 /// down to its edge with the gesture zone under the tabs. Each tab is its
 /// icon over its name; the shown one's icon sits on the mark of the shown
-/// place, at `sliding` on its way there. `blend` takes the colours along with
-/// it, else they change half way. `tab` gives each its id and its click.
+/// place. `tab` gives each its id and its click.
 pub fn tab_bar(
     look: &Look,
-    shown: usize,
-    sliding: f32,
-    blend: bool,
+    shown: Shown,
     tabs: Vec<Tab>,
     tab: impl Fn(Div, usize) -> Stateful<Div>,
 ) -> Div {
+    let blend = shown.blend;
+    let width = match look.theme.parts.roles {
+        true => PILL_WIDTH,
+        false => shown.pill,
+    };
     let palette = &look.palette;
     let mark = place(look);
     let on_mark = ink_on(look, mark);
-    let sliding = place_at(look, sliding, shown);
+    let sliding = place_at(look, shown.sliding, shown.tab);
     let count = tabs.len().max(1) as f32;
-    let pill = div()
-        .absolute()
-        .top(px(PILL_TOP))
-        .left(relative((sliding + 0.5) / count))
-        .ml(-px(PILL_WIDTH / 2.))
-        .w(px(PILL_WIDTH))
+    let pill = div().absolute().top(px(PILL_TOP));
+    let pill = match shown.window {
+        Some(window) => {
+            let cell = (window / count).max(1.0);
+            pill.left(px(sliding * cell + (cell - width) / 2.0))
+        }
+        None => pill
+            .left(relative((sliding + 0.5) / count))
+            .ml(-px(width / 2.)),
+    };
+    let pill = pill
+        .w(px(width))
         .h(px(PILL_HEIGHT))
         .rounded_full()
         .bg(solid(mark));
@@ -338,7 +556,7 @@ pub fn tab_bar(
         let glyph = solid(lerp_rgb(palette.secondary, on_mark, under));
         let face = div()
             .relative()
-            .w(px(PILL_WIDTH))
+            .w(px(width))
             .h(px(PILL_HEIGHT))
             .flex()
             .items_center()

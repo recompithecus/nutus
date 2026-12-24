@@ -166,6 +166,16 @@ pub fn modal_island(look: &Look) -> Div {
 /// [`modal_layer`] with its content at the bottom; [`sheet`] slides it in
 /// and out and lets a finger drag it away by its grab handle.
 pub fn modal_sheet(look: &Look) -> Div {
+    if flat(look) {
+        let palette = &look.palette;
+        return div()
+            .bg(solid(palette.panel))
+            .rounded_t(px(look.group_radius()))
+            .border_t(px(look.theme.elevation.hairline))
+            .border_color(color(palette.separator, palette.separator_alpha))
+            .shadow(shadow(look))
+            .occlude();
+    }
     let sheet = div()
         .bg(island_fill(look))
         .rounded_t(px(look.group_radius()))
