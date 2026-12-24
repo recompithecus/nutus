@@ -20,7 +20,8 @@ use crate::{color, solid};
 #[derive(Clone, Copy, Debug)]
 pub struct Ground {
     fill: Hsla,
-    /// The fill's colour over each surface it may be drawn on.
+    /// The surfaces it may be drawn on, and its colour over each.
+    under: [u32; 3],
     drawn: [u32; 3],
     ink: u32,
     secondary: u32,
@@ -69,6 +70,7 @@ impl Ground {
         let secondary = reads_on(palette.secondary, &drawn);
         Self {
             fill: color(rgb, alpha),
+            under,
             drawn,
             ink,
             secondary,
@@ -78,8 +80,17 @@ impl Ground {
     }
 
     /// The same with `ink` on it.
-    pub(crate) fn inked(self, ink: u32) -> Self {
-        Self { ink, ..self }
+    pub fn inked(self, ink: u32) -> Self {
+        Self {
+            ink,
+            secondary: ink,
+            ..self
+        }
+    }
+
+    /// The user's accent, with what is written on it.
+    pub fn accent(look: &Look) -> Self {
+        Self::of(look, Fill::Accent).inked(look.on_accent)
     }
 
     /// The fill of what is on, with its ink, beside `off`; both stand on
@@ -153,21 +164,49 @@ impl Ground {
         }
     }
 
-    /// Its fill while it is pressed or under a pointer: `own`, what the theme
-    /// has for it, unless its inks were chosen for this fill; then a shade of
-    /// it on which they still read.
+    /// Its fill while it is pressed, held or under a pointer, which takes the
+    /// place of its own: `own`, what the theme has for it, where its inks read
+    /// on that as it is painted; else a shade of its own fill on which they do.
     pub fn lit(&self, own: Hsla) -> Hsla {
-        if !self.gave_way {
+        self.while_lit(own, self.under)
+    }
+
+    /// As [`Ground::lit`], for a state that is drawn over it, as on a segment
+    /// that has no fill in its track.
+    pub fn lit_over(&self, own: Hsla) -> Hsla {
+        self.while_lit(own, self.drawn)
+    }
+
+    fn while_lit(&self, own: Hsla, under: [u32; 3]) -> Hsla {
+        let over = |under| lerp_rgb(under, rgb(own), own.a);
+        let read = |fill: u32| {
+            let inks = [self.ink, self.secondary];
+            inks.iter().all(|&ink| contrast(ink, fill) >= READS)
+        };
+        if self.denial || (!self.gave_way && under.map(over).into_iter().all(read)) {
             return own;
         }
         let (light, dark) = (palette::DARK.foreground, palette::LIGHT.foreground);
         let shades = [dark, light].map(|toward| lerp_rgb(self.drawn[0], toward, SHADE));
-        let reads = |shade: &u32| {
-            [self.ink, self.secondary]
-                .iter()
-                .all(|&ink| contrast(ink, *shade) >= READS)
-        };
-        solid(shades.into_iter().find(reads).unwrap_or(self.drawn[0]))
+        let shade = shades.into_iter().find(|&shade| read(shade));
+        solid(shade.unwrap_or(self.drawn[0]))
+    }
+
+    /// `ink` for words that stay as they are while layers come and go over it:
+    /// itself where it reads under each of `states`, the layers of one state
+    /// from the lowest up, and with none; else what reads best on the worst.
+    pub fn reads_through(&self, ink: u32, states: &[&[(u32, f32)]]) -> u32 {
+        if self.denial {
+            return ink;
+        }
+        let painted = states.iter().flat_map(|layers| {
+            self.drawn.map(|ground| {
+                let over = |under, &(rgb, alpha): &(u32, f32)| lerp_rgb(under, rgb, alpha);
+                layers.iter().fold(ground, over)
+            })
+        });
+        let painted: Vec<u32> = self.drawn.into_iter().chain(painted).collect();
+        reads_on(ink, &painted)
     }
 }
 
@@ -194,7 +233,8 @@ pub(crate) fn selected(look: &Look) -> Hsla {
     if look.theme.id == denial_look::theme::DENIAL.id || shows(drawn(rgb(own), own.a), TOLD) {
         return own;
     }
-    let words = [palette.foreground, palette.secondary, palette.tertiary];
+    let mark = look.ink(look.theme.parts.mark);
+    let words = [palette.foreground, mark, palette.secondary, palette.tertiary];
     let away = away_from(palette.foreground);
     let veil = (1..=words.len()).rev().find_map(|count| {
         let read = |fills: [u32; 3]| {
@@ -273,11 +313,15 @@ pub(crate) fn under_words(look: &Look, fill: Fill) -> Hsla {
 /// `rgb` at `alpha` under a row or a card, thinned until its words and its
 /// details read on it.
 pub fn tint(look: &Look, rgb: u32, alpha: f32) -> Hsla {
+    if look.theme.id == denial_look::theme::DENIAL.id {
+        return color(rgb, alpha);
+    }
     let palette = &look.palette;
+    let mark = look.ink(look.theme.parts.mark);
     let alpha = thinned(alpha, 0.0, |alpha| {
         surfaces(look).iter().all(|&under| {
             let drawn = lerp_rgb(under, rgb, alpha);
-            [palette.foreground, palette.secondary, palette.tertiary]
+            [palette.foreground, palette.secondary, palette.tertiary, mark]
                 .iter()
                 .all(|&ink| contrast(ink, drawn) >= READS)
         })

@@ -182,7 +182,8 @@ impl FileChooser {
         );
         let travel = width - height;
         let (track, dot) = if on {
-            (solid(kit.look.accent), solid(kit.look.on_accent))
+            let (track, knob) = denial_look_gpui::parts::switch_on(&kit.look);
+            (solid(track), solid(knob))
         } else {
             (kit.tier2().bare(), kit.tier2().secondary())
         };

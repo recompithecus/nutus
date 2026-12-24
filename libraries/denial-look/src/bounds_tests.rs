@@ -79,3 +79,29 @@ fn what_cannot_be_used_still_shows() {
     let half = given(json!({"states": {"disabled": 0.5}}));
     assert_eq!(half.states.disabled, 0.5);
 }
+
+#[test]
+fn a_switch_s_knob_always_travels() {
+    let own = DENIAL.sizes;
+    let share = |width: f32, height: f32| (width - height) / width;
+    let denial = share(own.switch_width.touch, own.switch_height.touch);
+    for (width, height) in [(28, 32), (32, 32), (0, 0), (60, 60), (28, 16)] {
+        let theme = given(json!({"sizes": {"switchWidth": width, "switchHeight": height}}));
+        let sizes = theme.sizes;
+        for (width, height) in [
+            (sizes.switch_width.touch, sizes.switch_height.touch),
+            (sizes.switch_width.pointer, sizes.switch_height.pointer),
+        ] {
+            let share = share(width, height);
+            assert!(share >= 0.4, "{width} by {height}: {share}");
+            assert!(width <= 60.0);
+        }
+    }
+    let theme = given(json!({"sizes": {"switchWidth": 32, "switchHeight": 32}}));
+    let sizes = theme.sizes;
+    let travel = share(sizes.switch_width.touch, sizes.switch_height.touch);
+    assert!((travel - denial).abs() < 0.001);
+    // A quiet theme's own, 58 by 34, stays as it is.
+    let theme = given(json!({"sizes": {"switchWidth": 51.555557, "switchHeight": 30.222221}}));
+    assert_eq!(theme.sizes.switch_width.touch, 51.555557);
+}

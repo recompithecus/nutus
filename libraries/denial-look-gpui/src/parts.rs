@@ -5,7 +5,7 @@
 //! with roles puts its own in its place.
 
 use denial_look::theme::{Case, Fill, Glyphs, Ink, LabelPlace, Metric};
-use denial_look::{Look, floating, gutter, island_gap, lerp, lerp_rgb, mobile, on, touch_size};
+use denial_look::{Look, floating, gutter, island_gap, lerp, lerp_rgb, mobile, on, reads_on, touch_size};
 use gpui::{
     AnyElement, BoxShadow, Div, ElementId, FontWeight, Hsla, Pixels, SharedString, Stateful, div, prelude::*, px,
     relative,
@@ -244,9 +244,16 @@ pub fn plate<E: IntoElement>(look: &Look, own: Plate, glyph: impl Fn(Pixels, Hsl
 }
 
 /// The track and the knob of a switch that is on: the accent's one place in
-/// an app, but for Undo.
+/// an app, but for Undo. Its track is never the one of a switch that is off, a
+/// control's fill, whatever the accent is.
 pub fn switch_on(look: &Look) -> (u32, u32) {
-    (look.accent, look.on_accent)
+    let on = Ground::accent(look);
+    // Apps draw the knob of one that is off in inks of their own, so only the
+    // track counts.
+    let off = control(look).inked(on.ink_rgb());
+    let under = Ground::of(look, Fill::Clear).drawn();
+    let on = on.told_from(look, &off, under);
+    (on.opaque(), on.ink_rgb())
 }
 
 /// A group's name, on its first row.
@@ -425,7 +432,7 @@ pub fn secondary(look: &Look) -> (Hsla, u32) {
 pub fn ink_on(look: &Look, fill: u32) -> u32 {
     let palette = &look.palette;
     if fill == look.accent {
-        look.on_accent
+        reads_on(look.on_accent, &[fill])
     } else if look.theme.parts.roles && [palette.raised, palette.control].contains(&fill) {
         palette.foreground
     } else {
@@ -474,6 +481,8 @@ pub struct Choice {
     pub picked: Hsla,
     ink: u32,
     picked_ink: u32,
+    /// Each with what it stands on, for its press.
+    grounds: [Ground; 2],
 }
 
 impl Choice {
@@ -520,7 +529,20 @@ impl Choice {
             picked: picked.bare(),
             ink: rest.ink_rgb(),
             picked_ink: picked.ink_rgb(),
+            grounds: [rest, picked],
         }
+    }
+
+    /// The fill of an option while it is pressed or under a pointer: `own`,
+    /// what the theme has for that, while the ink of one that is `on`, or not,
+    /// reads on it.
+    pub fn lit(&self, on: bool, own: Hsla) -> Hsla {
+        self.grounds[usize::from(on)].lit(own)
+    }
+
+    /// As [`Choice::lit`], for an option without a fill in a shared track.
+    pub fn lit_in_track(&self, own: Hsla) -> Hsla {
+        self.grounds[0].lit_over(own)
     }
 
     /// As [`Choice::of`], where several options can be on, or none.
@@ -597,6 +619,9 @@ pub fn toggle_tint(look: &Look, alpha: f32, on: bool) -> (Hsla, Hsla) {
         let off = control(look);
         if !on {
             return (off.bare(), off.secondary());
+        }
+        if look.theme.id == denial_look::theme::DENIAL.id {
+            return tint(look, alpha);
         }
         let own = match look.theme.states.picked {
             Fill::Accent => {

@@ -5,7 +5,7 @@
 
 use denial_look::theme::Fill;
 use denial_look_gpui::parts::Choice;
-use denial_look_gpui::{Ground, control, control_radius, say, solid};
+use denial_look_gpui::{Ground, control, control_radius, pressed_fill, say, solid};
 use gpui::{
     Context, DispatchPhase, Div, ElementId, HitboxBehavior, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, Stateful, TouchDragEvent, TouchPhase, canvas, div,
@@ -408,10 +408,12 @@ impl Settings {
                 }))
         });
         let picked_ink = choice.ink(1.0);
-        let rest_ink = match quiet {
-            true => solid(track.reads(self.look.palette.tertiary)),
-            false => track.ink(),
-        };
+        let rest_ink = track.reads(match quiet {
+            true => self.look.palette.tertiary,
+            false => self.look.palette.foreground,
+        });
+        let lit = track.inked(rest_ink);
+        let rest_ink = solid(rest_ink);
         let size = if quiet {
             self.body_size()
         } else {
@@ -435,7 +437,8 @@ impl Settings {
                 .child(say(*option));
             if ix != picked && live {
                 let pick = pick.clone();
-                self.tappable(segment, cx, move |this, window, cx| {
+                let lit = lit.lit_over(pressed_fill(&self.look));
+                self.tappable_as(segment, lit, cx, move |this, window, cx| {
                     pick(this, ix, window, cx)
                 })
             } else {
