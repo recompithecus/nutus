@@ -84,7 +84,7 @@ impl Catalog {
     }
 }
 /// The program an `Exec` line runs, past `env` and its settings:
-/// `env A=1 /nix/store/…/bin/reader-native` runs `reader-native`.
+/// `env A=1 /nix/store/…/bin/pocket-reader` runs `pocket-reader`.
 fn exec_program(exec: &str) -> Option<&str> {
     let mut words = exec.split_whitespace().peekable();
     if words.peek() == Some(&"env") {

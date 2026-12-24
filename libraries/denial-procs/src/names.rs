@@ -1,6 +1,6 @@
 //! What a row is called. The kernel's process name is cut to 15 bytes and Nix
-//! wraps programs as `.foo-wrapped`, so a phone shows `.reader-native-` where
-//! the program is `reader-native`. Prefer every other source to it.
+//! wraps programs as `.foo-wrapped`, so a phone shows `.pocket-reader-` where
+//! the program is `pocket-reader`. Prefer every other source to it.
 use super::{
     Proc,
     desktop::{Catalog, Entry},
@@ -54,7 +54,7 @@ fn comm(p: &Proc) -> &str {
     }
     unwrap(name)
 }
-/// The app a systemd unit runs: `reader-native` for `reader-native.service`,
+/// The app a systemd unit runs: `pocket-reader` for `pocket-reader.service`,
 /// `org.chromium.Chromium` for `app-org.chromium.Chromium-8406.scope`.
 /// None for a shell's scope (`denial-sh-15423-1.scope`).
 pub(crate) fn unit_app(unit: &str) -> Option<&str> {
