@@ -10,7 +10,7 @@ use std::time::Instant;
 use denial_look::gutter;
 use denial_look::mobile::{content_edge, group_height, touch_size};
 use denial_look::palette;
-use denial_look_gpui::parts::{text, weight};
+use denial_look_gpui::parts::{text, toggle_tint, weight};
 use denial_look_gpui::{Icon, control_fill, control_radius, glass_group, icon, solid};
 use gpui::{AnyElement, Context, Div, FontWeight, Stateful, Window, div, prelude::*, px};
 
@@ -270,10 +270,10 @@ impl Calls {
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
         let palette = &self.look.palette;
-        let (tile, ink) = if on {
-            (solid(palette.foreground), palette.canvas)
-        } else {
-            (control_fill(&self.look), palette.foreground)
+        let (tile, ink) = match (self.look.theme.parts.roles, on) {
+            (true, on) => toggle_tint(&self.look, 0., on),
+            (false, true) => (solid(palette.foreground), solid(palette.canvas)),
+            (false, false) => (control_fill(&self.look), solid(palette.foreground)),
         };
         let control = div()
             .id(id)
@@ -293,7 +293,7 @@ impl Calls {
                     .items_center()
                     .justify_center()
                     .bg(tile)
-                    .child(icon(glyph, px(ICON), solid(ink))),
+                    .child(icon(glyph, px(ICON), ink)),
             )
             .child(div().text_size(text(&self.look, 12.)).child(label));
         if !active {

@@ -9,9 +9,9 @@ use std::time::Instant;
 use denial_contacts::{dialable, same_number};
 use denial_look::mobile::{AVATAR, content_edge, group_height, island_gap, touch_size};
 use denial_look::{floating, gutter};
-use denial_look_gpui::parts::{Name, Row, action, divider_ink, flow_shadow, in_row, ink_on, named_group, row, text, weight};
+use denial_look_gpui::parts::{Name, Plate, Row, action, divider_ink, flow_shadow, in_row, ink_on, inset_around, named_group, plate, row, text, weight};
 use denial_look_gpui::{
-    Icon, chip, color, control_fill, control_radius, glass_group, icon, island, solid,
+    Icon, chip, color, control_radius, glass_group, icon, island, solid,
 };
 use gpui::{
     AnyElement, Context, Div, Focusable, FontWeight, SharedString, Stateful, StyledText, Window,
@@ -22,6 +22,8 @@ use super::parts::{Face, Fill, ICON, LOW_ROW, ROW, ROW_AVATAR, ROW_PAD, Segment,
 use super::{Calls, Entry, Found, HISTORY, Held, Layer, Screen, Who};
 use crate::data::{self, Direction};
 
+/// Around a favourite, for its press.
+const TILE_PAD: f32 = 8.0;
 /// A favourite's avatar.
 const FAVOURITE_AVATAR: f32 = 54.0;
 /// The avatar over a name island.
@@ -131,7 +133,7 @@ impl Calls {
 
     /// The favourites, four to a line, in one island.
     fn favourites_island(&self, layer: Layer, cx: &mut Context<Self>) -> Div {
-        let mut tiles = div().flex().flex_wrap().px(px(6.)).pb(px(8.));
+        let mut tiles = div().flex().flex_wrap().px(px(6.)).pt(inset_around(&self.look, 0., TILE_PAD)).pb(inset_around(&self.look, 8., TILE_PAD));
         for index in (0..self.people.all().len()).filter(|&index| self.favourite(index)) {
             let contact = &self.people.all()[index];
             let first_name = contact.name.split_whitespace().next().unwrap_or_default();
@@ -143,7 +145,7 @@ impl Calls {
                 .items_center()
                 .gap(px(6.))
                 .px(px(4.))
-                .py(px(8.))
+                .py(px(TILE_PAD))
                 .rounded(control_radius(&self.look))
                 .child(self.avatar(Some(index), "", FAVOURITE_AVATAR))
                 .child(
@@ -579,15 +581,15 @@ impl Calls {
                     HISTORY_ROW
                         .content(&self.look)
                         .child(
-                            div()
-                                .flex_none()
-                                .size(px(33.))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .rounded(control_radius(&self.look))
-                                .bg(control_fill(&self.look))
-                                .child(icon(glyph, px(18.), solid(ink))),
+                            plate(
+                                &self.look,
+                                Plate {
+                                    ink: solid(ink),
+                                    telling: missed,
+                                    ..self.tile(33.0, 18.0)
+                                },
+                                |size, ink| icon(glyph, size, ink),
+                            ),
                         )
                         .child(self.row_text(
                             call.summary(),

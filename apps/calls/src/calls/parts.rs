@@ -10,7 +10,7 @@ pub(super) use denial_look::mobile::ROW_AVATAR;
 use denial_look::mobile::touch_size;
 use denial_look::{gutter, motion, on, palette};
 use denial_look_gpui::parts::{
-    GroupRow, Name, Row, action, detail_ink, flow_shadow, glyph_in_row, inset, mark_ink, ink_on, line_gap, menu, row, text, weight,
+    GroupRow, Name, Plate, Row, action, detail_ink, flow_shadow, glyph_in_row, inset, mark_ink, ink_on, line_gap, menu, plate, row, secondary, text, weight,
 };
 use denial_look_gpui::{
     Icon, control_fill, control_radius, glass_group, icon, island, solid,
@@ -56,6 +56,8 @@ pub(super) enum Fill {
     Control,
     /// The button that starts what the screen is for.
     Action,
+    /// Beside it, the one that leaves things as they are.
+    Secondary,
     Destructive,
     /// The green of placing and answering a call.
     Call,
@@ -129,7 +131,7 @@ impl Calls {
     /// which takes the tint of the island or group under it.
     pub(super) fn fill(&self, fill: Fill) -> Option<u32> {
         match fill {
-            Fill::Clear | Fill::Danger | Fill::Control => None,
+            Fill::Clear | Fill::Danger | Fill::Control | Fill::Secondary => None,
             Fill::Action => Some(action(&self.look)),
             Fill::Destructive => Some(palette::DESTRUCTIVE),
             Fill::Call => Some(palette::CALL),
@@ -149,6 +151,7 @@ impl Calls {
         let ink = match (self.fill(fill), fill) {
             (Some(fill), _) => ink_on(&self.look, fill),
             (None, Fill::Danger) => self.look.palette.error,
+            (None, Fill::Secondary) => secondary(&self.look).1,
             (None, _) => self.look.palette.foreground,
         };
         let (glyph, label) = match face {
@@ -177,6 +180,8 @@ impl Calls {
             button = button.bg(solid(fill));
         } else if matches!(fill, Fill::Control) {
             button = button.bg(control_fill(&self.look));
+        } else if matches!(fill, Fill::Secondary) {
+            button = button.bg(secondary(&self.look).0);
         }
         if live {
             button = self
@@ -372,19 +377,10 @@ impl Calls {
             .flex_col()
             .items_start()
             .gap(px(9.))
-            .px(px(21.))
-            .pt(px(24.))
-            .pb(px(20.))
-            .child(
-                div()
-                    .size(px(46.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(control_radius(&self.look))
-                    .bg(control_fill(&self.look))
-                    .child(icon(glyph, px(ICON), solid(self.look.palette.foreground))),
-            )
+            .px(inset(&self.look, 21.))
+            .pt(inset(&self.look, 24.))
+            .pb(inset(&self.look, 20.))
+            .child(plate(&self.look, self.tile(46.0, ICON), |size, ink| icon(glyph, size, ink)))
             .child(
                 div()
                     .text_size(text(&self.look, 20.))
@@ -398,6 +394,17 @@ impl Calls {
                     .child(body),
             )
             .children(action.map(|action| div().pt(px(6.)).child(action)))
+    }
+
+    /// The tile under a leading glyph, `size` wide.
+    pub(super) fn tile(&self, size: f32, glyph: f32) -> Plate {
+        Plate {
+            size,
+            radius: Some(control_radius(&self.look)),
+            glyph,
+            ink: solid(self.look.palette.foreground),
+            telling: false,
+        }
     }
 
     /// The dialog that asks before something that cannot be undone, in the
@@ -418,8 +425,8 @@ impl Calls {
             .flex_col()
             .gap(px(7.))
             .px(inset(&self.look, 20.))
-            .pt(px(21.))
-            .pb(px(16.))
+            .pt(inset(&self.look, 21.))
+            .pb(inset(&self.look, 16.))
             .child(
                 div()
                     .text_size(text(&self.look, 20.))
@@ -440,7 +447,7 @@ impl Calls {
                     .child(self.button(
                         "cancel",
                         Face::Label(tr("Cancel")),
-                        Fill::Control,
+                        Fill::Secondary,
                         true,
                         cx,
                         |this, _, cx| this.dismiss(cx),
