@@ -8,7 +8,7 @@ use std::time::Instant;
 use denial_look::mobile::{AVATAR, content_edge, island_gap};
 use denial_look::{MIN_RADIUS, gutter, lerp_rgb};
 use denial_look_gpui::parts::{
-    Choice, Row, captioned, detail_ink, divider, in_row, line_gap, switch_on, text, weight,
+    Choice, Row, captioned, detail_ink, divider, in_row, line_gap, plate, switch_on, text, weight,
 };
 use denial_look_gpui::{
     Icon, chip, color, control_fill, control_radius, icon, island, island_run, lifted,
@@ -277,15 +277,7 @@ impl Messages {
         SETTING
             .content(&self.look)
             .child(
-                div()
-                    .flex_none()
-                    .size(px(33.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(control_radius(&self.look))
-                    .bg(control_fill(&self.look))
-                    .child(icon(glyph, px(20.), solid(self.look.palette.foreground))),
+                plate(&self.look, self.tile(33.0, 20.0), |size, ink| icon(glyph, size, ink)),
             )
             .child(
                 div()
