@@ -120,6 +120,17 @@ or `{"kind": "tier", "tier": "control"}` (`canvas`, `raised` or `control`).
 Calls, Messages and Clock draw from these; `tests/shared_parts.rs` lists the
 apps that still have copies of their own.
 
+### Which apps are moved
+
+Calls, Messages and Clock draw from `denial_look_gpui::parts` and follow a theme
+whole. Settings and the Polkit file picker do too, with parts of their own
+drawn from the theme; Polkit's prompts keep Denial's shapes in its colours. Camera,
+Clip, Files, Gallery, Markup, Packages, Sensors, Tasks and Vector5 take its
+lengths but still draw bars, labels and buttons of their own, so under another
+theme than Denial's they look half moved: they need porting onto
+`denial_look_gpui::parts` before this can be merged as a whole.
+`NOT_YET` in `libraries/denial-look/tests/shared_parts.rs` lists what is left.
+
 ### Motion
 
 Animations are values a view keeps and draws from with the frame's
