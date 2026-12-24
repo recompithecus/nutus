@@ -154,17 +154,17 @@ mod tests {
         let mut store = load(&path);
         assert_eq!(store.len(), 0);
         store.choose(
-            Path::new("/home/simon/Pictures/Screenshots"),
+            Path::new("/home/user/Pictures/Screenshots"),
             Some(Order::Name),
             None,
         );
         store.choose(
-            Path::new("/home/simon/Pictures/Screenshots"),
+            Path::new("/home/user/Pictures/Screenshots"),
             None,
             Some(View::List),
         );
         store.choose(
-            Path::new("/home/simon/Downloads"),
+            Path::new("/home/user/Downloads"),
             Some(Order::Largest),
             None,
         );
@@ -172,14 +172,14 @@ mod tests {
         let again = load(&path);
         assert_eq!(again, store);
         let shots = again
-            .get(Path::new("/home/simon/Pictures/Screenshots"))
+            .get(Path::new("/home/user/Pictures/Screenshots"))
             .unwrap();
         assert_eq!(
             (shots.order, shots.view),
             (Some(Order::Name), Some(View::List))
         );
         // The most recent first.
-        assert_eq!(again.folders[0].folder, Path::new("/home/simon/Downloads"));
+        assert_eq!(again.folders[0].folder, Path::new("/home/user/Downloads"));
     }
 
     #[test]

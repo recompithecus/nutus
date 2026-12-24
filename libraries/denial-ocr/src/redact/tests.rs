@@ -67,7 +67,7 @@ fn eight_of_eight(lines: &[Line]) {
             (Kind::Phone, "+1 555-201-7788"),
             (Kind::Card, "4111 1111 1111 1111"),
             (Kind::Iban, "DE89 3704 0044 0532 0130 00"),
-            (Kind::Ip, "192.168.1.239"),
+            (Kind::Ip, "203.0.113.239"),
             (Kind::Token, "sk-test-9fQ2kLm81ZxR7vPq0aWb3NcT"),
             (Kind::OneTimeCode, "482913"),
         ]
@@ -118,8 +118,8 @@ fn real_screenshots_give_no_false_hits() {
 #[test]
 fn paths_and_hashes_are_not_keys_but_keys_are() {
     // The phase 1 false hit: a long file path.
-    assert!(kinds("~/.local/share/forgerie-rs/workspaces/s1797222560788/recents").is_empty());
-    assert!(kinds("open /home/simonwjackson/code/github/simonwjackson/mountainous now").is_empty());
+    assert!(kinds("~/.local/share/notebook-rs/workspaces/s1234567890123/recents").is_empty());
+    assert!(kinds("open /home/exampleperson/code/github/exampleperson/riverstones now").is_empty());
     assert_eq!(kinds("ghp_ABCDEFGHIJ0123456789abcdef")[0].0, Kind::Token);
     assert_eq!(kinds("AKIAABCDEFGHIJKLMNOP")[0].0, Kind::Token);
     assert_eq!(kinds("token Zq9xV2mK7pL4tR8wB3nF6hJ1")[0].0, Kind::Secret);

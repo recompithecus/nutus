@@ -93,7 +93,7 @@ fn the_password_can_be_given(cx: &mut TestAppContext) {
     let asked = json!({
         "type": "request",
         "message": "Authentication is required to restart \"denial-clockd.service\".",
-        "identities": [{"uid": 1000, "name": "simon"}],
+        "identities": [{"uid": 1000, "name": "user"}],
     });
     let prompt = json!({"type": "prompt", "prompt": 1, "text": "Password: ", "echo": false});
     let parts = ["reply", "cancel", "confirm"];
