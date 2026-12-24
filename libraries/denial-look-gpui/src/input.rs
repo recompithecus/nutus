@@ -205,8 +205,9 @@ pub struct TextInput {
     /// The text is a secret, such as a password: shown as one dot per
     /// character, and never copied out.
     secret: bool,
-    /// The size its app gave it; else the theme's for [`TEXT`].
-    text_size: Option<f32>,
+    text_size: f32,
+    /// Its size is Denial's, in whose place the theme puts its own.
+    themed: bool,
     /// The field draws its own cursor.
     caret: bool,
 }
@@ -238,7 +239,8 @@ impl TextInput {
             scroll: ScrollHandle::new(),
             reveal: false,
             secret: false,
-            text_size: None,
+            text_size: TEXT,
+            themed: false,
             caret: true,
         }
     }
@@ -255,7 +257,7 @@ impl TextInput {
 
     /// The size of the text and the placeholder.
     pub fn set_text_size(&mut self, size: f32, cx: &mut Context<Self>) {
-        self.text_size = Some(size);
+        self.text_size = size;
         cx.notify();
     }
 
@@ -291,6 +293,12 @@ impl TextInput {
         } else {
             index
         }
+    }
+
+    /// Takes the theme's text size, for an app drawn from the shared parts.
+    pub fn themed(mut self) -> Self {
+        self.themed = true;
+        self
     }
 
     pub fn text(&self) -> &str {
@@ -1243,7 +1251,10 @@ impl Render for TextInput {
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .line_height(px(LINE))
-            .text_size(px(self.text_size.unwrap_or(self.theme.text_size(TEXT))))
+            .text_size(px(match self.themed {
+                true => self.theme.text_size(self.text_size),
+                false => self.text_size,
+            }))
             .child(TextElement { input: cx.entity() })
     }
 }
