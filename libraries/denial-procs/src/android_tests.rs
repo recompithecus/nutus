@@ -17,7 +17,7 @@ fn open_settings(phone: &mut fixture::Phone) {
 }
 #[test]
 fn packages_without_a_launcher_entry_are_android_system() {
-    let phone = fixture::asama();
+    let phone = fixture::phone();
     let gs = rows(&phone, &fixture::catalog());
     let android: Vec<_> = gs.iter().filter(|g| g.kind == Kind::Android).collect();
     assert_eq!(android.len(), 2, "{android:#?}");
@@ -37,7 +37,7 @@ fn packages_without_a_launcher_entry_are_android_system() {
 }
 #[test]
 fn a_droidloom_window_opens_its_package() {
-    let mut phone = fixture::asama();
+    let mut phone = fixture::phone();
     open_settings(&mut phone);
     let gs = rows(&phone, &fixture::catalog());
     let settings = gs.iter().find(|g| g.pids == [4512]).unwrap();
@@ -62,7 +62,7 @@ fn a_droidloom_window_opens_its_package() {
 }
 #[test]
 fn only_windows_denial_pauses_say_paused() {
-    let mut phone = fixture::asama();
+    let mut phone = fixture::phone();
     phone.windows.windows[0].paused = false;
     let gs = rows(&phone, &fixture::catalog());
     let reader = gs.iter().find(|g| g.pids == [12078]).unwrap();
