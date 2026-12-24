@@ -55,6 +55,11 @@ pub fn alpha_that_reads(ink: u32, alpha: f32, ground: u32, least: f32) -> f32 {
 
 const STEP: f32 = 0.02;
 
+/// How much of its colour a card says good or bad news in.
+pub const NEWS_TINT: f32 = 0.16;
+/// How much of a field's accent lies under the text that is selected.
+pub const SELECTED: f32 = 0.35;
+
 /// What asks for care, such as a time limit or Caps Lock.
 pub const WARNING: u32 = 0xF0A030;
 
