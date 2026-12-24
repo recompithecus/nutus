@@ -205,6 +205,9 @@ impl ThemeFile {
         }
         if let Some(fonts) = fonts {
             self.fonts = reader.list("fonts", &fonts, |reader, item| match item.as_str() {
+                Some(font) if crate::fonts::is_engine_name(font) => {
+                    reader.refuse("a name the shell keeps for itself")
+                }
                 Some(font) => Ok(font.to_owned()),
                 None => reader.refuse("not a font's name"),
             })?;

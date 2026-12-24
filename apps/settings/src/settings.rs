@@ -1040,7 +1040,7 @@ impl Settings {
             .as_deref()
             .and_then(Screen::named)
             .unwrap_or(Screen::Home);
-        let font = denial_look_gpui::ui_font(&look, cx);
+        let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
         let arrival = Arrival {
             clock: look.tween(0),
             launch: true,
@@ -1211,7 +1211,7 @@ impl Settings {
     }
 
     fn take_look(&mut self, look: Look, cx: &mut Context<Self>) {
-        self.font = denial_look_gpui::ui_font(&look, cx);
+        self.font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
         for input in [
             &self.search,
             &self.password,

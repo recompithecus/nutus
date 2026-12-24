@@ -141,6 +141,8 @@ fn one_wrong_field_refuses_the_section_and_is_named() {
         (json!({"accents": [{"name": "Mist"}]}), "apps.accents.0"),
         (json!({"fonts": "Inter"}), "apps.fonts"),
         (json!({"fonts": ["Inter", 1]}), "apps.fonts.1"),
+        (json!({"fonts": ["theme-font-3f"]}), "apps.fonts.0"),
+        (json!({"fonts": ["Inter", " Theme-Icons-0"]}), "apps.fonts.1"),
     ] {
         let error = with_apps(apps.clone()).expect_err(&apps.to_string());
         assert!(

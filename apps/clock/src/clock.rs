@@ -163,7 +163,7 @@ impl Clock {
     pub fn new(ringing_arg: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let look = Rc::new(Look::load());
         let twenty_four = read_twenty_four_hour_clock();
-        let font = denial_look_gpui::ui_font(&look, cx);
+        let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
         let (haptics, haptics_fut) = Haptics::start(read_vibration_strength());
         cx.background_spawn(haptics_fut).detach();
 
@@ -317,7 +317,7 @@ impl Clock {
                 })
                 .await;
             let ok = this.update(cx, |view, cx| {
-                view.font = denial_look_gpui::ui_font(&look, cx);
+                view.font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
                 view.haptics.set_strength(vibration_strength);
                 view.twenty_four = twenty_four;
                 let look = Rc::new(look);

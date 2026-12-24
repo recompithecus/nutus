@@ -135,14 +135,10 @@ pub fn run(kind: Kind) {
                 files::bind_keys(cx);
             }
             let names = cx.text_system().all_font_names();
-            // A person proves who they are here, or allows something: no font
-            // from a theme's package, whose "Deny" may be drawn as "Allow".
-            let font = match kind {
-                Kind::Prompt | Kind::Access => denial_look_gpui::trusted_font(&look, cx),
-                Kind::AppChooser | Kind::FileChooser | Kind::DenialFiles => {
-                    denial_look_gpui::ui_font(&look, cx)
-                }
-            };
+            // A person proves who they are here, allows something or writes over a
+            // file: no font from a theme's package, in any of the dialogs.
+            let faces = denial_look_gpui::Faces::Installed;
+            let font = denial_look_gpui::ui_font(&look, faces, cx);
             let mono = MONOSPACE
                 .iter()
                 .find(|family| names.iter().any(|name| name == *family))

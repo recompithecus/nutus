@@ -6,17 +6,33 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use denial_look::theme::DENIAL;
-use denial_look::{Look, ThemeFont};
+use denial_look::{Look, ThemeFont, is_engine_name};
 use gpui::{App, FontFallbacks, Styled};
+
+/// Which fonts an app draws with, for as long as it runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Faces {
+    /// The ones the system has, of which a theme may name one. For an app
+    /// that asks for a secret, or whether to allow, remove or answer
+    /// something, anywhere in it: GPUI looks through every font it was given
+    /// for a character the first lacks, so with a package's font in the
+    /// process no single dialog can be kept clear of it.
+    Installed,
+    /// A theme's package's files too.
+    Packages,
+}
 
 /// What this app's text system has.
 struct Fonts {
+    /// The app took [`Faces::Installed`] once, and keeps to it.
+    installed_only: bool,
     /// The families from before any package's font: the system's own.
     installed: Vec<String>,
     added: Vec<Added>,
 }
 
 static FONTS: Mutex<Fonts> = Mutex::new(Fonts {
+    installed_only: false,
     installed: Vec::new(),
     added: Vec::new(),
 });
@@ -41,7 +57,8 @@ struct Added {
 /// The app is drawn with `look` from here on: the shared lengths
 /// (`denial_look::gutter` and its neighbours) are its theme's, and this is
 /// its interface's font. Call it where the app takes a look, not in a render,
-/// and give its lists to [`crate::remeasure`] with it.
+/// and give its lists to [`crate::remeasure`] with it. `faces` is the app's
+/// choice, the same each time.
 ///
 /// GPUI has no way to give a font back, so one stays until the app ends. A
 /// family only another theme's package brought is not offered; and a font
@@ -50,10 +67,17 @@ struct Added {
 /// A package's font with a family the system has is left out, and the
 /// system's is drawn: GPUI finds a font by its family's name alone, so it
 /// would stand in for the one [`trusted_font`] asks for.
-pub fn ui_font(look: &Look, cx: &App) -> gpui::Font {
+pub fn ui_font(look: &Look, faces: Faces, cx: &App) -> gpui::Font {
     denial_look::set_theme(look.theme);
     let mut fonts = known(cx);
-    let Fonts { installed, added } = &mut *fonts;
+    fonts.installed_only |= faces == Faces::Installed;
+    if fonts.installed_only {
+        drop(fonts);
+        return trusted_font(look, cx);
+    }
+    let Fonts {
+        installed, added, ..
+    } = &mut *fonts;
     let text = cx.text_system();
     for font in &look.theme_fonts {
         if added.iter().any(|it| it.font == *font) {
@@ -83,12 +107,19 @@ pub fn ui_font(look: &Look, cx: &App) -> gpui::Font {
     gpui::font(look.font_family(&offered(text.all_font_names(), &brought, in_use)))
 }
 
+/// How many of a package's fonts this process gave to GPUI: none, ever, in an
+/// app that took [`Faces::Installed`].
+pub fn package_faces() -> usize {
+    let fonts = FONTS.lock().unwrap_or_else(PoisonError::into_inner);
+    let taken = fonts.added.iter().filter(|it| !it.families.is_empty());
+    taken.count()
+}
+
 /// The font for where a person proves who they are, or allows, refuses or
 /// removes something: a prompt, a permission, a call's answer. It is one the
 /// system has, the user's or one the theme names, never a package's file,
-/// whose "Deny" may be drawn as "Allow". As [`ui_font`], the app is drawn
-/// with `look` from here on; an app that shows nothing else calls this alone,
-/// and takes no font from a package at all.
+/// whose "Deny" may be drawn as "Allow". That holds for every character only
+/// in an app with [`Faces::Installed`].
 pub fn trusted_font(look: &Look, cx: &App) -> gpui::Font {
     denial_look::set_theme(look.theme);
     let fonts = known(cx);
@@ -126,6 +157,7 @@ fn known(cx: &App) -> MutexGuard<'static, Fonts> {
     let mut fonts = FONTS.lock().unwrap_or_else(PoisonError::into_inner);
     if fonts.installed.is_empty() && fonts.added.is_empty() {
         fonts.installed = cx.text_system().all_font_names();
+        fonts.installed.retain(|name| !is_engine_name(name));
     }
     fonts
 }
