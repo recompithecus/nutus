@@ -37,7 +37,7 @@ type Row = (
 #[rustfmt::skip]
 const ROWS:&[Row]=&[
 ("Hades",Game,903941,17,56774,"Hades.exe","korri-game-5631ec71191428399abcf4f75e27ae80.service",25.,3300,54),
-("Forgerie",App,21172,12,1000,"chromium","",6.,1900,9),
+("Notebook",App,21172,12,1000,"chromium","",6.,1900,9),
 ("Teams",Android,826472,2,10119,"com.microsoft.teams","",0.5,488,1),
 ("Telegram",Android,826625,3,10117,"org.telegram.messenger","",1.8,254,2),
 ("Signal",Android,826737,2,10110,"org.thoughtcrime.securesms","",0.1,459,0),
@@ -61,7 +61,7 @@ impl Source for FakeSource {
             self.seed = self.seed.wrapping_mul(6364136223846793005).wrapping_add(1);
             let cpu = percent * (0.0098 + 0.0004 * (self.seed >> 32) as f32 / u32::MAX as f32);
             let user = match uid {
-                1000 => "simon".into(),
+                1000 => "user".into(),
                 0 => "root".into(),
                 56774 => "korri".into(),
                 _ => uid.to_string(),
@@ -85,7 +85,7 @@ impl Source for FakeSource {
                 if kind == App {
                     cmdline.push(
                         if i == 0 {
-                            "--app=https://forgerie.local"
+                            "--app=https://notebook.local"
                         } else {
                             "--type=renderer"
                         }
