@@ -311,7 +311,7 @@ impl TimersView {
             .child(icon_button(
                 SharedString::from(format!("timer-reset-{}", timer.id)),
                 &look,
-                Icon::Reset,
+                Icon::BuiltIn(&Icon::Reset),
                 ButtonTone::Control,
                 true,
                 self.wide,
@@ -324,7 +324,7 @@ impl TimersView {
             .child(icon_button(
                 SharedString::from(format!("timer-del-{}", timer.id)),
                 &look,
-                Icon::Delete,
+                Icon::BuiltIn(&Icon::Delete),
                 ButtonTone::Clear,
                 true,
                 self.wide,

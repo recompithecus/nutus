@@ -340,7 +340,7 @@ impl Settings {
         if self.input.keyboard.is_some() {
             actions.push(self.action(
                 "keyboard-reset",
-                Icon::Retry,
+                Icon::BuiltIn(&Icon::Retry),
                 "Reset",
                 false,
                 live && differs,

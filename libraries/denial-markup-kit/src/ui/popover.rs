@@ -182,7 +182,7 @@ impl<H: Host> Editor<H> {
     fn menu_row(&self, row: Row, index: usize, cx: &mut Context<Self>) -> AnyElement {
         let look = &self.look;
         let (icon, label, on) = match row {
-            Row::Delete => (Glyph::Shared(Icon::Delete), "Delete mark", false),
+            Row::Delete => (Glyph::Shared(Icon::BuiltIn(&Icon::Delete)), "Delete mark", false),
             Row::Shows(index) => (super::host::SHOWS_ROWS[index].1, super::host::SHOWS_ROWS[index].0, false),
             Row::Find => (Glyph::FindText, "Find private info", false),
             Row::Item(item) => {

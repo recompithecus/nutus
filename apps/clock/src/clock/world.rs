@@ -440,7 +440,7 @@ impl WorldClockView {
             .child(glyph_in_row(&look, icon_button(
                 ("rm-city", ix),
                 &look,
-                Icon::Close,
+                Icon::BuiltIn(&Icon::Close),
                 ButtonTone::Clear,
                 true,
                 self.wide,

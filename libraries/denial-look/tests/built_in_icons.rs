@@ -1,6 +1,6 @@
 //! A guard: where a person unlocks, types a secret, allows or refuses
-//! something, or confirms what cannot be undone, no icon comes from a theme's
-//! files. Each place below draws its icons as `Icon::BuiltIn(&…)`, or all of
+//! something, confirms what cannot be undone, or removes something with one
+//! tap, no icon comes from a theme's files. Each place below draws its icons as `Icon::BuiltIn(&…)`, or all of
 //! it within `built_in_icons`. A new such place is added here.
 
 use std::path::Path;
@@ -20,6 +20,35 @@ const MARKED: [(&str, &str); 6] = [
 
 /// Icons that are marked wherever the file draws them.
 const NEVER_BARE: [(&str, &str); 1] = [("apps/calls/src/calls/call.rs", "Icon::HangUp")];
+
+/// Buttons that remove or reset something at once, with no question after
+/// them, and those that answer that question: the file, and the button's id.
+const REMOVES: [(&str, &str); 13] = [
+    ("apps/clock/src/clock/timers.rs", r#"format!("timer-del-{}""#),
+    ("apps/clock/src/clock/timers.rs", r#"format!("timer-reset-{}""#),
+    ("apps/clock/src/clock/stopwatch.rs", r#""sw-reset","#),
+    ("apps/clock/src/clock/world.rs", r#"("rm-city", ix),"#),
+    ("apps/settings/src/settings/environment.rs", r#"format!("environment-remove:{name}")"#),
+    ("apps/settings/src/settings/power.rs", r#"format!("bypass-remove:{id}")"#),
+    ("apps/settings/src/settings/input.rs", r#""keyboard-reset","#),
+    ("apps/settings/src/settings/output_modes.rs", r#""output-discard","#),
+    // Block asks, Unblock does not, and both are this button.
+    ("apps/messages/src/messages/list.rs", "                \"block\",\n"),
+    ("apps/files/src/files/sheet.rs", r#""del-confirm","#),
+    ("apps/files/src/files/sheet.rs", r#""empty-confirm","#),
+    ("libraries/denial-markup-kit/src/ui/options.rs", "Opt::Trash => ic("),
+    ("libraries/denial-markup-kit/src/ui/popover.rs", "Row::Delete => (Glyph::Shared("),
+];
+
+/// The apps where every icon that says remove is known, and in them the
+/// buttons that only lead to a question: the file, and how many it has.
+const APPS: [&str; 5] = ["settings", "polkit", "calls", "messages", "clock"];
+const ASKS: [(&str, usize); 4] = [
+    ("apps/calls/src/calls/recents.rs", 1),
+    ("apps/messages/src/messages/list.rs", 1),
+    ("apps/messages/src/messages/thread.rs", 1),
+    ("apps/settings/src/settings/cursor.rs", 1),
+];
 
 /// What wraps a whole page or dialog, in Settings: its dialogs, and the
 /// pages of the lock, the fingerprints and the apps' permissions with their
@@ -103,6 +132,36 @@ fn what_guards_the_person_is_drawn_with_denial_s_own_icons() {
         let source = source(&format!("apps/polkit/src/dialog/{file}"));
         let drawn = source.contains("Icon::") || source.contains("icon(");
         assert!(!drawn || source.contains("built_in_icons"), "{file}");
+    }
+}
+
+#[test]
+fn what_removes_something_at_once_is_drawn_with_denial_s_own_icon() {
+    for (file, id) in REMOVES {
+        let source = source(file);
+        let at = source.find(id).unwrap_or_else(|| panic!("{file}: no {id}"));
+        let icon = source[at..].find("Icon::").map(|icon| &source[at + icon..]);
+        assert!(icon.is_some_and(|icon| icon.starts_with("Icon::BuiltIn(&")), "{file}: {id}");
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut folders: Vec<_> = APPS.iter().map(|app| root.join("apps").join(app).join("src")).collect();
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(&folder).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                folders.push(path);
+                continue;
+            }
+            let file = path.strip_prefix(&root).unwrap().to_string_lossy().into_owned();
+            let source = source(&file);
+            let says = |icon: &&str| ["Icon::Delete", "Icon::Reset"].contains(icon);
+            let found = bare(&source).into_iter().filter(says).count();
+            let asks = ASKS.iter().find(|(asks, _)| *asks == file).map_or(0, |(_, count)| *count);
+            assert_eq!(
+                found, asks,
+                "{file}: an icon that removes at once is Icon::BuiltIn; one that asks first is in ASKS"
+            );
+        }
     }
 }
 

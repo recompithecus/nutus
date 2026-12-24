@@ -233,7 +233,7 @@ impl StopwatchView {
                 icon_button(
                     "sw-reset",
                     &look,
-                    Icon::Reset,
+                    Icon::BuiltIn(&Icon::Reset),
                     ButtonTone::Control,
                     true,
                     self.wide,

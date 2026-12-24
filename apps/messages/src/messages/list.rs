@@ -421,7 +421,7 @@ impl Messages {
             buttons.push(self.button(
                 "block",
                 Face::Both(
-                    Icon::Block,
+                    Icon::BuiltIn(&Icon::Block),
                     if blocked { tr("Unblock") } else { tr("Block") },
                 ),
                 Fill::Clear,
