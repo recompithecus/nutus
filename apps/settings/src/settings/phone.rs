@@ -227,7 +227,7 @@ impl Settings {
         let row = self
             .row(key, Some(glyph), title, Some(say(detail)), ends)
             .child(icon(
-                Icon::Outgoing,
+                Icon::OpenExternal,
                 px(20.),
                 solid(self.look.palette.secondary),
             ));
@@ -406,7 +406,7 @@ impl Settings {
             .p(px(self.row_pad()))
             .pt(px(22.))
             .pb(px(20.))
-            .child(self.tile(Icon::Phone, 56.))
+            .child(self.tile(Icon::PhoneDevice, 56.))
             .child(
                 div()
                     .pt(px(6.))

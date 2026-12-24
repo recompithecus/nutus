@@ -240,7 +240,7 @@ pub fn content(look: &Look, item: &OptItem, v: &Values, named: bool) -> AnyEleme
         Opt::Aspect(Aspect::Original) => labelled(Glyph::Original, "Original"),
         Opt::Aspect(Aspect::Square) => labelled(Glyph::Square, "Square"),
         Opt::Reset => labelled(Glyph::Shared(Icon::Retry), "Reset"),
-        Opt::Trash => ic(Glyph::Shared(Icon::Delete), 24.0),
+        Opt::Trash => ic(Glyph::Shared(Icon::BuiltIn(&Icon::Delete)), 24.0),
         Opt::Shows => labelled(if v.shows == Some(Shows::Part) { Glyph::ShowsPart } else { Glyph::ShowsWhole }, "Shows"),
         Opt::Find => labelled(Glyph::FindText, "Find"),
     }

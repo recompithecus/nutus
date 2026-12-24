@@ -853,7 +853,7 @@ impl Settings {
                 (true, true),
             )
             .child(icon(
-                Icon::Outgoing,
+                Icon::OpenExternal,
                 px(20.),
                 solid(on_own_tint(error, NEWS_TINT, self.look.palette.raised)),
             ));

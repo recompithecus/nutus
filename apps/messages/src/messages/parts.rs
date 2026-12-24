@@ -303,21 +303,21 @@ impl Messages {
                         &[("name", &self.people.name(&peer))],
                     ),
                     tr("Delete"),
-                    Icon::Delete,
+                    Icon::BuiltIn(&Icon::Delete),
                 )
             }
             Confirm::DeleteConversation(_) => (
                 tr("Delete this conversation?").to_string(),
                 tr("Its messages are removed from this phone.").to_string(),
                 tr("Delete"),
-                Icon::Delete,
+                Icon::BuiltIn(&Icon::Delete),
             ),
             Confirm::Block(peer) => (
                 fill("Block {name}?", &[("name", &self.people.name(peer))]),
                 tr("Their messages go to Blocked messages in settings, without a notification.")
                     .to_string(),
                 tr("Block"),
-                Icon::Block,
+                Icon::BuiltIn(&Icon::Block),
             ),
         };
         let shown = confirm.clone();

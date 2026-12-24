@@ -201,7 +201,7 @@ impl Settings {
         let hidden = enabled.then(|| {
             let row = self.row(
                 "hidden",
-                Some(Icon::New),
+                Some(Icon::Add),
                 "Add a hidden network",
                 Some("One that does not show its name".into()),
                 (false, true),

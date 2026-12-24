@@ -19,7 +19,7 @@ use gpui::{BoxShadow, Div, Hsla, Pixels, Styled, div, point, prelude::*, px, rel
 
 pub use fonts::{Faces, package_faces, trusted, trusted_font, ui_font};
 pub use ground::{Ground, Grounded, control, quieter, tint};
-pub use icons::{Assets, Icon, icon};
+pub use icons::{Assets, Icon, built_in_icons, icon};
 pub use list::{
     Column, Item, OVERDRAW, Segment, grid_row, grid_rows, island_column, island_list, keep_count,
     list_state, remeasure,

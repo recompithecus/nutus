@@ -14,7 +14,6 @@ use gpui::{
     SpringAnimation, SpringConfig, Stateful, Window, div, prelude::*, px,
 };
 
-use crate::assets::{ClockIcon, clock_icon};
 use crate::draw::Ink;
 
 pub fn ink(look: &Look) -> Ink {
@@ -234,17 +233,8 @@ pub fn text_button<V: 'static>(
     btn
 }
 
-#[derive(Clone, Copy)]
-pub enum Glyph {
-    Std(Icon),
-    Clock(ClockIcon),
-}
-
-pub fn render_glyph(glyph: Glyph, size: f32, col: Hsla) -> AnyElement {
-    match glyph {
-        Glyph::Std(i) => icon(i, px(size), col).into_any_element(),
-        Glyph::Clock(i) => clock_icon(i, px(size), col).into_any_element(),
-    }
+pub fn render_glyph(glyph: Icon, size: f32, col: Hsla) -> AnyElement {
+    icon(glyph, px(size), col).into_any_element()
 }
 
 /// Square / round icon button sized for comfortable touch targets.
@@ -252,7 +242,7 @@ pub fn render_glyph(glyph: Glyph, size: f32, col: Hsla) -> AnyElement {
 pub fn icon_button<V: 'static>(
     id: impl Into<ElementId>,
     look: &Look,
-    glyph: Glyph,
+    glyph: Icon,
     tone: ButtonTone,
     round: bool,
     wide: bool,

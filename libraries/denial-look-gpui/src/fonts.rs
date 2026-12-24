@@ -3,9 +3,10 @@
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use denial_look::theme::DENIAL;
+use denial_look::icons::{self, IconFamily};
+use denial_look::theme::{DENIAL, Theme};
 use denial_look::{Look, ThemeFont, is_engine_name};
 use gpui::{App, FontFallbacks, Styled};
 
@@ -55,10 +56,10 @@ struct Added {
 }
 
 /// The app is drawn with `look` from here on: the shared lengths
-/// (`denial_look::gutter` and its neighbours) are its theme's, and this is
-/// its interface's font. Call it where the app takes a look, not in a render,
-/// and give its lists to [`crate::remeasure`] with it. `faces` is the app's
-/// choice, the same each time.
+/// (`denial_look::gutter` and its neighbours) and the icons are its theme's,
+/// and this is its interface's font. Call it where the app takes a look, not
+/// in a render, and give its lists to [`crate::remeasure`] with it. `faces` is
+/// the app's choice, the same each time; it says nothing of the icons.
 ///
 /// GPUI has no way to give a font back, so one stays until the app ends. A
 /// family only another theme's package brought is not offered; and a font
@@ -68,7 +69,7 @@ struct Added {
 /// system's is drawn: GPUI finds a font by its family's name alone, so it
 /// would stand in for the one [`trusted_font`] asks for.
 pub fn ui_font(look: &Look, faces: Faces, cx: &App) -> gpui::Font {
-    denial_look::set_theme(look.theme);
+    put_in_use(look.theme, look.theme_icons.clone());
     let mut fonts = known(cx);
     fonts.installed_only |= faces == Faces::Installed;
     if fonts.installed_only {
@@ -113,6 +114,12 @@ pub fn package_faces() -> usize {
     let fonts = FONTS.lock().unwrap_or_else(PoisonError::into_inner);
     let taken = fonts.added.iter().filter(|it| !it.families.is_empty());
     taken.count()
+}
+
+/// The app's shared lengths and its icons are these from the next frame on.
+pub(crate) fn put_in_use(theme: &'static Theme, family: Option<Arc<IconFamily>>) {
+    denial_look::set_theme(theme);
+    icons::switch(family);
 }
 
 /// The font for where a person proves who they are, or allows, refuses or

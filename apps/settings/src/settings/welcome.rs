@@ -611,7 +611,7 @@ impl Settings {
             .child(materials)
             .children(taken.map(|why| self.caption(why).px(px(self.row_pad()))));
         let themes = [
-            ("welcome-light", Icon::Display, "Light", Appearance::Light),
+            ("welcome-light", Icon::LightMode, "Light", Appearance::Light),
             ("welcome-dark", Icon::Moon, "Dark", Appearance::Dark),
         ];
         let themes = self.rows_island(themes.into_iter(), 0., |(id, glyph, title, theme), ends| {

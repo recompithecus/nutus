@@ -348,9 +348,9 @@ impl Keyring {
                     .justify_center()
                     .child(icon(
                         if self.asked == Asked::Restart {
-                            Icon::Lock
+                            Icon::BuiltIn(&Icon::Lock)
                         } else {
-                            Icon::Key
+                            Icon::BuiltIn(&Icon::Key)
                         },
                         px(self.m(theme.sizes.glyph)),
                         control(look).secondary(),

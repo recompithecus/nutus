@@ -85,7 +85,7 @@ impl Calls {
                     .pb(px(16.))
                     .child(self.round(
                         "decline",
-                        Icon::HangUp,
+                        Icon::BuiltIn(&Icon::HangUp),
                         Fill::Destructive,
                         CALL,
                         active,
@@ -94,7 +94,7 @@ impl Calls {
                     ))
                     .child(self.round(
                         "answer",
-                        Icon::Phone,
+                        Icon::BuiltIn(&Icon::Phone),
                         Fill::Call,
                         CALL,
                         active,
@@ -129,7 +129,7 @@ impl Calls {
         });
         let end = self.round(
             "end",
-            Icon::HangUp,
+            Icon::BuiltIn(&Icon::HangUp),
             Fill::Destructive,
             CALL,
             active,
@@ -381,7 +381,7 @@ impl Calls {
             .child(
                 self.button(
                     "bar-end",
-                    Face::Icon(Icon::HangUp),
+                    Face::Icon(Icon::BuiltIn(&Icon::HangUp)),
                     Fill::Destructive,
                     active,
                     cx,

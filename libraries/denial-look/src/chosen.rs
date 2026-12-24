@@ -1,10 +1,11 @@
 //! The theme the settings name, as it is now: its values, and what its
 //! package brings.
 
-use std::sync::{Mutex, MutexGuard, Once, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError};
 
 use crate::files::settings;
 use crate::fonts::{self, ThemeFont};
+use crate::icons::{self, IconFamily};
 use crate::installed;
 use crate::theme::{self, DENIAL, Surfaces, Theme};
 
@@ -13,6 +14,8 @@ use crate::theme::{self, DENIAL, Surfaces, Theme};
 pub(crate) struct Chosen {
     pub theme: &'static Theme,
     pub fonts: Vec<ThemeFont>,
+    /// The icons its package brings.
+    pub icons: Option<Arc<IconFamily>>,
     /// What it makes surfaces of, if it says.
     pub surfaces: Option<Surfaces>,
     /// The accent it suggests, 0xRRGGBB.
@@ -27,6 +30,7 @@ impl Chosen {
         let own = Self {
             theme: &DENIAL,
             fonts: Vec::new(),
+            icons: None,
             surfaces: None,
             accent: None,
         };
@@ -37,11 +41,15 @@ impl Chosen {
         // What a theme says for both, the apps take of one for the shell only.
         let surfaces = found.as_ref().and_then(|found| found.surfaces);
         let accent = found.as_ref().and_then(|found| found.accent);
+        // Its icons, too, hold with no section for the apps.
+        let package = found.as_ref().and_then(|found| found.place.package.as_deref());
+        let refused = found.as_ref().is_some_and(|found| found.problem.is_some());
+        let icons = icons::of(package, refused);
         if let Some(theme) = found.as_ref().and_then(|found| found.theme) {
-            let package = found.and_then(|found| found.place.package);
             return Self {
                 theme,
-                fonts: fonts::of(package.as_deref()),
+                fonts: fonts::of(package),
+                icons,
                 surfaces,
                 accent,
             };
@@ -52,6 +60,7 @@ impl Chosen {
         }
         Self {
             theme: compiled.unwrap_or(&DENIAL),
+            icons,
             surfaces,
             accent,
             ..own

@@ -35,13 +35,12 @@ use gpui::{
 };
 
 use alarms::{AlarmEditor, AlarmRow};
-use parts::{Glyph, render_glyph};
+use parts::render_glyph;
 use ringing::{RingingEvent, RingingView};
 use stopwatch::StopwatchView;
 use timers::{TimerEvent, TimersView};
 use world::{WorldClockView, WorldEvent};
 
-use crate::assets::ClockIcon;
 use crate::haptics::Haptics;
 use crate::session;
 
@@ -77,13 +76,13 @@ pub enum Tab {
 }
 
 impl Tab {
-    const ALL: [(Tab, Glyph, &'static str); 4] = [
-        (Tab::Alarms, Glyph::Clock(ClockIcon::Alarm), "Alarms"),
-        (Tab::World, Glyph::Clock(ClockIcon::Globe), "World"),
-        (Tab::Timers, Glyph::Std(Icon::Timer), "Timers"),
+    const ALL: [(Tab, Icon, &'static str); 4] = [
+        (Tab::Alarms, Icon::Alarm, "Alarms"),
+        (Tab::World, Icon::World, "World"),
+        (Tab::Timers, Icon::Timer, "Timers"),
         (
             Tab::Stopwatch,
-            Glyph::Clock(ClockIcon::Stopwatch),
+            Icon::Stopwatch,
             "Stopwatch",
         ),
     ];
@@ -1008,7 +1007,7 @@ impl Clock {
                     .text_size(text(&look, 14.))
                     .font_weight(weight(&look, FontWeight::SEMIBOLD))
                     .text_color(ink)
-                    .child(render_glyph(Glyph::Std(Icon::Plus), 20.0, ink))
+                    .child(render_glyph(Icon::Plus, 20.0, ink))
                     .child(label),
             )
         } else {
@@ -1016,7 +1015,7 @@ impl Clock {
                 btn.right(edge(&look, 16.))
                     .bottom(edge(&look, 16.) + px(TAB_BAR + GESTURE_INSET - travel))
                     .size(px(56.))
-                    .child(render_glyph(Glyph::Std(Icon::Plus), 24.0, ink)),
+                    .child(render_glyph(Icon::Plus, 24.0, ink)),
             )
         }
     }

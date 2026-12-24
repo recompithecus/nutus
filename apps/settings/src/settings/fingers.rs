@@ -73,7 +73,7 @@ impl Settings {
                 }
                 None => {
                     let row = self
-                        .row("add", Some(Icon::New), "Add a fingerprint", None, ends)
+                        .row("add", Some(Icon::Add), "Add a fingerprint", None, ends)
                         .text_color(solid(self.look.accent_text));
                     self.live(row, live, cx, |this, window, cx| {
                         this.ask_finger(None, window, cx)

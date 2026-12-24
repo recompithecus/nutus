@@ -883,7 +883,7 @@ impl Settings {
                     ))
                     .child(self.compact_icon(
                         format!("environment-remove:{name}"),
-                        Icon::Close,
+                        Icon::BuiltIn(&Icon::Close),
                         live,
                         cx,
                         move |this, _, cx| this.remove_environment_variable(&removed, cx),

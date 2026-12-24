@@ -423,7 +423,7 @@ impl Calls {
                 tr("Delete this call?"),
                 tr("It is removed from Recents on this phone."),
                 tr("Delete"),
-                Icon::Delete,
+                Icon::BuiltIn(&Icon::Delete),
             ),
         };
         let shown = confirm.clone();

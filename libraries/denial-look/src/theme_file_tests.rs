@@ -325,6 +325,14 @@ fn unknown_fields_beside_the_sections_are_named_too() {
     let file = json!({"format": 1, "id": "dusk", "name": "Dusk", "author": "x",
         "shell": {"glow": 1}, "apps": {"mist": 2}});
     assert_eq!(parse(&file).unwrap().unknown, ["author", "apps.mist"]);
+    // What is wrong with the icons leaves out the icons alone.
+    for icons in [json!({"stroke": 9}), json!([1]), json!(null)] {
+        let file = json!({"format": 1, "id": "dusk", "icons": icons, "apps": {}});
+        assert!(parse(&file).unwrap().unknown.is_empty());
+    }
+    let file = json!({"format": 1, "id": "dusk", "icons": {"stroke": 1, "plates": true},
+        "surfaces": "opaque", "suggests": {}, "apps": {}});
+    assert_eq!(parse(&file).unwrap().unknown, ["icons.plates"]);
 }
 
 #[test]

@@ -189,7 +189,7 @@ impl Messages {
                 tr("Texts you send and receive with this SIM appear here."),
                 Some(self.button(
                     "first",
-                    Face::Both(Icon::New, tr("New message")),
+                    Face::Both(Icon::Compose, tr("New message")),
                     Fill::Action,
                     live,
                     cx,
@@ -305,7 +305,7 @@ impl Messages {
                                         .child(self.marked_text(name, marks)),
                                 )
                                 .children(self.pins.contains(&peer).then(|| {
-                                    icon(Icon::Pin, px(CHIP_ICON), solid(palette.secondary))
+                                    icon(Icon::Pinned, px(CHIP_ICON), solid(palette.secondary))
                                 }))
                                 .child(
                                     div()
@@ -421,7 +421,7 @@ impl Messages {
             buttons.push(self.button(
                 "block",
                 Face::Both(
-                    Icon::Block,
+                    Icon::BuiltIn(&Icon::Block),
                     if blocked { tr("Unblock") } else { tr("Block") },
                 ),
                 Fill::Clear,
@@ -775,7 +775,7 @@ impl Messages {
             .child(
                 self.button(
                     "new",
-                    Face::Icon(Icon::New),
+                    Face::Icon(Icon::Compose),
                     Fill::Action,
                     live,
                     cx,
