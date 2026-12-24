@@ -9,12 +9,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use denial_look::mobile::{GESTURE_INSET, bottom_inset, touch_size};
+use denial_look::mobile::{GESTURE_INSET, TOUCH, bottom_inset};
 use denial_look::words::{fill, tr};
-use denial_look::{Look, Spring, Tween, decelerate, gutter, motion, springs};
+use denial_look::{
+    HOVER_FILL, INSET, Look, PRESSED_FILL, Spring, Tween, decelerate, motion, springs,
+};
+use denial_look_gpui::input::press_anywhere;
 use denial_look_gpui::{
-    Icon, color, control_fill, control_radius, hover_fill, icon, modal_island, modal_layer,
-    modal_sheet, pressed_fill, solid, trusted,
+    Icon, color, control_fill, control_radius, icon, modal_island, modal_layer, modal_sheet, solid,
 };
 use gpui::{
     AnyElement, ClipboardItem, Context, Div, EventEmitter, FontWeight, MouseButton, Pixels, Point,
@@ -502,7 +504,7 @@ impl Files {
             .min((self.viewport_height - est_h - 8.0).max(8.0))
             .max(8.0);
 
-        let card = trusted(&look, cx, modal_island(&look))
+        let card = modal_island(&look)
             .id("context-menu-card")
             .absolute()
             .left(px(x))
@@ -548,12 +550,22 @@ impl Files {
         } else {
             look.palette.foreground
         };
-        let (hover, pressed) = if danger {
-            let error = look.palette.error;
-            (color(error, 0.12), color(error, 0.16))
-        } else {
-            (hover_fill(look), pressed_fill(look))
-        };
+        let hover = color(
+            if danger {
+                look.palette.error
+            } else {
+                look.palette.foreground
+            },
+            if danger { 0.12 } else { HOVER_FILL },
+        );
+        let pressed = color(
+            if danger {
+                look.palette.error
+            } else {
+                look.palette.foreground
+            },
+            PRESSED_FILL,
+        );
         div()
             .id(id)
             .h(px(34.))
@@ -646,7 +658,7 @@ impl Files {
             });
 
         if self.wide && !is_confirm {
-            let card = trusted(&look, cx, modal_island(&look))
+            let card = modal_island(&look)
                 .id("sheet-card")
                 .w(px(420.))
                 .max_w(relative(0.92))
@@ -666,7 +678,7 @@ impl Files {
                     .child(card),
             )
         } else {
-            let mut card = trusted(&look, cx, modal_sheet(&look))
+            let mut card = modal_sheet(&look)
                 .id("sheet-card")
                 .w_full()
                 .when(self.wide, |c| c.max_w(px(520.)).mx_auto())
@@ -709,11 +721,11 @@ impl Files {
         } else {
             look.palette.foreground
         };
-        let hover = hover_fill(look);
-        let pressed = pressed_fill(look);
+        let hover = color(look.palette.foreground, HOVER_FILL);
+        let pressed = color(look.palette.foreground, PRESSED_FILL);
         div()
             .id(id)
-            .h(px(if self.wide { 44.0 } else { touch_size() }))
+            .h(px(if self.wide { 44.0 } else { TOUCH }))
             .px(px(14.))
             .rounded(control_radius(look))
             .flex()
@@ -1301,7 +1313,7 @@ impl Files {
                     .child(sub)
             }))
             .child(
-                div()
+                press_anywhere(div(), &self.sheet_input)
                     .w_full()
                     .min_h(px(46.))
                     .px(px(14.))
@@ -1325,7 +1337,7 @@ impl Files {
                     .pt(px(6.))
                     .flex()
                     .justify_end()
-                    .gap(px(gutter()))
+                    .gap(px(INSET))
                     .child(button(
                         look,
                         "sheet-cancel",
@@ -1386,7 +1398,7 @@ impl Files {
                     .pt(px(10.))
                     .flex()
                     .justify_end()
-                    .gap(px(gutter()))
+                    .gap(px(INSET))
                     .child(button(
                         look,
                         "del-cancel",
@@ -1438,7 +1450,7 @@ impl Files {
                     .pt(px(10.))
                     .flex()
                     .justify_end()
-                    .gap(px(gutter()))
+                    .gap(px(INSET))
                     .child(button(
                         look,
                         "empty-cancel",
@@ -1661,7 +1673,7 @@ impl gpui::Render for Transfer {
             );
 
         let card = if self.wide {
-            trusted(&look, cx, modal_island(&look))
+            modal_island(&look)
                 .relative()
                 .top(px(motion::IN_RISE * (1.0 - enter_p)))
                 .opacity(enter_p)
@@ -1669,7 +1681,7 @@ impl gpui::Render for Transfer {
                 .max_w(relative(0.92))
                 .child(body)
         } else {
-            trusted(&look, cx, modal_sheet(&look))
+            modal_sheet(&look)
                 .relative()
                 .top(px(motion::BOTTOM_TRAVEL * (1.0 - enter_p)))
                 .opacity(enter_p)

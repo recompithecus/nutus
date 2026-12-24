@@ -15,8 +15,8 @@ use denial_clock::tz::local_datetime;
 use denial_look::mobile::{content_edge, island_gap, touch_size};
 use denial_look::words::{fill, tr};
 use denial_look::{Look, Tween, ease_out_cubic, motion as look_motion};
+use denial_look_gpui::input::{TextInput, press_anywhere};
 use denial_look_gpui::parts::{Choice, inset, text, weight};
-use denial_look_gpui::input::TextInput;
 use denial_look_gpui::{
     Icon, Item, control_fill, control_radius, island, island_list, keep_count, list_state, motion,
     solid,
@@ -512,7 +512,7 @@ impl TimersView {
                     )),
             )
             .child(
-                div()
+                press_anywhere(div(), &self.label_input)
                     .h(px(touch_size()))
                     .px(px(14.))
                     .rounded(control_radius(&look))

@@ -69,6 +69,16 @@ pub(super) enum Dialog {
         action: &'static str,
         confirm: OnConfirm,
     },
+    /// Sending something off the phone that stayed on it: says what and
+    /// where, its go-ahead in the control tier, and only a tap on it goes
+    /// ahead; Cancel is the default.
+    #[cfg_attr(not(feature = "ai-providers"), allow(dead_code))]
+    Widen {
+        title: SharedString,
+        consequence: SharedString,
+        action: &'static str,
+        confirm: OnConfirm,
+    },
     /// The password of a network, to join it; `error` says why it is asked
     /// again.
     Password {
@@ -107,6 +117,12 @@ pub(super) enum Dialog {
     },
     /// The current lock PIN and a new one, twice.
     ChangePin {
+        error: Option<&'static str>,
+    },
+    /// The keyring and the PIN: the move, Create keyring with the PIN, and
+    /// the keyring following a changed or removed PIN (`keyring_pin`).
+    KeyringPin {
+        ask: super::keyring_pin::Ask,
         error: Option<&'static str>,
     },
     /// The lock PIN, before the fingerprints open.
@@ -282,6 +298,8 @@ pub(super) struct Installed {
     pub(super) apps: Vec<apps::App>,
     /// Droidloom starts with the session.
     pub(super) droidloom: bool,
+    /// The file pickers apps can use, and the one they do.
+    pub(super) file_pickers: crate::file_picker::Pickers,
 }
 
 /// The battery as Settings knows it.

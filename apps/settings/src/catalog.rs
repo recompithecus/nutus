@@ -54,6 +54,9 @@ pub enum Content {
     Shortcuts,
     /// The plugins the desktop is built from, through Denial's plugin
     /// manager. Listed only where it is installed.
+    /// The AI providers, each task's order and where its data may go,
+    /// through Phonewave's denial-ai-providers (feature ai-providers).
+    AiProviders,
     Plugins,
     /// The Flutter shell run live from its source, and the ways back to
     /// one that works. Listed only where Denial has something of it.
@@ -266,6 +269,26 @@ pub static FINGERPRINT_UNLOCK: Item = item(
 .icon(Icon::Fingerprint)
 .denial("lockScreen.fingerprintUnlock");
 
+/// The switch on the Keyring screen: after the first PIN since a restart,
+/// Denial asks for the keyring password too.
+pub static KEYRING_AFTER_RESTART: Item = item(
+    "keyring.afterRestart",
+    "Ask after a restart",
+    Kind::Toggle(true),
+)
+.detail("At the first unlock after a restart, ask for the password after your PIN")
+.denial("lockScreen.keyringAfterRestart");
+
+/// The same switch where the PIN opens the keyring: then it is the way in
+/// when unlocking with the PIN did not open it.
+pub static KEYRING_AFTER_RESTART_PIN: Item = item(
+    "keyring.afterRestart",
+    "Ask after a restart",
+    Kind::Toggle(true),
+)
+.detail("If unlocking with your PIN does not open it, ask for the PIN once after a restart")
+.denial("lockScreen.keyringAfterRestart");
+
 /// The accent colours to pick besides the wallpaper's, as Denial keeps
 /// them: ARGB. Denial's own theme holds them.
 pub const ACCENTS: &[(&str, u32)] = denial_look::theme::DENIAL.accents;
@@ -388,6 +411,9 @@ pub static GROUPS: &[Group] = &[
                             .from(Source::Words("layout.windowLayout", &["stacking", "dwindle", "scrolling"])),
                         item("layout.frames", "Show window frames", Kind::Toggle(false))
                             .denial("layout.windowFrames")
+                            .only("layout.windows", &[0]),
+                        item("layout.snapZones", "Snap windows to screen edges", Kind::Toggle(true))
+                            .denial("layout.snapZones")
                             .only("layout.windows", &[0]),
                         item("layout.focus", "Focus follows the cursor", Kind::Toggle(false))
                             .denial("layout.focusFollowsCursor"),
@@ -1094,6 +1120,9 @@ pub static GROUPS: &[Group] = &[
                             item("security.fingerprint", "Fingerprint", Kind::Opens)
                                 .icon(Icon::Fingerprint)
                                 .from(Source::Own),
+                            item("security.keyring", "Keyring", Kind::Opens)
+                                .icon(Icon::Key)
+                                .from(Source::Own),
                             item(
                                 "security.after",
                                 "Lock after the screen goes off",
@@ -1156,6 +1185,13 @@ pub static GROUPS: &[Group] = &[
         title: "System",
         pages: &[
             Page {
+                id: "ai-providers",
+                title: "AI providers",
+                icon: Icon::Server,
+                summary: "Where each task runs, keys",
+                content: Content::AiProviders,
+            },
+            Page {
                 id: "environment",
                 title: "Application environment",
                 icon: Icon::Settings,
@@ -1200,6 +1236,10 @@ pub static GROUPS: &[Group] = &[
                         item("apps.phone", "Phone", Kind::Choice(&["Calls"], 0))
                             .icon(Icon::Phone)
                             .fixed(),
+                        // Which portal backend opens and saves files for apps.
+                        item("apps.filePicker", "File picker", Kind::Opens)
+                            .icon(Icon::Folder)
+                            .from(Source::Own),
                         item("apps.clearDefaults", "Clear default apps", Kind::Action(""))
                             .detail("Ask again which app opens links and files")
                             .from(Source::Own),
@@ -1237,7 +1277,7 @@ pub static GROUPS: &[Group] = &[
                     section(
                         "Keyboard",
                         &[
-                            item("language.layout", "Keyboard layout", Kind::Opens)
+                            item("language.layout", "Keyboard layouts", Kind::Opens)
                                 .from(Source::Own),
                             item("language.suggestions", "Suggestion languages", Kind::Opens)
                                 .from(Source::Own),
@@ -1259,7 +1299,29 @@ pub static GROUPS: &[Group] = &[
                             item("language.split", "Split keyboard", Kind::Toggle(true))
                                 .detail("On a wide screen, the keys part in two halves, one under each thumb")
                                 .denial("osk.split"),
-                            item("language.height", "Keyboard height", Kind::Slider(0.5)).fixed(),
+                            measured(
+                                "language.height",
+                                "Keyboard height",
+                                "osk.height",
+                                1.0,
+                                0.8,
+                                1.3,
+                                SliderUnit::Percent,
+                            ),
+                        ],
+                    ),
+                    // Dictation (settings/dictation.rs): the keyboard's mic,
+                    // and what the speech provider (speech-v1) offers.
+                    section(
+                        "Dictation",
+                        &[
+                            item("language.dictation", "Mic on the keyboard", Kind::Toggle(false))
+                                .detail("Speak into any text field")
+                                .icon(Icon::Mic)
+                                .denial("osk.dictation"),
+                            item("language.dictationLanguage", "Dictation language", Kind::Opens)
+                                .from(Source::Own),
+                            item("language.speechModels", "Speech models", Kind::Opens).from(Source::Own),
                         ],
                     ),
                 ]),

@@ -6,9 +6,10 @@
 use std::time::Instant;
 
 use denial_look::floating;
-use denial_look::mobile::{GESTURE_INSET, TAB_BAR, group_height, touch_size};
+use denial_look::mobile::{GESTURE_INSET, GROUP_HEIGHT, TAB_BAR, TOUCH};
 use denial_look::words::tr;
-use denial_look::{gutter, lerp_rgb, motion};
+use denial_look::{INSET, lerp_rgb, motion};
+use denial_look_gpui::input::press_anywhere;
 use denial_look_gpui::{
     Icon, bar_fill, color, control_fill, control_radius, glass_group, icon, solid,
 };
@@ -65,10 +66,10 @@ impl Packages {
         }
         div()
             .absolute()
-            .top(px(self.status_top + gutter()))
-            .left(px(gutter()))
-            .right(px(gutter()))
-            .h(px(group_height()))
+            .top(px(self.status_top + INSET))
+            .left(px(INSET))
+            .right(px(INSET))
+            .h(px(GROUP_HEIGHT))
             .opacity(self.launch.group(now))
             .child(group)
     }
@@ -117,10 +118,10 @@ impl Packages {
             Shown::Tab(tab) => match tab {
                 Tab::Discover => row
                     .child(
-                        div()
+                        press_anywhere(div(), &self.search)
                             .flex_1()
                             .min_w_0()
-                            .h(px(touch_size()))
+                            .h(px(TOUCH))
                             .flex()
                             .items_center()
                             .gap(px(8.))
@@ -156,7 +157,7 @@ impl Packages {
                         div()
                             .id("check")
                             .flex_none()
-                            .size(px(touch_size()))
+                            .size(px(TOUCH))
                             .flex()
                             .items_center()
                             .justify_center()

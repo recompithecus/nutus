@@ -111,6 +111,7 @@ impl Settings {
                 Content::Input => self.input_page(layer, cx),
                 Content::Permissions => self.permissions_page(layer, cx),
                 Content::Plugins => self.plugins_page(layer, cx),
+                Content::AiProviders => self.ai_page(layer, cx),
                 Content::Developer => self.developer_page(layer, cx),
                 Content::Profile => self.profile_page(layer, cx),
                 Content::Environment => self.environment_page(width, layer, cx),
@@ -145,6 +146,11 @@ impl Settings {
             Screen::Charging { from_battery } => self.charging_screen(*from_battery, layer, cx),
             Screen::Themes => self.themes_screen(layer, cx),
             Screen::AccentCustom => self.accent_custom_screen(layer, cx),
+            Screen::Ai(ai) => self.ai_screen(ai, layer, cx),
+            Screen::Keyring => self.keyring_screen(layer, cx),
+            Screen::DataUsage => self.data_usage_screen(layer, width, cx),
+            Screen::SpeechModels => self.speech_models_screen(layer, cx),
+            Screen::SpeechModel { id } => self.speech_model_screen(id, layer, cx),
         }
     }
 
@@ -393,7 +399,7 @@ impl Settings {
             Screen::WeatherCountries => "Country".into(),
             Screen::PushApps => "Registered apps".into(),
             Screen::SuggestionLanguages => "Suggestion languages".into(),
-            Screen::KeyboardLayouts => "Keyboard layout".into(),
+            Screen::KeyboardLayouts => "Keyboard layouts".into(),
             Screen::Charging { .. } => "Battery and charging".into(),
             Screen::Themes => "Theme".into(),
             Screen::AccentCustom => "Custom accent colour".into(),
@@ -403,10 +409,21 @@ impl Settings {
                 .map(|app| app.name.clone().into())
                 .unwrap_or_default(),
             Screen::App { id } => self.app_title(id),
+            Screen::Ai(ai) => self.ai_title(ai),
+            Screen::Keyring => "Keyring".into(),
+            Screen::DataUsage => "Data usage".into(),
+            Screen::SpeechModels => "Speech models".into(),
+            Screen::SpeechModel { id } => self.speech_model_title(id),
+        };
+        let action = match screen {
+            Screen::Ai(ai) => self.ai_top_action(ai, layer, cx),
+            Screen::DataUsage => self.usage_top_action(layer, cx),
+            _ => None,
         };
         self.top_row()
             .when(show_back, |row| row.child(self.back_button(layer, cx)))
             .child(self.title(title))
+            .children(action)
     }
 
     /// The sidebar selection stays on the parent page while a subpage is open.

@@ -6,6 +6,7 @@
 //! its own screens, in `networks`.
 
 mod accent;
+mod ai;
 mod android;
 mod app_info;
 mod bound;
@@ -15,19 +16,28 @@ mod cellular;
 mod color;
 mod controls;
 mod cursor;
+mod data_chart;
+mod data_saver;
+mod data_usage;
 mod default_apps;
 mod developer;
 mod devices;
+mod dictation;
+mod dictation_screens;
 #[cfg(test)]
 mod dialog_tests;
 mod dialogs;
 mod display_controls;
 mod environment;
 mod extra_dim;
+#[cfg(test)]
+mod fake_denial;
 mod fingers;
 mod home;
 mod idle_power;
 mod input;
+mod keyring;
+mod keyring_pin;
 mod kit;
 mod layout;
 mod lights;
@@ -48,6 +58,8 @@ mod power;
 mod profile;
 mod schedule;
 mod screen;
+#[cfg(test)]
+mod scroll_tests;
 mod shortcuts;
 mod state;
 mod surfaces;
@@ -185,6 +197,11 @@ pub struct Settings {
     /// The slider under a finger or the mouse.
     /// The key of the slider the finger holds.
     sliding: Option<ElementId>,
+    /// Where a finger sliding sideways is across the window: GPUI gives
+    /// its pan as steps from where it started.
+    slid_to: gpui::Pixels,
+    /// GPUI sends a second stream of scroll steps after a sideways release.
+    slider_momentum: std::rc::Rc<std::cell::Cell<bool>>,
     /// A short note above the gesture zone, until its task hides it.
     notice: Notice<SharedString>,
     notice_seq: u64,
@@ -195,6 +212,7 @@ pub struct Settings {
     keyboard: Keyboard,
     wifi: Wifi,
     mobile: Mobile,
+    data_usage: data_usage::DataUsage,
     location: Location,
     power: Power,
     /// The device's own lights, read once: they are part of it.
@@ -220,6 +238,12 @@ pub struct Settings {
     country: Option<&'static str>,
     storage: Storage,
     installed: Installed,
+    /// AI providers' screens: what they show and Add provider's form.
+    #[cfg_attr(not(feature = "ai-providers"), allow(dead_code))]
+    ai: ai::Ai,
+    /// Lock screen and security › Keyring.
+    keyring: keyring::KeyringPage,
+    dictation: dictation::Dictation,
     wallpapers: Wallpapers,
     bluetooth: Bluetooth,
     android: android::Android,
@@ -248,6 +272,7 @@ pub struct Settings {
     /// Joining a network, until it is joined or fails.
     _joining: Task<()>,
     _mobile: Task<()>,
+    _usage: Task<()>,
     _location: Task<()>,
     _power: Task<()>,
     _display: Task<()>,
@@ -314,6 +339,7 @@ impl Settings {
         let clock_field = cx.new(|cx| TextInput::new("", &look, 1, cx));
         let wallhaven_field = cx.new(|cx| TextInput::new("Search Wallhaven", &look, 1, cx));
         let input = input::Input::new(&look, cx);
+        let ai = ai::Ai::new(&look, cx);
         let country_field = cx.new(|cx| TextInput::new("Search countries", &look, 1, cx));
         let city_field = cx.new(|cx| TextInput::new("City name", &look, 1, cx));
         let push_server_field = cx.new(|cx| TextInput::new("https://ntfy.sh", &look, 1, cx));
@@ -502,6 +528,8 @@ impl Settings {
             push_auth_field,
             layout_field,
             sliding: None,
+            slid_to: gpui::Pixels::ZERO,
+            slider_momentum: Default::default(),
             notice: Notice::default(),
             notice_seq: 0,
             _notice_timer: Task::ready(()),
@@ -514,6 +542,8 @@ impl Settings {
             _joining: Task::ready(()),
             mobile: Mobile::default(),
             _mobile: cx.spawn(async move |this, cx| Self::follow_mobile(this, cx).await),
+            data_usage: Default::default(),
+            _usage: cx.spawn(async move |this, cx| Self::follow_usage(this, cx).await),
             location: Location::default(),
             _location: cx.spawn(async move |this, cx| Self::follow_location(this, cx).await),
             power: Power::default(),
@@ -555,6 +585,9 @@ impl Settings {
             push: None,
             storage: Storage::default(),
             installed: Installed::default(),
+            ai,
+            keyring: keyring::KeyringPage::default(),
+            dictation: dictation::Dictation::default(),
             wallpapers: Wallpapers {
                 current: wallpaper::current(None),
                 ..Wallpapers::default()
@@ -595,6 +628,8 @@ impl Settings {
         }
         settings.settle_theme(cx);
         settings.follow_screen(cx);
+        #[cfg(debug_assertions)]
+        settings.debug_keyring_dialog(window, cx);
         settings
     }
 
@@ -794,6 +829,7 @@ impl Settings {
         }
         self.dialog.dismiss_now();
         self.sliding = None;
+        self.slider_momentum.set(false);
         let leaving = std::mem::replace(&mut self.screen, screen);
         if !back {
             self.scrolls.insert(self.screen.key(), ScrollHandle::new());
@@ -1017,6 +1053,11 @@ impl Settings {
                 catalog::page(if *from_battery { "battery" } else { "power" })
                     .map_or(Screen::Home, Screen::Page)
             }
+            Screen::Ai(ai) => ai.parent(),
+            Screen::Keyring => catalog::page("security").map_or(Screen::Home, Screen::Page),
+            Screen::DataUsage => catalog::page("mobile").map_or(Screen::Home, Screen::Page),
+            Screen::SpeechModels => catalog::page("language").map_or(Screen::Home, Screen::Page),
+            Screen::SpeechModel { .. } => Screen::SpeechModels,
             Screen::Home | Screen::Page(_) => Screen::Home,
         }
     }
@@ -1104,6 +1145,9 @@ impl Settings {
     /// Closes the dialog, and the keyboard with it. A password or PIN typed
     /// in it goes too.
     fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.dialog_held() {
+            return;
+        }
         // Closing a pairing question answers it: no.
         if matches!(self.dialog.active(), Some(Dialog::Pairing { .. })) {
             return self.answer_pairing(None, window, cx);

@@ -20,6 +20,7 @@ use gpui::{
 
 use crate::browser::Browser;
 use crate::menu::Choice;
+use crate::tabs_view;
 
 const PAD: f32 = 16.0;
 const GAP: f32 = 12.0;
@@ -215,7 +216,10 @@ impl Browser {
                 .flex()
                 .items_center()
                 .gap(px(GAP))
-                .children(self.tab(*tab).map(|tab| self.tab_tile(tab)))
+                .children(
+                    self.tab(*tab)
+                        .map(|tab| self.face(&tab.face(), tabs_view::TILE)),
+                )
                 .child(
                     div()
                         .flex_1()

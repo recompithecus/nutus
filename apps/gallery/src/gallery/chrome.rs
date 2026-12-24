@@ -6,9 +6,10 @@
 
 use std::time::Instant;
 
-use denial_look::mobile::{GESTURE_INSET, TAB_BAR, group_height, touch_size};
+use denial_look::mobile::{GESTURE_INSET, GROUP_HEIGHT, TAB_BAR, TOUCH};
 use denial_look::words::tr;
-use denial_look::{decelerate, floating, gutter, lerp_rgb, motion};
+use denial_look::{INSET, decelerate, floating, lerp_rgb, motion};
+use denial_look_gpui::input::press_anywhere;
 use denial_look_gpui::{
     Icon, bar_fill, color, control_fill, control_radius, glass_group, icon, island, solid,
 };
@@ -80,13 +81,13 @@ impl Gallery {
             .count();
 
         let search_bar = glass_group(&look)
-            .h(px(group_height()))
+            .h(px(GROUP_HEIGHT))
             .px(px(6.))
             .flex()
             .items_center()
             .gap(px(6.))
             .child(
-                div()
+                press_anywhere(div(), &self.search)
                     .flex_1()
                     .min_w_0()
                     .h(px(42.))
@@ -307,10 +308,10 @@ impl Gallery {
             .w(px(SIDEBAR_WIDTH))
             .flex_none()
             .h_full()
-            .p(px(gutter()))
+            .p(px(INSET))
             .flex()
             .flex_col()
-            .gap(px(gutter() + 2.0))
+            .gap(px(INSET + 2.0))
             .child(search_bar)
             .child(library_island)
             .child(albums_caption)
@@ -407,10 +408,10 @@ impl Gallery {
 
         div()
             .absolute()
-            .top(px(gutter()))
-            .left(px(gutter()))
-            .right(px(gutter()))
-            .h(px(group_height()))
+            .top(px(INSET))
+            .left(px(INSET))
+            .right(px(INSET))
+            .h(px(GROUP_HEIGHT))
             .child(
                 glass_group(&look)
                     .size_full()
@@ -699,10 +700,10 @@ impl Gallery {
                 .gap(px(4.))
                 .px(px(4.))
                 .child(
-                    div()
+                    press_anywhere(div(), &self.search)
                         .flex_1()
                         .min_w_0()
-                        .h(px(touch_size()))
+                        .h(px(TOUCH))
                         .flex()
                         .items_center()
                         .gap(px(8.))
@@ -780,10 +781,10 @@ impl Gallery {
 
         div()
             .absolute()
-            .top(px(self.status_top + gutter() - away))
-            .left(px(gutter()))
-            .right(px(gutter()))
-            .h(px(group_height()))
+            .top(px(self.status_top + INSET - away))
+            .left(px(INSET))
+            .right(px(INSET))
+            .h(px(GROUP_HEIGHT))
             .child(group)
     }
 

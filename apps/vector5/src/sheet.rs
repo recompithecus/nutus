@@ -4,29 +4,29 @@
 
 use std::time::Instant;
 
-use denial_look::mobile::{bottom_inset, touch_size};
-use denial_look::{Look, Tween, decelerate, gutter, motion};
-use denial_look_gpui::input::{Submitted, TextInput};
+use denial_look::mobile::{TOUCH, bottom_inset};
+use denial_look::{INSET, Look, PRESSED_FILL, Tween, decelerate, motion};
+use denial_look_gpui::input::{Submitted, TextInput, press_anywhere};
 use denial_look_gpui::{
     Icon, color, control_fill, control_radius, icon, list_state, modal_island, modal_layer,
-    modal_sheet, say, solid, trusted,
+    modal_sheet, say, solid,
 };
 use gpui::{
     AnyElement, Bounds, Context, Div, Entity, Focusable, FontWeight, KeyDownEvent, ListState,
-    Pixels, Point, Stateful, Subscription, Window, anchored, div, list, prelude::*, px,
+    MouseButton, MouseDownEvent, Pixels, Point, Stateful, Subscription, Window, anchored, div,
+    list, prelude::*, px,
 };
 
-use crate::browser::{Browser, UNFROSTED};
+use crate::browser::{Browser, UNFROSTED, View};
 use crate::engine::{Answer, Ask};
+use crate::hover::HOVER;
 use crate::menu;
 use crate::picker::Picker;
 
 /// How much of the window a sheet may take, and a list on it.
 const HEIGHT: f32 = 0.8;
 const PAD: f32 = 16.0;
-fn row_height() -> f32 {
-    touch_size()
-}
+const ROW: f32 = TOUCH;
 /// A menu's.
 const MENU_ROW: f32 = 34.0;
 const MENU: f32 = 280.0;
@@ -85,8 +85,10 @@ impl Sheet {
                 )
             })
             .collect();
-        // Two that are filled are there to look over, not to type in.
-        let filled = ask.fields.len() > 1 && ask.fields.iter().all(|one| !one.value.is_empty());
+        // Two that Firefox filled are there to look over, not to type in.
+        let filled = ask.id > 0
+            && ask.fields.len() > 1
+            && ask.fields.iter().all(|one| !one.value.is_empty());
         if let Some(first) = fields.first()
             && !filled
         {
@@ -136,7 +138,7 @@ impl Sheet {
         if matches!(self.place, Place::At(_)) {
             MENU_ROW
         } else {
-            row_height()
+            ROW
         }
     }
 
@@ -259,10 +261,18 @@ impl Browser {
         };
         let id = sheet.ask.id;
         self.asks.retain(|ask| ask.id != id);
-        if let Some(engine) = &self.engine {
+        if std::mem::take(&mut self.typing) {
+            window.focus(&self.search.focus_handle(cx), cx);
+        } else if self.view == View::Home {
+            self.focus(window, cx);
+        } else {
+            window.focus(&self.focus_handle, cx);
+        }
+        if id < 0 {
+            self.own_answered(answer, window, cx);
+        } else if let Some(engine) = &self.engine {
             engine.answer(id, answer);
         }
-        window.focus(&self.focus_handle, cx);
         cx.notify();
     }
 
@@ -304,22 +314,20 @@ impl Browser {
                 )
             })
             .children(sheet.fields.iter().enumerate().map(|(at, field)| {
-                let focus = field.focus_handle(cx);
-                div()
+                press_anywhere(div(), field)
                     .id(("field", at))
-                    .h(px(touch_size()))
+                    .h(px(TOUCH))
                     .flex()
                     .items_center()
                     .px(px(12.))
                     .rounded(control_radius(&self.look))
                     .bg(control_fill(&self.look))
-                    .on_click(move |_, window, cx| window.focus(&focus, cx))
                     .child(div().flex_1().min_w_0().child(field.clone()))
             }));
         let list = (!ask.options.is_empty()).then(|| {
             let tall = ask.options.len() as f32 * sheet.row();
             div()
-                .h(px(tall.min(height * HEIGHT - 2.0 * touch_size())))
+                .h(px(tall.min(height * HEIGHT - 2.0 * TOUCH)))
                 .px(px(PAD - 8.0))
                 .child(
                     list(
@@ -351,7 +359,7 @@ impl Browser {
                 });
             div()
                 .id("check")
-                .min_h(px(touch_size()))
+                .min_h(px(TOUCH))
                 .mx(px(PAD))
                 .flex()
                 .items_center()
@@ -385,9 +393,9 @@ impl Browser {
         });
         let place = sheet.place;
         let mut face = if place == Place::Bottom {
-            trusted(&self.look, cx, modal_sheet(&self.look))
+            modal_sheet(&self.look)
         } else {
-            trusted(&self.look, cx, modal_island(&self.look))
+            modal_island(&self.look)
         };
         // Firefox's page sits in another Wayland surface, so our window holds
         // nothing behind this sheet to blur.
@@ -395,6 +403,7 @@ impl Browser {
             Some(page) if place == Place::Bottom && self.look.window_alpha < 1.0 => {
                 self.frosted(face, page)
             }
+            _ if place != Place::Bottom => self.glass(face, "sheet", up),
             _ => {
                 if through.is_some() {
                     face.style().backdrop_blur = None;
@@ -411,6 +420,7 @@ impl Browser {
             .gap(px(8.))
             .when(ask.is_plain(), |face| face.pt(px(8.)))
             .on_click(|_, _, cx| cx.stop_propagation())
+            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .when(!ask.is_plain(), |face| face.child(body))
             .children(
                 sheet
@@ -429,7 +439,15 @@ impl Browser {
             .id("asked")
             .flex()
             .flex_col()
-            .on_click(cx.listener(|this, _, window, cx| this.answer(None, None, window, cx)));
+            .on_click(cx.listener(|this, _, window, cx| this.answer(None, None, window, cx)))
+            .when(matches!(place, Place::At(_)), |layer| {
+                layer.on_mouse_down(
+                    MouseButton::Right,
+                    cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                        this.click_under(event.position, window, cx);
+                    }),
+                )
+            });
         match place {
             Place::Bottom => layer.justify_end().child(
                 face.relative()
@@ -446,7 +464,7 @@ impl Browser {
             Place::At(at) => layer.child(
                 anchored()
                     .position(at)
-                    .snap_to_window_with_margin(px(gutter()))
+                    .snap_to_window_with_margin(px(INSET))
                     .child(face.w(px(MENU)).pb(px(8.))),
             ),
         }
@@ -473,7 +491,7 @@ impl Browser {
             .id(("answer", at))
             .flex_1()
             .min_w_0()
-            .min_h(px(touch_size()))
+            .min_h(px(TOUCH))
             .flex()
             .items_center()
             .justify_center()
@@ -482,6 +500,7 @@ impl Browser {
             .text_color(text)
             .font_weight(FontWeight::SEMIBOLD)
             .cursor_pointer()
+            .map(|button| self.hovers(button))
             .active(|style| style.opacity(0.8))
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
@@ -514,8 +533,7 @@ impl Browser {
                 .child(div().truncate().child(option.label.clone()))
                 .into_any_element();
         }
-        let pressed = denial_look_gpui::pressed_fill(&self.look);
-        let hover = denial_look_gpui::hover_fill(&self.look);
+        let foreground = self.look.palette.foreground;
         let chosen = sheet.chosen == Some(option.value);
         let direct = sheet.ask.buttons.is_empty();
         let value = option.value;
@@ -524,7 +542,7 @@ impl Browser {
             .children(
                 option
                     .icon
-                    .map(|glyph| icon(glyph, px(20.), solid(self.look.palette.foreground))),
+                    .map(|glyph| icon(glyph, px(20.), solid(foreground))),
             )
             .child(
                 div()
@@ -539,10 +557,8 @@ impl Browser {
                     return row.opacity(0.4);
                 }
                 self.hovers(row.cursor_pointer())
-                    .when(sheet.at == Some(at), |row| {
-                        row.bg(hover)
-                    })
-                    .active(move |style| style.bg(pressed))
+                    .when(sheet.at == Some(at), |row| row.bg(color(foreground, HOVER)))
+                    .active(move |style| style.bg(color(foreground, PRESSED_FILL)))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
                         if direct {

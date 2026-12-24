@@ -6,9 +6,10 @@
 use std::time::Instant;
 
 use denial_look::floating;
-use denial_look::mobile::{GESTURE_INSET, TAB_BAR, content_edge, group_height, touch_size};
+use denial_look::mobile::{CONTENT_EDGE, GESTURE_INSET, GROUP_HEIGHT, TAB_BAR, TOUCH};
 use denial_look::words::{fill, tr};
-use denial_look::{decelerate, gutter, lerp_rgb};
+use denial_look::{HOVER_FILL, INSET, PRESSED_FILL, decelerate, lerp_rgb};
+use denial_look_gpui::input::press_anywhere;
 use denial_look_gpui::{
     Icon, bar_fill, chip, color, control_fill, control_radius, glass_group, icon, solid,
 };
@@ -62,7 +63,7 @@ impl Files {
     }
 
     /// Full-width desktop glass toolbar spanning the whole window top, aligned
-    /// with the `content_edge` outer grid.
+    /// with the `CONTENT_EDGE` outer grid.
     pub(super) fn desktop_top_bar(&self, now: Instant, cx: &mut Context<Self>) -> Div {
         let look = self.look.clone();
         let can_back = !self.history_back.is_empty();
@@ -88,7 +89,7 @@ impl Files {
         let is_folder = self.location.folder().is_some();
 
         let mut bar = glass_group(&look)
-            .h(px(group_height()))
+            .h(px(GROUP_HEIGHT))
             .w_full()
             .px(px(6.))
             .flex()
@@ -209,7 +210,7 @@ impl Files {
 
         div()
             .flex_none()
-            .px(px(content_edge()))
+            .px(px(CONTENT_EDGE))
             .pt(px(10.))
             .child(bar)
     }
@@ -219,8 +220,8 @@ impl Files {
     fn desktop_breadcrumbs(&self, now: Instant, cx: &mut Context<Self>) -> Div {
         let look = &self.look;
         let foreground = look.palette.foreground;
-        let hover = denial_look_gpui::hover_fill(look);
-        let pressed = denial_look_gpui::pressed_fill(look);
+        let hover = color(foreground, HOVER_FILL);
+        let pressed = color(foreground, PRESSED_FILL);
         let spinner = self.loading_spinner(now);
 
         if !matches!(self.location, Location::Folder(_)) {
@@ -368,7 +369,7 @@ impl Files {
 
     fn path_box(&self, cx: &mut Context<Self>) -> Div {
         let look = &self.look;
-        div()
+        press_anywhere(div(), &self.path_input)
             .h(px(40.))
             .w_full()
             .rounded(control_radius(look))
@@ -382,22 +383,26 @@ impl Files {
             .pr(px(4.))
             .child(icon(Icon::Folder, px(16.), solid(look.accent_text)))
             .child(div().flex_1().min_w_0().child(self.path_input.clone()))
-            .child(button(
-                look,
-                "cancel-path",
-                Face::Icon(Icon::Close),
-                Fill::Clear,
-                true,
-                true,
-                cx,
-                |this, window, cx| this.cancel_edit_path(window, cx),
-            ))
+            .child(
+                button(
+                    look,
+                    "cancel-path",
+                    Face::Icon(Icon::Close),
+                    Fill::Clear,
+                    true,
+                    true,
+                    cx,
+                    |this, window, cx| this.cancel_edit_path(window, cx),
+                )
+                // A press on it is not one on the field around it.
+                .block_mouse_except_scroll(),
+            )
     }
 
     fn search_box(&self, compact: bool, now: Instant, cx: &mut Context<Self>) -> Div {
         let look = &self.look;
-        let height = if compact { 40.0 } else { touch_size() };
-        div()
+        let height = if compact { 40.0 } else { TOUCH };
+        press_anywhere(div(), &self.search_input)
             .h(px(height))
             .w_full()
             .rounded(control_radius(look))
@@ -410,16 +415,20 @@ impl Files {
             .child(icon(Icon::Search, px(18.), secondary(look)))
             .child(div().flex_1().min_w_0().child(self.search_input.clone()))
             .children(self.loading_spinner(now))
-            .child(button(
-                look,
-                "close-search",
-                Face::Icon(Icon::Close),
-                Fill::Clear,
-                compact,
-                true,
-                cx,
-                |this, window, cx| this.stop_search(window, cx),
-            ))
+            .child(
+                button(
+                    look,
+                    "close-search",
+                    Face::Icon(Icon::Close),
+                    Fill::Clear,
+                    compact,
+                    true,
+                    cx,
+                    |this, window, cx| this.stop_search(window, cx),
+                )
+                // A press on it is not one on the field around it.
+                .block_mouse_except_scroll(),
+            )
     }
 
     /// Mobile top floating glass group under the status bar.
@@ -575,10 +584,10 @@ impl Files {
         let launch_op = self.launch.group(now);
         div()
             .absolute()
-            .top(px(self.status_top + gutter()))
-            .left(px(gutter()))
-            .right(px(gutter()))
-            .h(px(group_height()))
+            .top(px(self.status_top + INSET))
+            .left(px(INSET))
+            .right(px(INSET))
+            .h(px(GROUP_HEIGHT))
             .opacity(launch_op)
             .child(glass_group(&look).size_full().child(inner.opacity(top_op)))
     }
@@ -658,9 +667,9 @@ impl Files {
             return Some(
                 div()
                     .absolute()
-                    .left(px(content_edge()))
-                    .right(px(content_edge()))
-                    .bottom(px(GESTURE_INSET + gutter() - 44.0 * (1.0 - p)))
+                    .left(px(CONTENT_EDGE))
+                    .right(px(CONTENT_EDGE))
+                    .bottom(px(GESTURE_INSET + INSET - 44.0 * (1.0 - p)))
                     .opacity(p)
                     .child(row),
             );
@@ -730,12 +739,12 @@ impl Files {
             let bottom = if self.wide {
                 50.0
             } else {
-                TAB_BAR + GESTURE_INSET + gutter()
+                TAB_BAR + GESTURE_INSET + INSET
             };
             let left = if self.wide {
-                super::SIDEBAR_WIDTH + content_edge()
+                super::SIDEBAR_WIDTH + CONTENT_EDGE
             } else {
-                content_edge()
+                CONTENT_EDGE
             };
             let (_, dy) = self.banner_enter.offset(now);
             let op = self.banner_enter.opacity(now);
@@ -743,7 +752,7 @@ impl Files {
                 div()
                     .absolute()
                     .left(px(left))
-                    .right(px(content_edge()))
+                    .right(px(CONTENT_EDGE))
                     .bottom(px(bottom - dy))
                     .opacity(op)
                     .child(bar),
@@ -786,12 +795,12 @@ impl Files {
             let bottom = if self.wide {
                 50.0
             } else {
-                TAB_BAR + GESTURE_INSET + gutter()
+                TAB_BAR + GESTURE_INSET + INSET
             };
             let left = if self.wide {
-                super::SIDEBAR_WIDTH + content_edge()
+                super::SIDEBAR_WIDTH + CONTENT_EDGE
             } else {
-                content_edge()
+                CONTENT_EDGE
             };
             let (_, dy) = self.banner_enter.offset(now);
             let op = self.banner_enter.opacity(now);
@@ -799,7 +808,7 @@ impl Files {
                 div()
                     .absolute()
                     .left(px(left))
-                    .right(px(content_edge()))
+                    .right(px(CONTENT_EDGE))
                     .bottom(px(bottom - dy))
                     .opacity(op)
                     .child(bar),
@@ -892,7 +901,7 @@ impl Files {
     }
 
     /// Refined desktop footer aligned flush with the content island's exact
-    /// left and right edges (`content_edge`): item/selection pill and grouped
+    /// left and right edges (`CONTENT_EDGE`): item/selection pill and grouped
     /// quick actions on the left, storage usage bar + free space pill on the
     /// right.
     pub(super) fn desktop_status_bar(&self, cx: &mut Context<Self>) -> Div {
@@ -1065,7 +1074,7 @@ impl Files {
         div()
             .flex_none()
             .h(px(46.))
-            .px(px(content_edge()))
+            .px(px(CONTENT_EDGE))
             .pt(px(6.))
             .pb(px(10.))
             .flex()
@@ -1109,11 +1118,14 @@ impl Files {
             },
             0.12,
         );
-        let pressed = if danger {
-            color(look.palette.error, 0.16)
-        } else {
-            denial_look_gpui::pressed_fill(look)
-        };
+        let pressed = color(
+            if danger {
+                look.palette.error
+            } else {
+                look.palette.foreground
+            },
+            PRESSED_FILL,
+        );
         div()
             .id(id)
             .flex_none()

@@ -6,8 +6,10 @@ use denial_look::words::fill;
 
 use denial_look::mobile::touch_size;
 use denial_look::{gutter, motion};
-use denial_look_gpui::input::TextInput;
-use denial_look_gpui::{Icon, control_fill, control_radius, modal_sheet, say, solid, trusted};
+use denial_look_gpui::input::{TextInput, press_anywhere};
+use denial_look_gpui::{
+    Icon, color, control_fill, control_radius, modal_sheet, say, solid, trusted,
+};
 use gpui::{
     Context, Div, Entity, Focusable, ObjectFit, SharedString, Stateful, Window, div, img,
     prelude::*, px,
@@ -152,6 +154,16 @@ impl Settings {
                 .child(self.dialog_title(title.clone()))
                 .child(self.said(consequence.clone(), false))
                 .child(self.answers(action, Fill::Destructive, true, cx)),
+            Dialog::Widen {
+                title,
+                consequence,
+                action,
+                ..
+            } => self
+                .form(island)
+                .child(self.dialog_title(title.clone()))
+                .child(self.said(consequence.clone(), false))
+                .child(self.answers(action, Fill::Control, true, cx)),
             Dialog::Password { network, error } => {
                 let typed = self.password.read(cx).text().chars().count();
                 let said: SharedString = match error {
@@ -252,6 +264,18 @@ impl Settings {
                     .child(self.dialog_field(&self.new_pin, false, cx))
                     .child(self.dialog_field(&self.pin_again, false, cx))
                     .child(self.answers("Change", Fill::Accent, ready && !self.lock.busy, cx))
+            }
+            Dialog::KeyringPin { ask, error } => {
+                let (title, said, fields, action) = self.keyring_pin_dialog(*ask, *error);
+                let ready = self.keyring_pin_ready(*ask, cx) && !self.keyring_is_busy();
+                let mut form = self
+                    .form(island)
+                    .child(self.dialog_title(title))
+                    .child(self.said(said, error.is_some() && !self.keyring_is_busy()));
+                for field in fields {
+                    form = form.child(self.dialog_field(field, true, cx));
+                }
+                form.child(self.answers(action, Fill::Control, ready, cx))
             }
             Dialog::CheckPin { error } => {
                 let ready = lock::may_be_pin(self.current_pin.read(cx).text());
@@ -500,6 +524,8 @@ impl Settings {
                 .rounded(control_radius(&self.look))
                 .font_weight(self.strong())
                 .text_color(solid(self.look.accent_text))
+                // A press on it is not one on the field around it.
+                .block_mouse_except_scroll()
                 .child(say(label));
             let input = input.clone();
             self.pressable(button, cx, move |this, _, cx| {
@@ -509,7 +535,7 @@ impl Settings {
                 cx.notify();
             })
         });
-        div()
+        press_anywhere(div(), input)
             .mt(px(9.))
             .h(px(touch_size()))
             .flex()
@@ -535,7 +561,7 @@ impl Settings {
                 "cancel",
                 "Cancel",
                 Fill::Control,
-                true,
+                !self.dialog_held(),
                 cx,
                 |this, window, cx| this.dismiss(window, cx),
             ),
@@ -607,7 +633,7 @@ impl Settings {
             Dialog::OutputPosition { name } => self.set_output_position(&name, window, cx),
             Dialog::OutputScale { name } => self.set_custom_output_scale(&name, window, cx),
             Dialog::Pick { .. } | Dialog::PickColour { .. } | Dialog::PickApp { .. } => {}
-            Dialog::Confirm { confirm, .. } => {
+            Dialog::Confirm { confirm, .. } | Dialog::Widen { confirm, .. } => {
                 self.dismiss(window, cx);
                 confirm(self, window, cx);
             }
@@ -654,6 +680,11 @@ impl Settings {
                     Ok(Some(pin)) => self.send_pin(PinRequest::Change { current, pin }, window, cx),
                     Ok(None) => {}
                     Err(differ) => self.ask_change_pin(Some(differ), window, cx),
+                }
+            }
+            Dialog::KeyringPin { ask, .. } => {
+                if self.keyring_pin_ready(ask, cx) {
+                    self.submit_keyring_pin(ask, window, cx);
                 }
             }
             Dialog::CheckPin { .. } => {
@@ -758,6 +789,8 @@ impl Settings {
     /// Empties the password and PIN fields and hides what they hold.
     pub(super) fn clear_secrets(&mut self, cx: &mut Context<Self>) {
         self.revealed = false;
+        self.pin_again
+            .update(cx, |field, cx| field.set_placeholder("New PIN again", cx));
         for field in [
             &self.password,
             &self.pin,

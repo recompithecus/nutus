@@ -7,9 +7,9 @@ use std::time::Instant;
 
 use denial_look::mobile::bottom_inset;
 use denial_look::words::{fill, tr};
-use denial_look::{gutter, motion, on, palette};
+use denial_look::{INSET, motion, on, palette};
 use denial_look_gpui::{
-    Icon, control_fill, control_radius, icon, modal_island, modal_layer, modal_sheet, solid, trusted,
+    Icon, control_fill, control_radius, icon, modal_island, modal_layer, modal_sheet, solid,
 };
 use gpui::{ClipboardItem, Context, Div, FontWeight, div, prelude::*, px};
 
@@ -38,8 +38,14 @@ impl Gallery {
             Sheet::ConfirmDiscard => self.sheet_confirm_discard(cx),
         };
 
+        // The blur does not reach a playing video, which is under the window:
+        // a sheet over one lets nothing through.
+        let over_video = self.playback.is_some();
+        let opaque = solid(look.palette.glass);
+
         let container = if self.wide {
-            trusted(look, cx, modal_island(look))
+            modal_island(look)
+                .when(over_video, |sheet| sheet.bg(opaque))
                 .id("modal-card")
                 .relative()
                 .top(px(motion::IN_RISE * (1.0 - progress)))
@@ -50,13 +56,14 @@ impl Gallery {
                 .on_click(|_, _, cx| cx.stop_propagation())
                 .child(content)
         } else {
-            trusted(look, cx, modal_sheet(look))
+            modal_sheet(look)
+                .when(over_video, |sheet| sheet.bg(opaque))
                 .id("modal-sheet")
                 .relative()
                 .top(px(motion::BOTTOM_TRAVEL * 1.6 * (1.0 - progress)))
                 .opacity(progress)
                 .w_full()
-                .px(px(gutter() + 16.))
+                .px(px(INSET + 16.))
                 .pt(px(20.))
                 .pb(px(bottom_inset(0.0) + 16.))
                 .on_click(|_, _, cx| cx.stop_propagation())

@@ -1,11 +1,11 @@
 //! The settings. Firefox keeps them: a change is asked of it, and the screen
 //! shows what it answers.
 
-use denial_look::mobile::{GESTURE_INSET, content_edge, island_gap, touch_size};
-use denial_look::motion;
+use denial_look::mobile::{CONTENT_EDGE, GESTURE_INSET, ISLAND_GAP, TOUCH};
+use denial_look::{PRESSED_FILL, motion};
 use denial_look_gpui::{
     Icon, Segment, chip, color, control_fill, control_radius, icon, island_run, modal_island,
-    modal_layer, pressed_fill, say, solid, trusted,
+    modal_layer, say, solid,
 };
 use gpui::{
     AnyElement, Context, Div, ElementId, FontWeight, Hsla, SharedString, Stateful, div, prelude::*,
@@ -15,6 +15,8 @@ use gpui::{
 use crate::browser::{Browser, Clearing};
 
 const PAD: f32 = 16.0;
+
+use crate::hover::Toggle;
 
 impl Browser {
     pub(crate) fn settings_screen(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -165,12 +167,12 @@ impl Browser {
             .overflow_y_scroll()
             .restrict_scroll_to_axis()
             .track_scroll(&self.setting_scroll)
-            .px(px(content_edge()))
+            .px(px(CONTENT_EDGE))
             .pt(px(self.screen_top()))
-            .pb(px(GESTURE_INSET + island_gap()))
+            .pb(px(GESTURE_INSET + ISLAND_GAP))
             .flex()
             .flex_col()
-            .gap(px(island_gap()))
+            .gap(px(ISLAND_GAP))
             .child(section(vec![default_row.into_any_element()], None))
             .child(caption("Search engine"))
             .when(!engine_rows.is_empty(), |col| {
@@ -198,10 +200,10 @@ impl Browser {
         end: Div,
     ) -> Stateful<Div> {
         let radius = px(self.look.group_radius());
-        let pressed = pressed_fill(&self.look);
+        let pressed = color(self.look.palette.foreground, PRESSED_FILL);
         div()
             .id(id)
-            .min_h(px(touch_size() + 6.0))
+            .min_h(px(TOUCH + 6.0))
             .flex()
             .items_center()
             .gap(px(12.))
@@ -210,6 +212,7 @@ impl Browser {
             .when(segment.first, |row| row.rounded_t(radius))
             .when(segment.last, |row| row.rounded_b(radius))
             .cursor_pointer()
+            .map(|row| self.hovers(row))
             .active(move |style| style.bg(pressed))
             .child(
                 div()
@@ -229,20 +232,7 @@ impl Browser {
     }
 
     pub(crate) fn toggle(&self, on: bool) -> Div {
-        let (track, knob) = if on {
-            (solid(self.look.accent), self.look.on_accent)
-        } else {
-            (control_fill(&self.look), self.look.palette.secondary)
-        };
-        div()
-            .w(px(45.))
-            .h(px(26.))
-            .p(px(3.))
-            .flex()
-            .when(on, |toggle| toggle.justify_end())
-            .rounded_full()
-            .bg(track)
-            .child(div().size(px(20.)).rounded_full().bg(solid(knob)))
+        div().child(Toggle::new(self.look.clone(), on))
     }
 
     pub(crate) fn clear_dialog(&self, up: f32, cx: &mut Context<Self>) -> AnyElement {
@@ -251,7 +241,7 @@ impl Browser {
             div()
                 .id(id)
                 .flex_1()
-                .h(px(touch_size()))
+                .h(px(TOUCH))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -260,6 +250,7 @@ impl Browser {
                 .text_color(text)
                 .font_weight(FontWeight::SEMIBOLD)
                 .cursor_pointer()
+                .map(|button| self.hovers(button))
                 .child(say(label))
         };
         let cancel = button("cancel", "Cancel", control_fill(&self.look), foreground).on_click(
@@ -288,7 +279,14 @@ impl Browser {
             .justify_center()
             .p(px(24.))
             .child(
-                trusted(&self.look, cx, modal_island(&self.look))
+                modal_island(&self.look)
+                    .map(|face| {
+                        if self.wide {
+                            self.glass(face, "clear", up)
+                        } else {
+                            face
+                        }
+                    })
                     .relative()
                     .top(px((1.0 - up) * motion::IN_RISE))
                     .opacity(up)

@@ -4,6 +4,7 @@ mod engine;
 mod find;
 mod hero;
 mod home;
+mod hover;
 mod instance;
 mod lists;
 mod menu;
@@ -14,8 +15,12 @@ mod preview;
 mod searches;
 mod settings_view;
 mod sheet;
+mod shortcuts;
 mod shuffle;
+mod sites;
 mod slide;
+mod smooth;
+mod strip;
 mod tabs;
 mod tabs_view;
 mod tray;
@@ -74,6 +79,9 @@ fn main() {
         // Starting without it would leave it behind for good.
         return eprintln!("vector5: taking over the old Browser's data: {error}");
     }
+    if let Err(error) = tabs::keep_data_private() {
+        eprintln!("vector5: keeping others out of its data: {error}");
+    }
     application()
         .with_assets(denial_look_gpui::Assets)
         // Firefox leaves after the window: see `Browser::close`.
@@ -90,10 +98,15 @@ fn main() {
             wide::bind_keys(cx);
 
             let bounds = Bounds::centered(None, size(px(1280.), px(860.)), cx);
+            let window_background = if browser::load_look().window_alpha >= 1.0 {
+                WindowBackgroundAppearance::Opaque
+            } else {
+                WindowBackgroundAppearance::Transparent
+            };
             let open_window = cx.open_window(
                 WindowOptions {
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    window_background: WindowBackgroundAppearance::Transparent,
+                    window_background,
                     titlebar: Some(TitlebarOptions {
                         title: Some("Vector5 Beta".into()),
                         ..Default::default()
@@ -136,7 +149,7 @@ fn main() {
                 }
             })
             .detach();
-            // The menu is a window too. From here on the browser is quitting.
+            // A notice is a window too. From here on the browser is quitting.
             cx.on_window_closed(move |cx, _| {
                 if cx.windows().is_empty() {
                     quitting.close();

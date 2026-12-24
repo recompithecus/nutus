@@ -24,13 +24,14 @@ mod words;
 mod action_names_tests;
 
 const USAGE: &str =
-    "denial-polkit-agent [--prompt | --access | --app-chooser | --file-chooser | --denial-files]
+    "denial-polkit-agent [--prompt | --access | --app-chooser | --file-chooser | --denial-files | --keyring]
   (none)          Register as the session's Polkit agent; open the dialog on demand
   --prompt        The authentication dialog, started by the agent
   --access        denial-portal's Access dialog, started by the portal
   --app-chooser   denial-portal's app chooser, started by the portal
   --file-chooser  denial-portal's file chooser, started by the portal
-  --denial-files  The Denial Files file chooser, started by the portal's denial-files backend";
+  --denial-files  The Denial Files file chooser, started by the portal's denial-files backend
+  --keyring       The keyring's password card, started by the agent";
 
 fn main() {
     let mut arguments = std::env::args().skip(1);
@@ -51,6 +52,7 @@ fn main() {
         Some("--app-chooser") => dialog::run(dialog::Kind::AppChooser),
         Some("--file-chooser") => dialog::run(dialog::Kind::FileChooser),
         Some("--denial-files") => dialog::run(dialog::Kind::DenialFiles),
+        Some("--keyring") => dialog::run(dialog::Kind::Keyring),
         Some("--help" | "-h") => println!("{USAGE}"),
         Some(other) => {
             eprintln!("denial-polkit-agent: unknown option {other}\n{USAGE}");

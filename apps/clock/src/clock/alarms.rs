@@ -11,11 +11,11 @@ use denial_clock::tz::local_datetime;
 use denial_look::mobile::{GESTURE_INSET, touch_size};
 use denial_look::words::{fill, tr};
 use denial_look::{Look, motion};
+use denial_look_gpui::input::{TextInput, press_anywhere};
 use denial_look_gpui::parts::{
     Choice, Plate, Row, inset, line_gap, mark_ink, plate, switch_in_row, text, tint, toggle_tint,
     weight,
 };
-use denial_look_gpui::input::TextInput;
 use denial_look_gpui::motion as gpui_motion;
 use denial_look_gpui::{
     Icon, Item, Segment, control_fill, control_radius, icon, island, island_list, modal_island,
@@ -996,7 +996,7 @@ impl Clock {
                             .child(tr("Label")),
                     )
                     .child(
-                        div()
+                        press_anywhere(div(), &editor.label_input)
                             .h(px(touch_size()))
                             .px(px(14.))
                             .rounded(control_radius(&look))

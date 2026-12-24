@@ -56,6 +56,9 @@ impl<H: Host> Editor<H> {
         if kind == Sheet::Share && self.apps.is_none() {
             self.scan_apps(cx);
         }
+        if kind == Sheet::Share {
+            self.auto_on_share(cx);
+        }
         cx.notify();
     }
 
@@ -111,7 +114,11 @@ impl<H: Host> Editor<H> {
             (decelerate(t), motion::BOTTOM_TRAVEL * (1.0 - decelerate(t)))
         };
         let look = &self.look;
-        let width = f32::from(window.viewport_size().width).min(WIDEST);
+        let viewport = f32::from(window.viewport_size().width);
+        let width = match (sheet.kind, self.share_plan()) {
+            (Sheet::Share, Some(plan)) => plan.sheet_w.min(viewport),
+            _ => viewport.min(WIDEST),
+        };
         let body = match sheet.kind {
             Sheet::Share => H::share_body(self, cx).unwrap_or_else(|| self.share_body(cx).into_any_element()),
             Sheet::Discard => self.discard_body(cx).into_any_element(),
@@ -174,7 +181,7 @@ impl<H: Host> Editor<H> {
                 div().h(px(touch_size())).px(px(side())).mx(px(-side())).flex().items_center().text_size(px(15.)).text_color(secondary).child("No app here opens images").into_any_element(),
             ),
             Some(apps) => {
-                let height = (apps.len() as f32).min(ROWS_SHOWN) * (touch_size() + row_space());
+                let height = (apps.len() as f32).min(self.share_rows_shown(ROWS_SHOWN)) * (touch_size() + row_space());
                 Some(
                     list(self.share_list.clone(), cx.processor(|this, ix: usize, _, cx| this.app_row(ix, cx)))
                         .mx(px(-side()))
@@ -184,23 +191,29 @@ impl<H: Host> Editor<H> {
             }
             None => None,
         };
-        div()
+        let check = self.share_check(cx);
+        let beside = self.share_plan().is_some_and(|plan| plan.side);
+        let list = div()
             .flex()
             .flex_col()
             .gap(px(row_space()))
-            .child(self.sheet_title("Share"))
+            .when(beside, |d| d.flex_1().min_w_0())
             .child(
                 self.sheet_row("copy-image")
                     .mx(px(-side()))
                     .child(glyph(Glyph::Shared(Icon::Copy), ROW_ICON, secondary))
                     .child("Copy image")
                     .on_click(cx.listener(|this, _, _, cx| {
+                        this.auto.state.egress = this.share_hides();
                         this.close_sheet(cx);
                         this.copy(cx);
                     })),
             )
             .children(rows)
-            .child(self.sheet_buttons(false, cx))
+            .child(self.sheet_buttons(false, cx));
+        let head = div().flex().flex_col().gap(px(row_space())).when(beside, |d| d.flex_1().min_w_0()).child(self.sheet_title("Share")).children(check);
+        // Wide and short: the check beside the list, not above it.
+        div().flex().gap(px(row_space())).when(beside, |d| d.gap(px(2.0 * side()))).when(!beside, |d| d.flex_col()).child(head).child(list)
     }
 
     /// App row `index`, the gutter under it.
@@ -230,7 +243,10 @@ impl<H: Host> Editor<H> {
                     .child(letter),
             )
             .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(name))
-            .on_click(cx.listener(move |this, _, _, cx| this.share_to(app.clone(), cx)));
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.auto.state.egress = this.share_hides();
+                this.share_to(app.clone(), cx);
+            }));
         div().pb(px(row_space())).child(row).into_any_element()
     }
 
