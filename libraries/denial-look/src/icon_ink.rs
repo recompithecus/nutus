@@ -1,5 +1,5 @@
-//! Whether a theme's drawing leaves any ink: one that is read but shows
-//! nothing would hide what a button does, so it counts as missing. It is
+//! Whether a theme's drawing can be seen: one that is read but shows nothing,
+//! or only faint parts, would hide what a button does, so it counts as missing. It is
 //! worked out from the shapes, not from a picture of them, and the shell has
 //! the same rule in `shell_icon_ink.dart`; `theme_icons/blank` holds both.
 
@@ -14,8 +14,8 @@ struct Line {
 }
 
 const GRID: f64 = 24.;
-/// Less than one step of an 8-bit alpha is nothing.
-const FAINTEST: f64 = 1. / 255.;
+/// A part fainter than this is only seen beside a stronger one.
+const FAINTEST: f64 = 0.5;
 /// How far a flattened curve may lie from the curve, in units of the grid.
 const TOLERANCE: f64 = 0.012;
 /// Lines across the grid, a quarter of a unit apart, that look for a fill.
@@ -23,8 +23,8 @@ const ACROSS: usize = 96;
 /// A fill that covers less than this of every line is nothing.
 const LEAST: f64 = 1e-6;
 
-/// Whether `shape` shows on the grid with a stroke `width` wide.
-pub(crate) fn leaves_ink(shape: &Shape, width: f64) -> bool {
+/// Whether `shape` can be seen on the grid with a stroke `width` wide.
+pub(crate) fn is_seen(shape: &Shape, width: f64) -> bool {
     if shape.opacity < FAINTEST || !(shape.stroked || shape.filled) {
         return false;
     }

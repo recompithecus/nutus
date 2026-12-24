@@ -12,7 +12,7 @@
 
 use std::fmt::Write;
 
-use crate::icon_ink::leaves_ink;
+use crate::icon_ink::is_seen;
 
 pub(crate) const LARGEST: usize = 64 * 1024;
 const MOST_SHAPES: usize = 32;
@@ -109,9 +109,10 @@ impl Drawing {
         Ok(Self { shapes })
     }
 
-    /// Whether any of it shows with a stroke `width` wide.
-    pub(crate) fn leaves_ink(&self, width: f64) -> bool {
-        self.shapes.iter().any(|shape| leaves_ink(shape, width))
+    /// Whether a part of it, strong enough alone, shows with a stroke `width`
+    /// wide.
+    pub(crate) fn is_seen(&self, width: f64) -> bool {
+        self.shapes.iter().any(|shape| is_seen(shape, width))
     }
 
     /// The drawing as an SVG for the apps' renderer, `stroke` wide in units

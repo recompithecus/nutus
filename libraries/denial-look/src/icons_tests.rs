@@ -80,14 +80,14 @@ fn every_bad_file_is_refused() {
 }
 
 #[test]
-fn a_blank_file_leaves_no_ink_and_a_good_one_some() {
-    for (folder, inked) in [("blank", false), ("good", true)] {
+fn a_blank_file_is_not_seen_and_a_good_one_is() {
+    for (folder, seen) in [("blank", false), ("good", true)] {
         for file in files(folder) {
             let drawing = Drawing::read(&fs::read(&file).unwrap()).unwrap();
             for width in [*STROKES.start(), DENIAL_STROKE, *STROKES.end()] {
                 assert_eq!(
-                    drawing.leaves_ink(width),
-                    inked,
+                    drawing.is_seen(width),
+                    seen,
                     "{} at {width}",
                     file.display()
                 );
@@ -101,10 +101,10 @@ fn a_file_cut_or_changed_anywhere_is_read_or_refused() {
     for file in files("good") {
         let svg = fs::read(&file).unwrap();
         for at in 0..svg.len() {
-            let _ = Drawing::read(&svg[..at]).map(|drawing| drawing.leaves_ink(2.));
+            let _ = Drawing::read(&svg[..at]).map(|drawing| drawing.is_seen(2.));
             for with in ["\"", "<", "é", "-", "e", ".", "\0"] {
                 let changed = [&svg[..at], with.as_bytes(), &svg[at + 1..]].concat();
-                let _ = Drawing::read(&changed).map(|drawing| drawing.leaves_ink(2.));
+                let _ = Drawing::read(&changed).map(|drawing| drawing.is_seen(2.));
             }
         }
     }

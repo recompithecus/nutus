@@ -106,8 +106,11 @@ impl IconFamily {
             }
             let file = icons.join(format!("{name}.svg"));
             match read(&file) {
-                Ok(Some(drawing)) if !drawing.leaves_ink(stroke) => {
-                    log::warn!("theme icon {} skipped: it draws nothing", file.display());
+                Ok(Some(drawing)) if !drawing.is_seen(stroke) => {
+                    log::warn!(
+                        "theme icon {} skipped: it draws nothing, or too faintly",
+                        file.display()
+                    );
                     None
                 }
                 Ok(drawing) => drawing.map(|drawing| drawing.svg(stroke)),
