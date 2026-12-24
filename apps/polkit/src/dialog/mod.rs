@@ -29,6 +29,9 @@ mod keyring;
 mod link;
 mod prompt;
 
+#[cfg(test)]
+mod lengths_tests;
+
 use std::time::Duration;
 
 use denial_look::{APP_ZOOM, Appearance, Look, floating, mobile, motion};

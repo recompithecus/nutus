@@ -609,9 +609,10 @@ impl Prompt {
             .when(secret, |field| field.child(dots));
         self.frame
             .toolbar(press_anywhere(div(), &self.field))
+            .debug_selector(|| "reply".into())
             .flex_1()
             .min_w_0()
-            .h(px(FIELD_HEIGHT))
+            .min_h(px(FIELD_HEIGHT))
             .flex()
             .items_center()
             .pl(px(16.))
