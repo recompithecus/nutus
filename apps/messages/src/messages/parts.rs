@@ -7,7 +7,8 @@ use std::time::Instant;
 
 use denial_look::mobile::{AVATAR, touch_size};
 use denial_look::{gutter, on, palette};
-use denial_look_gpui::{Icon, control_fill, control_radius, glass_group, icon, island, solid};
+use denial_look_gpui::parts::{action, ink_on, inset, menu, text, weight};
+use denial_look_gpui::{Icon, control_fill, control_radius, icon, island, solid};
 use gpui::{
     Context, Div, FontWeight, HitboxBehavior, LongPressEvent, MouseButton, ObjectFit, Stateful,
     TouchPhase, Window, canvas, div, img, prelude::*, px,
@@ -31,7 +32,8 @@ pub(super) enum Fill {
     Danger,
     /// The control fill inside an island or group: the foreground, faint.
     Control,
-    Accent,
+    /// The button that starts what the screen is for.
+    Action,
     Destructive,
 }
 
@@ -64,7 +66,7 @@ impl Messages {
             .justify_center()
             .bg(solid(fill))
             .text_size(px(diameter * 0.36))
-            .font_weight(FontWeight::SEMIBOLD)
+            .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
             .text_color(solid(on(fill)))
             .child(data::initials(self.people.name(peer)))
     }
@@ -83,7 +85,7 @@ impl Messages {
     fn fill(&self, fill: Fill) -> Option<u32> {
         match fill {
             Fill::Clear | Fill::Danger | Fill::Control => None,
-            Fill::Accent => Some(self.look.accent),
+            Fill::Action => Some(action(&self.look)),
             Fill::Destructive => Some(palette::DESTRUCTIVE),
         }
     }
@@ -99,7 +101,7 @@ impl Messages {
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
         let ink = match (self.fill(fill), fill) {
-            (Some(fill), _) => on_fill(&self.look, fill),
+            (Some(fill), _) => ink_on(&self.look, fill),
             (None, Fill::Danger) => self.look.palette.error,
             (None, _) => self.look.palette.foreground,
         };
@@ -118,7 +120,7 @@ impl Messages {
             .justify_center()
             .gap(px(8.))
             .rounded(control_radius(&self.look))
-            .font_weight(FontWeight::SEMIBOLD)
+            .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
             .text_color(solid(ink))
             .children(glyph.map(|glyph| icon(glyph, px(ICON), solid(ink))))
             .children(label);
@@ -193,7 +195,7 @@ impl Messages {
     /// The action group under a lifted island, fading in with the dim.
     pub(super) fn action_group(&self, now: Instant, buttons: Vec<Stateful<Div>>) -> Div {
         div().pt(px(gutter())).opacity(self.dim(now)).child(
-            glass_group(&self.look)
+            menu(&self.look)
                 .flex()
                 .flex_wrap()
                 .gap(px(4.))
@@ -260,8 +262,8 @@ impl Messages {
             )
             .child(
                 div()
-                    .text_size(px(20.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(text(&self.look, 20.))
+                    .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
                     .line_height(gpui::relative(1.2))
                     .child(title),
             )
@@ -309,13 +311,13 @@ impl Messages {
             .flex()
             .flex_col()
             .gap(px(7.))
-            .px(px(20.))
+            .px(inset(&self.look, 20.))
             .pt(px(21.))
             .pb(px(16.))
             .child(
                 div()
-                    .text_size(px(20.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(text(&self.look, 20.))
+                    .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
                     .child(title),
             )
             .child(
@@ -371,13 +373,4 @@ pub(super) fn place(element: impl IntoElement, motion: Motion) -> Div {
         .top(px(motion.offset))
         .opacity(motion.opacity)
         .child(element)
-}
-
-/// Text on `fill`: the accent's own, else readable on it.
-pub(super) fn on_fill(look: &denial_look::Look, fill: u32) -> u32 {
-    if fill == look.accent {
-        look.on_accent
-    } else {
-        on(fill)
-    }
 }

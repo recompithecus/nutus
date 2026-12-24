@@ -23,7 +23,7 @@ use ::messages::dmail::{
 };
 use denial_contacts::{Contacts, Watch, dialable, same_number};
 use denial_look::mobile::{
-    COMPOSER_HEIGHT, ScrollAway, bottom_inset, content_bottom, content_top, group_height,
+    ScrollAway, bottom_inset, composer_height, content_bottom, content_top, group_height,
     island_gap,
 };
 use denial_look::{
@@ -469,7 +469,7 @@ impl Messages {
             screen,
             arrival,
             keyboard,
-            composer_height: Rc::new(Cell::new(COMPOSER_HEIGHT)),
+            composer_height: Rc::new(Cell::new(composer_height())),
             rows: ListState::new(0, ListAlignment::Top, px(600.)),
             archive: ListState::new(0, ListAlignment::Top, px(600.)),
             found: ListState::new(0, ListAlignment::Bottom, px(600.)),

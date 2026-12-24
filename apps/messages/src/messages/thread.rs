@@ -4,8 +4,9 @@
 use denial_look::words::tr;
 use std::time::Instant;
 
-use denial_look::mobile::{AVATAR_SMALL, COMPOSER_HEIGHT, touch_size};
+use denial_look::mobile::{AVATAR_SMALL, composer_height, touch_size};
 use denial_look::{MIN_RADIUS, ease_out_cubic, gutter, motion};
+use denial_look_gpui::parts::{edge, ink_on, own, text, weight};
 use denial_look_gpui::{Icon, chip, glass_island, icon, island_run, lifted, solid};
 use gpui::{
     AnyElement, ClickEvent, Context, Div, Focusable, FontWeight, HighlightStyle, MouseButton,
@@ -50,15 +51,15 @@ impl Messages {
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(15.))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(text(&self.look, 15.))
+                            .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
                             .line_height(relative(1.2))
                             .child(name.to_owned()),
                     )
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(12.))
+                            .text_size(text(&self.look, 12.))
                             .text_color(solid(self.look.palette.secondary))
                             .child(detail),
                     ),
@@ -85,7 +86,7 @@ impl Messages {
                 let item = this.message_item(index, ix, layer, now, cx);
                 place(
                     div()
-                        .px(px(SIDE))
+                        .px(edge(&this.look, SIDE))
                         .when(ix == 0, |item| item.pt(px(this.screen_top())))
                         .when(ix + 1 == count, |item| item.pb(px(this.thread_bottom(now))))
                         .child(item),
@@ -271,10 +272,10 @@ impl Messages {
                     .py(px(5.))
                     .flex()
                     .flex_col()
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(what))
+                    .child(div().font_weight(weight(&self.look, FontWeight::SEMIBOLD)).child(what))
                     .child(
                         div()
-                            .text_size(px(12.))
+                            .text_size(text(&self.look, 12.))
                             .text_color(ink.opacity(0.8))
                             .child(format!("{} · {}", part.name, data::size(part.size))),
                     )
@@ -292,8 +293,9 @@ impl Messages {
         lift: Option<f32>,
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<Div> {
+        let ground = own(&self.look);
         let ink = if message.outgoing {
-            self.look.on_accent
+            ink_on(&self.look, ground)
         } else {
             self.look.palette.foreground
         };
@@ -313,7 +315,7 @@ impl Messages {
         let layout = text.layout().clone();
         let radius = px(self.look.bubble_radius());
         let fill = if message.outgoing {
-            div().bg(solid(self.look.accent)).rounded(radius)
+            div().bg(solid(ground)).rounded(radius)
         } else {
             island_run(&self.look).rounded(radius)
         };
@@ -439,11 +441,11 @@ impl Messages {
                 .child(chip(&self.look).child(tr("This sender takes no replies")))
                 .into_any_element();
         }
-        let text = self.composer.read(cx).text().trim();
+        let typed = self.composer.read(cx).text().trim();
         let blocked = self.cannot_send_to(peer);
-        let ready = !text.is_empty() && blocked.is_none();
-        let counter = (!text.is_empty())
-            .then(|| segments::count(text))
+        let ready = !typed.is_empty() && blocked.is_none();
+        let counter = (!typed.is_empty())
+            .then(|| segments::count(typed))
             .filter(|count| count.parts > 1 || count.left <= COUNTER_FROM)
             .map(|count| match count.parts {
                 1 => count.left.to_string(),
@@ -461,9 +463,9 @@ impl Messages {
             .id("composer")
             .flex_1()
             .min_w_0()
-            .min_h(px(COMPOSER_HEIGHT))
+            .min_h(px(composer_height()))
             .px(px(14.))
-            .py(px((COMPOSER_HEIGHT - input::LINE) / 2.0))
+            .py(px((composer_height() - input::LINE) / 2.0))
             .flex()
             .items_end()
             .gap(px(8.))
@@ -472,7 +474,7 @@ impl Messages {
                 div()
                     .flex_none()
                     .line_height(px(input::LINE))
-                    .text_size(px(12.))
+                    .text_size(text(&self.look, 12.))
                     .text_color(solid(palette.secondary))
                     .child(counter)
             }));
@@ -486,7 +488,7 @@ impl Messages {
             self.button(
                 "send",
                 Face::Icon(Icon::Send),
-                Fill::Accent,
+                Fill::Action,
                 layer.live(),
                 cx,
                 |this, _, cx| this.send(cx),

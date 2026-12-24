@@ -7,6 +7,9 @@ use std::time::Instant;
 
 use denial_look::mobile::{AVATAR, content_edge, island_gap};
 use denial_look::{MIN_RADIUS, gutter, lerp_rgb};
+use denial_look_gpui::parts::{
+    Choice, Row, captioned, detail_ink, divider, in_row, line_gap, switch_on, text, weight,
+};
 use denial_look_gpui::{
     Icon, chip, color, control_fill, control_radius, icon, island, island_run, lifted,
     motion as gpui_motion, solid,
@@ -19,6 +22,14 @@ use gpui::{
 use super::parts::{Face, Fill, ICON, place};
 use super::{Held, Layer, Messages, Screen};
 use crate::data;
+
+/// A setting's row, as Denial draws it.
+const SETTING: Row = Row {
+    inset: 14.0,
+    inset_y: 11.0,
+    gap: 11.0,
+    divider: 0.0,
+};
 
 impl Messages {
     pub(super) fn settings(
@@ -46,7 +57,7 @@ impl Messages {
                 Some(tr("Ask the network to confirm each message arrived").into()),
                 report_toggle,
             ))
-            .child(self.separator())
+            .children(divider(&self.look, 0.))
             .child(self.row(
                 Icon::Sim,
                 tr("SIM for messages"),
@@ -70,7 +81,7 @@ impl Messages {
                 move |this, _, cx| this.block(number.clone(), false, cx),
             );
             blocked = blocked
-                .when(ix > 0, |island| island.child(self.separator()))
+                .children((ix > 0).then(|| divider(&self.look, 0.)).flatten())
                 .child(self.row(Icon::Block, name, detail, unblock));
         }
         let count = self.blocked_messages.len();
@@ -101,7 +112,7 @@ impl Messages {
                     }));
         }
         let blocked = blocked
-            .child(self.separator())
+            .children(divider(&self.look, 0.))
             .child(folder.rounded_b(px(self.look.group_radius())));
         let shown = self.samples.on();
         let mut sample_toggle = div()
@@ -120,20 +131,11 @@ impl Messages {
             Some(tr("Made-up chats to try the app. Nothing in them is sent").into()),
             sample_toggle,
         ));
-        // A caption keeps the gutter to the island it names; the gap is
-        // between sections.
-        let section = |caption: Div, island: Div| {
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(gutter()))
-                .child(caption)
-                .child(island)
-        };
+        let look = &self.look;
         let parts: [Div; 3] = [
-            section(self.chip_row(tr("Sending")), sending),
-            section(self.chip_row(tr("Blocked numbers")), blocked),
-            section(self.chip_row(tr("Try it")), samples),
+            captioned(look, &SETTING, tr("Sending"), true, sending),
+            captioned(look, &SETTING, tr("Blocked numbers"), false, blocked),
+            captioned(look, &SETTING, tr("Try it"), false, samples),
         ];
         div()
             .id("settings")
@@ -263,10 +265,6 @@ impl Messages {
         )
     }
 
-    /// A section chip over an island of rows.
-    fn chip_row(&self, label: &'static str) -> Div {
-        div().flex().child(chip(&self.look).child(label))
-    }
 
     /// A setting: its icon tile, its label and what it says, and its control.
     fn row(
@@ -276,12 +274,8 @@ impl Messages {
         detail: Option<SharedString>,
         control: impl IntoElement,
     ) -> Div {
-        div()
-            .flex()
-            .items_center()
-            .gap(px(11.))
-            .px(px(14.))
-            .py(px(11.))
+        SETTING
+            .content(&self.look)
             .child(
                 div()
                     .flex_none()
@@ -299,29 +293,26 @@ impl Messages {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .gap(px(1.))
-                    .child(div().truncate().child(label.into()))
+                    .gap(line_gap(&self.look, 1.))
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(text(&self.look, 16.))
+                            .child(label.into()),
+                    )
                     .children(detail.map(|detail| {
                         div()
-                            .text_size(px(12.))
-                            .text_color(solid(self.look.palette.secondary))
+                            .text_size(text(&self.look, 12.))
+                            .text_color(detail_ink(&self.look))
                             .child(detail)
                     })),
             )
-            .child(div().flex_none().child(control))
-    }
-
-    fn separator(&self) -> Div {
-        div().h(px(1.)).bg(color(
-            self.look.palette.separator,
-            self.look.palette.separator_alpha,
-        ))
+            .child(in_row(&self.look, div().flex_none()).child(control))
     }
 
     fn toggle(&self, id: impl Into<ElementId>, on: bool) -> AnyElement {
         let track_off = control_fill(&self.look);
-        let accent = self.look.accent;
-        let on_accent = self.look.on_accent;
+        let (accent, on_accent) = switch_on(&self.look);
         let off_knob = self.look.palette.secondary;
         gpui_motion::eased(id, &self.look, on, move |t| {
             let track = if t > 0.01 {
@@ -351,9 +342,7 @@ impl Messages {
     /// SIM 1 or SIM 2, as dmail has it; none until dmail says.
     fn sim_choice(&self, live: bool, cx: &mut Context<Self>) -> Div {
         let inner_radius = denial_look::nested_radius(control_radius(&self.look).as_f32(), 3.0);
-        let accent = self.look.accent;
-        let on_accent = self.look.on_accent;
-        let fg = self.look.palette.foreground;
+        let choice = Choice::of(&self.look);
         let has_slot = self.sim_slot == 1 || self.sim_slot == 2;
         let pill = has_slot.then(|| {
             let target = if self.sim_slot == 2 { 1.0 } else { 0.0 };
@@ -365,7 +354,7 @@ impl Messages {
                     .w(px(44.))
                     .h(px(34.))
                     .rounded(px(inner_radius))
-                    .bg(solid(accent))
+                    .bg(choice.picked)
             })
         });
         let segment = |slot: u8, cx: &mut Context<Self>| -> Stateful<Div> {
@@ -379,14 +368,14 @@ impl Messages {
                 .items_center()
                 .justify_center()
                 .rounded(px(inner_radius))
-                .font_weight(FontWeight::SEMIBOLD)
+                .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
                 .child(gpui_motion::eased(
                     ("sim-ink", slot as usize),
                     &self.look,
                     chosen,
                     move |t| {
                         div()
-                            .text_color(solid(lerp_rgb(fg, on_accent, t)))
+                            .text_color(choice.ink(t))
                             .child(slot.to_string())
                     },
                 ));
@@ -406,7 +395,7 @@ impl Messages {
             .p(px(3.))
             .gap(px(3.))
             .rounded(control_radius(&self.look))
-            .bg(control_fill(&self.look))
+            .bg(choice.fill(0.0))
             .children(pill)
             .child(segment(1, cx))
             .child(segment(2, cx))
