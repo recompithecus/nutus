@@ -205,6 +205,10 @@ pub struct TextInput {
     /// The text is a secret, such as a password: shown as one dot per
     /// character, and never copied out.
     secret: bool,
+    /// It is or was a secret: it stays in the trusted font, also while what
+    /// is typed is shown.
+    guarded: bool,
+    trusted: gpui::Font,
     text_size: f32,
     /// Its size is Denial's, in whose place the theme puts its own.
     themed: bool,
@@ -239,6 +243,8 @@ impl TextInput {
             scroll: ScrollHandle::new(),
             reveal: false,
             secret: false,
+            guarded: false,
+            trusted: crate::trusted_font(look, cx),
             text_size: TEXT,
             themed: false,
             caret: true,
@@ -268,9 +274,11 @@ impl TextInput {
         cx.notify();
     }
 
-    /// Shows the text as dots, or as it is.
+    /// Shows the text as dots, or as it is. A field that was a secret once
+    /// keeps the system's own font ([`crate::trusted_font`]).
     pub fn set_secret(&mut self, secret: bool, cx: &mut Context<Self>) {
         self.secret = secret;
+        self.guarded |= secret;
         cx.notify();
     }
 
@@ -309,6 +317,7 @@ impl TextInput {
     pub fn restyle(&mut self, look: &Look, cx: &mut Context<Self>) {
         self.accent = parts::mark_fill(look);
         self.theme = look.theme;
+        self.trusted = crate::trusted_font(look, cx);
         self.placeholder_color = look.palette.secondary;
         cx.notify();
     }
@@ -1255,6 +1264,9 @@ impl Render for TextInput {
                 true => self.theme.text_size(self.text_size),
                 false => self.text_size,
             }))
+            .when(self.guarded, |field| {
+                crate::fonts::in_font(field, &self.trusted)
+            })
             .child(TextElement { input: cx.entity() })
     }
 }
