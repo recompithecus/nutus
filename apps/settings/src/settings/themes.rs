@@ -32,6 +32,9 @@ use crate::denial;
 pub(super) const READ: Duration = Duration::from_secs(2);
 /// Denial's own theme: also what a missing `appearance.theme` means.
 const DENIAL: &str = "denial";
+/// The longest id Denial's settings keep; the shell takes a longer one for
+/// none and falls back to its own look.
+const LONGEST_ID: usize = 64;
 /// The row on Wallpaper and style that opens the page.
 pub(super) const DOOR: &str = "style.theme";
 /// A swatch's side, a row's leading size; and the row its corner is taken
@@ -70,7 +73,11 @@ impl ThemeRow {
             Source::File(path) => fill("From the file {name}", &[("name", &named(path))]),
             Source::Package(path) => fill("From the folder {name}", &[("name", &named(path))]),
         };
-        let detail = match &theme.problem {
+        // Whatever the reader makes of it, the page never offers an id that
+        // the settings would lose.
+        let too_long = (!can_be_kept(&theme.id)).then(|| TOO_LONG.to_owned());
+        let problem = theme.problem.clone().or(too_long);
+        let detail = match &problem {
             Some(why) => {
                 let why = denial_look::words::translate(why).unwrap_or(why);
                 fill("Cannot be used: {why}", &[("why", why)])
@@ -78,7 +85,7 @@ impl ThemeRow {
             None if theme.shell_only => fill("{from}. Apps keep Denial's look", &[("from", &from)]),
             None => from,
         };
-        let shown = theme.problem.is_none() && !theme.shell_only;
+        let shown = problem.is_none() && !theme.shell_only;
         Self {
             swatches: shown.then(|| {
                 (
@@ -86,7 +93,7 @@ impl ThemeRow {
                     theme.swatch(Appearance::Light),
                 )
             }),
-            usable: theme.problem.is_none(),
+            usable: problem.is_none(),
             detail: detail.into(),
             name: theme.name.into(),
             id: theme.id,
@@ -103,6 +110,14 @@ impl ThemeRow {
             id: id.to_owned(),
         }
     }
+}
+
+/// Why an id that is too long cannot be used.
+const TOO_LONG: &str = "its id is longer than 64 characters";
+
+/// Whether Denial's settings keep `id` as it is.
+fn can_be_kept(id: &str) -> bool {
+    id.chars().count() <= LONGEST_ID
 }
 
 /// The pieces a line may not break inside: between spaces, hyphens and
@@ -407,7 +422,7 @@ impl Settings {
     /// Denial keeps `id` as the theme; no other key changes. The one in use
     /// is not written again.
     fn pick_theme(&mut self, id: &str, cx: &mut Context<Self>) {
-        if self.theme_in_use() == Some(id) {
+        if self.theme_in_use() == Some(id) || !can_be_kept(id) {
             return;
         }
         let id = id.to_owned();

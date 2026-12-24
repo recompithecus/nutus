@@ -378,3 +378,29 @@ fn motion_turned_off_ends_a_fade_that_waits(cx: &mut TestAppContext) {
     page.view
         .read_with(&cx, |this, _| assert_eq!(this.look.theme.id, "ash"));
 }
+
+#[gpui::test]
+fn an_id_too_long_to_keep_is_refused_and_never_written(cx: &mut TestAppContext) {
+    let (longest, longer) = ("a".repeat(64), "b".repeat(65));
+    let mut page = page(&[&longest, &longer], json!({}), cx);
+    let rows = page.rows();
+    assert_eq!(rows[1], (longest.clone(), true));
+    assert_eq!(rows[2], (longer.clone(), false));
+    page.view.read_with(&page.cx, |this, _| {
+        let row = &this.themes.rows[2];
+        assert_eq!(
+            row.detail,
+            "Cannot be used: its id is longer than 64 characters"
+        );
+        assert!(row.swatches.is_none());
+    });
+    page.click(format!("theme-{longer}").leak());
+    page.view
+        .update(&mut page.cx, |this, cx| this.pick_theme(&longer, cx));
+    std::thread::sleep(Duration::from_millis(100));
+    test_window::frame(&page.cx);
+    assert!(page.applied().is_empty());
+    page.click(format!("theme-{longest}").leak());
+    page.until_applied(1);
+    assert_eq!(page.applied()[0].1["appearance"]["theme"], longest);
+}

@@ -335,6 +335,7 @@ pub static CHINESE: &[(&str, &str)] = &[
     ("made for another version of Denial", "适用于其他版本的 Denial"),
     ("its file cannot be read", "无法读取其文件"),
     ("its id is not its file's name", "其 id 与文件名不符"),
+    ("its id is longer than 64 characters", "其 id 超过 64 个字符"),
     ("no light colours", "没有浅色配色"),
     ("no dark colours", "没有深色配色"),
     ("text too close to its background", "文字与背景过于接近"),
