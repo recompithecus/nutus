@@ -107,7 +107,7 @@ impl Installed {
                     accent: None,
                     theme: None,
                     problem: Some(format!(
-                        "its file name is longer than {LONGEST_ID} characters"
+                        "its id is longer than {LONGEST_ID} characters"
                     )),
                 },
             };
