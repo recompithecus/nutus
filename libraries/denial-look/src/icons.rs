@@ -24,7 +24,11 @@ const STROKES: std::ops::RangeInclusive<f64> = 0.5..=4.;
 /// A family that covers less of what the apps draw, in percent, is left out
 /// whole: half of one beside Denial's own is worse than none.
 const LEAST_SHARE: usize = 80;
+/// SVG files, whatever else is beside them.
 const MOST_FILES: usize = 1000;
+/// Entries of any kind, where the walk of the folder ends. A folder is
+/// listed in no fixed order, so one with more is left out whole.
+const MOST_ENTRIES: usize = 10_000;
 
 /// Every meaning the apps draw, and whether it needs a second drawing for
 /// on, from the list the shell shares.
@@ -86,25 +90,14 @@ impl IconFamily {
         if !icons.is_dir() {
             return Ok(None);
         }
-        let mut names = BTreeSet::new();
-        let entries = std::fs::read_dir(&icons).map_err(|error| error.to_string())?;
-        for (count, entry) in entries.enumerate() {
-            if count == MOST_FILES {
-                return Err(format!("more than {MOST_FILES} files"));
-            }
-            let entry = entry.map_err(|error| error.to_string())?;
-            let name = entry.file_name().into_string().unwrap_or_default();
-            if let Some(name) = name.strip_suffix(".svg") {
-                names.insert(name.to_owned());
-            }
-        }
+        let names: BTreeSet<_> = listed(&icons)?.into_iter().collect();
         let stroke = stroke(&folder.join(PACKAGE_FILE))?;
 
         let take = |name: &str| {
-            if !names.contains(name) {
+            let file = icons.join(format!("{name}.svg"));
+            if !names.contains(&file) {
                 return None;
             }
-            let file = icons.join(format!("{name}.svg"));
             match read(&file) {
                 Ok(Some(drawing)) if !drawing.is_seen(stroke) => {
                     log::warn!(
@@ -188,39 +181,47 @@ struct Read {
 /// A file as it was when it was read: a later one differs in one of these.
 type Version = (u64, u64, u64, i64, i64);
 
-/// What a family is read from, as it was.
-#[derive(PartialEq, Eq)]
-struct Seen {
-    files: BTreeMap<PathBuf, Version>,
-    /// More than may be there, whatever they are: the family is left out.
-    crowded: bool,
-}
+/// What a family is read from, as it was, or why its folder is left out.
+type Seen = Result<BTreeMap<PathBuf, Version>, String>;
 
 /// The files a family is made of, through links.
 fn versions(package: &Path) -> Seen {
-    let all = std::fs::read_dir(package.join(FOLDER))
-        .into_iter()
-        .flatten();
-    let crowded = all.take(MOST_FILES + 1).count() > MOST_FILES;
-    let entries = std::fs::read_dir(package.join(FOLDER))
-        .into_iter()
-        .flatten();
-    let icons = entries
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| is_icon(path))
-        // One more than may be there is enough to say there are too many.
-        .take(MOST_FILES + 1);
-    let files = icons
-        .chain([package.join(PACKAGE_FILE)])
+    let icons = package.join(FOLDER);
+    let files = if icons.is_dir() {
+        listed(&icons)?
+    } else {
+        Vec::new()
+    };
+    let versions = files.into_iter().chain([package.join(PACKAGE_FILE)]);
+    Ok(versions
         .filter_map(|path| {
             let file = std::fs::metadata(&path).ok()?;
             let changed = (file.ctime(), file.ctime_nsec());
             let version = (file.dev(), file.ino(), file.len(), changed.0, changed.1);
             Some((path, version))
         })
-        .collect();
-    Seen { files, crowded }
+        .collect())
+}
+
+/// The icons in `folder`, by their names alone; what else is there is passed
+/// over. Both a first read and the look for a change go by it.
+fn listed(folder: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut icons = Vec::new();
+    let entries = std::fs::read_dir(folder).map_err(|error| error.to_string())?;
+    for (count, entry) in entries.enumerate() {
+        if count == MOST_ENTRIES {
+            return Err(format!("more than {MOST_ENTRIES} entries in the folder"));
+        }
+        let path = entry.map_err(|error| error.to_string())?.path();
+        if !is_icon(&path) {
+            continue;
+        }
+        if icons.len() == MOST_FILES {
+            return Err(format!("more than {MOST_FILES} icons"));
+        }
+        icons.push(path);
+    }
+    Ok(icons)
 }
 
 /// Whether `name` is one an icon of a package has.
