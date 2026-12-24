@@ -427,6 +427,22 @@ pub struct Label {
     pub ink: Ink,
 }
 
+/// What a glyph that leads a row or a card stands on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Glyphs {
+    /// A disc or a tile in the control fill.
+    Plate,
+    /// Nothing.
+    Bare,
+}
+
+/// The kinds of the shapes a theme chooses from, named as the shell names
+/// them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Components {
+    pub glyphs: Glyphs,
+}
+
 /// How the parts the apps share are drawn (`denial_look_gpui::parts`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Parts {
@@ -439,6 +455,13 @@ pub struct Parts {
     pub place: Fill,
     /// The button that starts what a screen is for.
     pub action: Fill,
+    /// The button beside it that leaves things as they are, Cancel; without a
+    /// fill its text is the secondary colour.
+    pub secondary: Fill,
+    /// An option that is on where several can be, or none: a weekday. One
+    /// that is off has the control fill. Where both have the same, the text of
+    /// the one that is on takes the accent.
+    pub toggled: Fill,
     /// The dot on something not read yet.
     pub unread: Fill,
     /// Your side of a conversation.
@@ -473,6 +496,7 @@ pub struct Theme {
     pub radii: Radii,
     pub elevation: Elevation,
     pub parts: Parts,
+    pub components: Components,
     pub timing: Timing,
     pub accent: AccentRule,
     /// The accent colours Settings offers besides the wallpaper's and a
@@ -588,9 +612,14 @@ pub const DENIAL: Theme = Theme {
         },
         place: Fill::Accent,
         action: Fill::Accent,
+        secondary: Fill::Ink(crate::CONTROL_FILL),
+        toggled: Fill::Accent,
         unread: Fill::Accent,
         own: Fill::Accent,
         mark: Ink::Accent,
+    },
+    components: Components {
+        glyphs: Glyphs::Plate,
     },
     timing: Timing {
         launch_delay: motion::LAUNCH_DELAY,

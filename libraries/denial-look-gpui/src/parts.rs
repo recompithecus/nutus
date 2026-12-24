@@ -4,7 +4,7 @@
 //! leaves a measure to the app, the app passes the one it has, and a theme
 //! with roles puts its own in its place.
 
-use denial_look::theme::{Case, Fill, Ink, LabelPlace, Metric};
+use denial_look::theme::{Case, Fill, Glyphs, Ink, LabelPlace, Metric};
 use denial_look::{Look, floating, gutter, island_gap, lerp, lerp_rgb, mobile, on, touch_size};
 use gpui::{
     AnyElement, BoxShadow, Div, ElementId, FontWeight, Hsla, Pixels, SharedString, Stateful, div, prelude::*, px,
@@ -12,7 +12,7 @@ use gpui::{
 };
 
 use crate::{
-    Segment, bar_fill, chip, color, fill, glass_group, island_edge, island_fill, lifted, shadow, solid,
+    Segment, bar_fill, chip, color, control_fill, fill, glass_group, island_edge, island_fill, lifted, shadow, solid,
 };
 
 fn at(metric: Metric) -> f32 {
@@ -24,6 +24,15 @@ fn at(metric: Metric) -> f32 {
 pub fn inset(look: &Look, own: f32) -> Pixels {
     px(match look.theme.parts.roles {
         true => at(look.theme.space.inset),
+        false => own,
+    })
+}
+
+/// As [`inset`], for a container whose children have `within` around their
+/// content themselves.
+pub fn inset_around(look: &Look, own: f32, within: f32) -> Pixels {
+    px(match look.theme.parts.roles {
+        true => (at(look.theme.space.inset) - within).max(0.0),
         false => own,
     })
 }
@@ -187,6 +196,53 @@ pub fn glyph_in_row<E: Styled>(look: &Look, button: E) -> E {
     }
 }
 
+/// A switch at a row's end, `track` wide in the middle of a touch area: the
+/// track ends on the row's inset.
+pub fn switch_in_row<E: Styled>(look: &Look, track: f32, switch: E) -> E {
+    match look.theme.parts.roles {
+        true => in_row(look, switch).mr(-px(((touch_size() - track) / 2.0).max(0.0))),
+        false => switch,
+    }
+}
+
+/// What a leading glyph stands on in Denial's look.
+#[derive(Clone, Copy)]
+pub struct Plate {
+    pub size: f32,
+    /// Its corner; none for a disc.
+    pub radius: Option<Pixels>,
+    pub glyph: f32,
+    /// The glyph's colour, and whether it says something, as a missed call's
+    /// does: else a bare glyph is quieter.
+    pub ink: Hsla,
+    pub telling: bool,
+}
+
+/// A glyph that leads a row or a card, on its plate or bare as the theme has
+/// it. `glyph` draws it in a size and a colour.
+pub fn plate<E: IntoElement>(look: &Look, own: Plate, glyph: impl Fn(Pixels, Hsla) -> E) -> Div {
+    if look.theme.components.glyphs == Glyphs::Bare {
+        let ink = match own.telling {
+            true => own.ink,
+            false => solid(look.palette.secondary),
+        };
+        let size = px(at(look.theme.sizes.glyph));
+        return div().flex_none().child(glyph(size, ink));
+    }
+    let plate = div()
+        .flex_none()
+        .size(px(own.size))
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(control_fill(look))
+        .child(glyph(px(own.glyph), own.ink));
+    match own.radius {
+        Some(radius) => plate.rounded(radius),
+        None => plate.rounded_full(),
+    }
+}
+
 /// The track and the knob of a switch that is on: the accent's one place in
 /// an app, but for Undo.
 pub fn switch_on(look: &Look) -> (u32, u32) {
@@ -347,6 +403,17 @@ pub fn action(look: &Look) -> u32 {
     opaque(look, look.theme.parts.action)
 }
 
+/// The fill and the text of a button beside the action, Cancel.
+pub fn secondary(look: &Look) -> (Hsla, u32) {
+    let palette = &look.palette;
+    let own = look.theme.parts.secondary;
+    let ink = match own {
+        Fill::Clear => palette.secondary,
+        _ => palette.foreground,
+    };
+    (fill(look, own), ink)
+}
+
 /// Text and glyphs on `fill`: the accent's own, the foreground on a tier of
 /// the palette, else what reads on it.
 pub fn ink_on(look: &Look, fill: u32) -> u32 {
@@ -409,6 +476,20 @@ impl Choice {
         }
     }
 
+    /// As [`Choice::of`], where several options can be on, or none.
+    pub fn toggles(look: &Look) -> Self {
+        let (off, on) = (look.theme.states.control, look.theme.parts.toggled);
+        Self {
+            rest: fill(look, off),
+            picked: fill(look, on),
+            ink: look.palette.foreground,
+            picked_ink: match on == off {
+                true => look.accent_text,
+                false => ink_on(look, opaque(look, on)),
+            },
+        }
+    }
+
     /// The fill, `t` of the way to picked.
     pub fn fill(&self, t: f32) -> Hsla {
         let (a, b) = (self.rest.to_rgb(), self.picked.to_rgb());
@@ -434,6 +515,21 @@ pub fn tint(look: &Look, alpha: f32) -> (Hsla, Hsla) {
         Fill::Accent => (solid(look.accent).opacity(alpha), solid(look.accent_text)),
         picked => (fill(look, picked), solid(look.palette.foreground)),
     }
+}
+
+/// The fill and the text of a small option that is `on` where several can be,
+/// or none: in Denial's look on a faint accent at `alpha`, and quieter while
+/// it is off.
+pub fn toggle_tint(look: &Look, alpha: f32, on: bool) -> (Hsla, Hsla) {
+    if !look.theme.parts.roles {
+        return match on {
+            true => tint(look, alpha),
+            false => (control_fill(look), solid(look.palette.secondary)),
+        };
+    }
+    let choice = Choice::toggles(look);
+    let t = f32::from(u8::from(on));
+    (choice.fill(t), choice.ink(t))
 }
 
 /// The mark on the shown place in navigation.

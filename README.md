@@ -88,6 +88,29 @@ transparency setting is; without it the setting decides.
 theme with every field. An invalid file is refused whole, and an open app keeps
 the last good one. The format is in `libraries/denial-look/src/theme_file.rs`.
 
+`parts` is how the parts the apps share are drawn
+(`denial_look_gpui::parts`). Denial's own values, where a file leaves one out:
+
+| Field | Values | Denial's |
+|---|---|---|
+| `roles` | `true`: rows, names and text take `space`, `typeScale` and `weights`; `false`: each app keeps the measures it was drawn with | `false` |
+| `label.place` | `inside` its group, or `above` it | `inside` |
+| `label.case` | `upper` or `sentence` | `upper` |
+| `label.ink` | `accent`, `foreground`, `secondary` or `tertiary` | `accent` |
+| `place` | a fill: the shown tab or page | `accent` |
+| `action` | a fill: the button that starts what a screen is for | `accent` |
+| `secondary` | a fill: the button beside it, Cancel; with `clear` its text is the secondary colour | ink at 0.08 |
+| `toggled` | a fill: an option that is on where several can be, or none. One that is off has `states.control`; where both are the same, the text of the one that is on takes the accent | `accent` |
+| `unread` | a fill: the dot on something not read | `accent` |
+| `own` | a fill: your side of a conversation | `accent` |
+| `mark` | an ink, as `label.ink`: what a search matched, a clock's hand, the caret | `accent` |
+
+A fill is `"clear"`, `"secondary"`, `"accent"`, `{"kind": "ink", "alpha": 0.1}`
+or `{"kind": "tier", "tier": "control"}` (`canvas`, `raised` or `control`).
+`components.glyphs` is `plate`, Denial's disc behind a leading glyph, or `bare`.
+Calls, Messages and Clock draw from these; `tests/shared_parts.rs` lists the
+apps that still have copies of their own.
+
 ### Motion
 
 Animations are values a view keeps and draws from with the frame's
