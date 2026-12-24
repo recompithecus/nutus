@@ -556,7 +556,6 @@ fn the_parts_apps_share_are_read_and_denial_s_are_as_they_were() {
         "roles": true,
         "label": {"place": "above", "case": "sentence", "ink": "tertiary"},
         "place": {"kind": "tier", "tier": "control"},
-        "placeSlides": false,
         "unread": {"kind": "ink", "alpha": 1},
     }}));
     let parts = &given.parts;
@@ -567,7 +566,7 @@ fn the_parts_apps_share_are_read_and_denial_s_are_as_they_were() {
     };
     assert_eq!((parts.roles, parts.label), (true, label));
     assert_eq!(parts.place, Fill::Tier(Tier::Control));
-    assert_eq!((parts.place_slides, parts.unread), (false, Fill::Ink(1.0)));
+    assert_eq!(parts.unread, Fill::Ink(1.0));
     assert_eq!(parts.action, DENIAL.parts.action);
     let refused = with_apps(json!({"parts": {"label": {"case": "capital"}}})).unwrap_err();
     assert!(refused.starts_with("apps.parts.label.case: "), "{refused}");

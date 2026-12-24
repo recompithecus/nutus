@@ -476,7 +476,7 @@ tokens!(Elevation {
     LENGTH: hairline;
 });
 tokens!(Parts {
-    ANY: roles label place place_slides action unread own mark;
+    ANY: roles label place action unread own mark;
 });
 tokens!(Label {
     ANY: place case ink;
