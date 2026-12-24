@@ -32,7 +32,10 @@ pub fn derive(rule: AccentRule, chosen: u32, appearance: Appearance, palette: &P
         AccentRule::Readable => Accent {
             fill: chosen,
             on_fill: on(chosen),
-            text: readable_toward(chosen, palette.foreground, palette.canvas),
+            text: reads_on(
+                readable_toward(chosen, palette.foreground, palette.canvas),
+                &[palette.canvas, palette.raised, palette.panel],
+            ),
         },
         AccentRule::Floor { ratio } => {
             let (hue, saturation, _) = to_hsl(chosen);

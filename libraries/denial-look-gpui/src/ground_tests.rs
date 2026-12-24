@@ -24,6 +24,8 @@ const FILLS: [Fill; 10] = [
 /// grey that a theme file may have.
 fn looks(set: impl Fn(&mut Theme)) -> [Look; 2] {
     let mut theme = DENIAL;
+    // Denial's own look is left as it is drawn.
+    theme.id = "other";
     theme.dark.secondary = 0x808080;
     theme.light.secondary = 0x767676;
     set(&mut theme);
@@ -36,6 +38,7 @@ fn looks(set: impl Fn(&mut Theme)) -> [Look; 2] {
             Appearance::Dark => theme.dark,
             Appearance::Light => theme.light,
         };
+        look.set_accent(look.chosen_accent);
         look
     })
 }
@@ -327,5 +330,145 @@ fn a_quiet_theme_keeps_its_own_fills() {
         assert_eq!(Choice::in_track(&look).picked, tier);
         assert_eq!(selected_fill(&look), tier);
         assert_eq!(parts::place(&look), look.palette.control);
+    }
+}
+
+/// Every kind of press a theme may have, each over every option, on and off.
+fn assert_lit_reads(look: &Look, what: &str) {
+    let states = [pressed_fill(look), hover_fill(look), veil_fill(look)];
+    let surfaces = surfaces(look);
+    for own in states {
+        for (name, choice) in [
+            ("an option", Choice::of(look)),
+            ("a toggle", Choice::toggles(look)),
+            ("a round toggle", Choice::round(look)),
+        ] {
+            for (on, t) in [(false, 0.0), (true, 1.0)] {
+                let at = format!("{name}, on {on}, held, {what}");
+                assert_reads(look, &at, choice.lit(on, own), &[choice.ink(t)]);
+            }
+        }
+        // A segment that is off has the track under it, not the group.
+        let choice = Choice::in_track(look);
+        let track = Ground::of(look, look.theme.states.segment_track);
+        for under in track.drawn {
+            let held = drawn(choice.lit_in_track(own), under);
+            let ratio = contrast(drawn(choice.ink(0.0), 0), held);
+            assert!(ratio >= READS, "a segment held, {what}: {ratio:.2}:1");
+        }
+        for (name, ground) in [
+            ("a control", control(look)),
+            ("Cancel", parts::secondary_ground(look)),
+            ("the accent", Ground::accent(look)),
+        ] {
+            let at = format!("{name} held, {what}");
+            assert_reads(look, &at, ground.lit(own), &[ground.ink()]);
+        }
+    }
+    // What is filled at once: the action, the accent, Delete and Call.
+    for fill in [
+        parts::action(look),
+        look.accent,
+        palette::DESTRUCTIVE,
+        palette::CALL,
+    ] {
+        let ink = solid(parts::ink_on(look, fill));
+        for (state, painted) in [
+            ("at rest", solid(fill)),
+            ("pressed", pressed_on(look, fill)),
+            ("hovered", crate::hover_on(look, fill)),
+        ] {
+            assert_reads(look, &format!("{fill:06X} {state}, {what}"), painted, &[ink]);
+        }
+    }
+    let text = solid(look.accent_text);
+    for under in surfaces {
+        let ratio = contrast(drawn(text, 0), under);
+        assert!(ratio >= READS, "accent text, {what}: {ratio:.2}:1 on {under:06X}");
+    }
+    // A switch that is on, beside one that is off, by their tracks alone.
+    let (track, knob) = parts::switch_on(look);
+    let off = control(look).drawn[0];
+    let [apart, knob] = [contrast(track, off), contrast(track, knob)];
+    assert!(apart >= TOLD, "a switch, {what}: {apart:.2}:1 from one that is off");
+    assert!(knob >= READS, "a switch's knob, {what}: {knob:.2}:1");
+}
+
+const ACCENTS: [u32; 5] = [0xD0BCFF, 0x333333, 0x808080, 0xFFFFFF, 0x000000];
+
+#[test]
+fn every_state_is_judged_as_it_is_painted() {
+    use denial_look::theme::AccentRule;
+    for rest in FILLS {
+        for held in FILLS {
+            for rule in [AccentRule::Readable, AccentRule::Floor { ratio: 1.0 }] {
+                let set = |theme: &mut Theme| {
+                    theme.id = "other";
+                    theme.accent = rule;
+                    theme.parts.roles = true;
+                    theme.states.picked = rest;
+                    theme.states.control = rest;
+                    theme.states.pressed = held;
+                    theme.states.hover = held;
+                    theme.states.veil = held;
+                    theme.parts.toggled = rest;
+                    theme.parts.action = rest;
+                    theme.parts.secondary = rest;
+                };
+                for mut look in looks(set) {
+                    for accent in ACCENTS {
+                        look.set_accent(accent);
+                        let what = format!("{rest:?}, {held:?} held, accent {accent:06X}");
+                        assert_lit_reads(&look, &what);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The reviewer's two: an accent and its ink the same, at a ratio of 1, and a
+/// picked option in the accent whose press is a tier.
+#[test]
+fn an_answer_and_a_held_option_read_in_the_reviewer_s_themes() {
+    use denial_look::theme::AccentRule;
+    let coal = |theme: &mut Theme| {
+        *theme = DENIAL;
+        theme.id = "coal-apps";
+        theme.accent = AccentRule::Floor { ratio: 1.0 };
+    };
+    for mut look in looks(coal) {
+        look.set_accent(0x333333);
+        assert!(contrast(look.on_accent, look.accent) >= READS);
+        assert_lit_reads(&look, "coal-apps");
+    }
+    let held = |theme: &mut Theme| {
+        *theme = DENIAL;
+        theme.id = "held-choice";
+        theme.dark.control = 0x292825;
+        theme.parts.roles = true;
+        theme.states.picked = Fill::Accent;
+        theme.states.pressed = Fill::Tier(Tier::Control);
+    };
+    for look in looks(held) {
+        let choice = Choice::of(&look);
+        let lit = choice.lit(true, pressed_fill(&look));
+        assert_reads(&look, "held-choice", lit, &[choice.ink(1.0)]);
+        assert_lit_reads(&look, "held-choice");
+    }
+}
+
+#[test]
+fn denial_s_states_are_as_they_were() {
+    for look in looks(|theme| *theme = DENIAL) {
+        let own = pressed_fill(&look);
+        for choice in [Choice::of(&look), Choice::toggles(&look), Choice::round(&look)] {
+            assert_eq!(choice.lit(true, own), own);
+            assert_eq!(choice.lit(false, own), own);
+        }
+        assert_eq!(parts::switch_on(&look), (look.accent, look.on_accent));
+        assert_eq!(parts::toggle_tint(&look, 0.22, true), parts::tint(&look, 0.22));
+        let words = control(&look).reads_through(0x808080, &[&[(0x808080, 1.0)]]);
+        assert_eq!(words, 0x808080);
     }
 }
