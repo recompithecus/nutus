@@ -54,6 +54,13 @@ pub(crate) fn all() -> Vec<(String, Found)> {
     installed.every(&dirs)
 }
 
+/// Where every installed theme is, none of them opened.
+pub(crate) fn places(dirs: &[PathBuf]) -> impl Iterator<Item = Place> {
+    ids(dirs)
+        .into_iter()
+        .filter_map(move |id| first_place(dirs, &id))
+}
+
 fn installed() -> MutexGuard<'static, Installed> {
     static INSTALLED: Mutex<Installed> = Mutex::new(Installed::new());
     INSTALLED.lock().unwrap_or_else(PoisonError::into_inner)
@@ -107,7 +114,7 @@ impl Installed {
                     accent: None,
                     theme: None,
                     problem: Some(format!(
-                        "its file name is longer than {LONGEST_ID} characters"
+                        "its id is longer than {LONGEST_ID} characters"
                     )),
                 },
             };

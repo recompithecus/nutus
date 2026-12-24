@@ -685,7 +685,7 @@ impl Clock {
         // Weekday repeat pills.
         let weekdays = WeekdaySet::new(editor.days);
         let mut day_row = div().flex().items_center().justify_between().gap(px(6.));
-        let choice = Choice::toggles(&look);
+        let choice = Choice::round(&look);
         for day in 0..7u8 {
             let on = weekdays.contains(day);
             let pill_size = if self.wide { 38.0 } else { 42.0 };
@@ -705,15 +705,7 @@ impl Clock {
                         &look,
                         on,
                         move |t| {
-                            div()
-                                .size(px(pill_size))
-                                .rounded_full()
-                                .bg(choice.fill(t))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .text_color(choice.ink(t))
-                                .child(glyph)
+                            choice.circle(pill_size, t).child(glyph)
                         },
                     )),
             );

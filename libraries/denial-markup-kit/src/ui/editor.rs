@@ -218,7 +218,7 @@ impl<H: Host> Editor<H> {
             .filter(|_| window_full_screen)
             .map(|[x, y, w, h]| Rect::new(x / app_unit, y / app_unit, w / app_unit, h / app_unit));
         let user_font = look.font.clone();
-        let ui_font = denial_look_gpui::ui_font(&look, cx);
+        let ui_font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
         let blink = denial_look_gpui::motion::keep_blinking(cx, |editor: &Editor<H>| editor.text.as_ref().map(|session| session.blink));
         let mut editor = Self {
             plan: host.plan(360.0, 726.0, false, &constants()),
@@ -294,7 +294,7 @@ impl<H: Host> Editor<H> {
 
     /// Denial's settings changed. The marks keep the font they were drawn in.
     fn take_look(&mut self, look: Look, cx: &mut Context<Self>) {
-        let font = denial_look_gpui::ui_font(&look, cx);
+        let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
         let was = (self.look.as_ref(), &self.ui_font);
         denial_look_gpui::remeasure(was, (&look, &font), [&self.share_list]);
         self.ui_font = font;

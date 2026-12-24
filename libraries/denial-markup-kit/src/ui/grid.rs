@@ -71,7 +71,7 @@ pub struct Shots {
 impl Shots {
     pub fn new(source: Source, cx: &mut Context<Self>) -> Self {
         let look = Look::load();
-        let font = denial_look_gpui::ui_font(&look, cx);
+        let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
         let scan = cx.background_spawn(async move {
             let found = (source.dir)().map(|dir| shots::scan_for(&dir, source.wanted)).unwrap_or_default();
             let now = SystemTime::now();
@@ -107,7 +107,7 @@ impl Shots {
     }
 
     fn take_look(&mut self, look: Look, cx: &mut Context<Self>) {
-        let font = denial_look_gpui::ui_font(&look, cx);
+        let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
         denial_look_gpui::remeasure((&self.look, &self.font), (&look, &font), [&self.list]);
         self.font = font;
         self.look = look;

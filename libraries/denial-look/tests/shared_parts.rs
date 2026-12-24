@@ -124,3 +124,32 @@ fn a_dialog_is_in_the_trusted_font() {
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
+
+/// What an app has that asks for a secret, or whether to allow, remove or
+/// answer something.
+const DECIDES: [&str; 4] = ["trusted(", "set_secret(", "DESTRUCTIVE", "modal_sheet("];
+
+/// GPUI looks through every font a process gave it for a character the first
+/// lacks, so an app with anything to decide in it takes no package's fonts at
+/// all: `Faces::Installed` in each of its `ui_font` calls.
+#[test]
+fn an_app_with_anything_to_decide_takes_the_system_s_fonts() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut problems = Vec::new();
+    for top in ["apps", "libraries"] {
+        for part in std::fs::read_dir(root.join(top)).unwrap().flatten() {
+            let name = part.file_name().to_string_lossy().into_owned();
+            let mut files = Vec::new();
+            collect(&part.path().join("src"), &mut files);
+            let read = |file: &PathBuf| std::fs::read_to_string(file).unwrap();
+            let sources: Vec<_> = files.iter().map(read).collect();
+            let has = |word: &str| sources.iter().any(|source| source.contains(word));
+            let decides = DECIDES.into_iter().find(|word| has(word));
+            // The library offers the choice; it does not make it.
+            if name != "denial-look-gpui" && has("Faces::Packages") && decides.is_some() {
+                problems.push(format!("{name}: {}", decides.unwrap_or_default()));
+            }
+        }
+    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
+}

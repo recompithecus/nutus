@@ -130,7 +130,7 @@ impl Tasks {
     fn new(preview: Option<Preview>, window: &mut Window, cx: &mut Cx) -> Self {
         let look = Look::load();
         let installed = cx.text_system().all_font_names();
-        let font = figures(ui::ui_font(&look, cx));
+        let font = figures(ui::ui_font(&look, ui::Faces::Installed, cx));
         let mono = ["DejaVu Sans Mono", "Noto Sans Mono", "Adwaita Mono"]
             .into_iter()
             .find(|family| installed.iter().any(|name| name == family))

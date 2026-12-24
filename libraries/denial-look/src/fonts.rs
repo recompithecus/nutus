@@ -55,6 +55,13 @@ impl PartialEq for ThemeFont {
     }
 }
 
+/// Whether `family` is a name the shell gives a font it loads from a package:
+/// no theme names one, and no trusted font has one.
+pub fn is_engine_name(family: &str) -> bool {
+    let family = family.trim().to_ascii_lowercase();
+    family.starts_with("theme-font-") || family.starts_with("theme-icons-")
+}
+
 /// Whether `name` is one a font of a package has.
 pub(crate) fn is_font(name: &Path) -> bool {
     name.extension().is_some_and(|extension| {

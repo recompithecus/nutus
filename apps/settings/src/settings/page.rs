@@ -383,7 +383,7 @@ impl Settings {
             Kind::Choice(..) | Kind::Opens => {
                 let screen = matches!(item.kind, Kind::Opens) && self.opens_screen(item.key);
                 let row = if item.key == super::themes::DOOR {
-                    self.stop(row, item.key, layer)
+                    self.door(row, layer)
                 } else {
                     row
                 };

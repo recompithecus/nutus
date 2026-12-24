@@ -10,7 +10,7 @@ use std::time::Instant;
 use denial_look::gutter;
 use denial_look::mobile::{content_edge, group_height, touch_size};
 use denial_look::palette;
-use denial_look_gpui::parts::{text, toggle_tint, weight};
+use denial_look_gpui::parts::{Choice, text, weight};
 use denial_look_gpui::{Icon, control_fill, control_radius, glass_group, icon, solid, trusted};
 use gpui::{AnyElement, App, Context, Div, FontWeight, Stateful, Window, div, prelude::*, px};
 
@@ -271,7 +271,11 @@ impl Calls {
     ) -> Stateful<Div> {
         let palette = &self.look.palette;
         let (tile, ink) = match (self.look.theme.parts.roles, on) {
-            (true, on) => toggle_tint(&self.look, 0., on),
+            (true, on) => {
+                let choice = Choice::round(&self.look);
+                let t = f32::from(u8::from(on));
+                (choice.fill(t), choice.ink(t))
+            }
             (false, true) => (solid(palette.foreground), solid(palette.canvas)),
             (false, false) => (control_fill(&self.look), solid(palette.foreground)),
         };

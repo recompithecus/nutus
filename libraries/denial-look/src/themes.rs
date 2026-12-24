@@ -7,6 +7,8 @@ use std::path::PathBuf;
 use crate::theme::{self, DENIAL, Surfaces, Theme};
 use crate::{Appearance, installed};
 
+pub use crate::stamp::Stamp;
+
 /// Where a theme comes from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Source {
@@ -116,6 +118,16 @@ pub fn list() -> Vec<Listed> {
     themes.insert(0, own(&DENIAL, "Denial", Source::BuiltIn));
     themes.extend(rest);
     themes
+}
+
+/// [`list`], when it may not be what it was at `last`, and the stamp to ask
+/// with next time. While the files are the same none is opened, so this is
+/// what a page that follows the folders calls.
+pub fn list_after(last: Option<&Stamp>) -> Option<(Stamp, Vec<Listed>)> {
+    // Taken before the files are read: a change meanwhile shows next time.
+    let now = Stamp::now();
+    let same = last.is_some_and(|last| last.holds(&now));
+    (!same).then(|| (now, list()))
 }
 
 /// Where the user puts a theme of their own: the first folder themes are

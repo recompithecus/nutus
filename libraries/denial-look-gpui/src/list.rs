@@ -6,7 +6,8 @@
 
 use denial_look::{Look, content_edge, floating, island_gap};
 use gpui::{
-    AnyElement, Context, Div, Font, Hsla, List, ListAlignment, ListState, Pixels, Window, div, list,
+    AnyElement, BoxShadow, Context, Div, Font, Hsla, List, ListAlignment, ListState, Pixels, Window,
+    div, list,
     prelude::*, px,
 };
 
@@ -91,6 +92,9 @@ pub enum Item {
         separator: Option<f32>,
         row: AnyElement,
     },
+    /// What belongs to the island over it, such as a line about it: no
+    /// gutter between.
+    Under(AnyElement),
     /// Nothing: an index the list no longer has.
     None,
 }
@@ -98,6 +102,10 @@ pub enum Item {
 impl Item {
     pub fn apart(element: impl IntoElement) -> Item {
         Item::Apart(element.into_any_element())
+    }
+
+    pub fn under(element: impl IntoElement) -> Item {
+        Item::Under(element.into_any_element())
     }
 
     pub fn row(segment: Segment, separator: Option<f32>, row: impl IntoElement) -> Item {
@@ -118,16 +126,44 @@ struct Smoke {
     radius: Pixels,
     /// None in a theme that tells rows apart by their space.
     separator: Option<Hsla>,
+    /// The shadow under a whole island, where its column lifts it.
+    lift: bool,
 }
 
 impl Smoke {
-    fn of(look: &Look) -> Self {
+    fn of(look: &Look, lifted: bool) -> Self {
         Smoke {
+            lift: lifted && look.theme.elevation.island_shadow,
             fill: island_fill(look),
             edge: island_edge(look),
             radius: px(look.group_radius()),
             separator: crate::parts::divider_ink(look),
         }
+    }
+
+    /// A row's share of the shadow its whole island casts: one that reaches
+    /// past the row where the island goes on, cut off at the row's own edge.
+    fn shadow(self, segment: Segment, shadow: Vec<BoxShadow>) -> Div {
+        let past = px(2.0 * floating::SHADOW_BLUR) + self.radius;
+        let out = |outer: bool| if outer { -past } else { px(0.) };
+        let on = |outer: bool| if outer { past } else { -past };
+        div()
+            .absolute()
+            .left(-past)
+            .right(-past)
+            .top(out(segment.first))
+            .bottom(out(segment.last))
+            .overflow_hidden()
+            .child(
+                div()
+                    .absolute()
+                    .left(past)
+                    .right(past)
+                    .top(on(segment.first))
+                    .bottom(on(segment.last))
+                    .rounded(self.radius)
+                    .shadow(shadow),
+            )
     }
 
     fn around(self, segment: Segment, separator: Option<f32>, row: AnyElement) -> Div {
@@ -154,6 +190,22 @@ impl Smoke {
     }
 }
 
+/// Where the islands of a list stand in its viewport.
+#[derive(Clone, Copy, Debug)]
+pub struct Column {
+    /// From the viewport's sides to the islands.
+    pub edge: f32,
+    /// The widest the islands get, in the middle of a wider viewport, which
+    /// scrolls from side to side all the same. None for as wide as it is.
+    pub width: Option<f32>,
+    /// Clear over the first item and under the last.
+    pub top: f32,
+    pub bottom: f32,
+    /// The islands have the floating shadow, as one on its own has
+    /// ([`crate::island`]); without it they are a run.
+    pub lifted: bool,
+}
+
 /// The scrolling column of a screen: `item` builds item `ix` of the
 /// state's count when it comes near the screen, and never the others. The
 /// list fills its viewport; `top` lp stay clear over the first item (from
@@ -168,8 +220,30 @@ pub fn island_list<V: 'static>(
     cx: &Context<V>,
     item: impl Fn(&mut V, usize, &mut Window, &mut Context<V>) -> Item + 'static,
 ) -> List {
+    let column = Column {
+        edge: content_edge(),
+        width: None,
+        top,
+        bottom,
+        lifted: false,
+    };
+    island_column(state, look, column, cx, item)
+}
+
+/// [`island_list`] in a `column` of its own: for a pane wider than its page,
+/// or an edge that yields to a narrow window. A list the keyboard moves
+/// through takes its `bottom` as padding on the list instead, which
+/// `ListState::scroll_to_reveal_item` keeps clear.
+pub fn island_column<V: 'static>(
+    state: &ListState,
+    look: &Look,
+    column: Column,
+    cx: &Context<V>,
+    item: impl Fn(&mut V, usize, &mut Window, &mut Context<V>) -> Item + 'static,
+) -> List {
     let count = state.item_count();
-    let smoke = Smoke::of(look);
+    let smoke = Smoke::of(look, column.lifted);
+    let shadow = smoke.lift.then(|| crate::shadow(look));
     list(
         state.clone(),
         cx.processor(move |view, ix: usize, window, cx| {
@@ -179,23 +253,40 @@ pub fn island_list<V: 'static>(
                     segment,
                     separator,
                     row,
-                } => (
-                    segment.first,
-                    smoke.around(segment, separator, row).into_any_element(),
-                ),
+                } => {
+                    let island = smoke.around(segment, separator, row);
+                    let island = match &shadow {
+                        Some(shadow) => div()
+                            .relative()
+                            .child(smoke.shadow(segment, shadow.clone()))
+                            .child(island.relative()),
+                        None => island,
+                    };
+                    (segment.first, island.into_any_element())
+                }
+                Item::Under(element) => (false, element),
                 Item::None => return div().into_any_element(),
             };
             let top = if ix == 0 {
-                top
+                column.top
             } else if gap {
                 island_gap()
             } else {
                 0.0
             };
+            let element = match column.width {
+                Some(width) => div()
+                    .w_full()
+                    .max_w(px(width))
+                    .mx_auto()
+                    .child(element)
+                    .into_any_element(),
+                None => element,
+            };
             div()
-                .px(px(content_edge()))
+                .px(px(column.edge))
                 .pt(px(top))
-                .when(ix + 1 == count, |item| item.pb(px(bottom)))
+                .when(ix + 1 == count, |item| item.pb(px(column.bottom)))
                 .child(element)
                 .into_any_element()
         }),

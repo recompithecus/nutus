@@ -340,7 +340,7 @@ impl Gallery {
         cx: &mut Context<Self>,
     ) -> Self {
         let look = Look::load();
-        let font = denial_look_gpui::ui_font(&look, cx);
+        let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
         let search = cx.new(|cx| TextInput::new(tr("Search photos and albums"), &look, 1, cx));
 
         let mut subscriptions = vec![cx.observe(&search, |this, _, cx| this.on_search_changed(cx))];
@@ -499,7 +499,7 @@ impl Gallery {
             }
             let look = cx.background_spawn(async { Look::load() }).await;
             let alive = this.update(cx, |view, cx| {
-                let font = denial_look_gpui::ui_font(&look, cx);
+                let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
                 let lists = [
                     &view.grid_list,
                     &view.albums_list,
