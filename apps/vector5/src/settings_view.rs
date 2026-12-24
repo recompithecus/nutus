@@ -4,7 +4,7 @@
 use denial_look::mobile::{GESTURE_INSET, content_edge, island_gap, touch_size};
 use denial_look::motion;
 use denial_look_gpui::{
-    Icon, Segment, chip, color, control_fill, control_radius, icon, island_run, modal_island,
+    Icon, Segment, chip, color, control, control_radius, icon, island_run, modal_island,
     modal_layer, pressed_fill, say, solid, trusted,
 };
 use gpui::{
@@ -232,7 +232,7 @@ impl Browser {
         let (track, knob) = if on {
             (solid(self.look.accent), self.look.on_accent)
         } else {
-            (control_fill(&self.look), self.look.palette.secondary)
+            (control(&self.look).bare(), control(&self.look).reads(self.look.palette.secondary))
         };
         div()
             .w(px(45.))
@@ -246,7 +246,6 @@ impl Browser {
     }
 
     pub(crate) fn clear_dialog(&self, up: f32, cx: &mut Context<Self>) -> AnyElement {
-        let foreground = solid(self.look.palette.foreground);
         let button = |id: &'static str, label, fill: Hsla, text: Hsla| {
             div()
                 .id(id)
@@ -262,7 +261,7 @@ impl Browser {
                 .cursor_pointer()
                 .child(say(label))
         };
-        let cancel = button("cancel", "Cancel", control_fill(&self.look), foreground).on_click(
+        let cancel = button("cancel", "Cancel", control(&self.look).bare(), control(&self.look).ink()).on_click(
             cx.listener(|this, _, _, cx| {
                 // On its way out it is no longer asked.
                 if this.clearing == Clearing::Asked {

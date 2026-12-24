@@ -10,10 +10,10 @@ pub(super) use denial_look::mobile::ROW_AVATAR;
 use denial_look::mobile::touch_size;
 use denial_look::{gutter, motion, on, palette};
 use denial_look_gpui::parts::{
-    GroupRow, Name, Plate, Row, action, detail_ink, flow_shadow, glyph_in_row, inset, mark_ink, ink_on, line_gap, menu, plate, row, secondary, text, weight,
+    GroupRow, Name, Plate, Row, action, detail_ink, flow_shadow, glyph_in_row, inset, mark_ink, ink_on, line_gap, menu, plate, row, secondary, secondary_ground, text, weight,
 };
 use denial_look_gpui::{
-    Icon, control_fill, control_radius, glass_group, icon, island, solid,
+    Icon, Grounded, control, control_radius, glass_group, icon, island, solid,
 };
 use gpui::{
     Context, Div, FontWeight, HighlightStyle, HitboxBehavior, LongPressEvent, MouseButton,
@@ -122,7 +122,14 @@ impl Calls {
     pub(super) fn press(&self, element: Stateful<Div>, fill: Fill) -> Stateful<Div> {
         let pressed = match self.fill(fill) {
             Some(fill) => denial_look_gpui::pressed_on(&self.look, fill),
-            None => denial_look_gpui::pressed_fill(&self.look),
+            None => {
+                let own = denial_look_gpui::pressed_fill(&self.look);
+                match fill {
+                    Fill::Control => control(&self.look).lit(own),
+                    Fill::Secondary => secondary_ground(&self.look).lit(own),
+                    _ => own,
+                }
+            }
         };
         element.cursor_pointer().active(move |s| s.bg(pressed))
     }
@@ -152,6 +159,7 @@ impl Calls {
             (Some(fill), _) => ink_on(&self.look, fill),
             (None, Fill::Danger) => self.look.palette.error,
             (None, Fill::Secondary) => secondary(&self.look).1,
+            (None, Fill::Control) => control(&self.look).reads(self.look.palette.foreground),
             (None, _) => self.look.palette.foreground,
         };
         let (glyph, label) = match face {
@@ -179,7 +187,7 @@ impl Calls {
         if let Some(fill) = self.fill(fill) {
             button = button.bg(solid(fill));
         } else if matches!(fill, Fill::Control) {
-            button = button.bg(control_fill(&self.look));
+            button = button.grounded(control(&self.look));
         } else if matches!(fill, Fill::Secondary) {
             button = button.bg(secondary(&self.look).0);
         }

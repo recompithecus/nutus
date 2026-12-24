@@ -9,8 +9,8 @@ use denial_look::floating;
 use denial_look::mobile::{GESTURE_INSET, TAB_BAR, content_edge, group_height, touch_size};
 use denial_look::words::{fill, tr};
 use denial_look::{decelerate, gutter, lerp_rgb};
-use denial_look_gpui::{
-    Icon, bar_fill, chip, color, control_fill, control_radius, glass_group, icon, solid,
+use denial_look_gpui::{panel_fill, 
+    Icon, bar_fill, chip, color, control, control_radius, glass_group, icon, solid,
 };
 use gpui::{
     Context, Div, FontWeight, Transformation, Window, canvas, div, prelude::*, px, radians,
@@ -232,7 +232,7 @@ impl Files {
                     .pl(px(12.))
                     .pr(px(6.))
                     .rounded(control_radius(look))
-                    .bg(control_fill(look))
+                    .bg(panel_fill(look))
                     .flex()
                     .items_center()
                     .gap(px(8.))
@@ -357,7 +357,7 @@ impl Files {
             .w_full()
             .pr(px(6.))
             .rounded(control_radius(look))
-            .bg(control_fill(look))
+            .bg(panel_fill(look))
             .flex()
             .items_center()
             .overflow_hidden()
@@ -372,7 +372,7 @@ impl Files {
             .h(px(40.))
             .w_full()
             .rounded(control_radius(look))
-            .bg(control_fill(look))
+            .bg(panel_fill(look))
             .border(px(1.))
             .border_color(color(look.accent, 0.7))
             .flex()
@@ -401,7 +401,7 @@ impl Files {
             .h(px(height))
             .w_full()
             .rounded(control_radius(look))
-            .bg(control_fill(look))
+            .bg(panel_fill(look))
             .flex()
             .items_center()
             .gap(px(8.))
@@ -1046,7 +1046,7 @@ impl Files {
                         .h(px(4.))
                         .rounded_full()
                         .overflow_hidden()
-                        .bg(control_fill(look))
+                        .bg(control(look).bare())
                         .child(
                             div()
                                 .h_full()

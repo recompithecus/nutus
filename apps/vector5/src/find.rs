@@ -3,7 +3,7 @@
 
 use denial_look::mobile::touch_size;
 use denial_look_gpui::input::{Submitted, TextInput};
-use denial_look_gpui::{Icon, control_fill, control_radius, icon, say, solid};
+use denial_look_gpui::{Icon, Grounded, control, control_radius, icon, say, solid};
 use gpui::{
     Context, Div, Entity, Focusable, SharedString, Subscription, Window, div, prelude::*, px,
 };
@@ -79,7 +79,6 @@ impl Browser {
 
     /// The bar while something is looked for.
     pub(crate) fn find_bar(&self, find: &Find, row: Div, cx: &mut Context<Self>) -> Div {
-        let secondary = solid(self.look.palette.secondary);
         let focus = find.field.focus_handle(cx);
         let count: Option<SharedString> = find
             .found
@@ -105,11 +104,11 @@ impl Browser {
                 .gap(px(8.))
                 .px(px(11.))
                 .rounded(control_radius(&self.look))
-                .bg(control_fill(&self.look))
+                .grounded(control(&self.look))
                 .on_click(move |_, window, cx| window.focus(&focus, cx))
                 .child(div().flex_1().min_w_0().child(find.field.clone()))
                 .children(
-                    count.map(|count| div().text_size(px(13.)).text_color(secondary).child(count)),
+                    count.map(|count| div().text_size(px(13.)).text_color(control(&self.look).secondary()).child(count)),
                 ),
         )
         .child(step("find-before", true, Icon::ChevronUp, cx))

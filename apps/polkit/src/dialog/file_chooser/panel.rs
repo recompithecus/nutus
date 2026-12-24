@@ -184,7 +184,7 @@ impl FileChooser {
         let (track, dot) = if on {
             (solid(kit.look.accent), solid(kit.look.on_accent))
         } else {
-            (kit.tier2(), kit.ink2())
+            (kit.tier2().bare(), kit.tier2().secondary())
         };
         div()
             .relative()

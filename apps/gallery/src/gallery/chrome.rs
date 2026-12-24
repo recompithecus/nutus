@@ -9,8 +9,8 @@ use std::time::Instant;
 use denial_look::mobile::{GESTURE_INSET, TAB_BAR, group_height, touch_size};
 use denial_look::words::tr;
 use denial_look::{decelerate, floating, gutter, lerp_rgb, motion};
-use denial_look_gpui::{
-    Icon, bar_fill, color, control_fill, control_radius, glass_group, icon, island, solid,
+use denial_look_gpui::{panel_fill, 
+    Icon, bar_fill, color, Grounded, control, control_radius, glass_group, icon, island, solid,
 };
 use gpui::{Context, Div, FontWeight, ObjectFit, div, img, list, prelude::*, px};
 
@@ -95,8 +95,8 @@ impl Gallery {
                     .gap(px(8.))
                     .px(px(10.))
                     .rounded(control_radius(&look))
-                    .bg(control_fill(&look))
-                    .child(icon(Icon::Search, px(18.), secondary(&look)))
+                    .grounded(control(&look))
+                    .child(icon(Icon::Search, px(18.), control(&look).secondary()))
                     .child(div().flex_1().min_w_0().child(self.search.clone())),
             )
             .children((!self.query.is_empty()).then(|| {
@@ -364,7 +364,7 @@ impl Gallery {
                     .size(px(32.))
                     .rounded(px(7.))
                     .overflow_hidden()
-                    .bg(control_fill(look))
+                    .grounded(control(look))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -373,7 +373,7 @@ impl Gallery {
                             .size_full()
                             .object_fit(ObjectFit::Cover)
                             .into_any_element(),
-                        None => icon(Icon::Folder, px(16.), secondary(look)).into_any_element(),
+                        None => icon(Icon::Folder, px(16.), control(look).secondary()).into_any_element(),
                     }),
             )
             .child(
@@ -461,7 +461,7 @@ impl Gallery {
                             .px(px(4.))
                             .h(px(36.))
                             .rounded_full()
-                            .bg(control_fill(&look))
+                            .bg(panel_fill(&look))
                             .child(
                                 icon_button(
                                     &look,
@@ -708,8 +708,8 @@ impl Gallery {
                         .gap(px(8.))
                         .px(px(11.))
                         .rounded(control_radius(&look))
-                        .bg(control_fill(&look))
-                        .child(icon(Icon::Search, px(ICON_SIZE), secondary(&look)))
+                        .grounded(control(&look))
+                        .child(icon(Icon::Search, px(ICON_SIZE), control(&look).secondary()))
                         .child(div().flex_1().min_w_0().child(self.search.clone())),
                 )
                 .children((!self.query.is_empty()).then(|| {

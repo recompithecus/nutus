@@ -360,12 +360,12 @@ impl Files {
         let home = home_dir();
 
         let search_input = cx.new(|cx| {
-            let mut input = TextInput::new(tr("Search files"), &look, 1, cx);
+            let mut input = TextInput::new(tr("Search files"), &look, 1, cx).on_island(&look);
             input.set_text_size(15.0, cx);
             input
         });
         let path_input = cx.new(|cx| {
-            let mut input = TextInput::new(tr("Enter path"), &look, 1, cx);
+            let mut input = TextInput::new(tr("Enter path"), &look, 1, cx).on_island(&look);
             input.set_text_size(14.0, cx);
             input
         });

@@ -99,7 +99,7 @@ impl Tasks {
         action: impl Fn(&mut Self, &mut Window, &mut Cx) + 'static,
     ) -> Button {
         let (ground, ink) = match fill {
-            Fill::Control => (control_fill(&self.look), self.look.palette.foreground),
+            Fill::Control => (control(&self.look).bare(), control(&self.look).reads(self.look.palette.foreground)),
             Fill::Pressed => (self.pressed(), self.look.palette.foreground),
             Fill::Accent => (solid(self.look.accent), self.look.on_accent),
             Fill::Destructive => (
@@ -110,7 +110,8 @@ impl Tasks {
         let pressed = match fill {
             Fill::Accent => ui::pressed_on(&self.look, self.look.accent),
             Fill::Destructive => ui::pressed_on(&self.look, palette::DESTRUCTIVE),
-            _ => self.pressed(),
+            Fill::Control => control(&self.look).lit(self.pressed()),
+            Fill::Pressed => self.pressed(),
         };
         let pointer = self.p.mouse;
         self.pressable(id, cx, action)
@@ -286,7 +287,7 @@ impl Tasks {
             .items_center()
             .justify_center()
             .rounded(px(side * 0.24))
-            .bg(control_fill(&self.look))
+            .grounded(control(&self.look))
             .child(icon(glyph, px((side * 0.58).round()), self.ink()))
     }
 }

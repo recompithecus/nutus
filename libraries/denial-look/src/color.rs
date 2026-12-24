@@ -41,7 +41,7 @@ pub const SHADE: f32 = 0.12;
 pub const FAINT_PRESS: f32 = crate::PRESSED_FILL;
 
 /// What asks for care, such as a time limit or Caps Lock.
-const WARNING: u32 = 0xF0A030;
+pub const WARNING: u32 = 0xF0A030;
 
 /// The colour of a warning drawn on `drawn` in `theme`. No theme sets it, so
 /// under any but Denial's own it is held to what the theme's inks are.

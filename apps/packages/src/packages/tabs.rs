@@ -2,7 +2,7 @@
 
 use denial_look::gutter;
 use denial_look::words::{fill, tr};
-use denial_look_gpui::{Icon, Item, Segment, control_fill, icon, island};
+use denial_look_gpui::{Icon, Item, Segment, Grounded, control, icon, island};
 use denial_packages::Found;
 use gpui::{AnyElement, Context, Div, FontWeight, div, prelude::*, px};
 
@@ -167,7 +167,7 @@ impl Packages {
                     .items_center()
                     .justify_center()
                     .rounded(px(ROW_TILE * 0.24))
-                    .bg(control_fill(&look))
+                    .grounded(control(&look))
                     .text_size(px(13.))
                     .font_weight(FontWeight::BOLD)
                     .child(count.to_string()),

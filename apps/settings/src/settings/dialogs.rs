@@ -7,7 +7,7 @@ use denial_look::words::fill;
 use denial_look::mobile::touch_size;
 use denial_look::{gutter, motion};
 use denial_look_gpui::input::TextInput;
-use denial_look_gpui::{Icon, control_fill, control_radius, modal_sheet, say, solid, trusted};
+use denial_look_gpui::{pressed_fill, Icon, Grounded, control, control_radius, modal_sheet, say, solid, trusted};
 use gpui::{
     Context, Div, Entity, Focusable, ObjectFit, SharedString, Stateful, Window, div, img,
     prelude::*, px,
@@ -488,21 +488,23 @@ impl Settings {
     /// A text field in a dialog. A secret one ends in a button that shows
     /// what is typed, or hides it again.
     fn dialog_field(&self, input: &Entity<TextInput>, secret: bool, cx: &mut Context<Self>) -> Div {
+        let field = input.entity_id();
         let reveal = secret.then(|| {
             let label = if self.revealed { "Hide" } else { "Show" };
             let button = div()
                 .id("reveal")
                 .flex_none()
-                .h(px(touch_size()))
+                .min_h(px(touch_size()))
                 .px(px(12.))
                 .flex()
                 .items_center()
                 .rounded(control_radius(&self.look))
                 .font_weight(self.strong())
-                .text_color(solid(self.look.accent_text))
+                .text_color(control(&self.look).mark(solid(self.look.accent_text)))
                 .child(say(label));
             let input = input.clone();
-            self.pressable(button, cx, move |this, _, cx| {
+            let lit = control(&self.look).lit(pressed_fill(&self.look));
+            self.pressable_as(button, lit, cx, move |this, _, cx| {
                 this.revealed = !this.revealed;
                 let revealed = this.revealed;
                 input.update(cx, |input, cx| input.set_secret(!revealed, cx));
@@ -510,14 +512,15 @@ impl Settings {
             })
         });
         div()
+            .debug_selector(move || format!("field-{field}"))
             .mt(px(9.))
-            .h(px(touch_size()))
+            .min_h(px(touch_size()))
             .flex()
             .items_center()
             .pl(px(14.))
             .pr(px(if secret { 0. } else { 14. }))
             .rounded(control_radius(&self.look))
-            .bg(control_fill(&self.look))
+            .grounded(control(&self.look))
             .child(div().flex_1().min_w_0().child(input.clone()))
             .children(reveal)
     }

@@ -8,7 +8,7 @@ use denial_look::mobile::{bottom_inset, touch_size};
 use denial_look::{Look, Tween, decelerate, gutter, motion};
 use denial_look_gpui::input::{Submitted, TextInput};
 use denial_look_gpui::{
-    Icon, color, control_fill, control_radius, icon, list_state, modal_island, modal_layer,
+    Icon, color, Grounded, control, control_radius, icon, list_state, modal_island, modal_layer,
     modal_sheet, say, solid, trusted,
 };
 use gpui::{
@@ -312,7 +312,7 @@ impl Browser {
                     .items_center()
                     .px(px(12.))
                     .rounded(control_radius(&self.look))
-                    .bg(control_fill(&self.look))
+                    .grounded(control(&self.look))
                     .on_click(move |_, window, cx| window.focus(&focus, cx))
                     .child(div().flex_1().min_w_0().child(field.clone()))
             }));
@@ -465,8 +465,8 @@ impl Browser {
             (solid(self.look.accent), solid(self.look.on_accent))
         } else {
             (
-                control_fill(&self.look),
-                solid(self.look.palette.foreground),
+                control(&self.look).bare(),
+                control(&self.look).ink(),
             )
         };
         div()

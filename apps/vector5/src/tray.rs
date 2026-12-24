@@ -9,8 +9,8 @@ use std::time::Instant;
 
 use denial_look::mobile::{bottom_inset, touch_size};
 use denial_look::{Look, Spring, Tween, decelerate, motion, springs, stagger};
-use denial_look_gpui::{
-    Icon, color, control_fill, control_radius, icon, modal_layer, modal_sheet, pressed_fill, say,
+use denial_look_gpui::{panel_fill, 
+    Icon, color, Grounded, control, control_radius, icon, modal_layer, modal_sheet, pressed_fill, say,
     solid,
 };
 use gpui::{
@@ -245,7 +245,7 @@ impl Browser {
                     };
                     self.tray_choice(choice, true, cx)
                         .size(px(touch_size()))
-                        .bg(control_fill(&self.look))
+                        .bg(panel_fill(&self.look))
                         .child(icon(glyph, px(20.), solid(tint)))
                 }));
             part(0, row)
@@ -254,7 +254,7 @@ impl Browser {
             let row = div()
                 .flex()
                 .rounded(control_radius(&self.look))
-                .bg(control_fill(&self.look))
+                .bg(panel_fill(&self.look))
                 .children(tray.buttons.iter().map(|&(choice, on)| {
                     let (_, glyph) = choice.face();
                     let tint = color(foreground, if on { 1.0 } else { 0.35 });
@@ -276,7 +276,7 @@ impl Browser {
             let (fill, tint) = if index == 0 {
                 (solid(self.look.accent), solid(self.look.on_accent))
             } else {
-                (control_fill(&self.look), solid(foreground))
+                (control(&self.look).bare(), control(&self.look).ink())
             };
             let tile = div()
                 .flex()
@@ -314,8 +314,8 @@ impl Browser {
                     .justify_start()
                     .gap(px(GAP))
                     .px(px(14.))
-                    .bg(control_fill(&self.look))
-                    .child(icon(glyph, px(20.), solid(foreground)))
+                    .grounded(control(&self.look))
+                    .child(icon(glyph, px(20.), control(&self.look).ink()))
                     .child(div().flex_none().child(say(label)))
                     .child(
                         div()
@@ -324,7 +324,7 @@ impl Browser {
                             .truncate()
                             .text_right()
                             .text_size(px(12.))
-                            .text_color(solid(self.look.palette.secondary))
+                            .text_color(control(&self.look).secondary())
                             .children(detail),
                     )
             };

@@ -8,8 +8,8 @@ use std::time::Instant;
 use denial_look::mobile::{content_edge, island_gap, touch_size};
 use denial_look::words::tr;
 use denial_look::{gutter, lerp_rgb};
-use denial_look_gpui::{
-    Icon, color, control_fill, control_radius, hover_fill, icon, island, pressed_fill, solid,
+use denial_look_gpui::{panel_fill, 
+    Icon, color, Grounded, control, control_radius, hover_fill, icon, island, pressed_fill, solid,
 };
 use gpui::{AnyElement, Context, Div, FontWeight, SharedString, Stateful, canvas, div, prelude::*, px};
 
@@ -318,7 +318,7 @@ impl Files {
                             .bg(if active {
                                 color(look.accent, 0.22)
                             } else {
-                                control_fill(look)
+                                panel_fill(look)
                             })
                             .flex()
                             .items_center()
@@ -465,10 +465,10 @@ impl Files {
                     .px(px(8.))
                     .py(px(2.))
                     .rounded_full()
-                    .bg(control_fill(look))
+                    .grounded(control(look))
                     .text_size(px(11.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(secondary(look))
+                    .text_color(control(look).secondary())
                     .child(text)
             }))
             .when(!wide, |r| {

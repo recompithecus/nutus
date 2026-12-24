@@ -294,20 +294,21 @@ impl Settings {
         let button = div()
             .id("apply-changes")
             .flex_none()
-            .h(px(height))
+            .min_h(px(height))
             .px(px(self.row_pad()))
             .flex()
             .items_center()
             .gap(px(self.m(self.theme().space.gap_control)))
             .rounded(px(height / 2.0))
-            .bg(control_fill(&self.look))
+            .bg(control(&self.look).bare())
+            .text_color(control(&self.look).ink())
             .shadow(shadow(&self.look))
             .text_size(px(self.title_size()))
             .font_weight(self.medium())
-            .child(icon(Icon::Read, px(self.icon_size()), self.ink()))
+            .child(icon(Icon::Read, px(self.icon_size()), control(&self.look).ink()))
             .child(say("Apply"));
         let button = if live {
-            self.tappable(button, cx, move |this, window, cx| {
+            self.tappable_control(button, cx, move |this, window, cx| {
                 if displays {
                     this.apply_output_modes(cx);
                 } else {

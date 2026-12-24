@@ -63,7 +63,7 @@ pub struct Chooser {
 impl Chooser {
     pub fn new(frame: Frame, link: Link, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let field = cx.new(|cx| {
-            let mut field = TextInput::new(say("Search apps"), &frame.look, 1, cx);
+            let mut field = TextInput::new(say("Search apps"), &frame.look, 1, cx).on_island(&frame.look);
             field.set_text_size(15.0, cx);
             field
         });

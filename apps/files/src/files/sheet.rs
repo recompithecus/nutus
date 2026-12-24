@@ -13,7 +13,7 @@ use denial_look::mobile::{GESTURE_INSET, bottom_inset, touch_size};
 use denial_look::words::{fill, tr};
 use denial_look::{Look, Spring, Tween, decelerate, gutter, motion, springs};
 use denial_look_gpui::{
-    Icon, color, control_fill, control_radius, hover_fill, icon, modal_island, modal_layer,
+    Icon, color, Grounded, control, control_radius, hover_fill, icon, modal_island, modal_layer,
     modal_sheet, pressed_fill, solid, trusted,
 };
 use gpui::{
@@ -1307,7 +1307,7 @@ impl Files {
                     .px(px(14.))
                     .py(px(10.))
                     .rounded(control_radius(look))
-                    .bg(control_fill(look))
+                    .grounded(control(look))
                     .border(px(1.))
                     .border_color(color(look.accent, 0.55))
                     .flex()
@@ -1623,7 +1623,7 @@ impl gpui::Render for Transfer {
                     .w_full()
                     .rounded_full()
                     .overflow_hidden()
-                    .bg(control_fill(&look))
+                    .bg(control(&look).bare())
                     .child(
                         div()
                             .h_full()

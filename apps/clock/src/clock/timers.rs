@@ -18,7 +18,7 @@ use denial_look::{Look, Tween, ease_out_cubic, motion as look_motion};
 use denial_look_gpui::parts::{Choice, inset, text, weight};
 use denial_look_gpui::input::TextInput;
 use denial_look_gpui::{
-    Icon, Item, control_fill, control_radius, island, island_list, keep_count, list_state, motion,
+    Icon, Item, Grounded, control, control_radius, island, island_list, keep_count, list_state, motion,
     solid,
 };
 use gpui::{
@@ -516,7 +516,7 @@ impl TimersView {
                     .h(px(touch_size()))
                     .px(px(14.))
                     .rounded(control_radius(&look))
-                    .bg(control_fill(&look))
+                    .grounded(control(&look))
                     .flex()
                     .items_center()
                     .child(div().flex_1().min_w_0().child(self.label_input.clone())),

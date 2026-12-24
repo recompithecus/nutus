@@ -24,7 +24,7 @@ use denial_look::motion as look_motion;
 use denial_look::{Look, SettingsWatch, Spring, Tween, decelerate, gutter, lerp, springs};
 use denial_look_gpui::input::{Submitted, TextInput};
 use denial_look_gpui::{
-    Icon, backing, color, control_fill, control_radius, glass_group, hover_fill, icon, island,
+    Icon, backing, color, Grounded, control, control_radius, glass_group, hover_fill, icon, island,
     pressed_fill, say, solid,
 };
 use denial_look_gpui::{grid_rows, list_state, motion};
@@ -2374,7 +2374,7 @@ impl Browser {
             .gap(px(8.))
             .px(px(11.))
             .rounded(control_radius(&self.look))
-            .bg(control_fill(&self.look));
+            .grounded(control(&self.look));
         let row = div()
             .size_full()
             .flex()
@@ -2454,7 +2454,7 @@ impl Browser {
                         field
                             .id("list-search")
                             .on_click(move |_, window, cx| window.focus(&focus, cx))
-                            .child(icon(Icon::Search, px(18.), secondary))
+                            .child(icon(Icon::Search, px(18.), control(&self.look).secondary()))
                             .child(div().flex_1().min_w_0().child(search))
                     }))
             }
@@ -2465,7 +2465,7 @@ impl Browser {
                         field
                             .id("search")
                             .on_click(move |_, window, cx| window.focus(&search, cx))
-                            .child(icon(Icon::Search, px(ICON), secondary))
+                            .child(icon(Icon::Search, px(ICON), control(&self.look).secondary()))
                             .child(div().flex_1().min_w_0().child(self.search.clone())),
                     )
                     .child(self.tabs_button(cx))

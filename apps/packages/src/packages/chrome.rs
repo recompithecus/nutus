@@ -10,7 +10,7 @@ use denial_look::mobile::{GESTURE_INSET, TAB_BAR, group_height, touch_size};
 use denial_look::words::tr;
 use denial_look::{gutter, lerp_rgb, motion};
 use denial_look_gpui::{
-    Icon, bar_fill, color, control_fill, control_radius, glass_group, icon, solid,
+    Icon, bar_fill, color, Grounded, control, control_radius, glass_group, icon, solid,
 };
 use gpui::{Context, Div, FontWeight, Transformation, div, prelude::*, px, radians, relative};
 
@@ -126,8 +126,8 @@ impl Packages {
                             .gap(px(8.))
                             .px(px(11.))
                             .rounded(control_radius(&look))
-                            .bg(control_fill(&look))
-                            .child(icon(Icon::Search, px(ICON), secondary(&look)))
+                            .grounded(control(&look))
+                            .child(icon(Icon::Search, px(ICON), control(&look).secondary()))
                             .child(div().flex_1().min_w_0().child(self.search.clone())),
                     )
                     .children((!self.query.is_empty()).then(|| {

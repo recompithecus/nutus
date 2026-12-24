@@ -254,7 +254,7 @@ impl Tasks {
                                 .line_height(px(20.))
                                 .px(px(9.))
                                 .rounded_full()
-                                .bg(control_fill(&self.look))
+                                .grounded(control(&self.look))
                                 .whitespace_nowrap(),
                         ),
                     )

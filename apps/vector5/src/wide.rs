@@ -4,7 +4,7 @@
 
 use denial_look::mobile::touch_size;
 use denial_look::gutter;
-use denial_look_gpui::{Icon, color, control_fill, icon, solid};
+use denial_look_gpui::{panel_fill, Icon, color, icon, solid};
 use gpui::{
     Action, App, Context, Div, IntoElement, KeyBinding, MouseButton, Stateful, Window, div,
     prelude::*, px,
@@ -231,7 +231,7 @@ impl Browser {
             .cursor_pointer()
             .map(|face| {
                 if current {
-                    face.bg(control_fill(&self.look))
+                    face.bg(panel_fill(&self.look))
                 } else {
                     face.text_color(secondary)
                         .hover(move |style| style.bg(hover))

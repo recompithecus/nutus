@@ -403,6 +403,11 @@ pub fn action(look: &Look) -> u32 {
     opaque(look, look.theme.parts.action)
 }
 
+/// What the button beside the action stands on, for its press.
+pub fn secondary_ground(look: &Look) -> Ground {
+    Ground::of(look, look.theme.parts.secondary)
+}
+
 /// The fill and the text of a button beside the action, Cancel.
 pub fn secondary(look: &Look) -> (Hsla, u32) {
     let palette = &look.palette;

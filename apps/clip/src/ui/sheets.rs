@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use denial_look::gutter;
 use denial_look::mobile::touch_size;
-use denial_look_gpui::{Icon, color, control_fill, pressed_fill, solid};
+use denial_look_gpui::{panel_fill, Icon, Grounded, control, pressed_fill, solid};
 use gpui::{AnyElement, Context, FontWeight, IntoElement, div, list, prelude::*, px};
 
 use denial_markup_kit::ui::icons::{Glyph, glyph};
@@ -80,7 +80,7 @@ fn kind_switch(editor: &Editor, cx: &mut Context<Editor>) -> impl IntoElement {
                 }
             }))
     };
-    div().h(px(touch_size())).p(px(4.)).rounded_full().bg(control_fill(look)).flex().gap(px(4.)).child(choice(ShareKind::Video, "Video")).child(choice(ShareKind::Gif, "GIF"))
+    div().h(px(touch_size())).p(px(4.)).rounded_full().bg(panel_fill(look)).flex().gap(px(4.)).child(choice(ShareKind::Video, "Video")).child(choice(ShareKind::Gif, "GIF"))
 }
 
 pub fn share_body(editor: &Editor, cx: &mut Context<Editor>) -> AnyElement {
@@ -140,7 +140,7 @@ pub fn saving_body(editor: &Editor, cx: &mut Context<Editor>) -> AnyElement {
         .child(editor.sheet_title(if saving.kind == Kind::Gif { "Making GIF" } else { "Saving video" }))
         .child(
             // The accent is ✓ Done's alone: the bar fills in the foreground.
-            div().mt(px(8.)).h(px(6.)).rounded_full().bg(control_fill(look)).child(div().h_full().w(gpui::relative(share)).rounded_full().bg(solid(look.palette.foreground))),
+            div().mt(px(8.)).h(px(6.)).rounded_full().bg(control(look).bare()).child(div().h_full().w(gpui::relative(share)).rounded_full().bg(control(look).ink())),
         )
         .child(div().text_size(px(14.)).text_color(solid(look.palette.secondary)).child(saving.left(Instant::now())))
         .child(
@@ -155,7 +155,7 @@ pub fn saving_body(editor: &Editor, cx: &mut Context<Editor>) -> AnyElement {
                 .text_size(px(15.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .cursor_pointer()
-                .bg(control_fill(look))
+                .grounded(control(look))
                 .active(|button| button.bg(pressed_fill(look)))
                 .child("Cancel")
                 .on_click(cx.listener(|editor, _, _, _| super::output::cancel(editor))),

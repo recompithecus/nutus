@@ -8,7 +8,7 @@
 
 use denial_look::words::{Language, fill, language, tr};
 use denial_look::{Appearance, gutter};
-use denial_look_gpui::{Icon, control_fill, icon, say, solid};
+use denial_look_gpui::{Icon, control, icon, say, solid};
 use gpui::{Context, Div, SharedString, div, prelude::*, px, svg};
 
 use super::{Layer, Settings};
@@ -443,7 +443,7 @@ impl Settings {
                     .w_full()
                     .h(px(6.))
                     .rounded_full()
-                    .bg(control_fill(&self.look))
+                    .bg(control(&self.look).bare())
                     .child(
                         div()
                             .h_full()

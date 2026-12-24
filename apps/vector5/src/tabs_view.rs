@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use denial_look::mobile::{GESTURE_INSET, content_edge, island_gap};
-use denial_look_gpui::{
-    Icon, Item, control_fill, control_radius, grid_row, icon, island, island_list, pressed_fill,
+use denial_look_gpui::{panel_fill, 
+    Icon, Item, Grounded, control, control_radius, grid_row, icon, island, island_list, pressed_fill,
     solid,
 };
 use gpui::{
@@ -157,7 +157,7 @@ impl Browser {
 
     /// What an empty tab's card is filled with.
     pub(crate) fn pane(&self) -> gpui::Hsla {
-        control_fill(&self.look)
+        panel_fill(&self.look)
     }
 
     fn card(&self, tab: &Tab, height: f32, window: &Window, cx: &mut Context<Self>) -> AnyElement {
@@ -296,7 +296,7 @@ impl Browser {
             }
             None => {
                 let letter: String = tab.host.chars().take(1).collect();
-                tile.bg(control_fill(&self.look))
+                tile.grounded(control(&self.look))
                     .text_size(px(12.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(SharedString::from(letter.to_uppercase()))

@@ -6,7 +6,7 @@
 
 use std::time::Instant;
 
-use denial_look::Appearance;
+use denial_look::{Appearance, WARNING, warning_on};
 use denial_look::words::fill;
 use denial_look_gpui::input::{Submitted, TextInput};
 use denial_look_gpui::motion::{self, Blink, Presence, Pulse, Shake};
@@ -33,8 +33,6 @@ const FIELD_HEIGHT: f32 = 48.0;
 /// A secret reply's dots: their radius and the distance between them.
 const DOT_RADIUS: f32 = 4.2;
 const DOT_SPACING: f32 = 14.0;
-/// Time limits and Caps Lock.
-const WARNING: u32 = 0xF0A030;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
@@ -103,7 +101,7 @@ pub struct Prompt {
 impl Prompt {
     pub fn new(frame: Frame, link: Link, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let field = cx.new(|cx| {
-            let mut field = TextInput::new(SharedString::default(), &frame.look, 1, cx);
+            let mut field = TextInput::new(SharedString::default(), &frame.look, 1, cx).on_island(&frame.look);
             field.set_text_size(15.0, cx);
             field.set_secret(true, cx);
             // The dialog draws a secret reply's dots and its cursor itself.
@@ -622,7 +620,7 @@ impl Prompt {
                         .pl(px(8.))
                         .text_size(px(12.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(solid(WARNING))
+                        .text_color(solid(warning_on(look.theme, look.palette.raised)))
                         .child(format!("⇪ {}", say("Caps Lock"))),
                 )
             })
@@ -807,6 +805,7 @@ impl Render for Prompt {
             );
         }
         let limit = self.time_limit().map(|limit| {
+            let drawn = denial_look::lerp_rgb(look.palette.raised, WARNING, 0.16);
             div()
                 .flex_none()
                 .max_w(px(220.))
@@ -817,7 +816,7 @@ impl Render for Prompt {
                 .text_size(px(11.5))
                 .line_height(gpui::relative(1.25))
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(solid(WARNING))
+                .text_color(solid(warning_on(look.theme, drawn)))
                 .line_clamp(3)
                 .child(if self.locked() {
                     format!("{} · {limit}", say("Temporarily locked"))

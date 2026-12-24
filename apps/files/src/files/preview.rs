@@ -8,8 +8,8 @@ use std::time::Instant;
 use denial_look::mobile::{GESTURE_INSET, content_edge, island_gap};
 use denial_look::words::{fill, tr};
 use denial_look::{Tween, decelerate, motion};
-use denial_look_gpui::{
-    Icon, control_fill, control_radius, icon, island, modal_layer, modal_sheet, solid,
+use denial_look_gpui::{panel_fill, 
+    Icon, control, control_radius, icon, island, modal_layer, modal_sheet, solid,
 };
 use gpui::{
     ClipboardItem, Context, Div, FontWeight, ObjectFit, RenderImage, SharedString, div, img,
@@ -264,7 +264,7 @@ impl Files {
                         .rounded(control_radius(&look))
                         .overflow_hidden()
                         .relative()
-                        .bg(control_fill(&look))
+                        .bg(control(&look).bare())
                         .child(
                             img(image.clone())
                                 .absolute()
@@ -283,7 +283,7 @@ impl Files {
                 .w_full()
                 .opacity(media_op)
                 .rounded(control_radius(&look))
-                .bg(control_fill(&look))
+                .bg(panel_fill(&look))
                 .p(px(10.))
                 .flex()
                 .flex_col()
@@ -317,7 +317,7 @@ impl Files {
                 .w_full()
                 .py(px(18.))
                 .rounded(control_radius(&look))
-                .bg(control_fill(&look))
+                .bg(panel_fill(&look))
                 .flex()
                 .flex_col()
                 .items_center()
@@ -441,7 +441,7 @@ impl Files {
         let mut props = div()
             .w_full()
             .rounded(control_radius(&look))
-            .bg(control_fill(&look))
+            .bg(panel_fill(&look))
             .px(px(12.))
             .py(px(10.))
             .flex()

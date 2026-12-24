@@ -18,7 +18,7 @@ use denial_look_gpui::parts::{
 use denial_look_gpui::input::TextInput;
 use denial_look_gpui::motion as gpui_motion;
 use denial_look_gpui::{
-    Icon, Item, Segment, control_fill, control_radius, icon, island, island_list, modal_island,
+    Icon, Item, Segment, Grounded, control, control_radius, icon, island, island_list, modal_island,
     modal_layer, modal_sheet, solid, trusted,
 };
 use gpui::{Context, Div, Entity, FontWeight, SharedString, Stateful, div, prelude::*, px};
@@ -239,16 +239,16 @@ impl Clock {
         let has_next = self.snapshot.next_alarm_epoch > 0;
         let wake_badge = {
             let (dot_color, note) = if self.snapshot.s2idle_wake_available {
-                (solid(look.palette.success), tr("Wakes from sleep"))
+                (solid(control(&look).reads(look.palette.success)), tr("Wakes from sleep"))
             } else {
-                (secondary(&look), tr("While awake"))
+                (control(&look).mark(secondary(&look)), tr("While awake"))
             };
             div()
                 .flex_none()
                 .px(px(10.))
                 .py(px(5.))
                 .rounded_full()
-                .bg(control_fill(&look))
+                .grounded(control(&look))
                 .flex()
                 .items_center()
                 .gap(px(6.))
@@ -257,7 +257,7 @@ impl Clock {
                     div()
                         .text_size(text(&look, 12.))
                         .font_weight(weight(&look, FontWeight::MEDIUM))
-                        .text_color(solid(look.palette.foreground))
+                        .text_color(control(&look).ink())
                         .child(note),
                 )
         };
@@ -385,10 +385,10 @@ impl Clock {
                         .px(px(10.))
                         .py(px(3.))
                         .rounded_full()
-                        .bg(control_fill(&look))
+                        .grounded(control(&look))
                         .text_size(text(&look, 12.))
                         .font_weight(weight(&look, FontWeight::SEMIBOLD))
-                        .text_color(solid(look.palette.foreground))
+                        .text_color(control(&look).ink())
                         .cursor_pointer()
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
@@ -580,7 +580,7 @@ impl Clock {
             let is_pm = suffix != "AM";
             let btn_h = if self.wide { 38.0 } else { touch_size() };
             let gap = 6.0;
-            let choice = Choice::of(&look);
+            let choice = Choice::in_track(&look);
             let track_bg = choice.fill(0.0);
             let radius = control_radius(&look);
             let pill = gpui_motion::eased("ed-ampm-pill", &look, is_pm, move |t| {
@@ -992,7 +992,7 @@ impl Clock {
                             .h(px(touch_size()))
                             .px(px(14.))
                             .rounded(control_radius(&look))
-                            .bg(control_fill(&look))
+                            .grounded(control(&look))
                             .flex()
                             .items_center()
                             .child(div().flex_1().min_w_0().child(editor.label_input.clone())),

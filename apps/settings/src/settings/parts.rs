@@ -3,7 +3,7 @@
 //! space, colour and weight comes from the look's theme (`kit`).
 
 use denial_look::{decelerate, lerp_rgb, on, palette};
-use denial_look_gpui::{Icon, color, control_fill, control_radius, icon, say, solid};
+use denial_look_gpui::{veiled, pressed_fill, hover_fill, veil_fill, panel_fill, Icon, color, Grounded, control, control_radius, icon, say, solid};
 use gpui::{
     AnimationExt, AnyElement, ClickEvent, Context, Div, ElementId, Entity, SharedString,
     SpringAnimation, SpringConfig, Stateful, Window, div, prelude::*, px, relative,
@@ -130,7 +130,27 @@ impl Settings {
         cx: &mut Context<Self>,
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
-        let pressed = self.state(self.theme().states.pressed);
+        self.tappable_as(element, pressed_fill(&self.look), cx, action)
+    }
+
+    /// As [`Self::tappable`], on a control's fill.
+    pub(super) fn tappable_control(
+        &self,
+        element: Stateful<Div>,
+        cx: &mut Context<Self>,
+        action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> Stateful<Div> {
+        let lit = control(&self.look).lit(pressed_fill(&self.look));
+        self.tappable_as(element, lit, cx, action)
+    }
+
+    fn tappable_as(
+        &self,
+        element: Stateful<Div>,
+        pressed: gpui::Hsla,
+        cx: &mut Context<Self>,
+        action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> Stateful<Div> {
         self.tap(element, cx, action).active(move |s| s.bg(pressed))
     }
 
@@ -142,7 +162,17 @@ impl Settings {
         cx: &mut Context<Self>,
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
-        let pressed = self.state(self.theme().states.pressed);
+        self.pressable_as(element, pressed_fill(&self.look), cx, action)
+    }
+
+    /// As [`Self::pressable`], with `pressed` as its press.
+    pub(super) fn pressable_as(
+        &self,
+        element: Stateful<Div>,
+        pressed: gpui::Hsla,
+        cx: &mut Context<Self>,
+        action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> Stateful<Div> {
         self.press(element, cx, action)
             .active(move |s| s.bg(pressed))
     }
@@ -229,8 +259,8 @@ impl Settings {
         cx: &mut Context<Self>,
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
-        let hover = self.state(self.theme().states.hover);
-        let veil = self.state(self.theme().states.veil);
+        let hover = hover_fill(&self.look);
+        let veil = veil_fill(&self.look);
         let pointer = !self.touch();
         let button = div()
             .id(id)
@@ -285,23 +315,24 @@ impl Settings {
     /// key you type on is.
     pub(super) fn field(&self, lead: impl IntoElement, input: &Entity<TextInput>) -> Div {
         let height = self.m(self.theme().sizes.field);
+        let ground = control(&self.look);
         div()
             .flex_1()
             .min_w_0()
-            .h(px(height))
+            .min_h(px(height))
             .flex()
             .items_center()
             .gap(px(self.m(self.theme().space.gap_control)))
             .px(px(self.m(self.theme().space.gap_glyph)))
             .rounded(px(height / 2.0))
-            .bg(control_fill(&self.look))
-            .text_color(self.ink3())
+            .grounded(control(&self.look))
+            .text_color(solid(ground.reads(self.look.palette.tertiary)))
             .child(div().flex_none().child(lead))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_color(self.ink())
+                    .text_color(ground.ink())
                     .child(input.clone()),
             )
     }
@@ -411,7 +442,7 @@ impl Settings {
     pub(super) fn panel(&self) -> Div {
         div()
             .rounded(px(self.nested_corner()))
-            .bg(control_fill(&self.look))
+            .bg(panel_fill(&self.look))
     }
 
     /// The corner of a row's highlight where it meets its group's.
@@ -443,8 +474,8 @@ impl Settings {
             .justify_center();
         if plated {
             tile.rounded(control_radius(&self.look))
-                .bg(control_fill(&self.look))
-                .child(icon(glyph, px(size * 0.58), self.ink()))
+                .grounded(control(&self.look))
+                .child(icon(glyph, px(size * 0.58), control(&self.look).ink()))
         } else {
             let drawn = if size > self.icon_size() * 1.5 {
                 size * 0.58
@@ -549,14 +580,15 @@ impl Settings {
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
         let foreground = self.look.palette.foreground;
+        let ground = control(&self.look);
         let fill = match fill {
             Fill::Accent => Fill::Control,
             other => other,
         };
         let ink = match (self.fill(fill), fill) {
             (Some(fill), _) => on(fill),
-            (None, Fill::Danger) => self.look.palette.error,
-            (None, _) => foreground,
+            (None, Fill::Danger) => ground.reads(self.look.palette.error),
+            (None, _) => ground.reads(foreground),
         };
         let height = self.m(self.theme().sizes.target);
         let id: ElementId = id.into();
@@ -565,37 +597,36 @@ impl Settings {
             // Found by tests as `button-<id>`; nothing in a release build.
             .debug_selector(move || format!("button-{id}"))
             .flex_1()
-            .min_w_0()
-            .h(px(height))
+            // Never narrower than its words: the row wraps before it cuts one.
+            .max_w_full()
+            .min_h(px(height))
             .px(px(self.row_pad()))
             .flex()
             .items_center()
             .justify_center()
             .rounded(px(height / 2.0))
-            .truncate()
+            .whitespace_nowrap()
             .text_size(px(self.title_size()))
             .font_weight(self.medium())
             .text_color(solid(ink))
             .child(say(label));
         let button = match self.fill(fill) {
             Some(fill) => button.bg(solid(fill)),
-            None => button.bg(control_fill(&self.look)),
+            None => button.bg(ground.bare()),
         };
         if !live {
             return button.opacity(self.theme().states.disabled);
         }
-        let veil = self.theme().states.veil;
         let (pressed, under) = match self.fill(fill) {
             Some(fill) => (
                 solid(lerp_rgb(fill, foreground, 0.16)),
                 solid(lerp_rgb(fill, foreground, 0.08)),
             ),
             None => {
-                let (rgb, alpha) = veil.resolve(&self.look.palette, self.look.accent);
                 let base = self.look.palette.control;
                 (
-                    solid(lerp_rgb(base, rgb, alpha)),
-                    solid(lerp_rgb(base, rgb, alpha / 2.0)),
+                    ground.lit(veiled(&self.look, base, 1.0)),
+                    ground.lit(veiled(&self.look, base, 0.5)),
                 )
             }
         };
@@ -611,6 +642,7 @@ impl Settings {
     pub(super) fn buttons(&self, buttons: impl IntoIterator<Item = Stateful<Div>>) -> Div {
         div()
             .flex()
+            .flex_wrap()
             .gap(px(self.m(self.theme().space.gap_control)))
             .children(buttons)
     }
@@ -677,9 +709,10 @@ impl Settings {
             self.m(sizes.knob),
         );
         let pad = (height - knob) / 2.0;
-        let rest = control_fill(&self.look);
+        let rest = control(&self.look).bare();
         let accent = solid(self.look.accent);
-        let (off_knob, on_knob) = (self.look.palette.secondary, self.look.on_accent);
+        let off_knob = control(&self.look).reads(self.look.palette.secondary);
+        let on_knob = self.look.on_accent;
         // The knob slides and the accent fades in over the resting track.
         let toggle = self.eased("toggle", on, move |at| {
             div()

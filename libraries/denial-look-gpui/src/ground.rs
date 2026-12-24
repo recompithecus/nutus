@@ -130,12 +130,18 @@ pub(crate) fn thinned(mut alpha: f32, least: f32, reads: impl Fn(f32) -> bool) -
 
 /// `fill` as it is drawn under a row: its words and details read on it.
 pub(crate) fn under_words(look: &Look, fill: Fill) -> Hsla {
+    let (rgb, alpha) = fill.resolve(&look.palette, look.accent);
+    tint(look, rgb, alpha)
+}
+
+/// `rgb` at `alpha` under a row or a card, thinned until its words and its
+/// details read on it.
+pub fn tint(look: &Look, rgb: u32, alpha: f32) -> Hsla {
     let palette = &look.palette;
-    let (rgb, alpha) = fill.resolve(palette, look.accent);
     let alpha = thinned(alpha, 0.0, |alpha| {
         surfaces(look).iter().all(|&under| {
             let drawn = lerp_rgb(under, rgb, alpha);
-            [palette.foreground, palette.secondary]
+            [palette.foreground, palette.secondary, palette.tertiary]
                 .iter()
                 .all(|&ink| contrast(ink, drawn) >= READS)
         })

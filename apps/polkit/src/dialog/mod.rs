@@ -286,6 +286,18 @@ pub struct Frame {
 }
 
 impl Frame {
+    /// For a test: in GPUI's own font.
+    #[cfg(test)]
+    pub fn plain(look: Look, phone: bool) -> Self {
+        Self {
+            material: Material::new(&look, phone),
+            look,
+            phone,
+            font: gpui::font("Noto Sans"),
+            mono: None,
+        }
+    }
+
     /// `width` is the desktop window's.
     fn window_options(&self, namespace: &str, title: &str, width: f32) -> WindowOptions {
         // Both take the card's height once it is laid out.

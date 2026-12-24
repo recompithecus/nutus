@@ -381,7 +381,7 @@ impl Messages {
         let look = Look::load();
         let search = cx.new(|cx| TextInput::new(tr("Search"), &look, 1, cx).themed());
         let recipient = cx.new(|cx| TextInput::new(tr("Name or phone number"), &look, 1, cx).themed());
-        let composer = cx.new(|cx| TextInput::new(tr("Message"), &look, COMPOSER_LINES, cx).themed());
+        let composer = cx.new(|cx| TextInput::new(tr("Message"), &look, COMPOSER_LINES, cx).on_island(&look).themed());
         let mut subscriptions = vec![
             cx.observe(&search, |this, _, cx| this.find(cx)),
             cx.observe(&recipient, |this, _, cx| {

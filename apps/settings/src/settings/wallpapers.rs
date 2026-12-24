@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use denial_look::gutter;
 use denial_look::words::fill;
-use denial_look_gpui::{Icon, icon, say, solid};
+use denial_look_gpui::{control, Icon, icon, say, solid};
 use gpui::{
     AnyElement, Context, Div, Focusable, ObjectFit, SharedString, Stateful, StyledImage, Task,
     Window, div, img, prelude::*, px,
@@ -319,7 +319,7 @@ impl Settings {
                 .h(px(height))
                 .rounded(radius)
                 .overflow_hidden()
-                .bg(denial_look_gpui::control_fill(&self.look))
+                .bg(control(&self.look).bare())
                 .children(picture),
         )
     }
@@ -889,7 +889,7 @@ impl Settings {
             .h(px(tile_height))
             .rounded(radius)
             .overflow_hidden()
-            .bg(denial_look_gpui::control_fill(&self.look))
+            .bg(control(&self.look).bare())
             .when(picked, |tile| {
                 tile.border(px(3.)).border_color(solid(self.look.accent))
             })

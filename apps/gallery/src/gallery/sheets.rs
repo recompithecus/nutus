@@ -9,7 +9,7 @@ use denial_look::mobile::bottom_inset;
 use denial_look::words::{fill, tr};
 use denial_look::{gutter, motion, on, palette};
 use denial_look_gpui::{
-    Icon, control_fill, control_radius, icon, modal_island, modal_layer, modal_sheet, solid, trusted,
+    Icon, Grounded, control, control_radius, icon, modal_island, modal_layer, modal_sheet, solid, trusted,
 };
 use gpui::{ClipboardItem, Context, Div, FontWeight, div, prelude::*, px};
 
@@ -339,7 +339,7 @@ impl Gallery {
                             .px(px(12.))
                             .py(px(6.))
                             .rounded_full()
-                            .bg(control_fill(look))
+                            .grounded(control(look))
                             .cursor_pointer()
                             .text_size(px(13.))
                             .font_weight(FontWeight::MEDIUM)

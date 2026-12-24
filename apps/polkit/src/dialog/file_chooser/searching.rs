@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use denial_look_gpui::Icon;
+use denial_look_gpui::{Grounded, Icon};
 use gpui::{ClickEvent, Context, Div, Focusable, KeyDownEvent, Window, div, prelude::*, px};
 
 use super::FileChooser;
@@ -150,7 +150,7 @@ impl FileChooser {
                 .items_center()
                 .justify_center()
                 .cursor_pointer()
-                .child(Mark::Icon(Icon::Close).draw(px(kit.glyph()), kit.ink2()))
+                .child(Mark::Icon(Icon::Close).draw(px(kit.glyph()), kit.tier2().secondary()))
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.query.update(cx, |field, cx| field.clear(cx));
                 }))
@@ -163,13 +163,12 @@ impl FileChooser {
             .gap(px(kit.half()))
             .pl(px(kit.gap_glyph()))
             .rounded(px(height / 2.0))
-            .bg(kit.tier2())
-            .child(Mark::Icon(Icon::Search).draw(px(kit.glyph()), kit.ink3()))
+            .grounded(kit.tier2())
+            .child(Mark::Icon(Icon::Search).draw(px(kit.glyph()), kit.tier2().mark(kit.ink3())))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_color(kit.ink())
                     .child(self.query.clone()),
             )
             .children(clear)

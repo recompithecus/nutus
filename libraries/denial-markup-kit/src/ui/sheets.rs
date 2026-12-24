@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use denial_look::mobile::{bottom_inset, touch_size};
 use denial_look::{Tween, decelerate, ease_in, gutter, motion, nested_radius, on, palette};
-use denial_look_gpui::{Icon, control_fill, modal_layer, modal_sheet, pressed_fill, solid, trusted};
+use denial_look_gpui::{Icon, Grounded, control, modal_layer, modal_sheet, pressed_fill, solid, trusted};
 use gpui::{AnyElement, AppContext, Context, FontWeight, IntoElement, Window, div, list, prelude::*, px};
 
 use super::host::Host;
@@ -220,13 +220,13 @@ impl<H: Host> Editor<H> {
                     .mx(px(-TILE_OUT))
                     // A tile in a row in the sheet: the island's corner, nested twice.
                     .rounded(px(nested_radius(nested_radius(look.group_radius(), gutter()), gutter())))
-                    .bg(control_fill(look))
+                    .grounded(control(look))
                     .flex()
                     .items_center()
                     .justify_center()
                     .text_size(px(14.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(solid(look.palette.secondary))
+                    .text_color(control(look).secondary())
                     .child(letter),
             )
             .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(name))
@@ -268,8 +268,8 @@ impl<H: Host> Editor<H> {
             .gap(px(8.))
             .child(
                 button("cancel", "Cancel")
-                    .bg(control_fill(look))
-                    .text_color(solid(look.palette.foreground))
+                    .grounded(control(look))
+                    .text_color(control(look).ink())
                     .on_click(cx.listener(|this, _, _, cx| this.close_sheet(cx))),
             )
             .when(discard, |row| {

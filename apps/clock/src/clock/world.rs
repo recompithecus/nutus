@@ -19,7 +19,7 @@ use denial_look_gpui::parts::{
 use denial_look_gpui::input::TextInput;
 use denial_look_gpui::motion::{self, Reveal};
 use denial_look_gpui::{
-    Icon, Item, Segment, control_fill, control_radius, icon, island, island_list, keep_count,
+    Icon, Item, Segment, Grounded, control, control_radius, icon, island, island_list, keep_count,
     list_state, modal_island, modal_layer, modal_sheet, solid,
 };
 use gpui::{
@@ -483,11 +483,11 @@ impl WorldClockView {
                 .h(px(touch_size()))
                 .px(px(12.))
                 .rounded(control_radius(&look))
-                .bg(control_fill(&look))
+                .grounded(control(&look))
                 .flex()
                 .items_center()
                 .gap(px(8.))
-                .child(icon(Icon::Search, px(18.), secondary(&look)))
+                .child(icon(Icon::Search, px(18.), control(&look).mark(secondary(&look))))
                 .child(div().flex_1().min_w_0().child(self.search_input.clone())),
         );
 

@@ -18,7 +18,7 @@ use denial_look::{Look, floating, mobile};
 use gpui::{BoxShadow, Div, Hsla, Pixels, Styled, div, point, prelude::*, px, relative, rgba};
 
 pub use fonts::{Faces, package_faces, trusted, trusted_font, ui_font};
-pub use ground::{Ground, Grounded, control};
+pub use ground::{Ground, Grounded, control, tint};
 pub use icons::{Assets, Icon, icon};
 pub use list::{
     Column, Item, OVERDRAW, Segment, grid_row, grid_rows, island_column, island_list, keep_count,
@@ -272,6 +272,22 @@ pub fn chip(look: &Look) -> Div {
 /// what it sits on. Apps take it with the inks that read on it, [`control`].
 pub fn control_fill(look: &Look) -> Hsla {
     fill(look, look.theme.states.control)
+}
+
+/// A control's fill for what holds rows or parts with inks of their own, as
+/// an opened card's panel does: thinned until they read.
+pub fn panel_fill(look: &Look) -> Hsla {
+    ground::under_words(look, look.theme.states.control)
+}
+
+/// `veil` over something filled with `rgb`, `share` of it, with the
+/// foreground written on it.
+pub fn veiled(look: &Look, rgb: u32, share: f32) -> Hsla {
+    let foreground = look.palette.foreground;
+    let (veil, alpha) = look.theme.states.veil.resolve(&look.palette, look.accent);
+    let over = |alpha| denial_look::lerp_rgb(rgb, veil, alpha);
+    let reads = |alpha| denial_look::contrast(foreground, over(alpha)) >= denial_look::READS;
+    solid(over(ground::thinned(alpha * share, 0.0, reads)))
 }
 
 /// The fill of something under the finger, over whatever it is on: never so
