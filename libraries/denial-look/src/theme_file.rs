@@ -18,7 +18,7 @@ use serde_json::{Map, Value, json};
 use crate::palette::Palette;
 use crate::spring::SpringParams;
 use crate::theme::{
-    AccentRule, Case, DENIAL, Elevation, Fill, Ink, Label, LabelPlace, MarkGround, Metric, Parts,
+    AccentRule, Case, Components, DENIAL, Elevation, Fill, Glyphs, Ink, Label, LabelPlace, MarkGround, Metric, Parts,
     PictureMark, Radii, Shadow, Sizes, Space, States, Surfaces, Theme, Tier, Timing, TypeScale,
     Weights,
 };
@@ -445,7 +445,7 @@ macro_rules! tokens {
 
 tokens!(Theme {
     ANY: dark light states type_scale weights space sizes radii elevation timing accent
-        picture_mark parts;
+        picture_mark parts components;
     RATIO: app_text_ratio;
 });
 tokens!(Palette {
@@ -476,8 +476,9 @@ tokens!(Elevation {
     LENGTH: hairline;
 });
 tokens!(Parts {
-    ANY: roles label place action unread own mark;
+    ANY: roles label place action secondary toggled unread own mark;
 });
+tokens!(Components { ANY: glyphs; });
 tokens!(Label {
     ANY: place case ink;
 });
@@ -622,6 +623,7 @@ names!(Ink {
     "secondary": Ink::Secondary,
     "tertiary": Ink::Tertiary,
 });
+names!(Glyphs { "plate": Glyphs::Plate, "bare": Glyphs::Bare });
 names!(LabelPlace { "inside": LabelPlace::Inside, "above": LabelPlace::Above });
 names!(Case { "upper": Case::Upper, "sentence": Case::Sentence });
 
