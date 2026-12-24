@@ -36,6 +36,10 @@ pub const CHINESE: &[(&str, &str)] = &[
     ("Snooze ({min} min)", "小睡 ({min} 分钟)"),
     ("Vibrate", "振动"),
     ("Gradual volume", "音量渐强"),
+    (
+        "The sound is off, so this alarm will not be heard",
+        "声音已关闭，此闹钟不会发出声音",
+    ),
     ("Save", "保存"),
     ("Cancel", "取消"),
     ("Delete", "删除"),
