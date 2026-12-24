@@ -8,7 +8,10 @@
 //! elsewhere, is thinned instead until they read.
 
 use denial_look::theme::Fill;
-use denial_look::{Look, READS, SELECTED, alpha_that_reads, SHADE, contrast, lerp_rgb, palette, reads_on};
+use denial_look::{
+    APART, Look, READS, SELECTED, SHADE, TOLD, VEILS, alpha_that_reads, away_from, contrast, inks_apart,
+    lerp_rgb, palette, reads_on,
+};
 use gpui::{Hsla, Styled};
 
 use crate::{color, solid};
@@ -44,6 +47,11 @@ impl Ground {
         Self::over(look, fill, surfaces(look))
     }
 
+    /// `rgb` at `alpha` on one of the theme's surfaces.
+    pub(crate) fn tinted(look: &Look, rgb: u32, alpha: f32) -> Self {
+        Self::drawn_as(look, rgb, alpha, surfaces(look))
+    }
+
     /// `fill` on this one, as a picked option in its track.
     pub fn with(&self, look: &Look, fill: Fill) -> Self {
         Self::over(look, fill, self.drawn)
@@ -51,6 +59,10 @@ impl Ground {
 
     fn over(look: &Look, fill: Fill, under: [u32; 3]) -> Self {
         let (rgb, alpha) = fill.resolve(&look.palette, look.accent);
+        Self::drawn_as(look, rgb, alpha, under)
+    }
+
+    fn drawn_as(look: &Look, rgb: u32, alpha: f32, under: [u32; 3]) -> Self {
         let drawn = under.map(|under| lerp_rgb(under, rgb, alpha));
         let palette = &look.palette;
         let ink = reads_on(palette.foreground, &drawn);
@@ -65,10 +77,55 @@ impl Ground {
         }
     }
 
+    /// The same with `ink` on it.
+    pub(crate) fn inked(self, ink: u32) -> Self {
+        Self { ink, ..self }
+    }
+
+    /// The fill of what is on, with its ink, beside `off`; both stand on
+    /// `under`. It is the theme's own while the two can be told apart, by their
+    /// fills or by their inks. Else it is a veil of the ink, as light as shows,
+    /// and where none leaves the ink readable the two change places: the ink is
+    /// the fill, and the ground's colour is written on it. The shell has the
+    /// same rule. Denial's own look is as it was.
+    pub(crate) fn told_from(self, look: &Look, off: &Self, under: [u32; 3]) -> Self {
+        let apart = |on: &Self, least: f32| {
+            let mut places = on.drawn.iter().zip(off.drawn).zip(under);
+            places.all(|((&on, off), under)| {
+                contrast(on, off) >= least && contrast(on, under) >= least
+            })
+        };
+        let reads = |on: &Self| on.drawn.iter().all(|&fill| contrast(on.ink, fill) >= READS);
+        let own = reads(&self) && (apart(&self, TOLD) || inks_apart(self.ink, off.ink));
+        if self.denial || own {
+            return self;
+        }
+        let ink = reads_on(look.palette.foreground, &under);
+        let whole = Self::drawn_as(look, ink, 1.0, under);
+        veils()
+            .map(|share| Self::drawn_as(look, ink, share, under).inked(ink))
+            .find(|veil| apart(veil, APART) && reads(veil))
+            .unwrap_or(whole.inked(reads_on(under[0], &whole.drawn)))
+    }
+
+    /// The fill as it is drawn on the first of its surfaces, opaque.
+    pub(crate) fn opaque(&self) -> u32 {
+        self.drawn[0]
+    }
+
+    /// Where it is drawn, for what stands on it.
+    pub(crate) fn drawn(&self) -> [u32; 3] {
+        self.drawn
+    }
+
     /// The fill alone, for something nothing is written on: a track, the
     /// place of a picture.
     pub fn bare(&self) -> Hsla {
         self.fill
+    }
+
+    pub(crate) fn ink_rgb(&self) -> u32 {
+        self.ink
     }
 
     /// Text and glyphs.
@@ -112,6 +169,47 @@ impl Ground {
         };
         solid(shades.into_iter().find(reads).unwrap_or(self.drawn[0]))
     }
+}
+
+/// The veils tried in the place of a fill that does not show, lightest first.
+fn veils() -> impl Iterator<Item = f32> {
+    let [least, most] = VEILS;
+    let step = least / 2.0;
+    let count = ((most - least) / step) as u32;
+    // As it is painted: an alpha is one of 256.
+    (0..=count).map(move |ix| ((least + step * ix as f32) * 255.0).round() / 255.0)
+}
+
+/// What is under a selected row: the theme's own fill while it shows, else a
+/// veil that does and leaves the row's words readable, toward its text or away
+/// from it. The quietest words give way first where no veil keeps them all.
+pub(crate) fn selected(look: &Look) -> Hsla {
+    let own = under_words(look, look.theme.states.selected);
+    let palette = &look.palette;
+    let drawn = |rgb: u32, alpha: f32| surfaces(look).map(|under| lerp_rgb(under, rgb, alpha));
+    let shows = |fills: [u32; 3], least: f32| {
+        let mut places = fills.into_iter().zip(surfaces(look));
+        places.all(|(fill, under)| contrast(fill, under) >= least)
+    };
+    if look.theme.id == denial_look::theme::DENIAL.id || shows(drawn(rgb(own), own.a), TOLD) {
+        return own;
+    }
+    let words = [palette.foreground, palette.secondary, palette.tertiary];
+    let away = away_from(palette.foreground);
+    let veil = (1..=words.len()).rev().find_map(|count| {
+        let read = |fills: [u32; 3]| {
+            let mut inks = words[..count].iter();
+            inks.all(|&ink| fills.iter().all(|&fill| contrast(ink, fill) >= READS))
+        };
+        [palette.foreground, away].into_iter().find_map(|toward| {
+            let share = veils().find(|&share| {
+                let fills = drawn(toward, share);
+                shows(fills, APART) && read(fills)
+            });
+            share.map(|share| color(toward, share))
+        })
+    });
+    veil.unwrap_or(own)
 }
 
 /// `ink` at `alpha` as words are written on `ground`: more of it where it

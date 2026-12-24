@@ -301,9 +301,9 @@ pub fn hover_fill(look: &Look) -> Hsla {
     ground::under_words(look, look.theme.states.hover)
 }
 
-/// The fill of the shown page's row in a list.
+/// The fill of the shown page's row in a list, which always shows.
 pub fn selected_fill(look: &Look) -> Hsla {
-    ground::under_words(look, look.theme.states.selected)
+    ground::selected(look)
 }
 
 /// The fill of a pressed option in a floating panel.

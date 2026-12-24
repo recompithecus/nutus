@@ -1,5 +1,5 @@
 use denial_look::theme::{DENIAL, Theme, Tier};
-use denial_look::{Appearance, PRESSED_FILL};
+use denial_look::{Appearance, PRESSED_FILL, TOLD, inks_apart};
 
 use super::*;
 use crate::parts::{self, Choice};
@@ -188,5 +188,144 @@ fn a_quieter_ink_and_a_selection_read_as_they_are_painted() {
                 }
             }
         }
+    }
+}
+
+/// `on` and `off` are not one picture: their fills on `under` differ, or the
+/// inks on them do, and what is on reads.
+fn assert_told(look: &Look, what: &str, under: [u32; 3], off: [Hsla; 2], on: [Hsla; 2]) {
+    for under in under {
+        let fills = [off[0], on[0]].map(|fill| drawn(fill, under));
+        let inks = [off[1], on[1]].map(|ink| drawn(ink, 0));
+        let apart = contrast(fills[0], fills[1]);
+        let from_ground = contrast(fills[1], under);
+        let told = apart >= TOLD && from_ground >= TOLD || inks_apart(inks[0], inks[1]);
+        let at = format!("{what}, {:?}, on {under:06X}", look.appearance);
+        assert!(told, "{at}: {apart:.2}:1 apart, {from_ground:.2}:1 from its ground");
+        let ratio = contrast(inks[1], fills[1]);
+        assert!(ratio >= READS, "{at}: its ink is {ratio:.2}:1");
+    }
+}
+
+/// Every selectable part of `look`, on beside off.
+fn assert_every_choice_told(look: &Look, what: &str) {
+    let surfaces = surfaces(look);
+    let chips = [
+        ("an option", Choice::of(look)),
+        ("a toggle", Choice::toggles(look)),
+        ("a round toggle", Choice::round(look)),
+    ];
+    for (name, choice) in chips {
+        let [off, on] = [0.0, 1.0].map(|t| [choice.fill(t), choice.ink(t)]);
+        assert_told(look, &format!("{name}, {what}"), surfaces, off, on);
+    }
+    // A segment's slab is drawn over the track.
+    let choice = Choice::in_track(look);
+    let track = Ground::of(look, look.theme.states.segment_track);
+    let clear = color(0x000000, 0.0);
+    let [off, on] = [[clear, choice.ink(0.0)], [choice.picked, choice.ink(1.0)]];
+    assert_told(look, &format!("a segment, {what}"), track.drawn, off, on);
+
+    let [off, on] = [false, true].map(|on| parts::toggle_tint(look, 0.22, on));
+    let [off, on] = [off, on].map(|(fill, ink)| [fill, ink]);
+    assert_told(look, &format!("a tinted toggle, {what}"), surfaces, off, on);
+
+    // A tab's glyph follows its mark, and a row's words stay as they are.
+    let mark = parts::place(look);
+    let on = [solid(mark), solid(parts::ink_on(look, mark))];
+    let bar = [look.palette.raised; 3];
+    assert_told(look, &format!("a tab, {what}"), bar, [clear, on[1]], on);
+    let words = solid(look.palette.foreground);
+    let row = [selected_fill(look), words];
+    assert_told(look, &format!("a row, {what}"), surfaces, [clear, words], row);
+}
+
+#[test]
+fn on_never_looks_as_off_does() {
+    for on in FILLS {
+        for off in FILLS {
+            for roles in [true, false] {
+                let set = |theme: &mut Theme| {
+                    theme.id = "other";
+                    theme.parts.roles = roles;
+                    theme.states.picked = on;
+                    theme.states.selected = on;
+                    theme.states.segment_track = off;
+                    theme.states.control = off;
+                    theme.parts.toggled = on;
+                    theme.parts.round_toggled = on;
+                    theme.parts.place = on;
+                };
+                for mut look in looks(set) {
+                    assert_every_choice_told(&look, &format!("{on:?} on, {off:?} off"));
+                    // An accent that is a surface's colour, or its text's.
+                    for accent in [look.palette.raised, look.palette.foreground, 0x808080] {
+                        look.set_accent(accent);
+                        let what = format!("{on:?} on, {off:?} off, accent {accent:06X}");
+                        assert_every_choice_told(&look, &what);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The reviewer's: the picked option's fill is the track's, and every weight
+/// the same, so nothing said which one an app was given.
+#[test]
+fn a_theme_with_one_fill_for_both_still_shows_what_is_picked() {
+    let set = |theme: &mut Theme| {
+        *theme = DENIAL;
+        theme.id = "same-choice";
+        theme.parts.roles = true;
+        theme.states.segment_track = Fill::Tier(Tier::Control);
+        theme.states.picked = Fill::Tier(Tier::Control);
+        theme.weights.regular = 500.0;
+        theme.weights.medium = 500.0;
+        theme.weights.strong = 500.0;
+    };
+    for look in looks(set) {
+        assert_every_choice_told(&look, "same-choice");
+        let (chip, segment) = (Choice::of(&look), Choice::in_track(&look));
+        let track = drawn(segment.fill(0.0), look.palette.raised);
+        let slab = drawn(segment.picked, track);
+        assert!(contrast(track, slab) >= APART, "{:.3}:1", contrast(track, slab));
+        let on = drawn(chip.picked, look.palette.raised);
+        assert!(contrast(track, on) >= APART);
+        assert!(contrast(look.palette.raised, on) >= APART);
+    }
+}
+
+/// Two tiers as near as a quiet light theme has them stay as the theme drew
+/// them.
+#[test]
+fn a_quiet_theme_keeps_its_own_fills() {
+    let set = |theme: &mut Theme| {
+        *theme = DENIAL;
+        theme.id = "quiet";
+        theme.parts.roles = true;
+        let tier = Fill::Tier(Tier::Control);
+        theme.states.segment_track = Fill::Clear;
+        theme.states.picked = tier;
+        theme.states.selected = tier;
+        theme.parts.place = tier;
+        for (palette, control, raised, panel, canvas) in [
+            (&mut theme.dark, 0x343A45, 0x22262D, 0x1B1F27, 0x14171D),
+            (&mut theme.light, 0xDCDCE6, 0xEBEBF2, 0xEEEEF4, 0xF5F5F9),
+        ] {
+            palette.control = control;
+            palette.raised = raised;
+            palette.panel = panel;
+            palette.canvas = canvas;
+        }
+        (theme.light.secondary, theme.light.tertiary) = (0x45454F, 0x686873);
+        (theme.dark.secondary, theme.dark.tertiary) = (0xCAC4D0, 0xA9A3AF);
+    };
+    for look in looks(set) {
+        let tier = solid(look.palette.control);
+        assert_eq!(Choice::of(&look).picked, tier);
+        assert_eq!(Choice::in_track(&look).picked, tier);
+        assert_eq!(selected_fill(&look), tier);
+        assert_eq!(parts::place(&look), look.palette.control);
     }
 }
