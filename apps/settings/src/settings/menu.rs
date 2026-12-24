@@ -64,6 +64,10 @@ impl Settings {
 
     /// The scrim and the menu over the window, while a pick is up.
     pub(super) fn menu_layer(&self, now: Instant, cx: &mut Context<Self>) -> Option<Div> {
+        self.screen.draw(|| self.menu_over(now, cx))
+    }
+
+    fn menu_over(&self, now: Instant, cx: &mut Context<Self>) -> Option<Div> {
         let options = self.menu_options()?;
         let appear = self.dialog.progress(now);
         let space = &self.theme().space;

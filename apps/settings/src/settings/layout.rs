@@ -64,6 +64,17 @@ impl Settings {
         now: Instant,
         cx: &mut Context<Self>,
     ) -> Vec<Div> {
+        screen.draw(|| self.parts_of(screen, layer, width, now, cx))
+    }
+
+    fn parts_of(
+        &self,
+        screen: &Screen,
+        layer: Layer,
+        width: f32,
+        now: Instant,
+        cx: &mut Context<Self>,
+    ) -> Vec<Div> {
         match screen {
             Screen::Home => self.home(None, layer, cx),
             Screen::Page(page) => match page.content {
@@ -386,6 +397,16 @@ impl Settings {
 
     /// What the bar holds on `screen`.
     pub(super) fn top_contents(
+        &self,
+        screen: &Screen,
+        layer: Layer,
+        show_back: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        screen.draw(|| self.bar_of(screen, layer, show_back, cx))
+    }
+
+    fn bar_of(
         &self,
         screen: &Screen,
         layer: Layer,

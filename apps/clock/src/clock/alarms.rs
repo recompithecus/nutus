@@ -24,8 +24,7 @@ use denial_look_gpui::{
 use gpui::{Context, Div, Entity, FontWeight, SharedString, Stateful, div, prelude::*, px};
 
 use super::Clock;
-use super::parts::{ButtonTone, Glyph, hoverable, icon_button, secondary, switch_width, text_button, toggle};
-use crate::assets::ClockIcon;
+use super::parts::{ButtonTone, hoverable, icon_button, secondary, switch_width, text_button, toggle};
 
 /// Pre-computed display fields for an alarm row so `render()` never formats.
 pub(super) struct AlarmRow {
@@ -316,7 +315,7 @@ impl Clock {
                         telling: false,
                     },
                     |size, ink| {
-                        super::parts::render_glyph(Glyph::Clock(ClockIcon::Alarm), size.as_f32(), ink)
+                        super::parts::render_glyph(Icon::Alarm, size.as_f32(), ink)
                     },
                 ),
             )
@@ -480,7 +479,7 @@ impl Clock {
             .child(icon_button(
                 "ed-h-up",
                 &look,
-                Glyph::Std(Icon::Plus),
+                Icon::Plus,
                 ButtonTone::Control,
                 false,
                 self.wide,
@@ -500,7 +499,7 @@ impl Clock {
             .child(icon_button(
                 "ed-h-down",
                 &look,
-                Glyph::Std(Icon::Minus),
+                Icon::Minus,
                 ButtonTone::Control,
                 false,
                 self.wide,
@@ -521,7 +520,7 @@ impl Clock {
                     .child(icon_button(
                         "ed-m-up1",
                         &look,
-                        Glyph::Std(Icon::Plus),
+                        Icon::Plus,
                         ButtonTone::Control,
                         false,
                         self.wide,
@@ -557,7 +556,7 @@ impl Clock {
                     .child(icon_button(
                         "ed-m-dn1",
                         &look,
-                        Glyph::Std(Icon::Minus),
+                        Icon::Minus,
                         ButtonTone::Control,
                         false,
                         self.wide,
@@ -897,7 +896,7 @@ impl Clock {
             .child(icon_button(
                 "ed-close",
                 &look,
-                Glyph::Std(Icon::Close),
+                Icon::Close,
                 ButtonTone::Clear,
                 true,
                 self.wide,

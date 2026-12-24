@@ -5,7 +5,7 @@
 
 use denial_look::mobile;
 use denial_look::palette::DESTRUCTIVE;
-use denial_look_gpui::{solid, trusted};
+use denial_look_gpui::{built_in_icons, solid, trusted};
 use gpui::{ClickEvent, Context, Div, SharedString, Stateful, div, prelude::*, px};
 
 use super::FileChooser;
@@ -193,7 +193,13 @@ impl FileChooser {
         let kit = &self.kit;
         let height = kit.m(kit.theme().sizes.field);
         let name = self.name.read(cx).text().to_owned();
-        let glyph = super::rows::mark(Kind::File(file_type(&name)));
+        let mark = super::rows::mark(Kind::File(file_type(&name)));
+        let glyph = || mark.draw(px(kit.glyph()), kit.ink3());
+        // Beside Replace, which writes over a file, it is no theme's drawing.
+        let glyph = match self.armed {
+            true => built_in_icons(glyph),
+            false => glyph(),
+        };
         div()
             .flex_1()
             .min_w_0()
@@ -204,7 +210,7 @@ impl FileChooser {
             .px(px(kit.gap_glyph()))
             .rounded(px(height / 2.0))
             .bg(kit.tier2())
-            .child(glyph.draw(px(kit.glyph()), kit.ink3()))
+            .child(glyph)
             .child(
                 div()
                     .flex_1()

@@ -556,6 +556,54 @@ fn a_package_s_fonts_come_and_go_with_it() {
 }
 
 #[test]
+fn a_package_s_icons_come_and_go_with_it() {
+    let home = Home::new("icons");
+    let package = home.folder("data").join("icons");
+    let icons = package.join("icons");
+    fs::create_dir_all(&package).unwrap();
+    // No section for the apps: the icons need none.
+    let file = r#"{"format": 1, "id": "icons", "icons": {"stroke": 1.5}}"#;
+    fs::write(package.join("theme.json"), file).unwrap();
+    let mut app = App::open();
+    app.stays();
+    assert!(app.look.theme_icons.is_none());
+
+    let shape = |width| format!(r#"<svg viewBox="0 0 24 24"><path d="M1 1h{width}"/></svg>"#);
+    let list = include_str!("../theme_icons/meanings.json");
+    let list: serde_json::Value = serde_json::from_str(list).unwrap();
+    let write = |width| {
+        for meaning in list["meanings"].as_array().unwrap() {
+            let name = meaning["name"].as_str().unwrap();
+            for file in [format!("{name}.svg"), format!("{name}.on.svg")] {
+                fs::write(icons.join(file), shape(width)).unwrap();
+            }
+        }
+    };
+    fs::create_dir(&icons).unwrap();
+    fs::write(icons.join("LICENSE"), "ISC").unwrap();
+    app.stays();
+    write(2);
+    app.next_gutter();
+    let first = app.look.theme_icons.clone().unwrap();
+    assert!(first.svg("close").unwrap().contains(r#"stroke-width="1.5""#));
+    // Written again as they are, and one that no app draws: nothing to say.
+    write(2);
+    fs::write(icons.join("mine.svg"), shape(4)).unwrap();
+    assert!(!app.changes(Duration::from_millis(600)), "a change arrived");
+    // One edited in place.
+    fs::write(icons.join("close.svg"), shape(3)).unwrap();
+    app.next_gutter();
+    assert_ne!(app.look.theme_icons.clone().unwrap().key, first.key);
+    // A file that is refused keeps them; with too few there are none.
+    fs::write(package.join("theme.json"), "{").unwrap();
+    assert!(!app.changes(Duration::from_millis(600)), "a change arrived");
+    fs::write(package.join("theme.json"), file).unwrap();
+    fs::remove_dir_all(&icons).unwrap();
+    app.next_gutter();
+    assert!(app.look.theme_icons.is_none());
+}
+
+#[test]
 fn a_suggested_accent_is_used_only_when_the_user_picks_the_theme_s() {
     let home = Home::new("accent");
     fs::create_dir_all(home.folder("data")).unwrap();

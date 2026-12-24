@@ -26,8 +26,7 @@ use gpui::{
     prelude::*, px,
 };
 
-use super::parts::{ButtonTone, Glyph, icon_button, ink, secondary, text_button};
-use crate::assets::ClockIcon;
+use super::parts::{ButtonTone, icon_button, ink, secondary, text_button};
 use crate::draw;
 use crate::haptics::Haptics;
 
@@ -279,9 +278,9 @@ impl TimersView {
                 SharedString::from(format!("timer-toggle-{}", timer.id)),
                 &look,
                 if running {
-                    Glyph::Std(Icon::Hold)
+                    Icon::Hold
                 } else {
-                    Glyph::Clock(ClockIcon::Play)
+                    Icon::Play
                 },
                 ButtonTone::Action,
                 true,
@@ -312,7 +311,7 @@ impl TimersView {
             .child(icon_button(
                 SharedString::from(format!("timer-reset-{}", timer.id)),
                 &look,
-                Glyph::Std(Icon::Retry),
+                Icon::Reset,
                 ButtonTone::Control,
                 true,
                 self.wide,
@@ -325,7 +324,7 @@ impl TimersView {
             .child(icon_button(
                 SharedString::from(format!("timer-del-{}", timer.id)),
                 &look,
-                Glyph::Std(Icon::Delete),
+                Icon::Delete,
                 ButtonTone::Clear,
                 true,
                 self.wide,
@@ -398,7 +397,7 @@ impl TimersView {
             .child(icon_button(
                 (id_prefix, 1u32),
                 &look,
-                Glyph::Std(Icon::Plus),
+                Icon::Plus,
                 ButtonTone::Control,
                 false,
                 self.wide,
@@ -415,7 +414,7 @@ impl TimersView {
             .child(icon_button(
                 (id_prefix, 2u32),
                 &look,
-                Glyph::Std(Icon::Minus),
+                Icon::Minus,
                 ButtonTone::Control,
                 false,
                 self.wide,
