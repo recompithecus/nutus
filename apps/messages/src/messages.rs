@@ -5,6 +5,7 @@
 
 mod list;
 mod parts;
+mod seen;
 mod settings;
 mod thread;
 
@@ -340,6 +341,8 @@ pub struct Messages {
     notice_seq: u64,
     _notice_timer: Task<()>,
     screen: Screen,
+    /// Whether the user can see the window, and so reads what comes.
+    seen: seen::Seen,
     arrival: Arrival,
     /// The on-screen keyboard, which the composer rides on.
     keyboard: Keyboard,
@@ -437,6 +440,7 @@ impl Messages {
             to: 0.0,
             motion: look.tween(0),
         };
+        subscriptions.extend(Self::follow_seen(window, cx));
         Self {
             look,
             font,
@@ -467,6 +471,7 @@ impl Messages {
             notice_seq: 0,
             _notice_timer: Task::ready(()),
             screen,
+            seen: seen::Seen::of(window),
             arrival,
             keyboard,
             composer_height: Rc::new(Cell::new(COMPOSER_HEIGHT)),
@@ -709,7 +714,7 @@ impl Messages {
                     view.sim_slot = slot;
                     view.delivery_reports = reports;
                     view.blocked = blocked;
-                    view.merge(rows);
+                    view.merge(rows, cx);
                     if let Screen::Thread(peer) = view.screen.clone() {
                         view.sync_thread(&peer, None, cx);
                     }
@@ -766,7 +771,7 @@ impl Messages {
 
     /// Takes dmail's lists, keeping what is loaded or animating for each peer.
     /// Conversations dmail has no message in stay while open or drafted.
-    fn merge(&mut self, rows: Vec<(ConversationRow, bool)>) {
+    fn merge(&mut self, rows: Vec<(ConversationRow, bool)>, cx: &mut Context<Self>) {
         let mut old = std::mem::take(&mut self.conversations);
         let fresh: Vec<Conversation> = rows
             .into_iter()
@@ -778,10 +783,6 @@ impl Messages {
                     fresh.read_fade = kept.read_fade;
                     fresh.complete = kept.complete;
                     fresh.loading = kept.loading;
-                }
-                // Read here, whatever dmail had when it listed.
-                if matches!(&self.screen, Screen::Thread(peer) if *peer == fresh.peer) {
-                    fresh.unread = 0;
                 }
                 fresh
             })
@@ -796,6 +797,7 @@ impl Messages {
         old.sort_by_key(|c| std::cmp::Reverse(c.last_time));
         self.conversations = old;
         self.prune();
+        self.read_open(cx);
     }
 
     /// Shows the sample conversations or takes them away.
@@ -818,9 +820,8 @@ impl Messages {
     }
 
     fn received(&mut self, peer: &str, cx: &mut Context<Self>) {
-        if matches!(&self.screen, Screen::Thread(open) if open == peer) {
-            self.mark_read(peer, cx);
-        }
+        // Its conversation is marked read, if the user sees it, with the list
+        // that has the message.
         self.refresh(peer, cx);
     }
 
@@ -1060,7 +1061,7 @@ impl Messages {
             let rows = conversations(&dmail).await;
             let _ = this.update(cx, |view, cx| match rows {
                 Ok(rows) => {
-                    view.merge(rows);
+                    view.merge(rows, cx);
                     cx.notify();
                 }
                 Err(error) => eprintln!("messages: reading conversations: {error}"),
@@ -1087,7 +1088,7 @@ impl Messages {
             let parts = attachment_rows(&dmail, &peer).await;
             let _ = this.update(cx, |view, cx| match read {
                 Ok((rows, newest)) => {
-                    view.merge(rows);
+                    view.merge(rows, cx);
                     view.take_newest(&peer, newest);
                     if let Some(index) = view.conversation(&peer) {
                         view.take_attachments(index, parts, cx);
@@ -1352,7 +1353,8 @@ impl Messages {
         cx.notify();
     }
 
-    /// Marks the open thread read and reads it from dmail: its newest page,
+    /// Marks the open thread read, if the user sees it, and reads it from
+    /// dmail: its newest page,
     /// or back to the message `at`.
     fn sync_thread(&mut self, peer: &str, at: Option<u64>, cx: &mut Context<Self>) {
         let Some(index) = self.conversation(peer) else {
@@ -1363,16 +1365,7 @@ impl Messages {
         if self.dmail().is_none() && !sample {
             return;
         }
-        let unread = self.conversations[index].unread;
-        if unread > 0 {
-            let fade = self.look.tween(motion::READ);
-            let conversation = &mut self.conversations[index];
-            conversation.unread = 0;
-            conversation.read_fade = Some((fade, unread));
-            if !sample {
-                self.mark_read(peer, cx);
-            }
-        }
+        self.read_open(cx);
         if !sample {
             self.load(peer, at, cx);
         }
@@ -2225,3 +2218,7 @@ async fn attachment_rows(dmail: &Messages1Proxy<'_>, peer: &str) -> Vec<Conversa
         .await
         .unwrap_or_default()
 }
+
+#[cfg(test)]
+#[path = "messages/seen_tests.rs"]
+mod seen_tests;
