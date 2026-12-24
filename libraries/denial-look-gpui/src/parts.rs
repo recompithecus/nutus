@@ -441,16 +441,6 @@ pub fn place(look: &Look) -> u32 {
     opaque(look, look.theme.parts.place)
 }
 
-/// Where the mark of the shown place is drawn on its way from one to
-/// another: at once on the new one in a theme whose selection does not
-/// travel.
-pub fn place_at(look: &Look, sliding: f32, shown: usize) -> f32 {
-    match look.theme.parts.place_slides {
-        true => sliding,
-        false => shown as f32,
-    }
-}
-
 /// The dot on something not read yet.
 pub fn unread(look: &Look) -> Hsla {
     fill(look, look.theme.parts.unread)
@@ -489,8 +479,7 @@ pub struct Tab {
 
 /// Where a [`tab_bar`] is.
 pub struct Shown {
-    pub tab: usize,
-    /// Where its mark is, on its way there.
+    /// Where the mark of the shown tab is, in tabs, on its way there.
     pub sliding: f32,
     /// Whether the colours go along with it; else they change half way.
     pub blend: bool,
@@ -520,7 +509,7 @@ pub fn tab_bar(
     let palette = &look.palette;
     let mark = place(look);
     let on_mark = ink_on(look, mark);
-    let sliding = place_at(look, shown.sliding, shown.tab);
+    let sliding = shown.sliding;
     let count = tabs.len().max(1) as f32;
     let pill = div().absolute().top(px(PILL_TOP));
     let pill = match shown.window {

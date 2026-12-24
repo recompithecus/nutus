@@ -437,8 +437,6 @@ pub struct Parts {
     pub label: Label,
     /// The shown place in navigation: a tab, a page in a side list.
     pub place: Fill,
-    /// Whether the mark of the shown place slides to the next one.
-    pub place_slides: bool,
     /// The button that starts what a screen is for.
     pub action: Fill,
     /// The dot on something not read yet.
@@ -589,7 +587,6 @@ pub const DENIAL: Theme = Theme {
             ink: Ink::Accent,
         },
         place: Fill::Accent,
-        place_slides: true,
         action: Fill::Accent,
         unread: Fill::Accent,
         own: Fill::Accent,
