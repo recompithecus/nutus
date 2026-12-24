@@ -8,9 +8,10 @@
 use std::ops::Range;
 
 use denial_look::Look;
+use denial_look::theme::Theme;
 use gpui::{
     App, AvailableSpace, Bounds, ClipboardItem, Context, CursorStyle, ElementId,
-    ElementInputHandler, EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId,
+    ElementInputHandler, EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId, Hsla,
     Hitbox, HitboxBehavior, KeyBinding, LayoutId, LongPressEvent, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ScrollHandle, SharedString, Style,
     TextInputConfiguration, TextRun, TouchPhase, UTF16Selection, UnderlineStyle, Window,
@@ -18,7 +19,7 @@ use gpui::{
 };
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::{color, solid};
+use crate::{parts, solid};
 
 actions!(
     text_input,
@@ -183,7 +184,8 @@ pub struct TextInput {
     content: SharedString,
     placeholder: SharedString,
     /// Cursor and selection.
-    accent: u32,
+    accent: Hsla,
+    theme: &'static Theme,
     placeholder_color: u32,
     /// Lines shown before the field scrolls. Past one, Enter starts a new
     /// line and pasted line breaks stay.
@@ -221,7 +223,8 @@ impl TextInput {
             focus_handle: cx.focus_handle(),
             content: SharedString::default(),
             placeholder: placeholder.into(),
-            accent: look.accent,
+            accent: parts::mark_fill(look),
+            theme: look.theme,
             placeholder_color: look.palette.secondary,
             lines: lines.max(1),
             selected_range: 0..0,
@@ -295,7 +298,8 @@ impl TextInput {
 
     /// Takes the colors of a changed look.
     pub fn restyle(&mut self, look: &Look, cx: &mut Context<Self>) {
-        self.accent = look.accent;
+        self.accent = parts::mark_fill(look);
+        self.theme = look.theme;
         self.placeholder_color = look.palette.secondary;
         cx.notify();
     }
@@ -1113,12 +1117,12 @@ impl Element for TextElement {
         let (selection, cursor) = if selected_range.is_empty() {
             let cursor = fill(
                 Bounds::new(cursor_top, size(px(2.), layout.line_height)),
-                color(accent, 1.0),
+                accent,
             );
             (Vec::new(), Some(cursor))
         } else {
             let rows = layout.selection(selected_range, bounds);
-            let rows = rows.into_iter().map(|row| fill(row, color(accent, 0.35)));
+            let rows = rows.into_iter().map(|row| fill(row, accent.opacity(0.35)));
             (rows.collect(), None)
         };
         PrepaintState {
@@ -1238,7 +1242,7 @@ impl Render for TextInput {
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .line_height(px(LINE))
-            .text_size(px(self.text_size))
+            .text_size(px(self.theme.text_size(self.text_size)))
             .child(TextElement { input: cx.entity() })
     }
 }

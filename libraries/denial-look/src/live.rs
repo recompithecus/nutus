@@ -75,6 +75,14 @@ pub fn touch_size() -> f32 {
     role(|theme| theme.sizes.target)
 }
 
+/// The composer field: as high as its Send where the theme sizes its parts.
+pub fn composer_height() -> f32 {
+    match theme().parts.roles {
+        true => touch_size(),
+        false => crate::mobile::COMPOSER_HEIGHT,
+    }
+}
+
 /// The corner of a shape set `inset` into a container with the corner
 /// `container` ([`crate::Look::nested`]).
 pub fn nested_radius(container: f32, inset: f32) -> f32 {

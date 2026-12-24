@@ -2,7 +2,7 @@
 //! the shell draws over the window keeps the shell's size on the screen.
 
 use crate::live::gutter;
-pub use crate::live::{content_edge, group_height, island_gap, touch_size};
+pub use crate::live::{composer_height, content_edge, group_height, island_gap, touch_size};
 
 /// Denial's status strip, above the window: the app is configured below
 /// it, and the strip is painted with the window's pixel at (5, 5).

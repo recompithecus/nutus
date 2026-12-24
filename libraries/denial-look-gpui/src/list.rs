@@ -10,7 +10,7 @@ use gpui::{
     prelude::*, px,
 };
 
-use crate::{color, island_edge, island_fill};
+use crate::{island_edge, island_fill};
 
 /// How far past the screen's edges a list lays out its items, so rows
 /// don't pop in at the edge while it scrolls.
@@ -110,11 +110,7 @@ impl Smoke {
             fill: island_fill(look),
             edge: island_edge(look),
             radius: px(look.group_radius()),
-            separator: look
-                .theme
-                .elevation
-                .row_dividers
-                .then(|| color(look.palette.separator, look.palette.separator_alpha)),
+            separator: crate::parts::divider_ink(look),
         }
     }
 
