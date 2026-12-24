@@ -423,6 +423,12 @@ impl Messages {
         };
         let samples = Flag::load("samples");
         let conversations = with_samples(conversations, samples.on());
+        // A sample has its messages from the start; dmail's come later.
+        if let Screen::Thread(peer) = &screen
+            && let Some(shown) = conversations.iter().find(|c| c.peer == *peer)
+        {
+            thread_list.reset(shown.messages.len());
+        }
         let font = Self::font(&look, cx);
         let folder = Contacts::folder();
         let people = People::new(folder.as_deref().map(Contacts::load).unwrap_or_default());
