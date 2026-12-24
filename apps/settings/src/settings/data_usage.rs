@@ -430,9 +430,9 @@ impl Settings {
             .items_center()
             .gap(px(self.m(self.theme().space.gap_line)))
             .rounded(px(target / 2.0))
-            .bg(denial_look_gpui::control_fill(&self.look))
+            .bg(denial_look_gpui::control(&self.look).bare())
             .text_size(px(self.body_size()))
-            .text_color(self.ink())
+            .text_color(denial_look_gpui::control(&self.look).ink())
             .whitespace_nowrap()
             .child(say(name(shown)))
             .when(two, |pill| pill.child(chevron));
@@ -441,7 +441,7 @@ impl Settings {
         }
         let options: Vec<SharedString> = [1, 2].map(|slot| name(slot).into()).into();
         Some(
-            self.tappable(pill, cx, move |this, _, cx| {
+            self.tappable_control(pill, cx, move |this, _, cx| {
                 this.show(
                     Dialog::Pick {
                         title: "Show data usage of".into(),

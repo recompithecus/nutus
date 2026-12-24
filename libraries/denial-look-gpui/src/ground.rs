@@ -8,7 +8,7 @@
 //! elsewhere, is thinned instead until they read.
 
 use denial_look::theme::Fill;
-use denial_look::{Look, READS, SHADE, contrast, lerp_rgb, palette, reads_on};
+use denial_look::{Look, READS, SHADE, contrast, lerp_rgb, palette, reads_on, warning_on};
 use gpui::{Hsla, Styled};
 
 use crate::{color, solid};
@@ -42,6 +42,11 @@ impl Ground {
         Self::over(look, fill, surfaces(look))
     }
 
+    /// `rgb` at `alpha` on one of the theme's surfaces, as a glass group is.
+    pub fn tinted(look: &Look, rgb: u32, alpha: f32) -> Self {
+        Self::drawn_as(look, rgb, alpha, surfaces(look))
+    }
+
     /// `fill` on this one, as a picked option in its track.
     pub fn with(&self, look: &Look, fill: Fill) -> Self {
         Self::over(look, fill, self.drawn)
@@ -49,6 +54,10 @@ impl Ground {
 
     fn over(look: &Look, fill: Fill, under: [u32; 3]) -> Self {
         let (rgb, alpha) = fill.resolve(&look.palette, look.accent);
+        Self::drawn_as(look, rgb, alpha, under)
+    }
+
+    fn drawn_as(look: &Look, rgb: u32, alpha: f32, under: [u32; 3]) -> Self {
         let drawn = under.map(|under| lerp_rgb(under, rgb, alpha));
         let palette = &look.palette;
         let ink = reads_on(palette.foreground, &drawn);
@@ -81,6 +90,11 @@ impl Ground {
     /// `ink`, another of the theme's, such as the error's, or what reads.
     pub fn reads(&self, ink: u32) -> u32 {
         reads_on(ink, &self.drawn)
+    }
+
+    /// A warning on it, such as Caps Lock's.
+    pub fn warning(&self, look: &Look) -> Hsla {
+        solid(warning_on(look.theme, self.drawn[0]))
     }
 
     /// What stands out on it in a colour of its own, as a cursor or a

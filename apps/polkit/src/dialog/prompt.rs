@@ -101,7 +101,8 @@ pub struct Prompt {
 impl Prompt {
     pub fn new(frame: Frame, link: Link, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let field = cx.new(|cx| {
-            let mut field = TextInput::new(SharedString::default(), &frame.look, 1, cx).on_island(&frame.look);
+            let field = TextInput::new(SharedString::default(), &frame.look, 1, cx);
+            let mut field = frame.field(field);
             field.set_text_size(15.0, cx);
             field.set_secret(true, cx);
             // The dialog draws a secret reply's dots and its cursor itself.
@@ -532,7 +533,11 @@ impl Prompt {
             .is_some_and(|(kind, _)| *kind == NoticeKind::Error);
         let secret = !self.echo;
         let caps = secret && self.phase == Phase::Prompting && !locked && window.capslock().on;
-        let (ink, accent) = (look.palette.foreground, look.accent);
+        let ground = self.frame.ground();
+        let (ink, accent) = (
+            ground.reads(look.palette.foreground),
+            ground.mark(solid(look.accent)),
+        );
         let (dots, pulse) = (self.dots.clone(), self.pulse);
         let now = Instant::now();
         let caret = self.caret_blinks() && self.blink.visible(now);
@@ -578,7 +583,7 @@ impl Prompt {
                                     point(caret_x + px(1.), y),
                                     size(px(2.), px(20.)),
                                 ),
-                                solid(accent),
+                                accent,
                             )
                             .corner_radii(px(1.)),
                         );
@@ -622,7 +627,7 @@ impl Prompt {
                         .pl(px(8.))
                         .text_size(px(12.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(solid(warning_on(look.theme, look.palette.raised)))
+                        .text_color(ground.warning(look))
                         .child(format!("⇪ {}", say("Caps Lock"))),
                 )
             })
@@ -755,7 +760,7 @@ impl Prompt {
             );
         }
         let limit = self.time_limit().map(|limit| {
-            let drawn = denial_look::lerp_rgb(look.palette.raised, WARNING, 0.16);
+            let drawn = denial_look::lerp_rgb(self.frame.card(), WARNING, 0.16);
             div()
                 .flex_none()
                 .max_w(px(220.))
@@ -848,7 +853,8 @@ impl Prompt {
                 NoticeKind::Error => (look.palette.error, text.clone()),
                 NoticeKind::Info => (look.palette.secondary, text.clone()),
             });
-        let limit = self.time_limit().map(|limit| (WARNING, limit));
+        let warning = warning_on(look.theme, self.frame.card());
+        let limit = self.time_limit().map(|limit| (warning, limit));
         let status = notice.into_iter().chain(limit).map(|(ink, text)| {
             div()
                 .text_size(px(14.))

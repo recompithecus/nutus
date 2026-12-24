@@ -32,7 +32,8 @@ mod prompt;
 use std::time::Duration;
 
 use denial_look::{APP_ZOOM, Appearance, Look, floating, mobile, motion};
-use denial_look_gpui::{color, control_fill, control_radius, solid};
+use denial_look_gpui::input::TextInput;
+use denial_look_gpui::{Ground, Grounded, color, control, control_radius, solid};
 use gpui::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
 use gpui::{
     App, AsyncApp, BoxShadow, Div, ElementId, Font, FontWeight, KeyBinding, Pixels, SharedString,
@@ -403,6 +404,29 @@ impl Frame {
         px((self.look.window_radius - 8.0).max(4.0))
     }
 
+    /// What the toolbar material is, with the inks that read on it.
+    fn ground(&self) -> Ground {
+        let look = &self.look;
+        match self.phone {
+            true => control(look),
+            false => Ground::tinted(look, look.palette.glass, self.material.toolbar),
+        }
+    }
+
+    /// `input` with the colours of a field on the toolbar material.
+    fn field(&self, input: TextInput) -> TextInput {
+        match self.phone {
+            true => input,
+            false => input.on_island(&self.look),
+        }
+    }
+
+    /// The card, as it is drawn where nothing shows through it.
+    fn card(&self) -> u32 {
+        let material = self.material;
+        denial_look::lerp_rgb(self.look.palette.canvas, material.fill, material.alpha)
+    }
+
     /// The floating toolbar material the reply field and the buttons sit
     /// on, as application search fields and toolbar actions have it. On a
     /// phone's sheet, a control's fill, as in the apps' own sheets.
@@ -508,13 +532,15 @@ impl Frame {
                 let pressed = denial_look_gpui::pressed_on(look, look.accent);
                 (solid(look.accent), look.on_accent, pressed)
             } else {
-                let pressed = denial_look_gpui::pressed_fill(look);
-                (control_fill(look), foreground, pressed)
+                let ground = self.ground();
+                let pressed = ground.lit(denial_look_gpui::pressed_fill(look));
+                (ground.bare(), ground.reads(foreground), pressed)
             };
             return div()
                 .id(id)
-                .h(px(denial_look::touch_size()))
+                .min_h(px(denial_look::touch_size()))
                 .min_w(px(84.))
+                .max_w_full()
                 .px(px(16.))
                 .flex_none()
                 .flex()
@@ -567,10 +593,11 @@ impl Frame {
 
     /// A row of buttons at the end; on a phone they share its width.
     fn buttons(&self, buttons: impl IntoIterator<Item = Stateful<Div>>) -> Div {
-        div().flex().gap(px(10.)).pt(px(8.)).justify_end().children(
+        let row = div().flex().flex_wrap().gap(px(10.)).pt(px(8.));
+        row.justify_end().children(
             buttons
                 .into_iter()
-                .map(|button| button.when(self.phone, |button| button.flex_1().min_w_0())),
+                .map(|button| button.when(self.phone, |button| button.flex_1())),
         )
     }
 }
