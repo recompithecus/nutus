@@ -12,7 +12,7 @@ use denial_look::mobile::GESTURE_INSET;
 use denial_look::words::{fill, tr};
 use denial_look::{Look, Tween, decelerate, ease_in, gutter, lerp, motion};
 use denial_look_gpui::{
-    Icon, control_fill, icon, keep_count, list_state, modal_layer, modal_sheet, solid,
+    Icon, control_fill, icon, keep_count, list_state, modal_layer, modal_sheet, solid, trusted,
 };
 use denial_packages::{CHANGED, Kind, Packages1Proxy, Plan};
 use gpui::{
@@ -402,7 +402,7 @@ impl Motion {
         }
         denial_look_gpui::motion::drive(window, self.moving(now));
         let laid_out = self.laid_out.clone();
-        let island = modal_sheet(look)
+        let island = trusted(look, cx, modal_sheet(look))
             .on_children_prepainted(move |bounds, _, _| {
                 if let Some(bounds) = bounds.first() {
                     laid_out.set((f32::from(bounds.size.height), ready));

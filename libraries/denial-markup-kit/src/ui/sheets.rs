@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use denial_look::mobile::{bottom_inset, touch_size};
 use denial_look::{Tween, decelerate, ease_in, gutter, motion, nested_radius, on, palette};
-use denial_look_gpui::{Icon, control_fill, modal_layer, modal_sheet, pressed_fill, solid};
+use denial_look_gpui::{Icon, control_fill, modal_layer, modal_sheet, pressed_fill, solid, trusted};
 use gpui::{AnyElement, AppContext, Context, FontWeight, IntoElement, Window, div, list, prelude::*, px};
 
 use super::host::Host;
@@ -118,7 +118,7 @@ impl<H: Host> Editor<H> {
             Sheet::App(kind) => H::sheet_body(self, kind, cx).unwrap_or_else(|| div().into_any_element()),
         };
         let leaving = sheet.leaving || matches!(sheet.kind, Sheet::App(kind) if H::sheet_holds(self, kind));
-        let content = modal_sheet(look)
+        let content = trusted(look, cx, modal_sheet(look))
             .id("sheet")
             .w(px(width))
             .mb(px(-travel))

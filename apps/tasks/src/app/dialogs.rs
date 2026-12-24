@@ -252,7 +252,7 @@ impl Tasks {
                 cx.notify();
             }))
             .child(
-                ui::modal_sheet(&self.look)
+                ui::trusted(&self.look, cx, ui::modal_sheet(&self.look))
                     .relative()
                     .top(px(rise.offset))
                     .opacity(rise.opacity)

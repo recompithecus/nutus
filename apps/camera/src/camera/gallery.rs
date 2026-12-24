@@ -16,7 +16,7 @@ use denial_look::{
     Look, MIN_RADIUS, Tween, decelerate, floating, gutter, lerp, motion, on, palette,
 };
 use denial_look_gpui::{
-    Icon, color, icon, island, keep_count, modal_layer, modal_sheet, shadow, solid,
+    Icon, color, icon, island, keep_count, modal_layer, modal_sheet, shadow, solid, trusted,
 };
 use gpui::{
     AnyElement, ClickEvent, Context, DispatchPhase, Div, FontWeight, HitboxBehavior, IntoElement, ObjectFit, Pixels,
@@ -743,7 +743,7 @@ impl Camera {
                 cx.notify();
             }))
             .child(
-                modal_sheet(look)
+                trusted(look, cx, modal_sheet(look))
                     .id("confirm")
                     .px(px(gutter() + 20.))
                     .pt(px(20.))

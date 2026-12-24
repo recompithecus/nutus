@@ -9,7 +9,7 @@ use denial_look::{Look, Tween, decelerate, gutter, motion};
 use denial_look_gpui::input::{Submitted, TextInput};
 use denial_look_gpui::{
     Icon, color, control_fill, control_radius, icon, list_state, modal_island, modal_layer,
-    modal_sheet, say, solid,
+    modal_sheet, say, solid, trusted,
 };
 use gpui::{
     AnyElement, Bounds, Context, Div, Entity, Focusable, FontWeight, KeyDownEvent, ListState,
@@ -385,9 +385,9 @@ impl Browser {
         });
         let place = sheet.place;
         let mut face = if place == Place::Bottom {
-            modal_sheet(&self.look)
+            trusted(&self.look, cx, modal_sheet(&self.look))
         } else {
-            modal_island(&self.look)
+            trusted(&self.look, cx, modal_island(&self.look))
         };
         // Firefox's page sits in another Wayland surface, so our window holds
         // nothing behind this sheet to blur.

@@ -9,7 +9,7 @@ use denial_look::mobile::bottom_inset;
 use denial_look::words::{fill, tr};
 use denial_look::{gutter, motion, on, palette};
 use denial_look_gpui::{
-    Icon, control_fill, control_radius, icon, modal_island, modal_layer, modal_sheet, solid,
+    Icon, control_fill, control_radius, icon, modal_island, modal_layer, modal_sheet, solid, trusted,
 };
 use gpui::{ClipboardItem, Context, Div, FontWeight, div, prelude::*, px};
 
@@ -39,7 +39,7 @@ impl Gallery {
         };
 
         let container = if self.wide {
-            modal_island(look)
+            trusted(look, cx, modal_island(look))
                 .id("modal-card")
                 .relative()
                 .top(px(motion::IN_RISE * (1.0 - progress)))
@@ -50,7 +50,7 @@ impl Gallery {
                 .on_click(|_, _, cx| cx.stop_propagation())
                 .child(content)
         } else {
-            modal_sheet(look)
+            trusted(look, cx, modal_sheet(look))
                 .id("modal-sheet")
                 .relative()
                 .top(px(motion::BOTTOM_TRAVEL * 1.6 * (1.0 - progress)))

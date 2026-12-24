@@ -14,7 +14,7 @@ use denial_look::words::{fill, tr};
 use denial_look::{Look, Spring, Tween, decelerate, gutter, motion, springs};
 use denial_look_gpui::{
     Icon, color, control_fill, control_radius, hover_fill, icon, modal_island, modal_layer,
-    modal_sheet, pressed_fill, solid,
+    modal_sheet, pressed_fill, solid, trusted,
 };
 use gpui::{
     AnyElement, ClipboardItem, Context, Div, EventEmitter, FontWeight, MouseButton, Pixels, Point,
@@ -502,7 +502,7 @@ impl Files {
             .min((self.viewport_height - est_h - 8.0).max(8.0))
             .max(8.0);
 
-        let card = modal_island(&look)
+        let card = trusted(&look, cx, modal_island(&look))
             .id("context-menu-card")
             .absolute()
             .left(px(x))
@@ -646,7 +646,7 @@ impl Files {
             });
 
         if self.wide && !is_confirm {
-            let card = modal_island(&look)
+            let card = trusted(&look, cx, modal_island(&look))
                 .id("sheet-card")
                 .w(px(420.))
                 .max_w(relative(0.92))
@@ -666,7 +666,7 @@ impl Files {
                     .child(card),
             )
         } else {
-            let mut card = modal_sheet(&look)
+            let mut card = trusted(&look, cx, modal_sheet(&look))
                 .id("sheet-card")
                 .w_full()
                 .when(self.wide, |c| c.max_w(px(520.)).mx_auto())
@@ -1661,7 +1661,7 @@ impl gpui::Render for Transfer {
             );
 
         let card = if self.wide {
-            modal_island(&look)
+            trusted(&look, cx, modal_island(&look))
                 .relative()
                 .top(px(motion::IN_RISE * (1.0 - enter_p)))
                 .opacity(enter_p)
@@ -1669,7 +1669,7 @@ impl gpui::Render for Transfer {
                 .max_w(relative(0.92))
                 .child(body)
         } else {
-            modal_sheet(&look)
+            trusted(&look, cx, modal_sheet(&look))
                 .relative()
                 .top(px(motion::BOTTOM_TRAVEL * (1.0 - enter_p)))
                 .opacity(enter_p)

@@ -5,7 +5,7 @@ use denial_look::mobile::{GESTURE_INSET, content_edge, island_gap, touch_size};
 use denial_look::motion;
 use denial_look_gpui::{
     Icon, Segment, chip, color, control_fill, control_radius, icon, island_run, modal_island,
-    modal_layer, pressed_fill, say, solid,
+    modal_layer, pressed_fill, say, solid, trusted,
 };
 use gpui::{
     AnyElement, Context, Div, ElementId, FontWeight, Hsla, SharedString, Stateful, div, prelude::*,
@@ -288,7 +288,7 @@ impl Browser {
             .justify_center()
             .p(px(24.))
             .child(
-                modal_island(&self.look)
+                trusted(&self.look, cx, modal_island(&self.look))
                     .relative()
                     .top(px((1.0 - up) * motion::IN_RISE))
                     .opacity(up)

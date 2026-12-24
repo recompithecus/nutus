@@ -76,21 +76,49 @@ fn the_guard_sees_a_copy() {
     assert!(lines("// look.accent)\n.bg(solid(action(&look)))").is_empty());
 }
 
-/// A sheet asks for a PIN, or whether to remove something, so its text is
-/// never a package's font: `denial_look_gpui::trusted` around it says so.
+/// Dialogs and sheets that only show something, or pick what can be picked
+/// again. One that asks for a secret, or whether to allow or remove something,
+/// does not belong here.
+const SHOWS_ONLY: [&str; 11] = [
+    // The alarm's time, tone and days; its Delete and Save are wrapped.
+    "apps/clock/src/clock/alarms.rs",
+    "apps/clock/src/clock/world.rs",
+    "apps/files/src/files/preview.rs",
+    // The file picker is drawn as the theme has it.
+    "apps/polkit/src/dialog/file_chooser/drawer.rs",
+    // What is done from these is asked again in `dialogs.rs`.
+    "apps/tasks/src/app/menus.rs",
+    "apps/tasks/src/app/sheets.rs",
+    "apps/tasks/src/app/tune.rs",
+    "apps/vector5/src/tray.rs",
+    "libraries/denial-look-gpui/src/lib.rs",
+    "libraries/denial-look-gpui/src/parts.rs",
+    "libraries/denial-markup-kit/src/ui/popover.rs",
+];
+
+/// A dialog's text is never a package's font, whose "Cancel" may be drawn as
+/// "Delete": `denial_look_gpui::trusted` around its surface says so.
 #[test]
-fn a_sheet_is_in_the_trusted_font() {
-    let apps = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../apps");
+fn a_dialog_is_in_the_trusted_font() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut files = Vec::new();
+    for top in ["apps", "libraries"] {
+        for part in std::fs::read_dir(root.join(top)).unwrap().flatten() {
+            collect(&part.path().join("src"), &mut files);
+        }
+    }
     let mut problems = Vec::new();
-    for app in ["calls", "messages", "settings"] {
-        let mut files = Vec::new();
-        collect(&apps.join(app).join("src"), &mut files);
-        for file in files {
-            let source = std::fs::read_to_string(&file).unwrap();
-            for (ix, line) in source.lines().enumerate() {
-                if line.contains("modal_sheet(") && !line.contains("trusted(") {
-                    problems.push(format!("{}:{}", file.display(), ix + 1));
-                }
+    for file in files {
+        let name = file.strip_prefix(&root).unwrap().display().to_string();
+        if SHOWS_ONLY.contains(&name.as_str()) {
+            continue;
+        }
+        let source = std::fs::read_to_string(&file).unwrap();
+        for (ix, line) in source.lines().enumerate() {
+            let code = line.split("//").next().unwrap_or_default();
+            let surface = code.contains("modal_sheet(") || code.contains("modal_island(");
+            if surface && !code.contains("trusted(") {
+                problems.push(format!("{name}:{}", ix + 1));
             }
         }
     }
