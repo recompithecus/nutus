@@ -377,7 +377,7 @@ impl Settings {
                     icon(
                         Icon::Keyboard,
                         px(self.icon_size()),
-                        solid(self.look.palette.secondary),
+                        denial_look_gpui::control(&self.look).secondary(),
                     ),
                     input,
                 )))
