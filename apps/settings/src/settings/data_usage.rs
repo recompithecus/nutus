@@ -418,7 +418,7 @@ impl Settings {
         let chevron = icon(
             Icon::Chevron,
             px(self.m(self.theme().sizes.chevron)),
-            self.ink2(),
+            denial_look_gpui::control(&self.look).secondary(),
         )
         .with_transformation(Transformation::rotate(radians(std::f32::consts::FRAC_PI_2)));
         let pill = div()
