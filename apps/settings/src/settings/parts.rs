@@ -264,6 +264,7 @@ impl Settings {
         let pointer = !self.touch();
         let button = div()
             .id(id)
+            .debug_selector(move || format!("icon-{id}"))
             .flex_none()
             .size(px(self.m(self.theme().sizes.target)))
             .flex()

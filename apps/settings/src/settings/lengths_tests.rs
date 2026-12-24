@@ -14,9 +14,16 @@ use super::{Dialog, Settings};
 /// The windows they are laid out in: a small phone, and the desktop's.
 const WINDOWS: [(f32, f32); 2] = [(360.0, 640.0), (1000.0, 720.0)];
 
-fn themes() -> [&'static Theme; 3] {
-    let at = denial_look::theme_at_every_length;
-    [&DENIAL, at(0.0), at(10_000.0)]
+fn themes() -> Vec<(String, &'static Theme)> {
+    denial_look::themes_of_every_length()
+}
+
+/// One length out of hand is tried on the small phone alone.
+fn windows(length: &str) -> &'static [(f32, f32)] {
+    match length.contains('.') {
+        true => &WINDOWS[..1],
+        false => &WINDOWS,
+    }
 }
 
 /// Every dialog that asks for a PIN or a password, or whether to go on.
@@ -92,13 +99,39 @@ fn shown(
     (view, cx)
 }
 
+/// Back in a page's bar.
+fn check_back(cx: &mut TestAppContext) {
+    let least = least(denial_look::session_input());
+    for (length, theme) in themes() {
+        // The desktop's window has the list beside the page, and no Back.
+        let window = WINDOWS[0];
+        let (view, mut cx) = shown(theme, window, cx);
+        view.update_in(&mut cx, |this, window, cx| {
+            let page = super::catalog::page("style").expect("the page is there");
+            this.open(super::Screen::Page(page), window, cx);
+        });
+        super::test_window::frame(&cx);
+        let back = cx.debug_bounds("icon-back").expect("Back is drawn");
+        // Its hit area may reach past the edge its glyph stands on.
+        fits(&format!("Back, {length}"), &[("Back".into(), back)], window, least);
+    }
+    denial_look::set_theme(&DENIAL);
+}
+
+#[gpui::test]
+fn back_can_be_answered_at_any_length(cx: &mut TestAppContext) {
+    if std::env::var_os(HERE).is_some() {
+        check_back(cx);
+    }
+}
+
 /// Set in the processes [`at_any_length`] starts.
 const HERE: &str = "SETTINGS_LENGTHS";
 
 fn check(cx: &mut TestAppContext) {
     let least = least(denial_look::session_input());
-    for theme in themes() {
-        for window in WINDOWS {
+    for (length, theme) in themes() {
+        for &window in windows(&length) {
             let (view, mut cx) = shown(theme, window, cx);
             for (name, dialog, fields) in dialogs() {
                 view.update(&mut cx, |this, cx| this.show(dialog, cx));
@@ -119,7 +152,7 @@ fn check(cx: &mut TestAppContext) {
                     let bounds = cx.debug_bounds(answer).expect("an answer is drawn");
                     drawn.push((answer.to_owned(), bounds));
                 }
-                fits(&format!("{name}, {}", theme.id), &drawn, window, least);
+                fits(&format!("{name}, {length}"), &drawn, window, least);
                 view.update(&mut cx, |this, _| this.close_dialog());
                 super::test_window::frame(&cx);
             }
@@ -131,8 +164,8 @@ fn check(cx: &mut TestAppContext) {
 /// The answers to what an app may do, in the menu at their row.
 fn check_permissions(cx: &mut TestAppContext) {
     let least = least(denial_look::session_input());
-    for theme in themes() {
-        for window in WINDOWS {
+    for (length, theme) in themes() {
+        for &window in windows(&length) {
             let (view, mut cx) = shown(theme, window, cx);
             let pick = Dialog::Pick {
                 title: "Camera".into(),
@@ -149,7 +182,7 @@ fn check_permissions(cx: &mut TestAppContext) {
                     (option.to_owned(), bounds)
                 })
                 .collect();
-            fits(&format!("permission, {}", theme.id), &drawn, window, least);
+            fits(&format!("permission, {length}"), &drawn, window, least);
         }
     }
     denial_look::set_theme(&DENIAL);
@@ -184,7 +217,7 @@ fn at_any_length() {
             .output()
             .unwrap();
         let said = String::from_utf8_lossy(&tests.stdout);
-        let passed = tests.status.success() && said.contains("2 passed");
+        let passed = tests.status.success() && said.contains("3 passed");
         assert!(passed, "{profile}: {said}");
     }
 }
