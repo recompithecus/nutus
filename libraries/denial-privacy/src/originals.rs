@@ -3,7 +3,7 @@
 //! `$XDG_STATE_HOME/denial-privacy/originals/`, named by the SHA-256 of
 //! the hidden file, so the file as it is on disk finds its original. The
 //! folder is 0700 and the files 0600: the unhidden picture is readable by
-//! simon only, on a disk that is not encrypted.
+//! its owner only.
 
 use std::io::Write;
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};

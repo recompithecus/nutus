@@ -17,7 +17,7 @@ its battery estimate. This does not estimate display, radio or idle power.
 
 A row's name comes from the first of: its desktop entry (by the window's
 or package's id, then by the entry's `Exec` program or the executable), its
-window's title, its systemd unit (`reader-native.service`,
+window's title, its systemd unit (`pocket-reader.service`,
 `app-<id>-<pid>.scope`), the executable without Nix's `.foo-wrapped`. The
 kernel's process name is cut to 15 bytes, so it comes last and loses a
 wrapper's dot and cut suffix. `Group::window` is the Denial window the row
