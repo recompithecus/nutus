@@ -685,7 +685,7 @@ impl Settings {
             Some(name) => self.boxed(
                 div()
                     .truncate()
-                    .text_color(solid(self.look.palette.secondary))
+                    .text_color(control(&self.look).secondary())
                     .child(name.clone()),
             ),
             None => press_anywhere(
