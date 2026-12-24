@@ -4,13 +4,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::path::Path;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, PoisonError};
 
 use serde_json::Value;
 
 use crate::icon_file::{Drawing, LARGEST};
+use crate::installed::PACKAGE_FILE;
 
+/// The folder in a package.
+pub(crate) const FOLDER: &str = "icons";
 /// The stroke where a theme gives none, Denial's own, in units of the 24
 /// grid.
 const DENIAL_STROKE: f64 = 2.;
@@ -36,6 +40,16 @@ static MEANINGS: LazyLock<Vec<(String, bool)>> = LazyLock::new(|| {
         .filter_map(|meaning| Some((meaning["name"].as_str()?.to_owned(), meaning["on"] == true)))
         .collect()
 });
+
+/// Whether `name` is a meaning the apps draw, or one of those with `.on`.
+pub fn is_drawn(name: &str) -> bool {
+    let (meaning, on) = match name.strip_suffix(".on") {
+        Some(meaning) => (meaning, true),
+        None => (name, false),
+    };
+    let known = MEANINGS.iter().find(|(known, _)| known == meaning);
+    known.is_some_and(|(_, paired)| *paired || !on)
+}
 
 /// One theme's drawings, as SVGs the apps' renderer takes. Two with the same
 /// drawings are equal.
@@ -68,7 +82,7 @@ impl IconFamily {
     }
 
     fn parse(folder: &Path) -> Result<Option<Self>, String> {
-        let icons = folder.join("icons");
+        let icons = folder.join(FOLDER);
         if !icons.is_dir() {
             return Ok(None);
         }
@@ -84,7 +98,7 @@ impl IconFamily {
                 names.insert(name.to_owned());
             }
         }
-        let stroke = stroke(&folder.join("theme.json"))?;
+        let stroke = stroke(&folder.join(PACKAGE_FILE))?;
 
         let take = |name: &str| {
             if !names.contains(name) {
@@ -126,6 +140,70 @@ impl IconFamily {
             drawings,
         }))
     }
+}
+
+/// The icons of `package`, read when a file of them is not as it was last
+/// time. While the theme's own file is `refused` it keeps the ones it had, as
+/// it keeps its values.
+pub(crate) fn of(package: Option<&Path>, refused: bool) -> Option<Arc<IconFamily>> {
+    static READ: Mutex<Option<Read>> = Mutex::new(None);
+    let mut read = READ.lock().unwrap_or_else(PoisonError::into_inner);
+    let Some(package) = package else {
+        *read = None;
+        return None;
+    };
+    let last = read.take().filter(|last| last.package == package);
+    if refused {
+        let family = last.as_ref().and_then(|last| last.family.clone());
+        *read = last;
+        return family;
+    }
+    let seen = versions(package);
+    let family = match last {
+        Some(last) if last.seen == seen => last.family,
+        _ => IconFamily::read(package).map(Arc::new),
+    };
+    *read = Some(Read {
+        package: package.to_owned(),
+        seen,
+        family: family.clone(),
+    });
+    family
+}
+
+/// What was read last, and the files as they were then.
+struct Read {
+    package: PathBuf,
+    seen: BTreeMap<PathBuf, Version>,
+    family: Option<Arc<IconFamily>>,
+}
+
+/// A file as it was when it was read: a later one differs in one of these.
+type Version = (u64, u64, u64, i64, i64);
+
+/// The files a family is made of, through links.
+fn versions(package: &Path) -> BTreeMap<PathBuf, Version> {
+    let entries = std::fs::read_dir(package.join(FOLDER)).into_iter().flatten();
+    let icons = entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| is_icon(path))
+        // One more than may be there is enough to say there are too many.
+        .take(MOST_FILES + 1);
+    icons
+        .chain([package.join(PACKAGE_FILE)])
+        .filter_map(|path| {
+            let file = std::fs::metadata(&path).ok()?;
+            let changed = (file.ctime(), file.ctime_nsec());
+            let version = (file.dev(), file.ino(), file.len(), changed.0, changed.1);
+            Some((path, version))
+        })
+        .collect()
+}
+
+/// Whether `name` is one an icon of a package has.
+pub(crate) fn is_icon(name: &Path) -> bool {
+    name.extension().is_some_and(|extension| extension == "svg")
 }
 
 /// The drawing in `file`, through links, as profiles install theirs; None
@@ -192,8 +270,7 @@ pub fn by_key(key: u64) -> Option<Arc<IconFamily>> {
 }
 
 /// Draws every icon from `family` from the next frame on, or Denial's own.
-pub fn switch(family: Option<IconFamily>) {
-    let family = family.map(Arc::new);
+pub fn switch(family: Option<Arc<IconFamily>>) {
     let mut families = in_use();
     if families.now != family {
         families.before = std::mem::replace(&mut families.now, family);

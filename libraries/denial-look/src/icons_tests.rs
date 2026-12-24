@@ -180,16 +180,41 @@ fn icons_stroke_is_the_theme_s_else_denial_s() {
 #[test]
 fn a_switch_keeps_the_family_before_it_for_a_frame_already_built() {
     let package = Package::new("switch", 1000);
-    switch(package.read().unwrap());
+    switch(package.read().unwrap().map(Arc::new));
     let first = current().unwrap();
     // The same files again are the same family.
-    switch(package.read().unwrap());
+    switch(package.read().unwrap().map(Arc::new));
     assert!(Arc::ptr_eq(&current().unwrap(), &first));
     package.icon("close", &SHAPE.replace("h2", "h3"));
-    switch(package.read().unwrap());
+    switch(package.read().unwrap().map(Arc::new));
     assert_ne!(current().unwrap().key, first.key);
     assert_eq!(by_key(first.key).unwrap(), first);
     switch(None);
     assert_eq!(current(), None);
     assert_eq!(by_key(first.key), None);
+}
+
+#[test]
+fn a_family_is_read_again_when_a_file_of_it_changed() {
+    let package = Package::new("again", 1000);
+    let of = |refused| super::of(Some(&package.0), refused);
+    let first = of(false).unwrap();
+    assert!(Arc::ptr_eq(&of(false).unwrap(), &first));
+    package.icon("close", &SHAPE.replace("h2", "h3"));
+    // A refused theme file leaves the icons as they were.
+    assert!(Arc::ptr_eq(&of(true).unwrap(), &first));
+    let second = of(false).unwrap();
+    assert_ne!(second.key, first.key);
+    fs::write(package.0.join("theme.json"), r#"{"icons": {"stroke": 1}}"#).unwrap();
+    let thin = of(false).unwrap();
+    assert!(thin.svg("close").unwrap().contains(r#"stroke-width="1""#));
+    assert_eq!(super::of(None, false), None);
+    // Nothing was read of it before: a refused one brings none.
+    assert_eq!(of(true), None);
+}
+
+#[test]
+fn a_name_is_drawn_with_on_only_as_a_pair() {
+    assert!(is_drawn("close") && is_drawn("favorite") && is_drawn("favorite.on"));
+    assert!(!is_drawn("close.on") && !is_drawn("nothing"));
 }
