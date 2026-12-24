@@ -30,6 +30,7 @@ use denial_look::{
     Look, SettingsWatch, Tween, decelerate, ease_in_cubic, ease_out_cubic, gutter, motion, stagger,
 };
 use denial_look_gpui::motion::{Notice as NoticeMotion, Overlay as OverlayMotion};
+use denial_look_gpui::parts::text;
 use denial_look_gpui::{Icon, backing, glass_group, modal_layer, modal_sheet, solid};
 use futures_lite::{Stream, StreamExt};
 use gpui::{
@@ -2189,6 +2190,7 @@ impl Render for Messages {
             .on_action(cx.listener(Self::back))
             .bg(backing(&self.look))
             .font(self.font.clone())
+            .text_size(text(&self.look, 16.))
             .text_color(solid(self.look.palette.foreground))
             .children(leaving)
             .child(shown)

@@ -1290,6 +1290,7 @@ impl Render for Clock {
             .on_action(cx.listener(|this, _: &Tab4, _, cx| this.switch_tab(Tab::Stopwatch, cx)))
             .bg(backing(&self.look))
             .font(self.font.clone())
+            .text_size(text(&self.look, 16.))
             .text_color(solid(self.look.palette.foreground));
 
         // Active ringing alert takes over the whole window (and over lock screen on mobile).

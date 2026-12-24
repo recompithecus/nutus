@@ -25,6 +25,7 @@ use denial_look::{
     Look, SettingsWatch, Tween, decelerate, ease_in_cubic, ease_out_cubic, gutter, motion, stagger,
 };
 use denial_look_gpui::input::TextInput;
+use denial_look_gpui::parts::text;
 use denial_look_gpui::{backing, modal_layer, modal_sheet, solid};
 use gpui::{
     AnyElement, App, AsyncApp, AsyncWindowContext, ClipboardItem, Context, Div, Entity,
@@ -1813,6 +1814,7 @@ impl Render for Calls {
             .on_key_down(cx.listener(Self::key_down))
             .bg(backing(&self.look))
             .font(self.font.clone())
+            .text_size(text(&self.look, 16.))
             .text_color(solid(self.look.palette.foreground))
             .children(leaving)
             .child(shown)

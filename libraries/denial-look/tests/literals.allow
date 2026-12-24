@@ -2,9 +2,9 @@
 # tests/literals.rs explains. The counts only go down.
 5 apps/calls/src/calls.rs
 10 apps/calls/src/calls/call.rs
-25 apps/calls/src/calls/contacts.rs
+22 apps/calls/src/calls/contacts.rs
 9 apps/calls/src/calls/keypad.rs
-22 apps/calls/src/calls/parts.rs
+16 apps/calls/src/calls/parts.rs
 3 apps/calls/src/calls/recents.rs
 2 apps/calls/src/main.rs
 48 apps/camera/src/camera.rs
@@ -22,8 +22,8 @@
 2 apps/messages/src/main.rs
 6 apps/messages/src/messages.rs
 15 apps/messages/src/messages/list.rs
-17 apps/messages/src/messages/parts.rs
-18 apps/messages/src/messages/settings.rs
+11 apps/messages/src/messages/parts.rs
+16 apps/messages/src/messages/settings.rs
 18 apps/messages/src/messages/thread.rs
 1 apps/packages-service/src/main.rs
 1 apps/packages-service/src/pacman.rs
