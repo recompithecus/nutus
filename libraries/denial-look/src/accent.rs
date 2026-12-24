@@ -4,7 +4,7 @@
 use crate::color::readable_toward;
 use crate::palette::Palette;
 use crate::theme::AccentRule;
-use crate::{Appearance, contrast, on};
+use crate::{Appearance, contrast, on, reads_on};
 
 /// The accent's colours as an app paints them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,7 +32,10 @@ pub fn derive(rule: AccentRule, chosen: u32, appearance: Appearance, palette: &P
         AccentRule::Readable => Accent {
             fill: chosen,
             on_fill: on(chosen),
-            text: readable_toward(chosen, palette.foreground, palette.canvas),
+            text: reads_on(
+                readable_toward(chosen, palette.foreground, palette.canvas),
+                &[palette.canvas, palette.raised, palette.panel],
+            ),
         },
         AccentRule::Floor { ratio } => {
             let (hue, saturation, _) = to_hsl(chosen);
@@ -47,10 +50,17 @@ pub fn derive(rule: AccentRule, chosen: u32, appearance: Appearance, palette: &P
                     (meet(quiet, palette.control, ratio, -1.0), WHITE)
                 }
             };
+            // A theme may ask for a ratio nothing can be read at.
+            let surfaces = [
+                palette.canvas,
+                palette.raised,
+                palette.panel,
+                palette.control,
+            ];
             Accent {
                 fill,
-                on_fill,
-                text: fill,
+                on_fill: reads_on(on_fill, &[fill]),
+                text: reads_on(fill, &surfaces),
             }
         }
     }

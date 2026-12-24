@@ -11,7 +11,9 @@ use std::rc::Rc;
 use denial_look::gutter;
 use denial_look::words::fill;
 use denial_look_gpui::input::{TextInput, press_anywhere};
-use denial_look_gpui::{panel_fill, Icon, Grounded, control, control_radius, icon, say, solid};
+use denial_look_gpui::{
+    Ground, Grounded, Icon, control, control_radius, icon, panel_fill, say, solid,
+};
 use gpui::{
     AnyElement, Context, Div, Focusable, ObjectFit, SharedString, Stateful, StyledImage, Window,
     div, img, prelude::*, px,
@@ -598,7 +600,12 @@ impl Settings {
             button.grounded(control(&self.look))
         };
         if live {
-            self.tappable_control(button, cx, action)
+            let ground = match accent {
+                true => Ground::accent(&self.look),
+                false => control(&self.look),
+            };
+            let lit = ground.lit(denial_look_gpui::pressed_fill(&self.look));
+            self.tappable_as(button, lit, cx, action)
         } else {
             button.opacity(0.5)
         }

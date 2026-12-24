@@ -5,7 +5,7 @@
 //! with roles puts its own in its place.
 
 use denial_look::theme::{Case, Fill, Glyphs, Ink, LabelPlace, Metric};
-use denial_look::{Look, floating, gutter, island_gap, lerp, lerp_rgb, mobile, on, touch_size};
+use denial_look::{Look, floating, gutter, island_gap, lerp, lerp_rgb, mobile, on, reads_on, touch_size};
 use gpui::{
     AnyElement, BoxShadow, Div, ElementId, FontWeight, Hsla, Pixels, SharedString, Stateful, div, prelude::*, px,
     relative,
@@ -244,9 +244,16 @@ pub fn plate<E: IntoElement>(look: &Look, own: Plate, glyph: impl Fn(Pixels, Hsl
 }
 
 /// The track and the knob of a switch that is on: the accent's one place in
-/// an app, but for Undo.
+/// an app, but for Undo. Its track is never the one of a switch that is off, a
+/// control's fill, whatever the accent is.
 pub fn switch_on(look: &Look) -> (u32, u32) {
-    (look.accent, look.on_accent)
+    let on = Ground::accent(look);
+    // Apps draw the knob of one that is off in inks of their own, so only the
+    // track counts.
+    let off = control(look).inked(on.ink_rgb());
+    let under = Ground::of(look, Fill::Clear).drawn();
+    let on = on.told_from(look, &off, under);
+    (on.opaque(), on.ink_rgb())
 }
 
 /// A group's name, on its first row.
@@ -425,7 +432,7 @@ pub fn secondary(look: &Look) -> (Hsla, u32) {
 pub fn ink_on(look: &Look, fill: u32) -> u32 {
     let palette = &look.palette;
     if fill == look.accent {
-        look.on_accent
+        reads_on(look.on_accent, &[fill])
     } else if look.theme.parts.roles && [palette.raised, palette.control].contains(&fill) {
         palette.foreground
     } else {
@@ -474,6 +481,8 @@ pub struct Choice {
     pub picked: Hsla,
     ink: u32,
     picked_ink: u32,
+    /// Each with what it stands on, for its press.
+    grounds: [Ground; 2],
 }
 
 impl Choice {
@@ -488,27 +497,52 @@ impl Choice {
         let states = &look.theme.states;
         let track = Ground::of(look, states.segment_track);
         let picked = track.with(look, states.picked);
-        Self {
-            picked_ink: match states.picked {
-                Fill::Accent => look.on_accent,
-                Fill::Secondary | Fill::Ink(_) => picked.reads(Self::of(look).picked_ink),
-                _ => picked.reads(look.palette.foreground),
-            },
-            ..Self::of(look)
-        }
+        let ink = match states.picked {
+            Fill::Accent => look.on_accent,
+            Fill::Secondary | Fill::Ink(_) => {
+                picked.reads(ink_on(look, opaque(look, states.picked)))
+            }
+            _ => picked.reads(look.palette.foreground),
+        };
+        Self::drawn(track, picked.inked(ink).told_from(look, &track, track.drawn()))
     }
 
     fn new(look: &Look, off: Fill, on: Fill) -> Self {
-        let (rest, picked) = (Ground::of(look, off), Ground::of(look, on));
+        let picked = Ground::of(look, on);
+        let ink = match on {
+            Fill::Accent => look.on_accent,
+            _ => picked.reads(ink_on(look, opaque(look, on))),
+        };
+        Self::beside(look, off, picked.inked(ink))
+    }
+
+    /// `on` beside an option that is `off`, each on the group they are in.
+    fn beside(look: &Look, off: Fill, on: Ground) -> Self {
+        let rest = Ground::of(look, off);
+        let under = Ground::of(look, Fill::Clear).drawn();
+        Self::drawn(rest, on.told_from(look, &rest, under))
+    }
+
+    fn drawn(rest: Ground, picked: Ground) -> Self {
         Self {
             rest: rest.bare(),
             picked: picked.bare(),
-            ink: rest.reads(look.palette.foreground),
-            picked_ink: match on {
-                Fill::Accent => look.on_accent,
-                _ => picked.reads(ink_on(look, opaque(look, on))),
-            },
+            ink: rest.ink_rgb(),
+            picked_ink: picked.ink_rgb(),
+            grounds: [rest, picked],
         }
+    }
+
+    /// The fill of an option while it is pressed or under a pointer: `own`,
+    /// what the theme has for that, while the ink of one that is `on`, or not,
+    /// reads on it.
+    pub fn lit(&self, on: bool, own: Hsla) -> Hsla {
+        self.grounds[usize::from(on)].lit(own)
+    }
+
+    /// As [`Choice::lit`], for an option without a fill in a shared track.
+    pub fn lit_in_track(&self, own: Hsla) -> Hsla {
+        self.grounds[0].lit_over(own)
     }
 
     /// As [`Choice::of`], where several options can be on, or none.
@@ -524,13 +558,12 @@ impl Choice {
 
     fn between(look: &Look, on: Fill) -> Self {
         let off = look.theme.states.control;
-        let choice = Self::new(look, off, on);
         match on == off {
-            true => Self {
-                picked_ink: Ground::of(look, on).reads(look.accent_text),
-                ..choice
-            },
-            false => choice,
+            true => {
+                let ground = Ground::of(look, on);
+                Self::beside(look, off, ground.inked(ground.reads(look.accent_text)))
+            }
+            false => Self::new(look, off, on),
         }
     }
 
@@ -583,19 +616,39 @@ pub fn tint(look: &Look, alpha: f32) -> (Hsla, Hsla) {
 /// it is off.
 pub fn toggle_tint(look: &Look, alpha: f32, on: bool) -> (Hsla, Hsla) {
     if !look.theme.parts.roles {
-        return match on {
-            true => tint(look, alpha),
-            false => (control(look).bare(), control(look).secondary()),
+        let off = control(look);
+        if !on {
+            return (off.bare(), off.secondary());
+        }
+        if look.theme.id == denial_look::theme::DENIAL.id {
+            return tint(look, alpha);
+        }
+        let own = match look.theme.states.picked {
+            Fill::Accent => {
+                Ground::tinted(look, look.accent, alpha).inked(look.accent_text)
+            }
+            picked => Ground::of(look, picked),
         };
+        let under = Ground::of(look, Fill::Clear).drawn();
+        // One that is off is written in the quieter ink.
+        let off = off.inked(off.reads(look.palette.secondary));
+        let on = own.told_from(look, &off, under);
+        return (on.bare(), on.ink());
     }
     let choice = Choice::toggles(look);
     let t = f32::from(u8::from(on));
     (choice.fill(t), choice.ink(t))
 }
 
-/// The mark on the shown place in navigation.
+/// The mark on the shown place in navigation. It always shows on the bar or
+/// the list it is in; [`ink_on`] says what is drawn on it.
 pub fn place(look: &Look) -> u32 {
-    opaque(look, look.theme.parts.place)
+    let own = opaque(look, look.theme.parts.place);
+    let bar = Ground::of(look, Fill::Clear);
+    let mark = Ground::tinted(look, own, 1.0).inked(ink_on(look, own));
+    // The glyph takes its ink from the mark, so only the fill tells it apart.
+    let rest = bar.inked(mark.ink_rgb());
+    mark.told_from(look, &rest, bar.drawn()).opaque()
 }
 
 /// The dot on something not read yet.

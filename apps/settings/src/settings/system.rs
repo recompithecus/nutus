@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use denial_look::words::{fill, tr};
-use denial_look_gpui::{Icon, icon, solid};
+use denial_look_gpui::{Icon, icon};
 use gpui::{
     Context, Div, Focusable, ObjectFit, SharedString, Stateful, StyledImage, Window, div, img,
     prelude::*, px,

@@ -301,9 +301,9 @@ pub fn hover_fill(look: &Look) -> Hsla {
     ground::under_words(look, look.theme.states.hover)
 }
 
-/// The fill of the shown page's row in a list.
+/// The fill of the shown page's row in a list, which always shows.
 pub fn selected_fill(look: &Look) -> Hsla {
-    ground::under_words(look, look.theme.states.selected)
+    ground::selected(look)
 }
 
 /// The fill of a pressed option in a floating panel.
@@ -333,8 +333,12 @@ fn on_fill(look: &Look, fill: Fill, rgb: u32) -> u32 {
     let words = parts::ink_on(look, rgb);
     let over = |alpha| denial_look::lerp_rgb(rgb, foreground, alpha);
     let reads = |alpha| denial_look::contrast(words, over(alpha)) >= denial_look::READS;
-    // One no stronger than Denial's own is as it is.
-    over(ground::thinned(alpha.unwrap_or(0.0), denial_look::FAINT_PRESS, reads))
+    // Denial's own is as it is.
+    let least = match look.theme.id == denial_look::theme::DENIAL.id {
+        true => denial_look::FAINT_PRESS,
+        false => 0.0,
+    };
+    over(ground::thinned(alpha.unwrap_or(0.0), least, reads))
 }
 
 /// A state's fill from the theme, in the look's palette.

@@ -7,7 +7,8 @@
 use std::rc::Rc;
 
 use denial_look::theme::Fill;
-use denial_look_gpui::{Ground, control, control_radius, say, solid};
+use denial_look_gpui::parts::Choice;
+use denial_look_gpui::{Ground, control, control_radius, pressed_fill, say, solid};
 use gpui::{
     Bounds, Context, DispatchPhase, Div, ElementId, HitboxBehavior, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollEvent, ScrollSource, Stateful,
@@ -449,7 +450,7 @@ impl Settings {
         let stack = self.segments_stack(options);
         let count = options.len().max(1) as f32;
         let track = Ground::of(&self.look, states.segment_track);
-        let slab = track.with(&self.look, states.picked);
+        let choice = Choice::in_track(&self.look);
         let marker = (picked < options.len()).then(|| {
             div()
                 .absolute()
@@ -481,18 +482,17 @@ impl Settings {
                             .bottom(px(if stack { pad } else { 0.0 }))
                             .right(px(if stack { 0.0 } else { pad }))
                             .rounded(px(corner))
-                            .bg(slab.bare()),
+                            .bg(choice.picked),
                     )
                 }))
         });
-        let (picked_ink, rest_ink) = if quiet {
-            (
-                slab.ink(),
-                solid(track.reads(self.look.palette.tertiary)),
-            )
-        } else {
-            (solid(self.look.on_accent), track.ink())
-        };
+        let picked_ink = choice.ink(1.0);
+        let rest_ink = track.reads(match quiet {
+            true => self.look.palette.tertiary,
+            false => self.look.palette.foreground,
+        });
+        let lit = track.inked(rest_ink);
+        let rest_ink = solid(rest_ink);
         let size = if quiet {
             self.body_size()
         } else {
@@ -516,7 +516,8 @@ impl Settings {
                 .child(say(*option));
             if ix != picked && live {
                 let pick = pick.clone();
-                self.tappable(segment, cx, move |this, window, cx| {
+                let lit = lit.lit_over(pressed_fill(&self.look));
+                self.tappable_as(segment, lit, cx, move |this, window, cx| {
                     pick(this, ix, window, cx)
                 })
             } else {

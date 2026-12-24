@@ -29,6 +29,19 @@ fn within(length: &mut f32, bounds: &Bounds) {
     *length = length.clamp(*bounds.start(), *bounds.end());
 }
 
+/// The least share of a switch's track that its knob travels, in a theme's own
+/// switch. One that travels less gets Denial's share.
+const TRAVEL: f32 = 0.4;
+
+/// The width of a switch `height` high on which the knob is seen to move.
+fn travels(width: f32, height: f32) -> f32 {
+    let own = crate::theme::DENIAL.sizes;
+    match width - height >= width * TRAVEL {
+        true => width,
+        false => height * own.switch_width.touch / own.switch_height.touch,
+    }
+}
+
 fn both(metric: &mut Metric, bounds: Bounds) {
     within(&mut metric.touch, &bounds);
     within(&mut metric.pointer, &bounds);
@@ -73,6 +86,9 @@ impl Theme {
         // The knob stays in its track.
         sizes.knob.touch = sizes.knob.touch.min(sizes.switch_height.touch);
         sizes.knob.pointer = sizes.knob.pointer.min(sizes.switch_height.pointer);
+        let (width, height) = (&mut sizes.switch_width, sizes.switch_height);
+        width.touch = travels(width.touch, height.touch);
+        width.pointer = travels(width.pointer, height.pointer);
 
         let space = &mut self.space;
         both(&mut space.gutter, 0.0..=24.0);

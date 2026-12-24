@@ -144,7 +144,7 @@ impl Settings {
         self.tappable_as(element, lit, cx, action)
     }
 
-    fn tappable_as(
+    pub(super) fn tappable_as(
         &self,
         element: Stateful<Div>,
         pressed: gpui::Hsla,
@@ -711,9 +711,9 @@ impl Settings {
         );
         let pad = (height - knob) / 2.0;
         let rest = control(&self.look).bare();
-        let accent = solid(self.look.accent);
+        let (on_track, on_knob) = denial_look_gpui::parts::switch_on(&self.look);
+        let accent = solid(on_track);
         let off_knob = control(&self.look).reads(self.look.palette.secondary);
-        let on_knob = self.look.on_accent;
         // The knob slides and the accent fades in over the resting track.
         let toggle = self.eased("toggle", on, move |at| {
             div()

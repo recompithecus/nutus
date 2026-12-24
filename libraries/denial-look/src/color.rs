@@ -55,6 +55,35 @@ pub fn alpha_that_reads(ink: u32, alpha: f32, ground: u32, least: f32) -> f32 {
 
 const STEP: f32 = 0.02;
 
+/// Black or white, the one `ink` reads better on.
+pub fn away_from(ink: u32) -> u32 {
+    let (black, white) = (0x000000, 0xFFFFFF);
+    match contrast(ink, black) > contrast(ink, white) {
+        true => black,
+        false => white,
+    }
+}
+
+/// How far what is on stands from its ground and from what is off, where a
+/// theme's own fill does not show it.
+pub const APART: f32 = 1.2;
+/// A theme's own fill shows what is on from here: the least two tiers beside
+/// each other have in a quiet light theme.
+pub const TOLD: f32 = 1.14;
+/// The lightest veil that is tried in its place, and the deepest.
+pub const VEILS: [f32; 2] = [0.04, 0.6];
+
+/// Whether two inks can be told from each other, in tone or in hue: an accent
+/// beside a grey as light as it is.
+pub fn inks_apart(a: u32, b: u32) -> bool {
+    let channel = |rgb: u32, shift: u32| (rgb >> shift) & 0xFF;
+    let apart: u32 = [16, 8, 0]
+        .into_iter()
+        .map(|shift| channel(a, shift).abs_diff(channel(b, shift)))
+        .sum();
+    apart >= 51
+}
+
 /// How much of its colour a card says good or bad news in.
 pub const NEWS_TINT: f32 = 0.16;
 /// How much of a field's accent lies under the text that is selected.
