@@ -76,7 +76,10 @@ id. Open apps follow the settings and that file, with no build and no restart.
 `denial/themes/<id>/theme.json`, a package, is the same file with room beside
 it: `fonts/` in the package holds up to eight TrueType or OpenType fonts of at
 most 8 MiB, which an app loads while the theme is in use. `fonts` in `apps`
-names their families. An app keeps a font it has loaded until it ends: after the
+names their families. A font whose family the
+system has is left out for the system's. Where a person proves who they are, or
+allows or removes something, no package's font is drawn
+(`denial_look_gpui::trusted`). An app keeps a font it has loaded until it ends: after the
 theme changes the family is not offered, and a font file changed in place shows
 its new shape once the app starts again. `denial_look::themes::list` is what a
 page that picks a theme shows, the ones that do not work included.

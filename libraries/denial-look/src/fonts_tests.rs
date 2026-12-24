@@ -101,3 +101,45 @@ fn a_file_is_read_again_only_when_it_is_another() {
     package.put("a.ttf", &font(b"OTTO", 9));
     assert_ne!(read.take(versions(Some(&package.0))), first);
 }
+
+/// A font with a `name` table alone: each name's platform, id and text.
+fn named(names: &[(u16, u16, &str)]) -> Vec<u8> {
+    let (mut records, mut texts) = (Vec::new(), Vec::new());
+    for &(platform, id, text) in names {
+        let text: Vec<u8> = match platform {
+            1 => text.bytes().collect(),
+            _ => text.encode_utf16().flat_map(u16::to_be_bytes).collect(),
+        };
+        for field in [platform, 1, 0, id, text.len() as u16, texts.len() as u16] {
+            records.extend(field.to_be_bytes());
+        }
+        texts.extend(text);
+    }
+    let mut table = Vec::new();
+    for field in [0, names.len() as u16, 6 + records.len() as u16] {
+        table.extend(field.to_be_bytes());
+    }
+    table.extend(records);
+    table.extend(texts);
+    let mut font = vec![0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0];
+    font.extend(b"name");
+    for field in [0, 28, table.len() as u32] {
+        font.extend(u32::to_be_bytes(field));
+    }
+    font.extend(table);
+    font
+}
+
+#[test]
+fn a_font_says_every_name_of_its_family() {
+    let font = named(&[
+        (3, 1, "Dusk Sans"),
+        (3, 2, "Bold"),
+        (1, 1, "Dusk Sans"),
+        (3, 16, "Noto Sans"),
+    ]);
+    assert!(is_sfnt(&font));
+    assert_eq!(families(&font).unwrap(), ["Dusk Sans", "Noto Sans"]);
+    // A name that runs out of the font: none of them can be trusted.
+    assert_eq!(families(&font[..font.len() - 4]), None);
+}
