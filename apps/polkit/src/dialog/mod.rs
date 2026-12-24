@@ -31,7 +31,7 @@ mod prompt;
 
 use std::time::Duration;
 
-use denial_look::{APP_ZOOM, Appearance, Look, PRESSED_FILL, floating, lerp_rgb, mobile, motion};
+use denial_look::{APP_ZOOM, Appearance, Look, floating, mobile, motion};
 use denial_look_gpui::{color, control_fill, control_radius, solid};
 use gpui::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
 use gpui::{
@@ -493,15 +493,15 @@ impl Frame {
         let foreground = look.palette.foreground;
         if self.phone {
             let (fill, ink, pressed) = if primary {
-                let pressed = lerp_rgb(look.accent, foreground, PRESSED_FILL);
-                (solid(look.accent), look.on_accent, solid(pressed))
+                let pressed = denial_look_gpui::pressed_on(look, look.accent);
+                (solid(look.accent), look.on_accent, pressed)
             } else {
-                let pressed = color(foreground, PRESSED_FILL);
+                let pressed = denial_look_gpui::pressed_fill(look);
                 (control_fill(look), foreground, pressed)
             };
             return div()
                 .id(id)
-                .h(px(mobile::TOUCH))
+                .h(px(denial_look::touch_size()))
                 .min_w(px(84.))
                 .px(px(16.))
                 .flex_none()

@@ -8,7 +8,7 @@ use denial_look::mobile::touch_size;
 use denial_look::{gutter, motion};
 use denial_look_gpui::input::{TextInput, press_anywhere};
 use denial_look_gpui::{
-    Icon, color, control_fill, control_radius, modal_sheet, say, solid, trusted,
+    Icon, control_fill, control_radius, modal_sheet, say, solid, trusted,
 };
 use gpui::{
     Context, Div, Entity, Focusable, ObjectFit, SharedString, Stateful, Window, div, img,
