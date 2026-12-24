@@ -18,7 +18,7 @@ fn save() -> Value {
             {"id": "scale", "label": "Size", "options": [{"id": "1", "label": "Full size"}, {"id": "0.5", "label": "Half size"}], "initial": "1"},
             {"id": "flatten", "label": "Flatten layers", "options": [], "initial": "true"}
         ],
-        "folder": "/home/simon/Pictures/Screenshots",
+        "folder": "/home/user/Pictures/Screenshots",
         "name": "Screenshot-1797720850-373-marked.png",
         "files": []
     })
@@ -47,7 +47,7 @@ fn a_save_request_decodes() {
     assert_eq!(request.choices[1].value, "true");
     assert_eq!(
         request.folder,
-        Some(PathBuf::from("/home/simon/Pictures/Screenshots"))
+        Some(PathBuf::from("/home/user/Pictures/Screenshots"))
     );
     assert_eq!(request.name, "Screenshot-1797720850-373-marked.png");
     assert!(!request.starts_at_recent());
@@ -102,13 +102,13 @@ fn mnemonics_are_dropped() {
 #[test]
 fn the_answer_names_paths_choices_and_the_filter() {
     let message = answer(
-        &[PathBuf::from("/home/simon/a b.png")],
+        &[PathBuf::from("/home/user/a b.png")],
         &[("flatten".into(), "false".into())],
         Some(1),
     );
     assert_eq!(message["type"], "answer");
     assert_eq!(message["grant"], true);
-    assert_eq!(message["paths"], json!(["/home/simon/a b.png"]));
+    assert_eq!(message["paths"], json!(["/home/user/a b.png"]));
     assert_eq!(message["choices"], json!({"flatten": "false"}));
     assert_eq!(message["filter"], 1);
     assert_eq!(answer(&[], &[], None)["filter"], Value::Null);
