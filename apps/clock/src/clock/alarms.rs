@@ -56,7 +56,7 @@ pub(super) struct AlarmEditor {
 impl AlarmEditor {
     pub(super) fn new_blank(look: &Look, cx: &mut Context<Clock>) -> Self {
         let now = local_datetime(now_epoch_secs() + 60);
-        let label_input = cx.new(|cx| TextInput::new(tr("Alarm label"), look, 1, cx));
+        let label_input = cx.new(|cx| TextInput::new(tr("Alarm label"), look, 1, cx).themed());
         Self {
             editing_id: None,
             hour: now.hour,
@@ -74,7 +74,7 @@ impl AlarmEditor {
     pub(super) fn from_alarm(alarm: &Alarm, look: &Look, cx: &mut Context<Clock>) -> Self {
         let label = alarm.label.clone();
         let label_input = cx.new(|cx| {
-            let mut input = TextInput::new(tr("Alarm label"), look, 1, cx);
+            let mut input = TextInput::new(tr("Alarm label"), look, 1, cx).themed();
             if !label.is_empty() {
                 input.set_text(label, cx);
             }

@@ -485,7 +485,7 @@ impl Calls {
     /// Opens on Recents, or on the keypad with `number` on it.
     pub fn new(number: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let look = Look::load();
-        let search = cx.new(|cx| TextInput::new(tr("Search contacts and numbers"), &look, 1, cx));
+        let search = cx.new(|cx| TextInput::new(tr("Search contacts and numbers"), &look, 1, cx).themed());
         let mut subscriptions = vec![cx.observe(&search, |this, _, cx| {
             this.found.reset(0);
             cx.notify()

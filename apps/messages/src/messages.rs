@@ -377,9 +377,9 @@ impl Messages {
     /// Opens on the list, or on the conversation with `peer`.
     pub fn new(peer: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let look = Look::load();
-        let search = cx.new(|cx| TextInput::new(tr("Search"), &look, 1, cx));
-        let recipient = cx.new(|cx| TextInput::new(tr("Name or phone number"), &look, 1, cx));
-        let composer = cx.new(|cx| TextInput::new(tr("Message"), &look, COMPOSER_LINES, cx));
+        let search = cx.new(|cx| TextInput::new(tr("Search"), &look, 1, cx).themed());
+        let recipient = cx.new(|cx| TextInput::new(tr("Name or phone number"), &look, 1, cx).themed());
+        let composer = cx.new(|cx| TextInput::new(tr("Message"), &look, COMPOSER_LINES, cx).themed());
         let mut subscriptions = vec![
             cx.observe(&search, |this, _, cx| this.find(cx)),
             cx.observe(&recipient, |this, _, cx| {

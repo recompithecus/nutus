@@ -100,7 +100,7 @@ impl WorldClockView {
         haptics: Haptics,
         cx: &mut Context<Self>,
     ) -> Self {
-        let search_input = cx.new(|cx| TextInput::new(tr("Search cities"), &look, 1, cx));
+        let search_input = cx.new(|cx| TextInput::new(tr("Search cities"), &look, 1, cx).themed());
         cx.observe(&search_input, |this, _, cx| {
             this.rebuild_picker_hits(cx);
             cx.notify();

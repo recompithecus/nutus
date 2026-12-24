@@ -80,7 +80,7 @@ impl TimersView {
         haptics: Haptics,
         cx: &mut Context<Self>,
     ) -> Self {
-        let label_input = cx.new(|cx| TextInput::new(tr("Timer label (optional)"), &look, 1, cx));
+        let label_input = cx.new(|cx| TextInput::new(tr("Timer label (optional)"), &look, 1, cx).themed());
         Self {
             look,
             wide: false,
