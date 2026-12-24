@@ -17,7 +17,7 @@ fn save() -> Value {
             {"id": "scale", "label": "Size", "options": [{"id": "1", "label": "Full size"}, {"id": "0.5", "label": "Half size"}], "initial": "1"},
             {"id": "flatten", "label": "Flatten layers", "options": [], "initial": "true"}
         ],
-        "currentFolder": "/home/simon/Pictures/Screenshots",
+        "currentFolder": "/home/user/Pictures/Screenshots",
         "currentName": "Screenshot-1797720850-373-marked.png",
         "currentFile": null,
         "files": []
@@ -47,7 +47,7 @@ fn a_save_request_decodes() {
     assert!(request.choices[1].options.is_empty());
     assert_eq!(
         request.start_folder(),
-        Some(PathBuf::from("/home/simon/Pictures/Screenshots"))
+        Some(PathBuf::from("/home/user/Pictures/Screenshots"))
     );
     assert_eq!(request.start_name(), "Screenshot-1797720850-373-marked.png");
     assert!(!request.starts_at_recent());
@@ -92,12 +92,12 @@ fn a_relative_folder_or_a_filter_past_the_list_is_dropped() {
 #[test]
 fn saving_an_existing_file_starts_in_its_folder_with_its_name() {
     let request = Request::parse(&json!({
-        "type": "request", "mode": "save", "currentFile": "/home/simon/Documents/notes.txt"
+        "type": "request", "mode": "save", "currentFile": "/home/user/Documents/notes.txt"
     }))
     .unwrap();
     assert_eq!(
         request.start_folder(),
-        Some(PathBuf::from("/home/simon/Documents"))
+        Some(PathBuf::from("/home/user/Documents"))
     );
     assert_eq!(request.start_name(), "notes.txt");
 }
@@ -113,13 +113,13 @@ fn mnemonics_are_dropped() {
 #[test]
 fn the_answer_names_paths_choices_and_the_filter() {
     let message = answer(
-        &[PathBuf::from("/home/simon/a b.png")],
+        &[PathBuf::from("/home/user/a b.png")],
         &[("flatten".into(), "false".into())],
         Some(1),
     );
     assert_eq!(message["type"], "answer");
     assert_eq!(message["grant"], true);
-    assert_eq!(message["paths"], json!(["/home/simon/a b.png"]));
+    assert_eq!(message["paths"], json!(["/home/user/a b.png"]));
     assert_eq!(message["choices"], json!({"flatten": "false"}));
     assert_eq!(message["filter"], 1);
     assert_eq!(answer(&[], &[], None)["filter"], Value::Null);
