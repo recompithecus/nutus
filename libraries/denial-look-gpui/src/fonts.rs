@@ -3,9 +3,10 @@
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use denial_look::theme::DENIAL;
+use denial_look::icons::{self, IconFamily};
+use denial_look::theme::{DENIAL, Theme};
 use denial_look::{Look, ThemeFont};
 use gpui::{App, FontFallbacks, Styled};
 
@@ -39,9 +40,9 @@ struct Added {
 }
 
 /// The app is drawn with `look` from here on: the shared lengths
-/// (`denial_look::gutter` and its neighbours) are its theme's, and this is
-/// its interface's font. Call it where the app takes a look, not in a render,
-/// and give its lists to [`crate::remeasure`] with it.
+/// (`denial_look::gutter` and its neighbours) and the icons are its theme's,
+/// and this is its interface's font. Call it where the app takes a look, not
+/// in a render, and give its lists to [`crate::remeasure`] with it.
 ///
 /// GPUI has no way to give a font back, so one stays until the app ends. A
 /// family only another theme's package brought is not offered; and a font
@@ -51,7 +52,7 @@ struct Added {
 /// system's is drawn: GPUI finds a font by its family's name alone, so it
 /// would stand in for the one [`trusted_font`] asks for.
 pub fn ui_font(look: &Look, cx: &App) -> gpui::Font {
-    denial_look::set_theme(look.theme);
+    put_in_use(look.theme, look.theme_icons.clone());
     let mut fonts = known(cx);
     let Fonts { installed, added } = &mut *fonts;
     let text = cx.text_system();
@@ -81,6 +82,12 @@ pub fn ui_font(look: &Look, cx: &App) -> gpui::Font {
         .collect();
     let in_use = look.theme_fonts.first().and_then(ThemeFont::folder);
     gpui::font(look.font_family(&offered(text.all_font_names(), &brought, in_use)))
+}
+
+/// The app's shared lengths and its icons are these from the next frame on.
+pub(crate) fn put_in_use(theme: &'static Theme, family: Option<Arc<IconFamily>>) {
+    denial_look::set_theme(theme);
+    icons::switch(family);
 }
 
 /// The font for where a person proves who they are, or allows, refuses or
