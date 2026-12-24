@@ -478,7 +478,17 @@ impl Choice {
 
     /// As [`Choice::of`], where several options can be on, or none.
     pub fn toggles(look: &Look) -> Self {
-        let (off, on) = (look.theme.states.control, look.theme.parts.toggled);
+        Self::between(look, look.theme.parts.toggled)
+    }
+
+    /// As [`Choice::toggles`], for options that are circles; [`Choice::circle`]
+    /// draws one.
+    pub fn round(look: &Look) -> Self {
+        Self::between(look, look.theme.parts.round_toggled)
+    }
+
+    fn between(look: &Look, on: Fill) -> Self {
+        let off = look.theme.states.control;
         Self {
             rest: fill(look, off),
             picked: fill(look, on),
@@ -500,6 +510,20 @@ impl Choice {
             a: lerp(a.a, b.a, t),
         }
         .into()
+    }
+
+    /// A round option `size` wide, `t` of the way to on: its letter or glyph
+    /// goes in it, and takes its ink.
+    pub fn circle(&self, size: f32, t: f32) -> Div {
+        div()
+            .flex_none()
+            .size(px(size))
+            .rounded_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(self.fill(t))
+            .text_color(self.ink(t))
     }
 
     /// Its text, `t` of the way to picked.

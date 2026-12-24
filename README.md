@@ -108,6 +108,7 @@ the last good one. The format is in `libraries/denial-look/src/theme_file.rs`.
 | `action` | a fill: the button that starts what a screen is for | `accent` |
 | `secondary` | a fill: the button beside it, Cancel; with `clear` its text is the secondary colour | ink at 0.08 |
 | `toggled` | a fill: an option that is on where several can be, or none. One that is off has `states.control`; where both are the same, the text of the one that is on takes the accent | `accent` |
+| `roundToggled` | a fill: as `toggled`, for an option that is a circle, a weekday or a call's Mute; with `{"kind": "ink", "alpha": 1}` the circle is the text's colour and its letter dark on it, the other way round in a light look | `accent` |
 | `unread` | a fill: the dot on something not read | `accent` |
 | `own` | a fill: your side of a conversation | `accent` |
 | `mark` | an ink, as `label.ink`: what a search matched, a clock's hand, the caret | `accent` |

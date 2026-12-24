@@ -479,7 +479,7 @@ tokens!(Elevation {
     LENGTH: hairline;
 });
 tokens!(Parts {
-    ANY: roles label place action secondary toggled unread own mark;
+    ANY: roles label place action secondary toggled round_toggled unread own mark;
 });
 tokens!(Components { ANY: glyphs; });
 tokens!(Label {
