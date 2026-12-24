@@ -84,7 +84,9 @@ page that picks a theme shows, the ones that do not work included.
 
 `apps` has the fields of `denial_look::Theme` in camelCase; one left out is
 Denial's own. `dark` and `light` go together. The foreground must reach 4.5:1
-and the secondary text 3:1 on the canvas, both tiers and the panel. `surfaces`,
+and the secondary and tertiary text and `error` 3:1 on the canvas, both tiers
+and the panel. The shell checks its own section the same way, with its warning
+inks: a theme for both must pass both. `surfaces`,
 for the shell and the apps alike, is `opaque` or `glass`, whatever the user's
 transparency setting is; without it the setting decides.
 `suggests.accent` is the accent only of a user who picks the theme's
