@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use denial_look::words::tr;
 use denial_look::{Appearance, gutter};
-use denial_look_gpui::{Icon, color, control_fill, control_radius, icon, pressed_fill, solid};
+use denial_look_gpui::{panel_fill, Icon, color, Grounded, control, control_radius, icon, pressed_fill, solid};
 use gpui::{
     Context, CursorStyle, Div, Focusable, HitboxBehavior, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, Point, Render, Stateful, TouchDragEvent, TouchPhase,
@@ -225,7 +225,7 @@ impl Settings {
         let workspace_top = (origin_y as f32).max(0.);
         let (canvas_fill, workspace_fill) = match self.look.appearance {
             Appearance::Dark => (
-                control_fill(&self.look),
+                panel_fill(&self.look),
                 color(self.look.palette.foreground, 0.08),
             ),
             Appearance::Light => (
@@ -396,12 +396,12 @@ impl Settings {
             .items_center()
             .justify_center()
             .rounded(control_radius(&self.look))
-            .bg(control_fill(&self.look))
-            .child(icon(glyph, px(18.), solid(self.look.palette.foreground)));
+            .grounded(control(&self.look))
+            .child(icon(glyph, px(18.), control(&self.look).ink()));
         if enabled {
             let background = solid(self.look.palette.raised);
             let foreground = solid(self.look.palette.foreground);
-            self.tappable(button, cx, action).tooltip(move |_, cx| {
+            self.tappable_control(button, cx, action).tooltip(move |_, cx| {
                 cx.new(|_| ArrangementTooltip {
                     label,
                     background,

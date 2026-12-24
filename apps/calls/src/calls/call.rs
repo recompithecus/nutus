@@ -11,7 +11,7 @@ use denial_look::gutter;
 use denial_look::mobile::{content_edge, group_height, touch_size};
 use denial_look::palette;
 use denial_look_gpui::parts::{Choice, text, weight};
-use denial_look_gpui::{Icon, control_fill, control_radius, glass_group, icon, solid, trusted};
+use denial_look_gpui::{Icon, control, control_radius, glass_group, icon, solid, trusted};
 use gpui::{AnyElement, App, Context, Div, FontWeight, Stateful, Window, div, prelude::*, px};
 
 use super::keypad::CALL;
@@ -277,7 +277,7 @@ impl Calls {
                 (choice.fill(t), choice.ink(t))
             }
             (false, true) => (solid(palette.foreground), solid(palette.canvas)),
-            (false, false) => (control_fill(&self.look), solid(palette.foreground)),
+            (false, false) => (control(&self.look).bare(), control(&self.look).ink()),
         };
         let control = div()
             .id(id)

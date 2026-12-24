@@ -1,7 +1,7 @@
 use crate::{model::*, plan::*};
 use denial_look::{gutter, Look, floating, mobile::*, motion, nested_radius, palette};
-use denial_look_gpui::{hover_fill, pressed_fill, 
-    self as ui, Icon, Item, Segment, color, control_fill, control_radius, icon, input::TextInput,
+use denial_look_gpui::{Grounded, panel_fill, hover_fill, pressed_fill, 
+    self as ui, Icon, Item, Segment, color, control, control_radius, icon, input::TextInput,
     island, solid,
 };
 use denial_procs::{Action, Actions, DenialState, Kind, Outcome, Sample, Signal, Source};
@@ -135,7 +135,7 @@ impl Tasks {
             .into_iter()
             .find(|family| installed.iter().any(|name| name == family))
             .map(Into::into);
-        let field = cx.new(|cx| TextInput::new("Filter apps and processes", &look, 1, cx));
+        let field = cx.new(|cx| TextInput::new("Filter apps and processes", &look, 1, cx).on_island(&look));
         let (top, status) = ui::under_status_bar(window, cx, |v| &mut v.top);
         let mut subs: Vec<_> = status.into_iter().collect();
         if window.handle_keyboard_inset() {

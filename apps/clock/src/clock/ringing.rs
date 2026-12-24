@@ -14,7 +14,7 @@ use denial_look::mobile::{GESTURE_INSET, touch_size};
 use denial_look::words::{fill, tr};
 use denial_look::{Look, Tween, decelerate, motion as look_motion, palette};
 use denial_look_gpui::parts::{action, ink_on, mark_ink, text, weight};
-use denial_look_gpui::{Icon, backing, control_fill, icon, island, motion, solid, trusted};
+use denial_look_gpui::{Icon, backing, Grounded, control, icon, island, motion, solid, trusted};
 use gpui::{Context, EventEmitter, FontWeight, Window, canvas, div, prelude::*, px};
 
 use super::parts::ink;
@@ -133,16 +133,18 @@ impl Render for RingingView {
             .map(|snooze| match look.theme.parts.roles {
                 true => snooze.bg(solid(look.palette.raised)),
                 false => snooze
-                    .bg(control_fill(&look))
+                    .grounded(control(&look))
                     .border_1()
-                    .border_color(solid(look.palette.foreground).opacity(0.14)),
+                    .border_color(control(&look).ink().opacity(0.14)),
+            })
+            .when(look.theme.parts.roles, |snooze| {
+                snooze.text_color(solid(look.palette.foreground))
             })
             .flex()
             .items_center()
             .justify_center()
             .text_size(text(&look, 18.))
             .font_weight(weight(&look, FontWeight::SEMIBOLD))
-            .text_color(solid(look.palette.foreground))
             .cursor_pointer()
             .active(|s| s.opacity(0.75))
             .on_click(cx.listener(move |_, _, _, cx| {

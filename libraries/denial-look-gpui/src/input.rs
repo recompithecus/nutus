@@ -189,6 +189,8 @@ pub struct TextInput {
     accent: Hsla,
     theme: &'static Theme,
     placeholder_color: u32,
+    /// It stands on the fill of a control, as most fields do.
+    on_control: bool,
     /// Lines shown before the field scrolls. Past one, Enter starts a new
     /// line and pasted line breaks stay.
     lines: usize,
@@ -258,6 +260,22 @@ impl Render for Blink {
 
 impl EventEmitter<Submitted> for TextInput {}
 
+/// The cursor and the selection of a field, which reads on a control's fill
+/// where it stands on one.
+fn marks(look: &Look, on_control: bool) -> Hsla {
+    match on_control {
+        true => parts::mark_on(look, &crate::control(look)),
+        false => parts::mark_fill(look),
+    }
+}
+
+fn placeholder_ink(look: &Look, on_control: bool) -> u32 {
+    match on_control {
+        true => crate::control(look).reads(look.palette.secondary),
+        false => look.palette.secondary,
+    }
+}
+
 impl TextInput {
     pub fn new(
         placeholder: impl Into<SharedString>,
@@ -269,9 +287,10 @@ impl TextInput {
             focus_handle: cx.focus_handle(),
             content: SharedString::default(),
             placeholder: placeholder.into(),
-            accent: parts::mark_fill(look),
+            accent: marks(look, true),
             theme: look.theme,
-            placeholder_color: look.palette.secondary,
+            placeholder_color: placeholder_ink(look, true),
+            on_control: true,
             lines: lines.max(1),
             selected_range: 0..0,
             selection_reversed: false,
@@ -347,6 +366,14 @@ impl TextInput {
         }
     }
 
+    /// Stands on an island or a glass group, not on a control's fill.
+    pub fn on_island(mut self, look: &Look) -> Self {
+        self.on_control = false;
+        self.accent = marks(look, false);
+        self.placeholder_color = placeholder_ink(look, false);
+        self
+    }
+
     /// Takes the theme's text size, for an app drawn from the shared parts.
     pub fn themed(mut self) -> Self {
         self.themed = true;
@@ -359,10 +386,10 @@ impl TextInput {
 
     /// Takes the colors of a changed look.
     pub fn restyle(&mut self, look: &Look, cx: &mut Context<Self>) {
-        self.accent = parts::mark_fill(look);
+        self.accent = marks(look, self.on_control);
         self.theme = look.theme;
         self.trusted = crate::trusted_font(look, cx);
-        self.placeholder_color = look.palette.secondary;
+        self.placeholder_color = placeholder_ink(look, self.on_control);
         cx.notify();
     }
 

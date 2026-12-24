@@ -146,12 +146,12 @@ impl Tasks {
                     }
                 })
                 .size(px(touch_size()))
-                .bg(control_fill(&self.look))
+                .grounded(control(&self.look))
                 .opacity(if enabled { 1. } else { 0.45 })
                 .child(icon(
                     if plus { Icon::Plus } else { Icon::Minus },
                     px(18.),
-                    self.ink(),
+                    control(&self.look).ink(),
                 )),
             );
         }
@@ -166,7 +166,7 @@ impl Tasks {
                     .h(px(4.))
                     .rounded_full()
                     .overflow_hidden()
-                    .bg(control_fill(&self.look))
+                    .bg(control(&self.look).bare())
                     .child(
                         div()
                             .h_full()

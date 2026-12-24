@@ -8,7 +8,7 @@
 
 use denial_look::words::{fill, tr};
 use denial_look::{Look, gutter};
-use denial_look_gpui::{Icon, Item, Segment, control_fill, control_radius, icon, island, solid};
+use denial_look_gpui::{Icon, Item, Segment, Grounded, control, control_radius, icon, island, solid};
 use denial_packages::{BootPart, BootRelease};
 use gpui::{AnyElement, Context, Div, FontWeight, SharedString, div, prelude::*, px};
 
@@ -393,7 +393,7 @@ impl Packages {
                     .px(px(12.))
                     .py(px(8.))
                     .rounded(control_radius(&look))
-                    .bg(control_fill(&look))
+                    .grounded(control(&look))
                     .font_family("monospace")
                     .text_size(px(14.))
                     .child(command),
@@ -456,11 +456,11 @@ fn phone_tile(look: &Look, side: f32) -> Div {
         .items_center()
         .justify_center()
         .rounded(px(side * 0.24))
-        .bg(control_fill(look))
+        .grounded(control(look))
         .child(icon(
             Icon::Device,
             px(ICON * side / ROW_TILE).min(px(36.)),
-            solid(look.palette.foreground),
+            control(look).ink(),
         ))
 }
 

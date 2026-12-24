@@ -7,7 +7,7 @@ use std::time::Duration;
 use denial_look::mobile::{GESTURE_INSET, island_gap, touch_size};
 use denial_look_gpui::input::TextInput;
 use denial_look_gpui::{
-    Item, Segment, chip, control_fill, icon, island, island_list, list_state, pressed_fill, say,
+    Item, Segment, chip, control, icon, island, island_list, list_state, pressed_fill, say,
     solid,
 };
 use gpui::{
@@ -240,7 +240,7 @@ impl Browser {
             .mt(px(4.))
             .h(px(4.))
             .rounded_full()
-            .bg(control_fill(&self.look))
+            .bg(control(&self.look).bare())
             .child(
                 div()
                     .h_full()

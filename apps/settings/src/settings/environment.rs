@@ -11,7 +11,7 @@ use std::rc::Rc;
 use denial_look::gutter;
 use denial_look::words::fill;
 use denial_look_gpui::input::{TextInput, press_anywhere};
-use denial_look_gpui::{Icon, control_fill, control_radius, icon, say, solid};
+use denial_look_gpui::{panel_fill, Icon, Grounded, control, control_radius, icon, say, solid};
 use gpui::{
     AnyElement, Context, Div, Focusable, ObjectFit, SharedString, Stateful, StyledImage, Window,
     div, img, prelude::*, px,
@@ -395,7 +395,7 @@ impl Settings {
             .px(px(8.))
             .py(px(6.))
             .rounded(control_radius(&self.look))
-            .when(selected, |tile| tile.bg(control_fill(&self.look)))
+            .when(selected, |tile| tile.bg(panel_fill(&self.look)))
             .child(div().flex_none().size(px(SCOPE_ICON)).child(picture))
             .child(
                 div()
@@ -423,7 +423,7 @@ impl Settings {
                     .flex_none()
                     .px(px(7.))
                     .rounded_full()
-                    .bg(control_fill(&self.look))
+                    .grounded(control(&self.look))
                     .text_size(px(12.))
                     .child(count.to_string())
             }));
@@ -595,10 +595,10 @@ impl Settings {
                 .bg(solid(self.look.accent))
                 .text_color(solid(self.look.on_accent))
         } else {
-            button.bg(control_fill(&self.look))
+            button.grounded(control(&self.look))
         };
         if live {
-            self.tappable(button, cx, action)
+            self.tappable_control(button, cx, action)
         } else {
             button.opacity(0.5)
         }
@@ -634,7 +634,7 @@ impl Settings {
             .justify_center()
             .px(px(11.))
             .rounded(control_radius(&self.look))
-            .bg(control_fill(&self.look))
+            .grounded(control(&self.look))
             .child(content)
     }
 

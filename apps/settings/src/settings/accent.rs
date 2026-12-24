@@ -15,7 +15,7 @@ use std::rc::Rc;
 
 use denial_look::words::fill;
 use denial_look::{contrast, from_hsl, to_hsl};
-use denial_look_gpui::{Icon, icon, solid};
+use denial_look_gpui::{control, Icon, icon, solid};
 use gpui::{
     Context, Div, ElementId, Focusable, Radians, SharedString, Stateful, Transformation, Window,
     div, linear_color_stop, linear_gradient, prelude::*, px, relative,
@@ -328,7 +328,7 @@ impl Settings {
         let shift = div()
             .size(px(key))
             .rounded(px(self.nested_corner()))
-            .bg(self.state(self.theme().states.control))
+            .bg(control(&self.look).bare())
             .flex()
             .items_center()
             .justify_center()

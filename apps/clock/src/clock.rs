@@ -1094,7 +1094,13 @@ impl Clock {
             let hover = hover_fill(&look);
             let glyph_ink = lerp_rgb(look.palette.secondary, on_mark, under);
             let label_ink = lerp_rgb(look.palette.foreground, on_mark, under);
-            let badge_ink = lerp_rgb(look.palette.secondary, on_mark, under);
+            let badge_ink = match under > 0.5 {
+                true => lerp_rgb(look.palette.secondary, on_mark, under),
+                false => {
+                    let own = lerp_rgb(look.palette.secondary, on_mark, under);
+                    denial_look_gpui::control(&look).reads(own)
+                }
+            };
             let badge_count = match tab {
                 Tab::Alarms if enabled_alarms > 0 => Some(enabled_alarms),
                 Tab::Timers if running_timers > 0 => Some(running_timers),
@@ -1141,7 +1147,7 @@ impl Clock {
                             .bg(if under > 0.5 {
                                 solid(on_mark).opacity(0.22)
                             } else {
-                                denial_look_gpui::control_fill(&look)
+                                denial_look_gpui::control(&look).bare()
                             })
                             .text_size(text(&look, 11.))
                             .font_weight(weight(&look, FontWeight::BOLD))

@@ -471,7 +471,7 @@ impl Tasks {
                 .w(relative(width))
                 .h(px(height))
                 .rounded_full()
-                .bg(control_fill(&self.look))
+                .bg(control(&self.look).bare())
         };
         div()
             .h(px(self.p.row.max(touch_size())))
@@ -484,7 +484,7 @@ impl Tasks {
                     .flex_none()
                     .size(px(self.p.tile))
                     .rounded(px(self.p.tile * 0.24))
-                    .bg(control_fill(&self.look)),
+                    .bg(control(&self.look).bare()),
             )
             .child(
                 div()
@@ -525,8 +525,8 @@ impl Tasks {
                     .items_center()
                     .justify_center()
                     .rounded(control_radius(&self.look))
-                    .bg(control_fill(&self.look))
-                    .child(icon(glyph, px(ICON), self.ink())),
+                    .grounded(control(&self.look))
+                    .child(icon(glyph, px(ICON), control(&self.look).ink())),
             )
             .child(self.text(text, 20.).font_weight(FontWeight::BOLD))
             .when(!body.is_empty(), |d| {

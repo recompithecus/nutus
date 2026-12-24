@@ -143,6 +143,7 @@ impl Settings {
                 icon(Icon::Read, px(glyph), self.ink()).when(!on, |check| check.opacity(0.0));
             let row = div()
                 .id(ix)
+                .debug_selector(move || format!("option-{ix}"))
                 .relative()
                 .h(px(option))
                 .flex()

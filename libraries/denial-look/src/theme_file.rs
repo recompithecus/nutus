@@ -3,7 +3,8 @@
 //! `apps` section holds [`Theme`]'s fields under their names in camelCase,
 //! with lengths in an app's own units; the shell reads `shell` and nothing
 //! here looks at it. A field left out keeps Denial's own value. One that is
-//! wrong refuses the section: no theme is applied in part. No field of a
+//! wrong refuses the section: no theme is applied in part. A length out of
+//! what can be used is brought into it ([`crate::bounds`]). No field of a
 //! theme is optional, so `null` is always wrong in it. `surfaces` and
 //! `suggests`, beside the sections, are the shell's and the apps' alike.
 //!
@@ -230,6 +231,7 @@ impl ThemeFile {
             return Err(Refused::new(log, "a movement that takes too long to end"));
         }
         self.unknown.extend(reader.unknown);
+        self.values = self.values.bounded();
         Ok(())
     }
 

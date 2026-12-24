@@ -3,7 +3,7 @@
 use denial_look::words::{fill, tr};
 use denial_look::{Look, floating, palette};
 use denial_look_gpui::{
-    Icon, color, control_fill, hover_fill, icon, island, pressed_fill, shadow, solid,
+    Icon, color, Grounded, control, hover_fill, icon, island, pressed_fill, shadow, solid,
 };
 use gpui::{Div, ElementId, FontWeight, Hsla, Stateful, div, prelude::*, px};
 
@@ -132,11 +132,11 @@ pub(super) fn empty_island(look: &Look, ic: Icon, title: &'static str, body: &'s
             div()
                 .size(px(52.))
                 .rounded_full()
-                .bg(control_fill(look))
+                .grounded(control(look))
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(icon(ic, px(26.), solid(look.palette.secondary))),
+                .child(icon(ic, px(26.), control(look).secondary())),
         )
         .child(
             div()

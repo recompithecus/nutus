@@ -4,7 +4,7 @@
 use denial_look::mobile::touch_size;
 use denial_look::words::{fill, tr};
 use denial_look::{Look, on, palette};
-use denial_look_gpui::{Icon, control_fill, control_radius, icon, island, pressed_fill, solid};
+use denial_look_gpui::{Icon, Grounded, control, control_radius, icon, island, pressed_fill, solid};
 use denial_packages::{Change, OURS};
 use gpui::{
     Context, Div, FontWeight, Hsla, ObjectFit, SharedString, Stateful, Window, div, img,
@@ -60,6 +60,7 @@ pub fn button<V: 'static>(
     let ink = match fill_rgb(look, fill) {
         Some(rgb) if rgb == look.accent => look.on_accent,
         Some(rgb) => on(rgb),
+        None if matches!(fill, Fill::Control) => control(look).reads(foreground),
         None => foreground,
     };
     let (glyph, label) = match face {
@@ -86,7 +87,7 @@ pub fn button<V: 'static>(
     }
     match (fill_rgb(look, fill), fill) {
         (Some(rgb), _) => button = button.bg(solid(rgb)),
-        (None, Fill::Control) => button = button.bg(control_fill(look)),
+        (None, Fill::Control) => button = button.grounded(control(look)),
         _ => {}
     }
     if !live {
@@ -94,6 +95,7 @@ pub fn button<V: 'static>(
     }
     let pressed = match fill_rgb(look, fill) {
         Some(rgb) => denial_look_gpui::pressed_on(look, rgb),
+        None if matches!(fill, Fill::Control) => control(look).lit(pressed_fill(look)),
         None => pressed_fill(look),
     };
     button
@@ -167,9 +169,9 @@ pub fn trailing(look: &Look, text: impl Into<SharedString>) -> Div {
         .px(px(9.))
         .py(px(3.))
         .rounded_full()
-        .bg(control_fill(look))
+        .grounded(control(look))
         .text_size(px(12.))
-        .text_color(solid(look.palette.foreground))
+        .text_color(control(look).ink())
         .child(text.into())
 }
 
@@ -195,8 +197,8 @@ pub fn notice(
                 .items_center()
                 .justify_center()
                 .rounded(control_radius(look))
-                .bg(control_fill(look))
-                .child(icon(glyph, px(ICON), solid(look.palette.foreground))),
+                .grounded(control(look))
+                .child(icon(glyph, px(ICON), control(look).ink())),
         )
         .child(
             div()
@@ -337,7 +339,7 @@ impl Packages {
                 solid(on(look.palette.foreground)),
             )
         } else {
-            (control_fill(look), secondary(look))
+            (control(look).bare(), control(look).secondary())
         };
         frame
             .rounded(radius)

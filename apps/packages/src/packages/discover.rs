@@ -7,7 +7,7 @@ use std::time::Instant;
 use denial_look::mobile::{content_edge, island_gap};
 use denial_look::words::{fill, tr};
 use denial_look::{gutter, lerp_rgb, on, palette};
-use denial_look_gpui::{Icon, Item, Segment, color, control_fill, island, pressed_fill, solid};
+use denial_look_gpui::{Icon, Item, Segment, color, control, island, pressed_fill, solid};
 use denial_packages::{Found, Kind};
 use gpui::{
     AnyElement, Context, Div, FontWeight, Stateful, div, linear_color_stop, linear_gradient,
@@ -511,7 +511,7 @@ impl Packages {
                 let (ground, ink) = if badge.accent {
                     (color(look.accent, 0.22), solid(look.accent_text))
                 } else {
-                    (control_fill(&look), solid(look.palette.foreground))
+                    (control(&look).bare(), control(&look).ink())
                 };
                 div()
                     .px(px(8.))

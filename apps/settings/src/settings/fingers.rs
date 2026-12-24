@@ -11,7 +11,7 @@ use denial_look::words::fill;
 use denial_look_gpui::say;
 use std::rc::Rc;
 
-use denial_look_gpui::{Icon, solid};
+use denial_look_gpui::{control, Icon, solid};
 use gpui::{AppContext, Context, Div, Focusable, SharedString, Window, div, prelude::*, px};
 
 use super::parts::Fill;
@@ -121,7 +121,7 @@ impl Settings {
             .mt(px(8.))
             .h(px(6.))
             .rounded_full()
-            .bg(denial_look_gpui::control_fill(&self.look))
+            .bg(control(&self.look).bare())
             .child(
                 div()
                     .h_full()

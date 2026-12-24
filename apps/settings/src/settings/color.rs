@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use denial_look::on_own_tint;
 use denial_look::words::tr;
-use denial_look_gpui::{Icon, color as tint, control_fill, say, solid};
+use denial_look_gpui::{panel_fill, Icon, color as tint, Grounded, control, say, solid};
 use gpui::{AnyElement, Context, Div, SharedString, Stateful, Task, div, hsla, prelude::*, px};
 
 use super::controls::{Handle, Pad};
@@ -236,10 +236,10 @@ impl Settings {
                         chip.bg(solid(self.look.accent))
                             .text_color(solid(self.look.on_accent))
                     })
-                    .when(!picked, |chip| chip.bg(control_fill(&self.look)))
+                    .when(!picked, |chip| chip.grounded(control(&self.look)))
                     .child(say(color::PRESETS[index]));
                 if live {
-                    self.tappable(chip, cx, move |this, _, cx| {
+                    self.tappable_control(chip, cx, move |this, _, cx| {
                         this.set_color_grade(color::preset(index), true, cx)
                     })
                 } else {
@@ -508,7 +508,7 @@ impl Settings {
             .flex_none()
             .size(px(WHEEL))
             .rounded_full()
-            .bg(control_fill(&self.look))
+            .bg(panel_fill(&self.look))
             .children(dots)
             .child(centre)
             .child(puck)

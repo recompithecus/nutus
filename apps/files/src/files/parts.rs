@@ -7,7 +7,7 @@ use std::time::Instant;
 use denial_look::mobile::touch_size;
 use denial_look::words::tr;
 use denial_look::{Look, gutter, on, palette};
-use denial_look_gpui::{Icon, chip, color, control_fill, control_radius, icon, island, solid};
+use denial_look_gpui::{Icon, chip, color, Grounded, control, control_radius, icon, island, solid};
 use gpui::{
     Context, Div, ElementId, FontWeight, HitboxBehavior, Hsla, LongPressEvent, MouseButton,
     ObjectFit, SharedString, Stateful, TouchPhase, Window, canvas, div, img, prelude::*, px,
@@ -65,6 +65,7 @@ pub fn button<V: 'static>(
         (Some(rgb), _) if rgb == look.accent => look.on_accent,
         (Some(rgb), _) => on(rgb),
         (None, Fill::Danger) => look.palette.error,
+        (None, Fill::Control) => control(look).reads(foreground),
         (None, _) => foreground,
     };
     let (glyph, label) = match face {
@@ -93,19 +94,23 @@ pub fn button<V: 'static>(
     }
     match (fill_rgb(look, fill), fill) {
         (Some(rgb), _) => btn = btn.bg(solid(rgb)),
-        (None, Fill::Control) => btn = btn.bg(control_fill(look)),
+        (None, Fill::Control) => btn = btn.grounded(control(look)),
         _ => {}
     }
     if !live {
         return btn.opacity(0.42);
     }
+    let lit = |own| match fill {
+        Fill::Control => control(look).lit(own),
+        _ => own,
+    };
     let hover = match fill_rgb(look, fill) {
         Some(rgb) => denial_look_gpui::hover_on(look, rgb),
-        None => denial_look_gpui::hover_fill(look),
+        None => lit(denial_look_gpui::hover_fill(look)),
     };
     let pressed = match fill_rgb(look, fill) {
         Some(rgb) => denial_look_gpui::pressed_on(look, rgb),
-        None => denial_look_gpui::pressed_fill(look),
+        None => lit(denial_look_gpui::pressed_fill(look)),
     };
     btn.cursor_pointer()
         .when(compact, |b| b.hover(move |s| s.bg(hover)))
@@ -152,8 +157,8 @@ pub fn notice_island(
                 .items_center()
                 .justify_center()
                 .rounded(control_radius(look))
-                .bg(control_fill(look))
-                .child(icon(glyph, px(22.), solid(look.palette.foreground))),
+                .grounded(control(look))
+                .child(icon(glyph, px(22.), control(look).ink())),
         )
         .child(
             div()
@@ -177,7 +182,7 @@ pub fn capacity_bar(look: &Look, ratio: f32) -> Div {
         .w_full()
         .rounded_full()
         .overflow_hidden()
-        .bg(control_fill(look))
+        .bg(control(look).bare())
         .child(
             div()
                 .h_full()
@@ -219,7 +224,7 @@ impl Files {
             FileKind::BrokenLink => (color(look.palette.error, 0.16), solid(look.palette.error)),
             other => match other.tint() {
                 Some(tint) => (color(tint, 0.22), solid(look.palette.foreground)),
-                None => (control_fill(look), solid(look.palette.secondary)),
+                None => (control(look).bare(), control(look).secondary()),
             },
         };
         let symlink_dot = entry.is_symlink.then(|| {

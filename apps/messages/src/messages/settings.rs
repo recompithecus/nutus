@@ -11,7 +11,7 @@ use denial_look_gpui::parts::{
     Choice, Row, captioned, detail_ink, divider, in_row, line_gap, plate, switch_on, text, weight,
 };
 use denial_look_gpui::{
-    Icon, chip, color, control_fill, control_radius, icon, island, island_run, lifted,
+    Icon, chip, color, control, control_radius, icon, island, island_run, lifted,
     motion as gpui_motion, solid,
 };
 use gpui::{
@@ -303,9 +303,9 @@ impl Messages {
     }
 
     fn toggle(&self, id: impl Into<ElementId>, on: bool) -> AnyElement {
-        let track_off = control_fill(&self.look);
+        let track_off = control(&self.look).bare();
         let (accent, on_accent) = switch_on(&self.look);
-        let off_knob = self.look.palette.secondary;
+        let off_knob = control(&self.look).reads(self.look.palette.secondary);
         gpui_motion::eased(id, &self.look, on, move |t| {
             let track = if t > 0.01 {
                 track_off.blend(color(accent, t))
@@ -334,7 +334,7 @@ impl Messages {
     /// SIM 1 or SIM 2, as dmail has it; none until dmail says.
     fn sim_choice(&self, live: bool, cx: &mut Context<Self>) -> Div {
         let inner_radius = denial_look::nested_radius(control_radius(&self.look).as_f32(), 3.0);
-        let choice = Choice::of(&self.look);
+        let choice = Choice::in_track(&self.look);
         let has_slot = self.sim_slot == 1 || self.sim_slot == 2;
         let pill = has_slot.then(|| {
             let target = if self.sim_slot == 2 { 1.0 } else { 0.0 };

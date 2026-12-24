@@ -324,6 +324,18 @@ pub struct Frame {
 }
 
 impl Frame {
+    /// For a test: in GPUI's own font.
+    #[cfg(test)]
+    pub fn plain(look: Look, phone: bool) -> Self {
+        Self {
+            material: Material::new(&look, phone),
+            look,
+            phone,
+            font: gpui::font("Noto Sans"),
+            mono: None,
+        }
+    }
+
     /// `width` is the desktop window's.
     /// `grab`: the window takes the keyboard as it opens, for a card that
     /// must be answered before anything else.
@@ -397,7 +409,7 @@ impl Frame {
     fn toolbar<E: Styled>(&self, element: E) -> E {
         let look = &self.look;
         if self.phone {
-            return element.rounded(control_radius(look)).bg(control_fill(look));
+            return element.rounded(control_radius(look)).grounded(control(look));
         }
         let dark = look.appearance == Appearance::Dark;
         element

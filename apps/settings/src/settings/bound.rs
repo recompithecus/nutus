@@ -4,6 +4,7 @@
 //! lock, the lock's delay and the accent.
 
 use denial_look::words::{Language, fill, language};
+use denial_look::on_own_tint;
 use denial_look_gpui::{Icon, color as tint, icon, say, solid};
 use std::rc::Rc;
 use std::time::Duration;
@@ -27,6 +28,9 @@ const ENCRYPT_MANUAL_CHINESE: &str =
 
 /// The media slider's key while the finger holds it.
 const MEDIA: &str = "sound.media";
+
+/// How much of its colour an island says good or bad news in.
+const TINT: f32 = 0.16;
 
 impl Settings {
     /// Whether windows stay opaque until the user accepts what translucent
@@ -851,7 +855,11 @@ impl Settings {
                 Some(say("The manual shows how to encrypt it")),
                 (true, true),
             )
-            .child(icon(Icon::Outgoing, px(20.), solid(error)));
+            .child(icon(
+                Icon::Outgoing,
+                px(20.),
+                solid(on_own_tint(error, TINT, self.look.palette.raised)),
+            ));
         let row = self.live(row, layer.live(), cx, |_, _, cx| {
             cx.open_url(match language() {
                 Language::Chinese => ENCRYPT_MANUAL_CHINESE,
@@ -876,7 +884,7 @@ impl Settings {
     /// An island in `color`, the error's red or the success's green.
     fn tinted_island(&self, color: u32) -> Div {
         self.group()
-            .bg(tint(color, 0.16))
+            .bg(denial_look_gpui::tint(&self.look, color, TINT))
             .border_1()
             .border_color(tint(color, 0.45))
     }

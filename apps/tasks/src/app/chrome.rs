@@ -50,7 +50,7 @@ impl Tasks {
         let search = if desk {
             div()
                 .rounded(control_radius(&self.look))
-                .bg(control_fill(&self.look))
+                .bg(panel_fill(&self.look))
                 .h(px(40.))
                 .gap(px(8.))
                 .px(px(11.))
@@ -96,7 +96,8 @@ impl Tasks {
                     .px(px(9.))
                     .py(px(3.))
                     .rounded_full()
-                    .bg(control_fill(&self.look)),
+                    .bg(control(&self.look).bare())
+                    .text_color(control(&self.look).secondary()),
             );
         }
         div()
@@ -260,7 +261,7 @@ impl Tasks {
                     .justify_start()
                     .rounded(px(0.))
                     .when(selected, |d| {
-                        d.bg(control_fill(&self.look)).child(
+                        d.bg(panel_fill(&self.look)).child(
                             div()
                                 .absolute()
                                 .left(px(4.))
@@ -279,8 +280,8 @@ impl Tasks {
                             .items_center()
                             .justify_center()
                             .rounded(control_radius(&self.look))
-                            .bg(control_fill(&self.look))
-                            .child(icon(glyph, px(19.), self.ink())),
+                            .grounded(control(&self.look))
+                            .child(icon(glyph, px(19.), control(&self.look).ink())),
                     )
                     .child(
                         div()
@@ -378,7 +379,7 @@ impl Tasks {
             .rounded(control_radius(&self.look))
             .p(px(SEGMENT_GAP))
             .gap(px(SEGMENT_GAP))
-            .bg(control_fill(&self.look))
+            .bg(panel_fill(&self.look))
             .child(marker);
         for (i, col) in measures.iter().copied().enumerate() {
             let picked = col == self.m.sort;
@@ -418,8 +419,8 @@ impl Tasks {
             .px(px(12.))
             .gap(px(8.))
             .justify_start()
-            .bg(control_fill(&self.look))
-            .child(self.text("Sort by", 16.).text_color(self.dim()))
+            .grounded(control(&self.look))
+            .child(self.text("Sort by", 16.).text_color(control(&self.look).secondary()))
             .child(
                 self.text(self.measure_name(), 16.)
                     .flex_1()
@@ -427,7 +428,7 @@ impl Tasks {
                     .truncate()
                     .font_weight(FontWeight::BOLD),
             )
-            .child(self.chevron(true, 16., self.dim()))
+            .child(self.chevron(true, 16., control(&self.look).secondary()))
     }
     pub(super) fn measure_name(&self) -> &'static str {
         if self.m.sort == Col::Battery {

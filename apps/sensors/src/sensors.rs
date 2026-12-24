@@ -15,7 +15,7 @@ use denial_look::words::fill;
 use denial_look::{
     Look, SettingsWatch, Tween, decelerate, ease_out_cubic, gutter, motion, stagger,
 };
-use denial_look_gpui::{backing, control_fill, glass_group, island, say, solid};
+use denial_look_gpui::{backing, control, glass_group, island, say, solid};
 use gpui::{
     App, AsyncApp, Context, Div, FocusHandle, Focusable, Font, FontWeight, SharedString,
     Subscription, Task, WeakEntity, Window, actions, canvas, div, prelude::*, px, relative,
@@ -283,7 +283,7 @@ impl Sensors {
         Ink {
             foreground: solid(self.look.palette.foreground),
             secondary: solid(self.look.palette.secondary),
-            control: control_fill(&self.look),
+            control: control(&self.look).bare(),
             accent: solid(self.look.accent),
         }
     }
@@ -488,7 +488,7 @@ impl Sensors {
                             .relative()
                             .h(px(8.))
                             .rounded_full()
-                            .bg(control_fill(&self.look))
+                            .bg(control(&self.look).bare())
                             .child(
                                 div()
                                     .absolute()
@@ -590,7 +590,7 @@ impl Sensors {
                     .relative()
                     .h(px(8.))
                     .rounded_full()
-                    .bg(control_fill(&self.look))
+                    .bg(control(&self.look).bare())
                     .child(
                         div()
                             .absolute()

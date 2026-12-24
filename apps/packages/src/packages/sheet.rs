@@ -12,7 +12,7 @@ use denial_look::mobile::GESTURE_INSET;
 use denial_look::words::{fill, tr};
 use denial_look::{Look, Tween, decelerate, ease_in, gutter, lerp, motion};
 use denial_look_gpui::{
-    Icon, control_fill, icon, keep_count, list_state, modal_layer, modal_sheet, solid, trusted,
+    Icon, control, icon, keep_count, list_state, modal_layer, modal_sheet, solid, trusted,
 };
 use denial_packages::{CHANGED, Kind, Packages1Proxy, Plan};
 use gpui::{
@@ -534,7 +534,7 @@ impl Render for Sheet {
                             .h(px(6.))
                             .w_full()
                             .rounded_full()
-                            .bg(control_fill(&look))
+                            .bg(control(&look).bare())
                             .child(
                                 div()
                                     .h_full()

@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use denial_look::mobile::{TAB_BAR, content_bottom, content_edge, group_height};
 use denial_look::{MIN_RADIUS, decelerate, gutter, palette};
-use denial_look_gpui::{Icon, chip, color, control_fill, icon, island_run, solid};
+use denial_look_gpui::{Icon, chip, color, Grounded, control, icon, island_run, solid};
 use gpui::{
     AnyElement, Context, Div, FontWeight, ObjectFit, canvas, div, img, list, prelude::*, px,
 };
@@ -294,7 +294,7 @@ impl Gallery {
                 let inner_w = (pane_width - 2.0 * edge).max(120.0);
                 let tile_side = ((inner_w - gap * (cols - 1) as f32) / cols as f32).max(48.0);
                 let radius = px(if self.wide { 8.0 } else { MIN_RADIUS + 1.0 });
-                let placeholder_bg = control_fill(look);
+                let placeholder_bg = control(look).bare();
                 let next_is_tiles = matches!(grid_rows.get(ix + 1), Some(GridRow::Tiles(_)));
 
                 let mut cells = Vec::with_capacity(range.len());
@@ -457,7 +457,7 @@ impl Gallery {
                     div()
                         .w(px(card_w))
                         .h(px(card_w * 0.82))
-                        .bg(control_fill(look))
+                        .grounded(control(look))
                         .overflow_hidden()
                         .rounded_t(card_radius)
                         .flex()
@@ -468,7 +468,7 @@ impl Gallery {
                                 .size_full()
                                 .object_fit(ObjectFit::Cover)
                                 .into_any_element(),
-                            None => icon(Icon::Folder, px(34.), secondary(look)).into_any_element(),
+                            None => icon(Icon::Folder, px(34.), control(look).secondary()).into_any_element(),
                         }),
                 )
                 .child(

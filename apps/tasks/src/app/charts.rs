@@ -98,7 +98,7 @@ impl Tasks {
             .h(px(8.))
             .rounded_full()
             .overflow_hidden()
-            .bg(control_fill(&self.look))
+            .bg(control(&self.look).bare())
             .child(div().w(relative(a.clamp(0., 1.))).bg(color(fg, 0.9)))
             .child(
                 div()
@@ -162,7 +162,7 @@ impl Tasks {
                         .overflow_hidden()
                         .w(px(8.))
                         .h(px(20.))
-                        .bg(control_fill(&self.look))
+                        .bg(control(&self.look).bare())
                         .child(
                             div()
                                 .absolute()
@@ -223,7 +223,7 @@ impl Tasks {
                 .h(px(2.))
                 .rounded_full()
                 .overflow_hidden()
-                .bg(control_fill(&self.look))
+                .bg(control(&self.look).bare())
                 .child(
                     div()
                         .h_full()

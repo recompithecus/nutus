@@ -14,7 +14,7 @@ use denial_look_gpui::parts::{
     text, unread as unread_mark, weight,
 };
 use denial_look_gpui::{
-    Icon, chip, color, control_fill, control_radius, icon, island_run, solid,
+    Icon, chip, color, Grounded, control, control_radius, icon, island_run, solid,
 };
 use gpui::{
     AnyElement, Context, Div, Entity, Focusable, FontWeight, HighlightStyle, SharedString,
@@ -717,14 +717,14 @@ impl Messages {
             .gap(px(8.))
             .px(px(11.))
             .rounded(control_radius(&self.look))
-            .bg(control_fill(&self.look))
-            .text_color(solid(self.look.palette.secondary))
+            .grounded(control(&self.look))
+            .text_color(control(&self.look).secondary())
             .child(div().flex_none().child(lead))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_color(solid(self.look.palette.foreground))
+                    .text_color(control(&self.look).ink())
                     .child(input.clone()),
             )
     }

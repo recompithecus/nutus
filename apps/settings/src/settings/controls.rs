@@ -7,7 +7,7 @@
 use std::rc::Rc;
 
 use denial_look::theme::Fill;
-use denial_look_gpui::{control_radius, say, solid};
+use denial_look_gpui::{Ground, control, control_radius, say, solid};
 use gpui::{
     Bounds, Context, DispatchPhase, Div, ElementId, HitboxBehavior, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollEvent, ScrollSource, Stateful,
@@ -258,7 +258,7 @@ impl Settings {
     fn slider_line(&self, shape: SliderShape, level: f32, mark: Option<f32>) -> Div {
         let states = &self.theme().states;
         let (rail, fill, ink) = (
-            self.state(states.control),
+            control(&self.look).bare(),
             self.state(states.quantity),
             self.ink(),
         );
@@ -332,7 +332,7 @@ impl Settings {
             .top(top)
             .h(px(shape.rail))
             .rounded(radius)
-            .bg(self.state(self.theme().states.control));
+            .bg(control(&self.look).bare());
         let travel = div()
             .absolute()
             .top(top)
@@ -448,7 +448,8 @@ impl Settings {
         };
         let stack = self.segments_stack(options);
         let count = options.len().max(1) as f32;
-        let slab = self.state(states.picked);
+        let track = Ground::of(&self.look, states.segment_track);
+        let slab = track.with(&self.look, states.picked);
         let marker = (picked < options.len()).then(|| {
             div()
                 .absolute()
@@ -480,14 +481,17 @@ impl Settings {
                             .bottom(px(if stack { pad } else { 0.0 }))
                             .right(px(if stack { 0.0 } else { pad }))
                             .rounded(px(corner))
-                            .bg(slab),
+                            .bg(slab.bare()),
                     )
                 }))
         });
         let (picked_ink, rest_ink) = if quiet {
-            (self.ink(), self.ink3())
+            (
+                slab.ink(),
+                solid(track.reads(self.look.palette.tertiary)),
+            )
         } else {
-            (solid(self.look.on_accent), self.ink())
+            (solid(self.look.on_accent), track.ink())
         };
         let size = if quiet {
             self.body_size()
@@ -527,7 +531,7 @@ impl Settings {
             .p(px(pad))
             .gap(px(pad))
             .rounded(control_radius(&self.look))
-            .bg(self.state(states.segment_track))
+            .bg(track.bare())
             .children(marker)
             .children(segments)
     }

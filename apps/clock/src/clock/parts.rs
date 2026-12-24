@@ -3,11 +3,11 @@
 use denial_look::mobile::touch_size;
 use denial_look::{Look, lerp, lerp_rgb, palette};
 use denial_look_gpui::parts::{
-    action as action_fill, detail_ink, highlight, ink_on, mark_fill, secondary as secondary_fill,
+    action as action_fill, detail_ink, highlight, ink_on, mark_fill, secondary as secondary_fill, secondary_ground,
     switch_on, text, weight,
 };
-use denial_look_gpui::{
-    Icon, color, control_fill, control_radius, hover_fill, icon, pressed_fill, solid,
+use denial_look_gpui::{panel_fill, 
+    Icon, color, control, control_radius, hover_fill, icon, pressed_fill, solid,
 };
 use gpui::{
     AnimationExt, AnyElement, ClickEvent, Context, Div, ElementId, FontWeight, Hsla,
@@ -21,7 +21,7 @@ pub fn ink(look: &Look) -> Ink {
     Ink {
         foreground: solid(look.palette.foreground),
         secondary: solid(look.palette.secondary),
-        control: control_fill(look),
+        control: panel_fill(look),
         accent: mark_fill(look),
     }
 }
@@ -34,7 +34,7 @@ pub fn secondary(look: &Look) -> Hsla {
 /// The fill and the ink of a button in `tone`.
 fn tone_colors(look: &Look, tone: ButtonTone) -> (Hsla, Hsla) {
     match tone {
-        ButtonTone::Control => (control_fill(look), solid(look.palette.foreground)),
+        ButtonTone::Control => (control(look).bare(), control(look).ink()),
         ButtonTone::Action => {
             let fill = action_fill(look);
             (solid(fill), solid(ink_on(look, fill)))
@@ -86,16 +86,16 @@ pub fn toggle<V: 'static>(
     let knob = track_h - 2.0 * pad;
     let travel = track_w - track_h;
     let (accent, on_accent) = switch_on(look);
-    let fg = look.palette.foreground;
-    let control = control_fill(look);
+    let fg = control(look).reads(look.palette.foreground);
+    let track = control(look).bare();
     let target = if on { 1.0 } else { 0.0 };
 
     let draw_switch = move |t: f32| {
         let t = t.clamp(0.0, 1.0);
         let track_bg = if t <= 0.01 {
-            control
+            track
         } else {
-            let a = control.to_rgb();
+            let a = track.to_rgb();
             let b = solid(accent).to_rgb();
             gpui::Rgba {
                 r: lerp(a.r, b.r, t),
@@ -162,6 +162,15 @@ pub enum ButtonTone {
 }
 
 impl ButtonTone {
+    /// Its fill while it is lit: `own`, or a shade its ink reads on.
+    fn lit(self, look: &Look, own: Hsla) -> Hsla {
+        match self {
+            Self::Control => control(look).lit(own),
+            Self::Secondary => secondary_ground(look).lit(own),
+            _ => own,
+        }
+    }
+
     /// Whether the press shows as a fill over it, not as a dimmed button.
     fn quiet(self) -> bool {
         matches!(self, Self::Control | Self::Clear | Self::Secondary)
@@ -200,13 +209,13 @@ pub fn text_button<V: 'static>(
         .child(label.into());
 
     if enabled {
-        let pressed = pressed_fill(look);
+        let pressed = tone.lit(look, pressed_fill(look));
         btn = btn
             .cursor_pointer()
             .when(
                 wide && tone.quiet(),
                 |el| {
-                    let hover = hover_fill(look);
+                    let hover = tone.lit(look, hover_fill(look));
                     el.hover(move |s| s.bg(hover))
                 },
             )
@@ -264,12 +273,12 @@ pub fn icon_button<V: 'static>(
         .justify_center()
         .child(render_glyph(glyph, 20.0, fg));
 
-    let pressed = pressed_fill(look);
+    let pressed = tone.lit(look, pressed_fill(look));
     btn.cursor_pointer()
         .when(
             wide && tone.quiet(),
             |el| {
-                let hover = hover_fill(look);
+                let hover = tone.lit(look, hover_fill(look));
                 el.hover(move |s| s.bg(hover))
             },
         )

@@ -5,7 +5,7 @@
 
 use denial_look::theme::{Fill, Metric};
 use denial_look::{Input, Theme};
-use denial_look_gpui::{color, island_run, say, shadow, solid};
+use denial_look_gpui::{pressed_fill, hover_fill, selected_fill, veil_fill, color, island_run, say, shadow, solid};
 use gpui::{Div, FontWeight, Hsla, SharedString, Stateful, div, prelude::*, px, relative};
 
 use super::Settings;
@@ -172,11 +172,10 @@ impl Settings {
         selected: bool,
     ) -> Stateful<Div> {
         let inset = px(self.m(self.theme().space.highlight));
-        let states = &self.theme().states;
         let (pressed, hover, chosen) = (
-            self.state(states.pressed),
-            self.state(states.hover),
-            self.state(states.selected),
+            pressed_fill(&self.look),
+            hover_fill(&self.look),
+            selected_fill(&self.look),
         );
         let pointer = !self.touch();
         div()
@@ -198,8 +197,7 @@ impl Settings {
     /// tier above; as [`Self::highlight`] otherwise.
     pub(super) fn veil(&self, id: impl Into<gpui::ElementId>) -> Stateful<Div> {
         let inset = px(self.m(self.theme().space.highlight));
-        let states = &self.theme().states;
-        let (veil, hover) = (self.state(states.veil), self.state(states.hover));
+        let (veil, hover) = (veil_fill(&self.look), hover_fill(&self.look));
         let pointer = !self.touch();
         div()
             .id(id)

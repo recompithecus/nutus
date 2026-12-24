@@ -17,6 +17,7 @@
 
 mod accent;
 mod apart;
+mod bounds;
 mod chosen;
 mod color;
 pub mod contributed;
@@ -40,7 +41,8 @@ mod watch;
 pub mod words;
 
 pub use accent::{Accent, from_hsl, to_hsl};
-pub use color::{contrast, lerp, lerp_rgb, on, on_own_tint};
+pub use bounds::theme_at_every_length;
+pub use color::{FAINT_PRESS, READS, SHADE, WARNING, warning_on, contrast, lerp, lerp_rgb, on, on_own_tint, reads_on};
 pub use easing::{
     Tween, cubic_bezier, decelerate, ease_in, ease_in_cubic, ease_out_back, ease_out_cubic, stagger,
 };

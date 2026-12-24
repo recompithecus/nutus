@@ -5,6 +5,7 @@
 //! them.
 
 mod fonts;
+mod ground;
 mod icons;
 pub mod input;
 mod list;
@@ -17,6 +18,7 @@ use denial_look::{Look, floating, mobile};
 use gpui::{BoxShadow, Div, Hsla, Pixels, Styled, div, point, prelude::*, px, relative, rgba};
 
 pub use fonts::{Faces, package_faces, trusted, trusted_font, ui_font};
+pub use ground::{Ground, Grounded, control, tint};
 pub use icons::{Assets, Icon, icon};
 pub use list::{
     Column, Item, OVERDRAW, Segment, grid_row, grid_rows, island_column, island_list, keep_count,
@@ -267,19 +269,46 @@ pub fn chip(look: &Look) -> Div {
 
 /// The fill of a control inside an island or group, as the theme draws
 /// it: in Denial's own look the foreground, faint, so it takes the tint of
-/// what it sits on.
+/// what it sits on. Apps take it with the inks that read on it, [`control`].
 pub fn control_fill(look: &Look) -> Hsla {
     fill(look, look.theme.states.control)
 }
 
-/// The fill of something under the finger, over whatever it is on.
+/// A control's fill for what holds rows or parts with inks of their own, as
+/// an opened card's panel does: thinned until they read.
+pub fn panel_fill(look: &Look) -> Hsla {
+    ground::under_words(look, look.theme.states.control)
+}
+
+/// `veil` over something filled with `rgb`, `share` of it, with the
+/// foreground written on it.
+pub fn veiled(look: &Look, rgb: u32, share: f32) -> Hsla {
+    let foreground = look.palette.foreground;
+    let (veil, alpha) = look.theme.states.veil.resolve(&look.palette, look.accent);
+    let over = |alpha| denial_look::lerp_rgb(rgb, veil, alpha);
+    let reads = |alpha| denial_look::contrast(foreground, over(alpha)) >= denial_look::READS;
+    solid(over(ground::thinned(alpha * share, 0.0, reads)))
+}
+
+/// The fill of something under the finger, over whatever it is on: never so
+/// strong that a row's words are lost on it.
 pub fn pressed_fill(look: &Look) -> Hsla {
-    fill(look, look.theme.states.pressed)
+    ground::under_words(look, look.theme.states.pressed)
 }
 
 /// The fill of something under the pointer.
 pub fn hover_fill(look: &Look) -> Hsla {
-    fill(look, look.theme.states.hover)
+    ground::under_words(look, look.theme.states.hover)
+}
+
+/// The fill of the shown page's row in a list.
+pub fn selected_fill(look: &Look) -> Hsla {
+    ground::under_words(look, look.theme.states.selected)
+}
+
+/// The fill of a pressed option in a floating panel.
+pub fn veil_fill(look: &Look) -> Hsla {
+    ground::under_words(look, look.theme.states.veil)
 }
 
 /// A thing filled with `rgb`, such as an accent button, under the finger.
@@ -300,7 +329,12 @@ fn on_fill(look: &Look, fill: Fill, rgb: u32) -> u32 {
         _ => None,
     };
     let alpha = ink(fill).or_else(|| ink(look.theme.states.veil));
-    denial_look::lerp_rgb(rgb, look.palette.foreground, alpha.unwrap_or(0.0))
+    let foreground = look.palette.foreground;
+    let words = parts::ink_on(look, rgb);
+    let over = |alpha| denial_look::lerp_rgb(rgb, foreground, alpha);
+    let reads = |alpha| denial_look::contrast(words, over(alpha)) >= denial_look::READS;
+    // One no stronger than Denial's own is as it is.
+    over(ground::thinned(alpha.unwrap_or(0.0), denial_look::FAINT_PRESS, reads))
 }
 
 /// A state's fill from the theme, in the look's palette.

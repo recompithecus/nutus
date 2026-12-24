@@ -11,7 +11,7 @@ use std::time::Instant;
 use denial_look::words::{Language, language};
 use denial_look::{Look, gutter, lerp_rgb};
 use denial_look_gpui::motion::{ContentEnter, Launch};
-use denial_look_gpui::{Icon, color, control_fill, control_radius, icon, say, solid};
+use denial_look_gpui::{Icon, color, Grounded, control, control_radius, icon, say, solid};
 use gpui::{Context, Div, FontWeight, SharedString, Stateful, div, prelude::*, px};
 use serde_json::{Value, json};
 
@@ -237,7 +237,10 @@ impl Settings {
         let accent_text = self.look.accent_text;
         let fg = self.look.palette.foreground;
         let sec = self.look.palette.secondary;
-        let fill = control_fill(&self.look);
+        let ground = control(&self.look);
+        let fill = ground.bare();
+        let number = ground.reads(sec);
+        let accent_text = ground.mark(solid(accent_text));
         STEPS.iter().enumerate().fold(
             self.group().px(px(self.row_pad())).py(px(12.)).flex(),
             |strip, (ix, name)| {
@@ -250,7 +253,7 @@ impl Settings {
                     } else {
                         fill
                     };
-                    let ink = lerp_rgb(sec, on_accent, t);
+                    let ink = lerp_rgb(number, on_accent, t);
                     let label_ink = lerp_rgb(sec, fg, t);
                     let circle = div()
                         .size(px(30.))
@@ -262,7 +265,7 @@ impl Settings {
                         .text_size(px(14.))
                         .font_weight(strong);
                     let circle = if done && !active {
-                        circle.child(icon(Icon::Read, px(16.), solid(accent_text)))
+                        circle.child(icon(Icon::Read, px(16.), accent_text))
                     } else {
                         circle.text_color(solid(ink)).child((ix + 1).to_string())
                     };
@@ -372,7 +375,7 @@ impl Settings {
                             .px(px(10.))
                             .py(px(5.))
                             .rounded(control_radius(&self.look))
-                            .bg(control_fill(&self.look))
+                            .grounded(control(&self.look))
                             .text_size(px(13.))
                             .font_weight(FontWeight::MEDIUM)
                             .child(keys.clone())
