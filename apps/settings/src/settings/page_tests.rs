@@ -4,6 +4,7 @@
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -63,16 +64,16 @@ pub(super) fn serve(socket: &Path, document: Value) -> Arc<Mutex<Kept>> {
     let served = kept.clone();
     std::thread::spawn(move || {
         for connection in listener.incoming().flatten() {
-            let mut line = String::new();
-            let mut from = BufReader::new(connection.try_clone().expect("a second handle"));
-            if from.read_line(&mut line).unwrap_or(0) == 0 {
-                continue;
-            }
-            answer(
-                &served,
-                connection,
-                &serde_json::from_str(&line).expect("JSON"),
-            );
+            // Each on its own: one that never asks must not hold up the rest.
+            let kept = served.clone();
+            std::thread::spawn(move || {
+                let mut line = String::new();
+                let mut from = BufReader::new(connection.try_clone().expect("a second handle"));
+                if from.read_line(&mut line).unwrap_or(0) > 0 {
+                    let asked = serde_json::from_str(&line).expect("JSON");
+                    answer(&kept, connection, &asked);
+                }
+            });
         }
     });
     kept
@@ -145,7 +146,12 @@ pub(super) fn page(themes: &[&str], appearance: Value, cx: &mut TestAppContext) 
     static ALONE: Mutex<()> = Mutex::new(());
     let alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
     no_buses();
-    let root = std::env::temp_dir().join(format!("settings-themes-{}", std::process::id()));
+    // A folder and a socket no test before used: its Settings may still have
+    // something to say to its own.
+    static TESTS: AtomicUsize = AtomicUsize::new(0);
+    let test = TESTS.fetch_add(1, Ordering::Relaxed);
+    let name = format!("settings-themes-{}-{test}", std::process::id());
+    let root = std::env::temp_dir().join(name);
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("denial/themes")).unwrap();
     // SAFETY: only these tests read or set these, one at a time, and through
