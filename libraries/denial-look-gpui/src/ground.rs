@@ -9,7 +9,8 @@
 
 use denial_look::theme::Fill;
 use denial_look::{
-    Look, READS, SHADE, alpha_that_reads, contrast, lerp_rgb, palette, reads_on, warning_on,
+    Look, READS, SELECTED, SHADE, alpha_that_reads, contrast, lerp_rgb, palette, reads_on,
+    warning_on,
 };
 use gpui::{Hsla, Styled};
 
@@ -138,9 +139,6 @@ pub fn quieter(look: &Look, ink: u32, alpha: f32, ground: u32) -> Hsla {
     }
     color(ink, alpha_that_reads(ink, alpha, ground, READS))
 }
-
-/// How much of a field's accent lies under the text that is selected.
-const SELECTED: f32 = 0.35;
 
 /// The fill of selected text: thinned until the text reads on it.
 pub(crate) fn selection(look: &Look, accent: Hsla, on_control: bool) -> Hsla {
