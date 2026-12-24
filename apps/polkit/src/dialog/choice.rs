@@ -69,6 +69,7 @@ impl Frame {
             .child(choice.label.clone());
         if choice.boolean() {
             let on = choice.value == "true";
+            let (accent, on_accent) = denial_look_gpui::parts::switch_on(look);
             let track = div()
                 .id(("switch", index))
                 .flex_none()
@@ -80,14 +81,14 @@ impl Frame {
                 .flex()
                 .when(on, |track| track.justify_end())
                 .bg(if on {
-                    solid(look.accent)
+                    solid(accent)
                 } else {
                     denial_look_gpui::pressed_fill(look)
                 })
                 .border(px(floating::EDGE_WIDTH))
                 .border_color(color(look.palette.foreground, look.palette.edge_alpha))
                 .child(div().size(px(22.)).rounded_full().bg(solid(if on {
-                    look.on_accent
+                    on_accent
                 } else {
                     look.palette.foreground
                 })))
@@ -108,7 +109,7 @@ impl Frame {
             .map(|(option, (id, text))| {
                 let picked = *id == choice.value;
                 let id = id.clone();
-                self.button(("option", index * 64 + option), text.clone(), picked, true)
+                self.option(("option", index * 64 + option), text.clone(), picked)
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         choose(this, index, id.clone(), cx)
                     }))

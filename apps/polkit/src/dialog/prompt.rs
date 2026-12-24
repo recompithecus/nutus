@@ -10,7 +10,8 @@ use denial_look::{Appearance, WARNING, warning_on};
 use denial_look::words::fill;
 use denial_look_gpui::input::{Submitted, TextInput, press_anywhere};
 use denial_look_gpui::motion::{self, Blink, Presence, Pulse, Shake};
-use denial_look_gpui::{color, say, solid};
+use denial_look_gpui::parts::{mark_fill, mark_ink};
+use denial_look_gpui::{color, control, say, solid};
 use gpui::{
     Bounds, ClickEvent, ContentMask, Context, Div, Entity, FocusHandle, Focusable, FontWeight,
     ObjectFit, SharedString, Stateful, Task, Window, canvas, div, fill as paint, img, point,
@@ -362,7 +363,11 @@ impl Prompt {
         } else {
             color(0xFFFFFF, 0.95)
         };
-        let (accent, on_accent) = (look.accent, look.on_accent);
+        // In a theme with tiers the letter stands on a plate, as a glyph does.
+        let (fill, ink) = match self.frame.tiers() {
+            true => (control(look).bare(), control(look).ink()),
+            false => (solid(look.accent), solid(look.on_accent)),
+        };
         let monogram = move || {
             let letter: String = name
                 .chars()
@@ -372,14 +377,14 @@ impl Prompt {
             div()
                 .size_full()
                 .rounded_full()
-                .bg(solid(accent))
+                .bg(fill)
                 .flex()
                 .items_center()
                 .justify_center()
                 .text_size(px(diameter * 0.42))
                 .line_height(px(diameter * 0.42))
                 .font_weight(FontWeight::BOLD)
-                .text_color(solid(on_accent))
+                .text_color(ink)
                 .child(letter)
                 .into_any_element()
         };
@@ -447,12 +452,12 @@ impl Prompt {
     /// on with it.
     fn identity_list(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let look = &self.frame.look;
-        let foreground = look.palette.foreground;
         let rows = self.identities.iter().map(|identity| {
             let uid = identity.uid;
             let selected = self.selected == Some(uid);
             let name = identity.profile.display_name.clone();
-            div()
+            let (ink, weight) = self.frame.row_name(selected, FontWeight::SEMIBOLD);
+            let row = div()
                 .id(("identity", uid as usize))
                 .h(px(IDENTITY_ROW))
                 .flex_none()
@@ -460,9 +465,10 @@ impl Prompt {
                 .flex()
                 .items_center()
                 .gap(px(12.))
-                .cursor_pointer()
-                .hover(move |style| style.bg(color(foreground, 0.06)))
-                .active(move |style| style.bg(color(foreground, 0.1)))
+                .cursor_pointer();
+            // Denial tells the picked one by its ink and its tick alone.
+            self.frame
+                .row(row, selected && self.frame.tiers())
                 .child(self.picture(Some(identity), SMALL_AVATAR))
                 .child(
                     div()
@@ -474,12 +480,8 @@ impl Prompt {
                         .child(
                             div()
                                 .flex_none()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(solid(if selected {
-                                    look.accent_text
-                                } else {
-                                    foreground
-                                }))
+                                .font_weight(weight)
+                                .text_color(ink)
                                 .child(name.clone()),
                         )
                         .when(name != identity.name, |row| {
@@ -497,7 +499,7 @@ impl Prompt {
                         div()
                             .flex_none()
                             .text_size(px(16.))
-                            .text_color(solid(look.accent_text))
+                            .text_color(mark_ink(look))
                             .child("✓"),
                     )
                 })
@@ -510,7 +512,7 @@ impl Prompt {
                 }))
         });
         self.frame
-            .toolbar(div().id("identities"))
+            .listed(div().id("identities"))
             .flex_1()
             .min_w_0()
             .flex()
@@ -536,7 +538,7 @@ impl Prompt {
         let ground = self.frame.ground();
         let (ink, accent) = (
             ground.reads(look.palette.foreground),
-            ground.mark(solid(look.accent)),
+            ground.mark(mark_fill(look)),
         );
         let (dots, pulse) = (self.dots.clone(), self.pulse);
         let now = Instant::now();

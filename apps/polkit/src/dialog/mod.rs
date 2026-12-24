@@ -33,10 +33,14 @@ use std::time::Duration;
 
 use denial_look::{APP_ZOOM, Appearance, Look, floating, mobile, motion};
 use denial_look_gpui::input::TextInput;
-use denial_look_gpui::{Ground, Grounded, color, control, control_radius, solid};
+use denial_look_gpui::parts::{self, mark_ink};
+use denial_look_gpui::{
+    Ground, Grounded, color, control, control_radius, hover_fill, pressed_fill, selected_fill,
+    solid,
+};
 use gpui::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
 use gpui::{
-    App, AsyncApp, BoxShadow, Div, ElementId, Font, FontWeight, KeyBinding, Pixels, SharedString,
+    App, AsyncApp, BoxShadow, Div, ElementId, Font, FontWeight, Hsla, KeyBinding, Pixels, SharedString,
     Stateful, Styled, TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds,
     WindowKind, WindowOptions, actions, canvas, div, point, prelude::*, px, size,
 };
@@ -48,6 +52,8 @@ actions!(polkit_dialog, [Cancel, Confirm]);
 /// The desktop window's width (the file chooser's is its own), and its
 /// height until the card is laid out.
 const DESKTOP_SIZE: (f32, f32) = (520.0, 320.0);
+/// The height of the desktop's buttons.
+const DESKTOP_BUTTON: f32 = 44.0;
 /// A window whose first message does not come within this long opens
 /// anyway.
 const REVEAL_DEADLINE: Duration = Duration::from_millis(900);
@@ -404,10 +410,21 @@ impl Frame {
         px((self.look.window_radius - 8.0).max(4.0))
     }
 
+    /// Whether the theme gives the parts their tiers: the controls are then
+    /// the apps' own on the desktop too, and nothing here is the accent.
+    fn tiers(&self) -> bool {
+        self.look.theme.parts.roles
+    }
+
+    /// Fields and buttons stand on a control's fill, not on glass.
+    fn on_controls(&self) -> bool {
+        self.phone || self.tiers()
+    }
+
     /// What the toolbar material is, with the inks that read on it.
     fn ground(&self) -> Ground {
         let look = &self.look;
-        match self.phone {
+        match self.on_controls() {
             true => control(look),
             false => Ground::tinted(look, look.palette.glass, self.material.toolbar),
         }
@@ -415,10 +432,57 @@ impl Frame {
 
     /// `input` with the colours of a field on the toolbar material.
     fn field(&self, input: TextInput) -> TextInput {
-        match self.phone {
+        match self.on_controls() {
             true => input,
             false => input.on_island(&self.look),
         }
+    }
+
+    /// What a list of rows is in: the toolbar material, or a group in a theme
+    /// with tiers, so that the picked row's own tier shows on it.
+    fn listed<E: Styled>(&self, element: E) -> E {
+        let look = &self.look;
+        match self.tiers() {
+            true => element
+                .rounded(px(look.group_radius()))
+                .bg(denial_look_gpui::island_fill(look)),
+            false => self.toolbar(element),
+        }
+    }
+
+    /// How a row of a list shows that it is picked, pointed at or pressed.
+    fn row(&self, row: Stateful<Div>, picked: bool) -> Stateful<Div> {
+        let look = &self.look;
+        let foreground = look.palette.foreground;
+        let (on, hover, pressed) = match self.tiers() {
+            true => (selected_fill(look), hover_fill(look), pressed_fill(look)),
+            false => (
+                color(look.accent, 0.18),
+                color(foreground, Self::HOVERED),
+                color(foreground, Self::PRESSED),
+            ),
+        };
+        let corner = control_radius(look);
+        row.when(self.tiers(), |row| row.rounded(corner))
+            .when(picked, |row| row.bg(on))
+            .hover(move |s| s.bg(hover))
+            .active(move |s| s.bg(pressed))
+    }
+
+    /// The ink and the weight of a row's name. A picked one is told apart by
+    /// its weight and its tick in a theme with tiers.
+    fn row_name(&self, picked: bool, own: FontWeight) -> (Hsla, FontWeight) {
+        let look = &self.look;
+        let weight = match (self.tiers(), picked) {
+            (false, _) => own,
+            (true, true) => FontWeight(look.theme.weights.medium),
+            (true, false) => FontWeight(look.theme.weights.regular),
+        };
+        let ink = match picked {
+            true => mark_ink(look),
+            false => solid(look.palette.foreground),
+        };
+        (ink, weight)
     }
 
     /// The card, as it is drawn where nothing shows through it.
@@ -432,7 +496,7 @@ impl Frame {
     /// phone's sheet, a control's fill, as in the apps' own sheets.
     fn toolbar<E: Styled>(&self, element: E) -> E {
         let look = &self.look;
-        if self.phone {
+        if self.on_controls() {
             return element.rounded(control_radius(look)).grounded(control(look));
         }
         let dark = look.appearance == Appearance::Dark;
@@ -517,7 +581,9 @@ impl Frame {
     /// A button on the toolbar material, 44 high. The one that goes ahead
     /// is told apart by an accent tint alone. `live` false shows its label
     /// faint; the caller adds what a click does. On a phone it is a touch
-    /// high, and the one that goes ahead is the accent itself.
+    /// high, and the one that goes ahead is the theme's action beside its
+    /// secondary: Denial's accent, or a tier and a heavier name, as it is on
+    /// the desktop too in a theme with tiers.
     fn button(
         &self,
         id: impl Into<ElementId>,
@@ -527,18 +593,30 @@ impl Frame {
     ) -> Stateful<Div> {
         let look = &self.look;
         let foreground = look.palette.foreground;
-        if self.phone {
-            let (fill, ink, pressed) = if primary {
-                let pressed = denial_look_gpui::pressed_on(look, look.accent);
-                (solid(look.accent), look.on_accent, pressed)
+        if self.on_controls() {
+            let (fill, ink, pressed, weight) = if primary {
+                let fill = parts::action(look);
+                let pressed = denial_look_gpui::pressed_on(look, fill);
+                let ink = parts::ink_on(look, fill);
+                (solid(fill), ink, pressed, FontWeight::SEMIBOLD)
             } else {
-                let ground = self.ground();
-                let pressed = ground.lit(denial_look_gpui::pressed_fill(look));
-                (ground.bare(), ground.reads(foreground), pressed)
+                let (fill, ink) = parts::secondary(look);
+                let pressed = parts::secondary_ground(look).lit(pressed_fill(look));
+                let weight = match self.tiers() {
+                    true => FontWeight::NORMAL,
+                    false => FontWeight::SEMIBOLD,
+                };
+                (fill, ink, pressed, weight)
             };
+            let id = id.into();
+            let named = id.to_string();
             return div()
                 .id(id)
-                .min_h(px(denial_look::touch_size()))
+                .debug_selector(move || named)
+                .min_h(px(match self.phone {
+                    true => denial_look::touch_size(),
+                    false => DESKTOP_BUTTON,
+                }))
                 .min_w(px(84.))
                 .max_w_full()
                 .px(px(16.))
@@ -548,8 +626,8 @@ impl Frame {
                 .justify_center()
                 .rounded(control_radius(look))
                 .whitespace_nowrap()
-                .text_size(px(15.))
-                .font_weight(FontWeight::SEMIBOLD)
+                .text_size(px(if self.phone { 15. } else { 14. }))
+                .font_weight(parts::weight(look, weight))
                 .text_color(solid(ink))
                 .bg(fill)
                 .when(live, |button| {
@@ -584,11 +662,33 @@ impl Frame {
             .when(primary, |tint| tint.bg(color(look.accent, 0.28)))
             .child(face);
         self.toolbar(div().id(id))
-            .h(px(44.))
+            .h(px(DESKTOP_BUTTON))
             .min_w(px(84.))
             .flex_none()
             .when(live, |button| button.cursor_pointer())
             .child(tint)
+    }
+
+    /// One of a set of options, `picked` or not: a button in Denial's own
+    /// look, and in a theme with tiers the shared choice, whose picked one is
+    /// a tier with a heavier name.
+    fn option(
+        &self,
+        id: impl Into<ElementId>,
+        label: impl Into<SharedString>,
+        picked: bool,
+    ) -> Stateful<Div> {
+        if !self.tiers() {
+            return self.button(id, label, picked, true);
+        }
+        let look = &self.look;
+        let choice = parts::Choice::of(look);
+        let t = f32::from(u8::from(picked));
+        let pressed = pressed_fill(look);
+        self.button(id, label, picked, true)
+            .bg(choice.fill(t))
+            .text_color(choice.ink(t))
+            .active(move |s| s.bg(pressed))
     }
 
     /// A row of buttons at the end; on a phone they share its width.

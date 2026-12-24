@@ -10,7 +10,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use denial_look_gpui::input::{Submitted, TextInput, press_anywhere};
-use denial_look_gpui::{Icon, color, icon, say, solid};
+use denial_look_gpui::parts::mark_ink;
+use denial_look_gpui::{Icon, color, hover_fill, icon, pressed_fill, say, solid};
 use gpui::{
     App, ClickEvent, Context, Div, ElementId, Entity, FocusHandle, Focusable, FontWeight,
     KeyBinding, ScrollStrategy, SharedString, Stateful, Task, UniformListScrollHandle, Window,
@@ -464,6 +465,18 @@ impl Files {
     ) -> Stateful<Div> {
         let look = &self.frame.look;
         let foreground = look.palette.foreground;
+        let tiers = self.frame.tiers();
+        let choice = denial_look_gpui::parts::Choice::of(look);
+        let t = f32::from(u8::from(picked));
+        let (ink, hover, pressed) = match tiers {
+            true => (choice.ink(t), hover_fill(look), pressed_fill(look)),
+            false => (
+                self.frame.ground().ink(),
+                color(foreground, Frame::HOVERED),
+                color(foreground, Frame::PRESSED),
+            ),
+        };
+        let (_, weight) = self.frame.row_name(picked, FontWeight::SEMIBOLD);
         let face = div()
             .id("face")
             .size_full()
@@ -474,12 +487,26 @@ impl Files {
             .rounded_full()
             .whitespace_nowrap()
             .text_size(px(13.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .when(picked, |face| face.bg(color(look.accent, 0.28)))
-            .hover(move |style| style.bg(color(foreground, Frame::HOVERED)))
-            .active(move |style| style.bg(color(foreground, Frame::PRESSED)))
-            .children(glyph.map(|glyph| icon(glyph, px(16.), solid(foreground))))
+            .font_weight(weight)
+            .when(picked && !tiers, |face| {
+                face.bg(color(look.accent, 0.28))
+            })
+            .hover(move |style| style.bg(hover))
+            .active(move |style| style.bg(pressed))
+            .children(glyph.map(|glyph| icon(glyph, px(16.), ink)))
             .child(label);
+        if tiers {
+            // The picked one's tier is all that is drawn, as in the apps' choices.
+            return div()
+                .id(id)
+                .rounded_full()
+                .bg(choice.fill(t))
+                .text_color(ink)
+                .h(px(CHIP))
+                .flex_none()
+                .cursor_pointer()
+                .child(face);
+        }
         self.frame
             .toolbar(div().id(id))
             .rounded_full()
@@ -553,10 +580,10 @@ impl Files {
     /// Row `ix` of the list; `None` past its end.
     fn row(&self, ix: usize, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let look = &self.frame.look;
-        let foreground = look.palette.foreground;
         let index = *self.shown.get(ix)?;
         let entry = self.entries.get(index)?;
         let selected = self.selected.contains(&index);
+        let (ink, weight) = self.frame.row_name(selected, FontWeight::NORMAL);
         let row = div()
             .id(("entry", ix))
             .h(px(ROW))
@@ -565,10 +592,10 @@ impl Files {
             .flex()
             .items_center()
             .gap(px(12.))
-            .cursor_pointer()
-            .when(selected, |row| row.bg(color(look.accent, 0.18)))
-            .hover(move |style| style.bg(color(foreground, Frame::HOVERED)))
-            .active(move |style| style.bg(color(foreground, Frame::PRESSED)))
+            .cursor_pointer();
+        let row = self
+            .frame
+            .row(row, selected)
             .child(icon(
                 if entry.folder {
                     Icon::Folder
@@ -576,11 +603,10 @@ impl Files {
                     Icon::File
                 },
                 px(20.),
-                solid(if entry.folder {
-                    look.accent_text
-                } else {
-                    look.palette.secondary
-                }),
+                match entry.folder {
+                    true => mark_ink(look),
+                    false => solid(look.palette.secondary),
+                },
             ))
             .child(
                 div()
@@ -590,11 +616,8 @@ impl Files {
                     .whitespace_nowrap()
                     .text_ellipsis_middle()
                     .text_size(px(14.))
-                    .text_color(solid(if selected {
-                        look.accent_text
-                    } else {
-                        foreground
-                    }))
+                    .font_weight(weight)
+                    .text_color(ink)
                     .child(entry.name.clone()),
             )
             .child(
@@ -614,7 +637,7 @@ impl Files {
         let look = &self.frame.look;
         let frame = self
             .frame
-            .toolbar(div())
+            .listed(div())
             .w_full()
             .h(px(ROW * self.rows()))
             .overflow_hidden();
