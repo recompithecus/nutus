@@ -9,12 +9,13 @@ use std::ops::Range;
 
 use denial_contacts::same_number;
 use denial_look::gutter;
+use denial_look_gpui::parts::{Name, mark_ink, row, text, weight};
 use denial_look_gpui::{Icon, island, island_run, solid};
 use gpui::{
     Context, Div, FontWeight, SharedString, StyledText, Window, div, prelude::*, px, relative,
 };
 
-use super::parts::{Face, Fill, ROW_AVATAR, Segment};
+use super::parts::{Face, Fill, LOW_ROW, ROW_AVATAR, Segment};
 use super::{Calls, Layer, Screen};
 use crate::data;
 
@@ -319,7 +320,7 @@ impl Calls {
         let palette = &self.look.palette;
         let shown = if self.typed.is_empty() {
             div()
-                .text_size(px(18.))
+                .text_size(text(&self.look, 18.))
                 .text_color(solid(palette.secondary))
                 .child(tr("Enter a number"))
         } else {
@@ -347,8 +348,8 @@ impl Calls {
                 .truncate()
                 .px(px(8.))
                 .rounded(denial_look_gpui::control_radius(&self.look))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(solid(self.look.accent_text))
+                .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
+                .text_color(mark_ink(&self.look))
                 .child(format!("{}{kind}", contact.name));
             if live {
                 let who = super::Who::Contact(self.people.key(index).to_owned());
@@ -383,7 +384,7 @@ impl Calls {
         let mut island = div();
         for (ix, suggestion) in found.iter().enumerate() {
             let segment = Segment::of(ix, found.len(), |_| ());
-            let label = segment.first.then(|| tr("Suggestions").to_owned());
+            let label = segment.first.then(|| Name::at(ix, tr("Suggestions")));
             let number = suggestion.number.clone();
             let marked = |text: String, range: Option<Range<usize>>| {
                 StyledText::new(SharedString::from(text))
@@ -413,12 +414,10 @@ impl Calls {
                 ),
             };
             let dial = number.clone();
-            let mut row = self
-                .segment_row(("suggestion", ix), segment)
-                .py(px(8.))
+            let mut row = row(&self.look, &LOW_ROW, ("suggestion", ix), segment)
                 .child(self.avatar(suggestion.contact, &number, ROW_AVATAR))
                 .child(self.row_text(title, None, div().truncate().child(detail)))
-                .child(self.button(
+                .child(self.row_button(
                     ("suggestion-dial", ix),
                     Face::Icon(Icon::Phone),
                     Fill::Clear,
@@ -473,15 +472,15 @@ impl Calls {
                     .rounded(radius)
                     .child(
                         div()
-                            .text_size(px(30.))
+                            .text_size(text(&self.look, 30.))
                             .line_height(relative(1.05))
                             .child(digit.to_string()),
                     )
                     .child(
                         div()
                             .h(px(13.))
-                            .text_size(px(10.))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(text(&self.look, 10.))
+                            .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
                             .text_color(solid(palette.secondary))
                             .child(letters),
                     );

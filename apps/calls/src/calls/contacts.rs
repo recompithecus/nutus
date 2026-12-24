@@ -9,15 +9,16 @@ use std::time::Instant;
 use denial_contacts::{dialable, same_number};
 use denial_look::mobile::{AVATAR, content_edge, group_height, island_gap, touch_size};
 use denial_look::{floating, gutter};
+use denial_look_gpui::parts::{Name, Row, action, divider_ink, flow_shadow, in_row, ink_on, named_group, row, text, weight};
 use denial_look_gpui::{
-    Icon, chip, color, control_fill, control_radius, glass_group, icon, island, shadow, solid,
+    Icon, chip, color, control_fill, control_radius, glass_group, icon, island, solid,
 };
 use gpui::{
     AnyElement, Context, Div, Focusable, FontWeight, SharedString, Stateful, StyledText, Window,
     div, list, prelude::*, px, relative,
 };
 
-use super::parts::{Face, Fill, ICON, ROW_AVATAR, ROW_PAD, Segment, place};
+use super::parts::{Face, Fill, ICON, LOW_ROW, ROW, ROW_AVATAR, ROW_PAD, Segment, place};
 use super::{Calls, Entry, Found, HISTORY, Held, Layer, Screen, Who};
 use crate::data::{self, Direction};
 
@@ -25,6 +26,19 @@ use crate::data::{self, Direction};
 const FAVOURITE_AVATAR: f32 = 54.0;
 /// The avatar over a name island.
 const LARGE_AVATAR: f32 = 88.0;
+
+/// A call in a contact's history.
+const HISTORY_ROW: Row = Row {
+    inset_y: 9.0,
+    gap: 11.0,
+    ..ROW
+};
+/// One of a contact's numbers, with its two buttons.
+const NUMBER_ROW: Row = Row {
+    inset_y: 6.0,
+    gap: 8.0,
+    ..ROW
+};
 
 impl Calls {
     /// What the contacts list holds: the favourites, when there are any,
@@ -55,7 +69,7 @@ impl Calls {
                 self.button(
                     "show-samples",
                     Face::Both(Icon::Person, tr("Show sample contacts")),
-                    Fill::Accent,
+                    Fill::Action,
                     layer.live(),
                     cx,
                     |this, _, cx| this.show_samples(true, cx),
@@ -93,7 +107,7 @@ impl Calls {
                             Entry::Contact(index) => data::letter(&this.people.all()[index].name),
                         };
                         let segment = Segment::of(ix, count, letter);
-                        let label = segment.first.then(|| letter(ix));
+                        let label = segment.first.then(|| Name::at(ix, letter(ix)));
                         let held = Held::Contact(this.people.key(index).to_owned());
                         let lift = this.lift(&held, now);
                         let row = this.contact_row(index, segment, label, layer, lift, now, cx);
@@ -136,7 +150,7 @@ impl Calls {
                     div()
                         .max_w_full()
                         .truncate()
-                        .text_size(px(13.))
+                        .text_size(text(&self.look, 13.))
                         .child(first_name.to_owned()),
                 );
             if layer.live() {
@@ -155,7 +169,7 @@ impl Calls {
         }
         self.segment(
             Segment::ALONE,
-            Some(tr("Favourites").into()),
+            Some(Name::at(0, tr("Favourites"))),
             None,
             None,
             tiles,
@@ -169,7 +183,7 @@ impl Calls {
         &self,
         index: usize,
         segment: Segment,
-        label: Option<String>,
+        label: Option<Name>,
         layer: Layer,
         lift: Option<f32>,
         now: Instant,
@@ -177,16 +191,15 @@ impl Calls {
     ) -> Div {
         let contact = &self.people.all()[index];
         let key = self.people.key(index).to_owned();
-        let mut row = self
-            .segment_row(("contact", index), segment)
-            .py(px(8.))
+        let mut row = row(&self.look, &LOW_ROW, ("contact", index), segment)
             .child(self.avatar(Some(index), "", ROW_AVATAR))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(text(&self.look, 16.))
+                    .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
                     .child(contact.name.clone()),
             );
         if layer.live() {
@@ -364,7 +377,8 @@ impl Calls {
                                 .iter()
                                 .filter(|item| matches!(item, Found::Contact(_)))
                                 .count();
-                            fill("Contacts · {count}", &[("count", &matched.to_string())])
+                            let count = matched.to_string();
+                            Name::at(ix, fill("Contacts · {count}", &[("count", &count)]))
                         });
                         this.found_contact(index, segment, label, layer, cx)
                     }
@@ -387,7 +401,8 @@ impl Calls {
 
     /// A typed number no contact has, on an accent island of its own.
     fn dial_row(&self, number: String, layer: Layer, cx: &mut Context<Self>) -> Div {
-        let ink = self.look.on_accent;
+        let ground = action(&self.look);
+        let ink = ink_on(&self.look, ground);
         let mut row = self
             .segment_row("dial-typed", Segment::ALONE)
             .text_color(solid(ink))
@@ -412,12 +427,12 @@ impl Calls {
                     .child(
                         div()
                             .truncate()
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
                             .child(fill("Call {number}", &[("number", &number)])),
                     )
                     .child(
                         div()
-                            .text_size(px(14.))
+                            .text_size(text(&self.look, 14.))
                             .opacity(0.8)
                             .child(tr("Not in your contacts")),
                     ),
@@ -428,7 +443,7 @@ impl Calls {
                 this.dial(number.clone(), window, cx);
             }));
         }
-        self.segment(Segment::ALONE, None, Some(self.look.accent), None, row)
+        self.segment(Segment::ALONE, None, Some(ground), None, row)
     }
 
     /// A contact the search found, the part of its name that matches marked,
@@ -437,7 +452,7 @@ impl Calls {
         &self,
         index: usize,
         segment: Segment,
-        label: Option<String>,
+        label: Option<Name>,
         layer: Layer,
         cx: &mut Context<Self>,
     ) -> Div {
@@ -462,7 +477,7 @@ impl Calls {
             .child(self.row_text(name, None, div().truncate().child(detail)));
         if let Some(phone) = phone {
             let number = phone.number.clone();
-            row = row.child(self.button(
+            row = row.child(self.row_button(
                 ("found-dial", index),
                 Face::Icon(Icon::Phone),
                 Fill::Clear,
@@ -547,7 +562,7 @@ impl Calls {
             }
         }
         if !history.is_empty() {
-            let mut calls = island(&self.look).child(self.island_label(tr("Recent calls")));
+            let mut calls = div();
             for call in history {
                 let missed = call.direction == Direction::Missed;
                 let ink = if missed {
@@ -561,12 +576,8 @@ impl Calls {
                     Direction::Missed | Direction::Declined => Icon::Missed,
                 };
                 calls = calls.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(11.))
-                        .px(px(ROW_PAD))
-                        .py(px(9.))
+                    HISTORY_ROW
+                        .content(&self.look)
                         .child(
                             div()
                                 .flex_none()
@@ -589,7 +600,9 @@ impl Calls {
                         )),
                 );
             }
-            parts.push(calls.pb(px(6.)));
+            let island = island(&self.look).pb(px(6.));
+            let name = tr("Recent calls");
+            parts.push(named_group(&self.look, &HISTORY_ROW, name, island, calls));
         }
         div()
             .id("person")
@@ -641,15 +654,15 @@ impl Calls {
                         .child(
                             self.avatar(contact, number, LARGE_AVATAR)
                                 .rounded_full()
-                                .shadow(shadow(&self.look)),
+                                .shadow(flow_shadow(&self.look)),
                         ),
                 )
                 .child(
                     div()
                         .max_w_full()
                         .truncate()
-                        .text_size(px(26.))
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_size(text(&self.look, 26.))
+                        .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
                         .line_height(relative(1.25))
                         .child(name),
                 )
@@ -731,8 +744,8 @@ impl Calls {
             .gap(px(4.))
             .py(px(8.))
             .rounded(control_radius(&self.look))
-            .text_size(px(13.))
-            .font_weight(FontWeight::SEMIBOLD)
+            .text_size(text(&self.look, 13.))
+            .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
             .child(icon(glyph, px(ICON), ink))
             .child(label);
         if !live {
@@ -750,7 +763,7 @@ impl Calls {
     fn numbers(&self, index: usize, live: bool, cx: &mut Context<Self>) -> Div {
         let contact = &self.people.all()[index];
         let palette = &self.look.palette;
-        let mut numbers = island(&self.look).child(self.island_label(tr("Phone")));
+        let mut numbers = div();
         if contact.phones.is_empty() {
             numbers = numbers.child(
                 div()
@@ -769,18 +782,14 @@ impl Calls {
                 phone.number.clone(),
                 phone.number.clone(),
             );
-            let mut row = div()
+            let line = divider_ink(&self.look).filter(|_| ix > 0);
+            let mut row = NUMBER_ROW
+                .content(&self.look)
                 .id(("number", ix))
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .pl(px(ROW_PAD))
-                .pr(px(8.))
-                .py(px(6.))
+                .when(!self.look.theme.parts.roles, |row| row.pr(px(8.)))
                 .when(last, |row| row.rounded_b(radius))
-                .when(ix > 0, |row| {
-                    row.border_t(px(floating::EDGE_WIDTH))
-                        .border_color(color(palette.separator, palette.separator_alpha))
+                .when_some(line, |row, line| {
+                    row.border_t(px(floating::EDGE_WIDTH)).border_color(line)
                 })
                 .child(
                     div()
@@ -788,30 +797,35 @@ impl Calls {
                         .min_w_0()
                         .flex()
                         .flex_col()
-                        .child(div().truncate().child(phone.number.clone()))
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .truncate()
+                                .text_size(text(&self.look, 16.))
+                                .child(phone.number.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_size(text(&self.look, 12.))
                                 .text_color(solid(palette.secondary))
                                 .child(tr(phone.kind.label())),
                         ),
                 )
-                .child(self.button(
+                .child(in_row(&self.look, self.button(
                     ("write", ix),
                     Face::Icon(Icon::Message),
                     Fill::Control,
                     live,
                     cx,
                     move |this, _, cx| this.message(&write, cx),
-                ))
-                .child(self.button(
+                )))
+                .child(in_row(&self.look, self.button(
                     ("ring", ix),
                     Face::Icon(Icon::Phone),
                     Fill::Control,
                     live,
                     cx,
                     move |this, window, cx| this.dial(dial.clone(), window, cx),
-                ));
+                )));
             if live {
                 row = self.long_press(row, cx, move |this, cx| {
                     this.copy(copy.clone(), tr("Number copied"), cx)
@@ -819,7 +833,8 @@ impl Calls {
             }
             numbers = numbers.child(row);
         }
-        numbers.when(!contact.phones.is_empty(), |numbers| numbers.pb(px(4.)))
+        let island = island(&self.look).when(!contact.phones.is_empty(), |it| it.pb(px(4.)));
+        named_group(&self.look, &NUMBER_ROW, tr("Phone"), island, numbers)
     }
 }
 

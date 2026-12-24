@@ -10,6 +10,7 @@ use std::time::Instant;
 use denial_look::gutter;
 use denial_look::mobile::{content_edge, group_height, touch_size};
 use denial_look::palette;
+use denial_look_gpui::parts::{text, weight};
 use denial_look_gpui::{Icon, control_fill, control_radius, glass_group, icon, solid};
 use gpui::{AnyElement, Context, Div, FontWeight, Stateful, Window, div, prelude::*, px};
 
@@ -58,8 +59,8 @@ impl Calls {
             self.people.name(&live.number).to_owned(),
             vec![
                 div()
-                    .text_size(px(17.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(text(&self.look, 17.))
+                    .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
                     .child(self.status(live, now)),
                 self.secondary(detail),
             ],
@@ -294,7 +295,7 @@ impl Calls {
                     .bg(tile)
                     .child(icon(glyph, px(ICON), solid(ink))),
             )
-            .child(div().text_size(px(12.)).child(label));
+            .child(div().text_size(text(&self.look, 12.)).child(label));
         if !active {
             return control;
         }
@@ -363,13 +364,13 @@ impl Calls {
                     .child(
                         div()
                             .truncate()
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
                             .child(self.people.name(&live.number).to_owned()),
                     )
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(12.))
+                            .text_size(text(&self.look, 12.))
                             .child(self.status(live, now)),
                     ),
             )

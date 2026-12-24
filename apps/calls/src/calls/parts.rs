@@ -7,11 +7,13 @@ use std::time::Instant;
 
 use denial_contacts::dialable;
 pub(super) use denial_look::mobile::ROW_AVATAR;
-use denial_look::mobile::{island_gap, touch_size};
-use denial_look::{floating, gutter, motion, on, palette};
+use denial_look::mobile::touch_size;
+use denial_look::{gutter, motion, on, palette};
+use denial_look_gpui::parts::{
+    GroupRow, Name, Row, action, detail_ink, flow_shadow, glyph_in_row, inset, mark_ink, ink_on, line_gap, menu, row, text, weight,
+};
 use denial_look_gpui::{
-    Icon, color, control_fill, control_radius, glass_group, icon, island, island_edge, island_fill,
-    lifted, solid,
+    Icon, control_fill, control_radius, glass_group, icon, island, solid,
 };
 use gpui::{
     Context, Div, FontWeight, HighlightStyle, HitboxBehavior, LongPressEvent, MouseButton,
@@ -27,9 +29,20 @@ pub(super) const ICON: f32 = 22.0;
 pub(super) const SMALL_ICON: f32 = 14.0;
 /// A row's padding from its island's edge.
 pub(super) const ROW_PAD: f32 = 16.0;
-/// A row's avatar.
 /// Between a row's avatar and its text.
 pub(super) const ROW_GAP: f32 = 12.0;
+/// A row of a section island, as Denial draws it.
+pub(super) const ROW: Row = Row {
+    inset: ROW_PAD,
+    inset_y: 10.0,
+    gap: ROW_GAP,
+    divider: ROW_PAD + ROW_AVATAR + ROW_GAP,
+};
+/// One that holds a name alone.
+pub(super) const LOW_ROW: Row = Row {
+    inset_y: 8.0,
+    ..ROW
+};
 
 /// What a button looks like.
 #[derive(Clone, Copy)]
@@ -41,7 +54,8 @@ pub(super) enum Fill {
     Danger,
     /// The control fill inside an island or group: the foreground, faint.
     Control,
-    Accent,
+    /// The button that starts what the screen is for.
+    Action,
     Destructive,
     /// The green of placing and answering a call.
     Call,
@@ -97,7 +111,7 @@ impl Calls {
             .justify_center()
             .bg(solid(fill))
             .text_size(px(diameter * 0.36))
-            .font_weight(FontWeight::SEMIBOLD)
+            .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
             .text_color(solid(on(fill)))
             .child(data::initials(name))
     }
@@ -116,7 +130,7 @@ impl Calls {
     pub(super) fn fill(&self, fill: Fill) -> Option<u32> {
         match fill {
             Fill::Clear | Fill::Danger | Fill::Control => None,
-            Fill::Accent => Some(self.look.accent),
+            Fill::Action => Some(action(&self.look)),
             Fill::Destructive => Some(palette::DESTRUCTIVE),
             Fill::Call => Some(palette::CALL),
         }
@@ -133,7 +147,7 @@ impl Calls {
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
         let ink = match (self.fill(fill), fill) {
-            (Some(fill), _) => on_fill(&self.look, fill),
+            (Some(fill), _) => ink_on(&self.look, fill),
             (None, Fill::Danger) => self.look.palette.error,
             (None, _) => self.look.palette.foreground,
         };
@@ -152,7 +166,7 @@ impl Calls {
             .justify_center()
             .gap(px(8.))
             .rounded(control_radius(&self.look))
-            .font_weight(FontWeight::SEMIBOLD)
+            .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
             .text_color(solid(ink))
             .children(glyph.map(|glyph| icon(glyph, px(ICON), solid(ink))))
             .children(label);
@@ -191,7 +205,7 @@ impl Calls {
         self.button(id, Face::Icon(glyph), fill, live, cx, action)
             .size(px(diameter))
             .rounded_full()
-            .shadow(denial_look_gpui::shadow(&self.look))
+            .shadow(flow_shadow(&self.look))
     }
 
     /// Runs `action` on a long press of `element`, or on a right click with
@@ -261,7 +275,7 @@ impl Calls {
     /// The action group under a lifted island, fading in with the dim.
     pub(super) fn action_group(&self, now: Instant, buttons: Vec<Stateful<Div>>) -> Div {
         div().pt(px(gutter())).opacity(self.dim(now)).child(
-            glass_group(&self.look)
+            menu(&self.look)
                 .flex()
                 .flex_wrap()
                 .gap(px(4.))
@@ -276,73 +290,29 @@ impl Calls {
     pub(super) fn segment(
         &self,
         segment: Segment,
-        label: Option<String>,
+        name: Option<Name>,
         fill: Option<u32>,
         lift: Option<f32>,
         row: impl IntoElement,
     ) -> Div {
-        let look = &self.look;
-        let palette = &look.palette;
-        let radius = px(look.group_radius());
-        let (fill, edge) = match fill {
-            Some(fill) => (solid(fill), None),
-            None => (island_fill(look), island_edge(look)),
+        let group = GroupRow {
+            segment,
+            name,
+            fill: fill.map(solid),
+            lift,
         };
-        let mut island = div().bg(fill);
-        if segment.first {
-            island = island.rounded_t(radius);
-        }
-        if segment.last {
-            island = island.rounded_b(radius);
-        }
-        if let Some(color) = edge {
-            let edge = px(floating::EDGE_WIDTH);
-            island = island
-                .border_color(color)
-                .border_l(edge)
-                .border_r(edge)
-                .when(segment.first, |island| island.border_t(edge))
-                .when(segment.last, |island| island.border_b(edge));
-        }
-        if let Some(t) = lift {
-            island = island.shadow(lifted(t));
-        }
-        div()
-            .when(segment.first, |item| item.pt(px(island_gap())))
-            .child(
-                island
-                    .children(label.map(|label| self.island_label(label)))
-                    .children((!segment.first).then(|| {
-                        div()
-                            .h(px(1.))
-                            .ml(px(ROW_PAD + ROW_AVATAR + ROW_GAP))
-                            .bg(color(palette.separator, palette.separator_alpha))
-                    }))
-                    .child(row),
-            )
+        group.draw(&self.look, &ROW, row)
     }
 
     /// What marks the part of a name or number that matched.
     pub(super) fn mark_style(&self) -> HighlightStyle {
         HighlightStyle {
-            color: Some(solid(self.look.accent_text)),
+            color: Some(mark_ink(&self.look)),
             font_weight: Some(FontWeight::BOLD),
             ..Default::default()
         }
     }
 
-    /// The name of an island's section, inside it at the top.
-    pub(super) fn island_label(&self, label: impl Into<SharedString>) -> Div {
-        let label: SharedString = label.into();
-        div()
-            .px(px(ROW_PAD))
-            .pt(px(11.))
-            .pb(px(3.))
-            .text_size(px(12.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(solid(self.look.accent_text))
-            .child(label.to_uppercase())
-    }
 
     /// The press of a row in a segment, its corners matching the island's.
     pub(super) fn segment_row(
@@ -350,17 +320,7 @@ impl Calls {
         id: impl Into<gpui::ElementId>,
         segment: Segment,
     ) -> Stateful<Div> {
-        let row = div()
-            .id(id)
-            .flex()
-            .items_center()
-            .gap(px(ROW_GAP))
-            .px(px(ROW_PAD))
-            .py(px(10.))
-            .when(segment.last, |row| {
-                row.rounded_b(px(self.look.group_radius()))
-            });
-        self.press(row, Fill::Clear)
+        row(&self.look, &ROW, id, segment)
     }
 
     /// A row's two lines of text: `title`, and under it `detail` in the
@@ -377,11 +337,12 @@ impl Calls {
             .min_w_0()
             .flex()
             .flex_col()
-            .gap(px(2.))
+            .gap(line_gap(&self.look, 2.))
             .child(
                 div()
                     .truncate()
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(text(&self.look, 16.))
+                    .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
                     .text_color(solid(title_ink.unwrap_or(palette.foreground)))
                     .child(title),
             )
@@ -391,8 +352,8 @@ impl Calls {
                     .items_center()
                     .gap(px(5.))
                     .min_w_0()
-                    .text_size(px(14.))
-                    .text_color(solid(palette.secondary))
+                    .text_size(text(&self.look, 14.))
+                    .text_color(detail_ink(&self.look))
                     .child(detail),
             )
     }
@@ -426,8 +387,8 @@ impl Calls {
             )
             .child(
                 div()
-                    .text_size(px(20.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(text(&self.look, 20.))
+                    .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
                     .line_height(gpui::relative(1.2))
                     .child(title),
             )
@@ -456,13 +417,13 @@ impl Calls {
             .flex()
             .flex_col()
             .gap(px(7.))
-            .px(px(20.))
+            .px(inset(&self.look, 20.))
             .pt(px(21.))
             .pb(px(16.))
             .child(
                 div()
-                    .text_size(px(20.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(text(&self.look, 20.))
+                    .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
                     .child(title),
             )
             .child(
@@ -511,8 +472,8 @@ impl Calls {
             .flex_1()
             .min_w_0()
             .truncate()
-            .text_size(px(20.))
-            .font_weight(FontWeight::SEMIBOLD)
+            .text_size(text(&self.look, 20.))
+            .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
             .child(title.into())
     }
 
@@ -529,6 +490,19 @@ impl Calls {
     }
 
     /// A round glass group holding one button, such as the tabs' menu.
+    /// A button at a row's end.
+    pub(super) fn row_button(
+        &self,
+        id: impl Into<gpui::ElementId>,
+        face: Face,
+        fill: Fill,
+        live: bool,
+        cx: &mut Context<Self>,
+        action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+    ) -> Stateful<Div> {
+        glyph_in_row(&self.look, self.button(id, face, fill, live, cx, action))
+    }
+
     pub(super) fn round_group(&self, button: Stateful<Div>, diameter: f32) -> Div {
         glass_group(&self.look)
             .flex_none()
@@ -560,13 +534,4 @@ pub(super) fn place(element: impl IntoElement, motion: Motion) -> Div {
         .top(px(motion.offset))
         .opacity(motion.opacity)
         .child(element)
-}
-
-/// Text on `fill`: the accent's own, else readable on it.
-pub(super) fn on_fill(look: &denial_look::Look, fill: u32) -> u32 {
-    if fill == look.accent {
-        look.on_accent
-    } else {
-        on(fill)
-    }
 }
