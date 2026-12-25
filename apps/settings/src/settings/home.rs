@@ -9,7 +9,7 @@ use denial_look_gpui::{Icon, icon};
 use gpui::{Context, Div, SharedString, Stateful, div, prelude::*, px};
 
 use super::{Layer, Screen, Settings};
-use crate::catalog::{self, Content, GROUPS, Page};
+use crate::catalog::{self, Content, GROUPS, Page, Sub};
 
 impl Settings {
     /// The home screen's parts, top to bottom: the groups, or what search
@@ -201,14 +201,22 @@ impl Settings {
                     (false, false),
                 );
                 let page = *page;
-                let disclosure = section.disclosure;
+                let (disclosure, sub) = (section.disclosure, section.screen);
                 self.live(row, layer.live(), cx, move |this, window, cx| {
                     if let Some(title) = disclosure
                         && this.expanded_sections.insert(title)
                     {
                         cx.notify();
                     }
-                    this.open(Screen::Page(page), window, cx)
+                    let screen = match sub {
+                        Some(Sub::Wallpapers) => {
+                            this.show_videos();
+                            Screen::Wallpapers
+                        }
+                        Some(Sub::AlwaysOn) => Screen::AlwaysOn { from_lock: false },
+                        None => Screen::Page(page),
+                    };
+                    this.open(screen, window, cx)
                 })
             });
             parts.push(self.list_group("Settings", beside && pages.is_empty(), rows));

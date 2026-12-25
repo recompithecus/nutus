@@ -29,10 +29,21 @@ pub(super) enum Screen {
     },
     /// The wallpapers to pick from.
     Wallpapers,
-    /// The custom accent colour: its preview, Hue, Strength and hex.
-    AccentCustom,
+    /// A phone's home or lock screen alone: its picture, to place or change.
+    PlaceWallpaper {
+        lock: bool,
+    },
     /// The wallpapers to pick from for the monitor beside the phone.
     MonitorWallpapers,
+    /// The always-on display, opened from Display or from Lock screen and
+    /// security.
+    AlwaysOn {
+        from_lock: bool,
+    },
+    /// The apps to pick from for a lock screen button, or as the camera.
+    Slot(app_slots::Slot),
+    /// The tones to pick from for calls, messages, notifications or alarms.
+    Tones(crate::tones::Kind),
     /// The fingers that unlock the phone.
     Fingers,
     /// The time zones to pick from.
@@ -55,9 +66,11 @@ pub(super) enum Screen {
     App {
         id: SharedString,
     },
-    /// The options of one plugin, by its page's id.
+    /// The options of one plugin, by its page's id; with `part`, the page a
+    /// row on that one opens, by the row's id.
     PluginOptions {
         page: SharedString,
+        part: Option<SharedString>,
     },
     /// Battery and charging: the level, the charge limit and bypass
     /// charging, opened from Power or from Battery.
@@ -82,7 +95,6 @@ impl PartialEq for Screen {
             (Screen::Home, Screen::Home)
             | (Screen::SavedNetworks, Screen::SavedNetworks)
             | (Screen::Wallpapers, Screen::Wallpapers)
-            | (Screen::AccentCustom, Screen::AccentCustom)
             | (Screen::MonitorWallpapers, Screen::MonitorWallpapers)
             | (Screen::Fingers, Screen::Fingers)
             | (Screen::Zones, Screen::Zones)
@@ -93,14 +105,21 @@ impl PartialEq for Screen {
             | (Screen::KeyboardLayouts, Screen::KeyboardLayouts)
             | (Screen::Keyring, Screen::Keyring)
             | (Screen::SpeechModels, Screen::SpeechModels)
+            | (Screen::AlwaysOn { .. }, Screen::AlwaysOn { .. })
             | (Screen::Charging { .. }, Screen::Charging { .. }) => true,
             (Screen::Ai(a), Screen::Ai(b)) => a == b,
             (Screen::Page(a), Screen::Page(b)) => std::ptr::eq(*a, *b),
+            (Screen::PlaceWallpaper { lock: a }, Screen::PlaceWallpaper { lock: b }) => a == b,
+            (Screen::Tones(a), Screen::Tones(b)) => a == b,
+            (Screen::Slot(a), Screen::Slot(b)) => a == b,
             (Screen::Network { id: a, .. }, Screen::Network { id: b, .. }) => a == b,
             (Screen::Device { path: a }, Screen::Device { path: b }) => a == b,
             (Screen::AndroidApp { package: a }, Screen::AndroidApp { package: b }) => a == b,
             (Screen::App { id: a }, Screen::App { id: b }) => a == b,
-            (Screen::PluginOptions { page: a }, Screen::PluginOptions { page: b }) => a == b,
+            (
+                Screen::PluginOptions { page: a, part: c },
+                Screen::PluginOptions { page: b, part: d },
+            ) => a == b && c == d,
             (Screen::SpeechModel { id: a }, Screen::SpeechModel { id: b }) => a == b,
             _ => false,
         }
@@ -117,8 +136,12 @@ impl Screen {
             Screen::Network { .. } => "network",
             Screen::Device { .. } => "device",
             Screen::Wallpapers => "wallpapers",
-            Screen::AccentCustom => "accent-custom",
+            Screen::PlaceWallpaper { lock: false } => "wallpaper-home",
+            Screen::PlaceWallpaper { lock: true } => "wallpaper-lock",
             Screen::MonitorWallpapers => "monitor-wallpapers",
+            Screen::AlwaysOn { .. } => "always-on",
+            Screen::Slot(slot) => slot.key(),
+            Screen::Tones(kind) => kind.key(),
             Screen::Fingers => "fingers",
             Screen::Zones => "zones",
             Screen::Countries => "countries",
@@ -128,7 +151,8 @@ impl Screen {
             Screen::KeyboardLayouts => "keyboard-layouts",
             Screen::AndroidApp { .. } => "android-app",
             Screen::App { .. } => "app",
-            Screen::PluginOptions { .. } => "plugin-options",
+            Screen::PluginOptions { part: None, .. } => "plugin-options",
+            Screen::PluginOptions { .. } => "plugin-options-part",
             Screen::Charging { .. } => "charging",
             Screen::Ai(ai) => ai.key(),
             Screen::Keyring => "keyring",
@@ -167,7 +191,6 @@ impl Screen {
             "charging" => Some(Screen::Charging {
                 from_battery: false,
             }),
-            "accent-custom" => Some(Screen::AccentCustom),
             "keyring" => Some(Screen::Keyring),
             "speech-models" => Some(Screen::SpeechModels),
             _ => super::ai::AiScreen::named(id)
@@ -194,6 +217,13 @@ impl Screen {
 
     pub(super) fn shows_mobile(&self) -> bool {
         matches!(self, Screen::Page(page) if matches!(page.content, Content::Mobile))
+    }
+
+    fn shows_wallpapers(&self) -> bool {
+        matches!(
+            self,
+            Screen::Wallpapers | Screen::PlaceWallpaper { .. } | Screen::MonitorWallpapers
+        )
     }
 
     /// Bluetooth shows devices nearby here, so it keeps looking for them.

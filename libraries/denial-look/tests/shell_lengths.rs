@@ -1,10 +1,11 @@
-//! A guard: a length the spec gives in the shell's logical pixels becomes
-//! an app's own length through `denial_look::theme::shell_length` (or
-//! `Metric::shell`) only, and goes back through `as_shell_length`. Taking
-//! `APP_ZOOM` alone leaves out the reference App size, so Denial's App size
-//! scales the length once more and it shows 1.25 times its spec. Counted,
-//! outside comments: a `/` or `*` whose other side is `APP_ZOOM` on its
-//! own, with or without a path.
+//! A guard: a length a theme's spec gives in the shell's logical pixels
+//! becomes an app's own length through `denial_look::theme::shell_length`
+//! (or `Metric::shell_at`) with the theme's app text ratio, and goes back
+//! through `as_shell_length`. Taking `APP_ZOOM` alone leaves the ratio out,
+//! so the length shows that many times its spec. Counted, outside
+//! comments: a `/` or `*` whose other side is `APP_ZOOM` on its own, with
+//! or without a path. A build's theme (`src/contributed.rs`) gives its own
+//! ratio, so it may not use `Metric::shell`, which is Denial's ratio of 1.
 //!
 //! `ALLOWED` lists the files that take it alone for another reason, and why.
 
@@ -117,14 +118,31 @@ fn the_guard_sees_what_it_should() {
         "let lp = look.group_radius() * crate::APP_ZOOM;"
     ));
     assert!(!scales_by_app_zoom_alone(
-        "lp / (APP_ZOOM * REFERENCE_APP_SCALE)"
+        "lp / (APP_ZOOM * app_text_ratio)"
     ));
     assert!(!scales_by_app_zoom_alone(
-        "units * APP_ZOOM * REFERENCE_APP_SCALE"
+        "units * APP_ZOOM * app_text_ratio"
     ));
     assert!(!scales_by_app_zoom_alone(
         "Surface::Layer => APP_ZOOM * apps_scale,"
     ));
     assert!(!scales_by_app_zoom_alone("x / APP_ZOOM_TABLE"));
     assert!(!scales_by_app_zoom_alone(code("ok // was 1.0 / APP_ZOOM")));
+}
+
+#[test]
+fn a_build_s_theme_gives_its_own_ratio() {
+    let slot = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/contributed.rs");
+    let text = std::fs::read_to_string(slot).expect("the contributed.rs slot");
+    let ratio_less: Vec<_> = text
+        .lines()
+        .map(code)
+        .filter(|line| line.contains("Metric::shell("))
+        .collect();
+    assert!(
+        ratio_less.is_empty(),
+        "contributed.rs takes Denial's ratio; use Metric::shell_at with the theme's \
+         app_text_ratio:\n{}",
+        ratio_less.join("\n")
+    );
 }

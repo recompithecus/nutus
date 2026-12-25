@@ -22,7 +22,7 @@ pub(super) fn reach_glyph(reach: Reach) -> Icon {
 
 pub(super) fn task_glyph(task: Capability) -> Icon {
     match task {
-        Capability::Speech => Icon::Mic,
+        Capability::Speech => Icon::Microphone,
         Capability::Ocr => Icon::Scan,
         Capability::PrivateDetails => Icon::PrivateDetails,
         Capability::Assistant => Icon::Message,

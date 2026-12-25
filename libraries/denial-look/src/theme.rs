@@ -21,28 +21,19 @@ pub enum Input {
     Pointer,
 }
 
-/// The App size (`apps.scale`) at which Denial's design documents give
-/// their lengths in the shell's logical pixels. They were drawn beside
-/// shell surfaces on asama, whose App size default is 1.25 (mountainous,
-/// `lib/nx809j/system/denial/settings-defaults.json`; deniald's own
-/// default is 1.0, so there is no constant to share). Denial then draws
-/// every window at the App size the user chose, so a spec length divided
-/// by this comes out at the spec's size at that App size and scales with
-/// it from there: a spec title of 20 lp shows as large as a web page's
-/// 16 px title at every App size.
-pub const REFERENCE_APP_SCALE: f32 = 1.25;
-
 /// A length the spec gives in the shell's logical pixels, in an app's own
-/// units: the one conversion from the spec's lengths. Never divide by
-/// [`APP_ZOOM`] alone; that leaves the App size in and draws the spec
-/// [`REFERENCE_APP_SCALE`] times too large.
-pub const fn shell_length(lp: f32) -> f32 {
-    lp / (APP_ZOOM * REFERENCE_APP_SCALE)
+/// units, for a theme whose app text ratio ([`Theme::app_text_ratio`]) is
+/// `app_text_ratio`: the one conversion from a spec's lengths. Denial
+/// draws every window at the App size, so the length then shows at the
+/// spec's size divided by the ratio, times the App size, as web pages do.
+/// Never divide by [`APP_ZOOM`] alone; that leaves the ratio out.
+pub const fn shell_length(lp: f32, app_text_ratio: f32) -> f32 {
+    lp / (APP_ZOOM * app_text_ratio)
 }
 
 /// [`shell_length`] back: an app's length in the spec's shell lp.
-pub const fn as_shell_length(units: f32) -> f32 {
-    units * APP_ZOOM * REFERENCE_APP_SCALE
+pub const fn as_shell_length(units: f32, app_text_ratio: f32) -> f32 {
+    units * APP_ZOOM * app_text_ratio
 }
 
 /// A length for each input.
@@ -63,9 +54,21 @@ impl Metric {
     }
 
     /// A length given in the shell's logical pixels, as Denial's design
-    /// documents give them, in an app's own units ([`shell_length`]).
+    /// documents give them, in an app's own units at Denial's own app text
+    /// ratio, 1 ([`shell_length`]). A theme with another ratio gives its
+    /// lengths with [`Metric::shell_at`]; code that holds a length for every
+    /// theme, such as a layout's threshold, takes it through [`Theme::spec`].
     pub const fn shell(touch: f32, pointer: f32) -> Self {
-        Self::new(shell_length(touch), shell_length(pointer))
+        Self::shell_at(touch, pointer, 1.0)
+    }
+
+    /// [`Metric::shell`] for a theme whose app text ratio is
+    /// `app_text_ratio`.
+    pub const fn shell_at(touch: f32, pointer: f32, app_text_ratio: f32) -> Self {
+        Self::new(
+            shell_length(touch, app_text_ratio),
+            shell_length(pointer, app_text_ratio),
+        )
     }
 
     pub const fn at(self, input: Input) -> f32 {
@@ -212,6 +215,39 @@ pub enum Tier {
     Control,
 }
 
+impl Tier {
+    /// This role's colour in `palette`.
+    pub fn of(self, palette: &Palette) -> u32 {
+        match self {
+            Tier::Canvas => palette.canvas,
+            Tier::Raised => palette.raised,
+            Tier::Control => palette.control,
+        }
+    }
+}
+
+/// What a mark over a picture stands on: a picked file's check, a
+/// video's play glyph. A picture is no surface whose tone the theme sets,
+/// so the mark takes a disc of its own under it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PictureMark {
+    /// The disc's width.
+    pub disc: Metric,
+    pub ground: MarkGround,
+}
+
+/// The disc's colour, and so the mark's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MarkGround {
+    /// A role of the appearance's palette, opaque; the mark in its
+    /// foreground.
+    Tier(Tier),
+    /// A role of the theme's dark palette at `alpha`, in both
+    /// appearances; the mark in the dark palette's foreground, so it
+    /// reads on a white picture and on a black one.
+    Dark { tier: Tier, alpha: f32 },
+}
+
 /// How a state fills what it marks.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Fill {
@@ -234,9 +270,7 @@ impl Fill {
             Fill::Clear => (palette.foreground, 0.0),
             Fill::Ink(alpha) => (palette.foreground, alpha),
             Fill::Secondary => (palette.secondary, 1.0),
-            Fill::Tier(Tier::Canvas) => (palette.canvas, 1.0),
-            Fill::Tier(Tier::Raised) => (palette.raised, 1.0),
-            Fill::Tier(Tier::Control) => (palette.control, 1.0),
+            Fill::Tier(tier) => (tier.of(palette), 1.0),
             Fill::Accent => (accent, 1.0),
         }
     }
@@ -368,6 +402,22 @@ pub struct Theme {
     pub accents: &'static [(&'static str, u32)],
     /// Font families in the order they are tried after the user's own.
     pub fonts: &'static [&'static str],
+    /// The disc under a mark over a picture.
+    pub picture_mark: PictureMark,
+    /// How many of the shell's logical pixels in the theme's spec make one
+    /// CSS pixel of a web page's text at the same App size: an app title of
+    /// `title` spec lp is as large as a web title of `title / ratio` px.
+    /// Its lengths go through [`shell_length`] with it. Denial's own is 1.
+    pub app_text_ratio: f32,
+}
+
+impl Theme {
+    /// `spec`, a length given for Denial's own ratio ([`Metric::shell`]),
+    /// in this theme: a layout's threshold grows and shrinks with the
+    /// theme's lengths.
+    pub fn spec(&self, spec: Metric) -> Metric {
+        spec.times(1.0 / self.app_text_ratio)
+    }
 }
 
 /// Denial's own look: the values its apps have always had.
@@ -472,6 +522,12 @@ pub const DENIAL: Theme = Theme {
     accent: AccentRule::Readable,
     accents: &DENIAL_ACCENTS,
     fonts: &crate::look::FALLBACK_FONTS,
+    // The ground, as wide as a switch is high.
+    picture_mark: PictureMark {
+        disc: Metric::same(26.0),
+        ground: MarkGround::Tier(Tier::Canvas),
+    },
+    app_text_ratio: 1.0,
 };
 
 /// The accent colours Settings has always offered.

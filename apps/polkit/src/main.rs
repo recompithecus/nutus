@@ -7,8 +7,10 @@
 //! `--app-chooser` to ask which app opens a link or file, and with
 //! `--file-chooser` to ask which files an app opens or saves; its
 //! denial-files backend starts it with `--denial-files` for the same
-//! question in the Denial Files picker. Each dialog
+//! question in the Denial Files picker. Each of these
 //! talks to whoever started it over a private socket the environment names.
+//! xdg-desktop-portal-wlr starts it with `--screen-share` to ask which
+//! screen or window an app records, over stdin and stdout.
 
 #![deny(unsafe_op_in_unsafe_fn)]
 #![deny(clippy::undocumented_unsafe_blocks)]
@@ -23,15 +25,15 @@ mod words;
 #[cfg(test)]
 mod action_names_tests;
 
-const USAGE: &str =
-    "denial-polkit-agent [--prompt | --access | --app-chooser | --file-chooser | --denial-files | --keyring]
+const USAGE: &str = "denial-polkit-agent [--prompt | --access | --app-chooser | --file-chooser | --denial-files | --keyring | --screen-share]
   (none)          Register as the session's Polkit agent; open the dialog on demand
   --prompt        The authentication dialog, started by the agent
   --access        denial-portal's Access dialog, started by the portal
   --app-chooser   denial-portal's app chooser, started by the portal
   --file-chooser  denial-portal's file chooser, started by the portal
   --denial-files  The Denial Files file chooser, started by the portal's denial-files backend
-  --keyring       The keyring's password card, started by the agent";
+  --keyring       The keyring's password card, started by the agent
+  --screen-share  xdg-desktop-portal-wlr's source picker: sources on stdin, the picked one on stdout";
 
 fn main() {
     let mut arguments = std::env::args().skip(1);
@@ -53,6 +55,7 @@ fn main() {
         Some("--file-chooser") => dialog::run(dialog::Kind::FileChooser),
         Some("--denial-files") => dialog::run(dialog::Kind::DenialFiles),
         Some("--keyring") => dialog::run(dialog::Kind::Keyring),
+        Some("--screen-share") => dialog::share::run(),
         Some("--help" | "-h") => println!("{USAGE}"),
         Some(other) => {
             eprintln!("denial-polkit-agent: unknown option {other}\n{USAGE}");
