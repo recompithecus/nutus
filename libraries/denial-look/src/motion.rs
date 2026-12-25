@@ -23,6 +23,19 @@ pub const BOTTOM_DELAY: u64 = 120;
 /// Between tabs the screens slide side by side, the way the tabs are
 /// ordered, on the decelerate curve; nothing fades.
 pub const SLIDE: u64 = 300;
+/// A sheet from the window's bottom edge (`modal_sheet`) rises over `SLIDE`
+/// on the decelerate curve and leaves over `IN` on ease-in, as Packages'
+/// sheet does. Dragged by its grab handle it follows the finger; let go
+/// faster than `SHEET_FLICK` logical pixels a second, it goes the way it
+/// was flung, slower, it stays while more than `SHEET_KEEP` of it shows:
+/// the rule of the shell's app drawer (denial `home_surface.dart`).
+pub const SHEET_FLICK: f32 = 600.0;
+pub const SHEET_KEEP: f32 = 0.4;
+/// A finger still this long before it lifts flings nothing.
+pub const SHEET_STILL: u64 = 60;
+/// A finger's speed takes this share of each new sample, the rest from
+/// before (LIQUID_MOTION.md: 0.6 old, 0.4 new).
+pub const FINGER_BLEND: f32 = 0.4;
 /// Glass group contents cross-fade: out over `GROUP_OUT`, in over
 /// `GROUP_IN` from `GROUP_IN_DELAY`.
 pub const GROUP_OUT: u64 = 100;
@@ -65,6 +78,18 @@ pub const BLINK: u64 = 530;
 pub const PULSE_FLOOR: f32 = 0.62;
 pub const PULSE_RATE: f32 = 1.7;
 pub const PULSE_LAG: f32 = 0.55;
+
+/// Whether a sheet let go with `shown` of it showing (0 to 1), moving down
+/// at `down_velocity` logical pixels a second (up is negative), stays.
+pub fn sheet_stays(shown: f32, down_velocity: f32) -> bool {
+    if down_velocity > SHEET_FLICK {
+        false
+    } else if down_velocity < -SHEET_FLICK {
+        true
+    } else {
+        shown > SHEET_KEEP
+    }
+}
 
 /// Where a shake is at progress `t`, from -1 to 1: three swings that
 /// die away.

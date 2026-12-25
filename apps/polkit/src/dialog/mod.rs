@@ -1,6 +1,6 @@
 //! The dialogs, drawn with GPUI: the authentication prompt (`prompt`),
 //! denial-portal's Access request (`access`), its app chooser (`chooser`)
-//! and its file chooser (`files`).
+//! and its file chooser (`file_chooser`).
 //!
 //! Each is named `dev.denial.Polkit`, `dev.denial.Access`,
 //! `dev.denial.AppChooser` or `dev.denial.FileChooser` and takes the
@@ -21,7 +21,7 @@
 mod access;
 mod choice;
 mod chooser;
-mod files;
+mod file_chooser;
 mod link;
 mod prompt;
 
@@ -119,10 +119,13 @@ pub fn run(kind: Kind) {
     // scale: it takes the apps scale itself, as large as an app's dialog.
     if phone {
         denial_look_gpui::zoom_app(denial_look::Surface::Layer);
+    } else if matches!(kind, Kind::FileChooser) {
+        // The picker is laid out from the theme's sizes, which are an app's.
+        denial_look_gpui::zoom_app(denial_look::Surface::Window);
     }
     let material = Material::new(&look, phone);
     application()
-        .with_assets(denial_look_gpui::Assets)
+        .with_assets(file_chooser::Assets)
         .run(move |cx: &mut App| {
             // Drawn at the Flutter dialog's sizes, without the apps' zoom.
             denial_look_gpui::input::bind_keys(cx);
@@ -132,9 +135,6 @@ pub fn run(kind: Kind) {
                 KeyBinding::new("back", Cancel, None),
                 KeyBinding::new("enter", Confirm, Some("Dialog")),
             ]);
-            if let Kind::FileChooser = kind {
-                files::bind_keys(cx);
-            }
             let names = cx.text_system().all_font_names();
             // A person proves who they are here, allows something or writes over a
             // file: no font from a theme's package, in any of the dialogs.
@@ -151,11 +151,13 @@ pub fn run(kind: Kind) {
                 font,
                 mono,
             };
-            let width = match kind {
-                Kind::FileChooser => files::DESKTOP_WIDTH,
-                _ => DESKTOP_SIZE.0,
+            let options = match kind {
+                Kind::FileChooser => {
+                    file_chooser::bind_keys(cx);
+                    file_chooser::window_options(phone)
+                }
+                _ => frame.window_options(namespace, title, DESKTOP_SIZE.0),
             };
-            let options = frame.window_options(namespace, title, width);
             // The window never asks to be activated: it waits to be clicked.
             match kind {
                 Kind::Prompt => open(
@@ -178,7 +180,7 @@ pub fn run(kind: Kind) {
                 ),
                 Kind::FileChooser => open(
                     options,
-                    |window, cx| files::Files::new(frame, link, window, cx),
+                    |window, cx| file_chooser::FileChooser::new(frame, link, window, cx),
                     incoming,
                     cx,
                 ),

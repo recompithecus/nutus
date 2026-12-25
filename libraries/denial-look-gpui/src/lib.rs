@@ -13,6 +13,7 @@ pub mod motion;
 pub mod parts;
 #[doc(hidden)]
 pub mod reach;
+pub mod sheet;
 
 use denial_look::theme::{Fill, Surfaces};
 use denial_look::{Look, floating, mobile};
@@ -169,7 +170,8 @@ pub fn modal_island(look: &Look) -> Div {
 /// anchored to that edge, the whole width, its top corners rounded and its
 /// edge only along the top. It runs under the gesture zone, so what it
 /// shows keeps `mobile::GESTURE_INSET` clear at its bottom. Put it on a
-/// [`modal_layer`] with its content at the bottom.
+/// [`modal_layer`] with its content at the bottom; [`sheet`] slides it in
+/// and out and lets a finger drag it away by its grab handle.
 pub fn modal_sheet(look: &Look) -> Div {
     if flat(look) {
         let palette = &look.palette;

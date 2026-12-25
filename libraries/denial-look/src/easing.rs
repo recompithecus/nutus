@@ -32,6 +32,13 @@ impl Tween {
         self.progress(now) < 1.0
     }
 
+    /// How long until it ends, its delay included: zero once it has.
+    pub fn remaining(&self, now: Instant) -> std::time::Duration {
+        let end = (self.delay + self.millis) * self.scale;
+        let elapsed = now.saturating_duration_since(self.start).as_secs_f32() * 1000.0;
+        std::time::Duration::from_secs_f32((end - elapsed).max(0.0) / 1000.0)
+    }
+
     /// A tween on this one's clock that starts `delay` milliseconds after
     /// this one does and lasts `millis`.
     pub fn segment(&self, delay: u64, millis: u64) -> Tween {

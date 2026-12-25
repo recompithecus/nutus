@@ -1,0 +1,484 @@
+//! The accent colour: one row on Wallpaper and style whose value is a dot
+//! of the colour and its name, a menu of every colour with a dot each, and
+//! the Custom page: a preview of the three places the accent shows, the
+//! contrast it reaches, Hue and Strength sliders whose rails show the
+//! colour, and its hex value. Everything takes the colour at once; Denial
+//! keeps it when the finger lets go. It writes `appearance.accentSource`
+//! and `appearance.customAccentColor`, as the rows it replaces did.
+
+use std::rc::Rc;
+
+use denial_look::{contrast, from_hsl, to_hsl};
+use denial_look_gpui::{Icon, icon, solid};
+use gpui::{
+    Context, Div, ElementId, Focusable, Radians, SharedString, Stateful, Transformation, Window,
+    div, linear_color_stop, linear_gradient, prelude::*, px, relative,
+};
+use serde_json::json;
+
+use super::page::OnSlide;
+use super::{Dialog, Layer, Screen, Settings};
+use crate::catalog::Item;
+use crate::denial;
+
+/// The colour Denial keeps for a custom accent before one is chosen.
+const FALLBACK: u32 = 0x6B3F73;
+/// The lightness the Hue and Strength rails are drawn at: light enough to
+/// read on the dark tiers.
+const RAIL_LIGHTNESS: f32 = 0.78;
+/// The hue rail's stops: a sixth of the wheel each.
+const HUE_STOPS: usize = 6;
+
+/// The accent colours the theme offers ([`denial_look::Theme::accents`]):
+/// each its name and ARGB.
+pub(super) type Presets = &'static [(&'static str, u32)];
+
+/// Where the accent comes from, as its menu lists it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum AccentChoice {
+    Wallpaper,
+    Preset(usize),
+    Custom,
+}
+
+impl AccentChoice {
+    /// Its place in the menu: From wallpaper, the presets, Custom.
+    pub(super) fn index(self, presets: Presets) -> usize {
+        match self {
+            AccentChoice::Wallpaper => 0,
+            AccentChoice::Preset(ix) => ix + 1,
+            AccentChoice::Custom => presets.len() + 1,
+        }
+    }
+
+    pub(super) fn at(index: usize, presets: Presets) -> Self {
+        match index {
+            0 => AccentChoice::Wallpaper,
+            ix if ix <= presets.len() => AccentChoice::Preset(ix - 1),
+            _ => AccentChoice::Custom,
+        }
+    }
+
+    /// What Denial keeps, `custom` as its custom colour (ARGB).
+    pub(super) fn from_kept(source: Option<&str>, custom: Option<u64>, presets: Presets) -> Self {
+        if source != Some("custom") {
+            return AccentChoice::Wallpaper;
+        }
+        custom
+            .and_then(|argb| {
+                presets
+                    .iter()
+                    .position(|&(_, kept)| u64::from(kept) == argb)
+            })
+            .map_or(AccentChoice::Custom, AccentChoice::Preset)
+    }
+}
+
+impl Settings {
+    /// The accent colours the look's theme offers.
+    pub(super) fn accents(&self) -> Presets {
+        self.look.theme.accents
+    }
+
+    pub(super) fn accent_choice(&self) -> AccentChoice {
+        AccentChoice::from_kept(
+            self.kept("appearance.accentSource")
+                .and_then(serde_json::Value::as_str),
+            self.kept("appearance.customAccentColor")
+                .and_then(serde_json::Value::as_u64),
+            self.accents(),
+        )
+    }
+
+    /// The custom colour Denial keeps, RGB.
+    fn custom_accent(&self) -> u32 {
+        self.kept("appearance.customAccentColor")
+            .and_then(serde_json::Value::as_u64)
+            .map_or(FALLBACK, |argb| (argb & 0xFF_FFFF) as u32)
+    }
+
+    /// The accent's menu: a dot of each colour beside its name.
+    pub(super) fn choose_accent(&mut self, item: &'static Item, cx: &mut Context<Self>) {
+        let wallpaper = match self.accent_choice() {
+            AccentChoice::Wallpaper => self.look.chosen_accent,
+            _ => self.look.palette.tertiary,
+        };
+        let mut options = vec![(SharedString::from("From wallpaper"), wallpaper)];
+        options.extend(
+            self.accents()
+                .iter()
+                .map(|&(name, argb)| (SharedString::from(name), argb & 0xFF_FFFF)),
+        );
+        options.push(("Custom".into(), self.custom_accent()));
+        self.show(
+            Dialog::PickColour {
+                title: item.title.into(),
+                options,
+                picked: self.accent_choice().index(self.accents()),
+                pick: Rc::new(|this, option, window, cx| this.pick_accent(option, window, cx)),
+            },
+            cx,
+        );
+    }
+
+    /// Keeps the colour picked in the menu; Custom opens its page.
+    fn pick_accent(&mut self, option: usize, window: &mut Window, cx: &mut Context<Self>) {
+        match AccentChoice::at(option, self.accents()) {
+            AccentChoice::Wallpaper => self.change(
+                "Accent colour",
+                |document| denial::put(document, "appearance.accentSource", json!("wallpaper")),
+                cx,
+            ),
+            AccentChoice::Preset(ix) => self.keep_accent(self.accents()[ix].1 & 0xFF_FFFF, cx),
+            AccentChoice::Custom => {
+                self.keep_accent(self.custom_accent(), cx);
+                self.open(Screen::AccentCustom, window, cx);
+            }
+        }
+    }
+
+    /// Denial keeps `rgb` as the custom accent.
+    fn keep_accent(&mut self, rgb: u32, cx: &mut Context<Self>) {
+        self.change(
+            "Accent colour",
+            move |document| {
+                denial::put(document, "appearance.accentSource", json!("custom"));
+                denial::put(
+                    document,
+                    "appearance.customAccentColor",
+                    json!(0xFF00_0000 | rgb),
+                );
+            },
+            cx,
+        );
+    }
+
+    /// The accent row's value: the colour's name.
+    pub(super) fn accent_name(&self) -> SharedString {
+        let choice = self.accent_choice();
+        match choice {
+            AccentChoice::Wallpaper => "From wallpaper".into(),
+            AccentChoice::Preset(ix) => self.accents()[ix].0.into(),
+            AccentChoice::Custom => format!("#{:06X}", self.custom_accent()).into(),
+        }
+    }
+
+    /// The Custom page's parts.
+    pub(super) fn accent_custom_screen(&self, layer: Layer, cx: &mut Context<Self>) -> Vec<Div> {
+        let (hue, strength, _) = to_hsl(self.look.chosen_accent);
+        let live = layer.live();
+        let hue_row = self.colour_row(
+            "accent.hue",
+            "Hue",
+            format!("{}°", hue.round()).into(),
+            (hue / 360.0, ColourRail::Hue),
+            live,
+            cx,
+            Rc::new(|this, level, done, cx| {
+                let (_, strength, lightness) = to_hsl(this.look.chosen_accent);
+                this.slide_accent(
+                    from_hsl(level.clamp(0.0, 1.0) * 360.0, strength, lightness),
+                    done,
+                    cx,
+                )
+            }),
+        );
+        let strength_row = self.colour_row(
+            "accent.strength",
+            "Strength",
+            format!("{}%", (strength * 100.0).round()).into(),
+            (strength, ColourRail::Strength(hue)),
+            live,
+            cx,
+            Rc::new(|this, level, done, cx| {
+                let (hue, _, lightness) = to_hsl(this.look.chosen_accent);
+                this.slide_accent(from_hsl(hue, level.clamp(0.0, 1.0), lightness), done, cx)
+            }),
+        );
+        let hex = self
+            .frame_lit("accent.hex", false)
+            .flex()
+            .items_center()
+            .gap(px(self.row_gap()))
+            .child(self.text_column("Hex value", Some("Six digits, like #C7B7FA".into())))
+            .child(self.value(format!("#{:06X}", self.look.chosen_accent)));
+        let hex = self.live(hex, live, cx, |this, window, cx| {
+            this.ask_accent_hex(window, cx)
+        });
+        let colour = self.group().child(hue_row).child(strength_row).child(hex);
+        vec![
+            self.group().child(self.accent_preview()),
+            self.named(Some("Colour".into()), false, colour),
+        ]
+    }
+
+    /// Takes `rgb` at once; Denial keeps it once the finger lets go.
+    fn slide_accent(&mut self, rgb: u32, done: bool, cx: &mut Context<Self>) {
+        if rgb != self.look.chosen_accent {
+            self.look.set_accent(rgb);
+            cx.notify();
+        }
+        if done {
+            self.keep_accent(rgb, cx);
+        }
+    }
+
+    /// Asks for the accent as six hex digits.
+    fn ask_accent_hex(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let initial = format!("#{:06X}", self.look.chosen_accent);
+        self.output_field
+            .update(cx, |field, cx| field.set_text(initial, cx));
+        self.show(
+            Dialog::TextEdit {
+                title: "Custom accent colour".into(),
+                detail: "Enter a six-digit hex colour such as #C7B7FA.",
+                valid: Rc::new(|text| parse_rgb(text).is_some()),
+                save: Rc::new(|this, text, cx| {
+                    if let Some(rgb) = parse_rgb(&text) {
+                        this.look.set_accent(rgb);
+                        this.keep_accent(rgb, cx);
+                    }
+                }),
+            },
+            cx,
+        );
+        window.focus(&self.output_field.focus_handle(cx), cx);
+    }
+
+    /// The three places the accent shows, drawn with the real tokens, and
+    /// the contrast it reaches.
+    fn accent_preview(&self) -> Div {
+        let sizes = &self.theme().sizes;
+        let key = self.m(sizes.segment);
+        let role = |visual: Div, label: &'static str| {
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(px(self.m(self.theme().space.gap_control)))
+                .child(div().h(px(key)).flex().items_center().child(visual))
+                .child(self.body_text(label, self.ink3()))
+        };
+        let shift = div()
+            .size(px(key))
+            .rounded(px(self.nested_corner()))
+            .bg(self.state(self.theme().states.control))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(
+                icon(Icon::Back, px(self.icon_size()), solid(self.look.accent))
+                    .with_transformation(Transformation::rotate(Radians(
+                        std::f32::consts::FRAC_PI_2,
+                    ))),
+            );
+        let undo = self.title_text("Undo").text_color(solid(self.look.accent));
+        let palette = &self.look.palette;
+        let on_controls = contrast(self.look.accent, palette.control);
+        let knob = contrast(self.look.on_accent, self.look.accent);
+        let mut said = format!("{on_controls:.1}:1 on controls · knob {knob:.1}:1");
+        if self.look.accent != self.look.chosen_accent {
+            said = format!(
+                "Lifted to #{:06X} to reach 4.5:1 · {said}",
+                self.look.accent
+            );
+        }
+        div()
+            .p(px(self.row_pad()))
+            .flex()
+            .flex_col()
+            .gap(px(self.m(self.theme().space.gap_control)))
+            .child(
+                div()
+                    .flex()
+                    .gap(px(self.m(self.theme().space.gap_control)))
+                    .child(role(self.toggle(true), "A switch that is on"))
+                    .child(role(shift, "Shift, on"))
+                    .child(role(undo, "The one recovery")),
+            )
+            .child(self.body_text(said, self.ink3()))
+    }
+
+    /// A slider row whose rail shows the colour it picks.
+    #[expect(clippy::too_many_arguments)]
+    fn colour_row(
+        &self,
+        key: &'static str,
+        title: &'static str,
+        shown: SharedString,
+        (level, rail): (f32, ColourRail),
+        live: bool,
+        cx: &mut Context<Self>,
+        slide: OnSlide,
+    ) -> Stateful<Div> {
+        let sizes = &self.theme().sizes;
+        let (hit, line, thumb) = (
+            self.m(sizes.slider_hit),
+            self.m(sizes.rail),
+            self.m(sizes.thumb),
+        );
+        let ring = self.m(self.theme().space.gap_line);
+        let level = level.clamp(0.0, 1.0);
+        let drawn = div()
+            .absolute()
+            .top_0()
+            .bottom_0()
+            .left(px(thumb / 2.0))
+            .right(px(thumb / 2.0))
+            .child(
+                self.colour_rail(rail)
+                    .absolute()
+                    .left_0()
+                    .right_0()
+                    .top(px((hit - line) / 2.0))
+                    .h(px(line)),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .left(relative(level))
+                    .ml(px(-thumb / 2.0))
+                    .top(px((hit - thumb) / 2.0))
+                    .size(px(thumb))
+                    .rounded_full()
+                    .border(px(ring))
+                    .border_color(self.ink())
+                    .bg(solid(self.look.accent)),
+            );
+        let mut slider = div().relative().h(px(hit)).child(drawn);
+        if live && !self.dialog.is_open() {
+            slider = slider.child(self.slider_input(ElementId::from(key), thumb / 2.0, cx, slide));
+        }
+        self.frame_lit(key, false)
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(self.row_gap()))
+                    .child(self.title_text(title).flex_1().min_w_0())
+                    .child(self.value(shown)),
+            )
+            .child(slider.mt(px(
+                self.slider_reach(self.m(self.theme().space.gap_control)),
+            )))
+            .mb(px(self.slider_reach(0.0)))
+    }
+
+    /// A rail in the colours a slider picks: the wheel, or the hue from
+    /// grey to full.
+    fn colour_rail(&self, rail: ColourRail) -> Div {
+        let stop = |hue: f32, saturation: f32| solid(from_hsl(hue, saturation, RAIL_LIGHTNESS));
+        match rail {
+            ColourRail::Hue => {
+                div()
+                    .rounded_full()
+                    .overflow_hidden()
+                    .flex()
+                    .children((0..HUE_STOPS).map(|ix| {
+                        let (from, to) = (
+                            ix as f32 * 360.0 / HUE_STOPS as f32,
+                            (ix + 1) as f32 * 360.0 / HUE_STOPS as f32,
+                        );
+                        div().flex_1().h_full().bg(linear_gradient(
+                            90.,
+                            linear_color_stop(stop(from, 0.7), 0.),
+                            linear_color_stop(stop(to, 0.7), 1.),
+                        ))
+                    }))
+            }
+            ColourRail::Strength(hue) => div().rounded_full().bg(linear_gradient(
+                90.,
+                linear_color_stop(stop(hue, 0.0), 0.),
+                linear_color_stop(stop(hue, 1.0), 1.),
+            )),
+        }
+    }
+}
+
+/// What a colour slider's rail shows.
+#[derive(Clone, Copy)]
+enum ColourRail {
+    Hue,
+    /// From grey to the full colour of this hue.
+    Strength(f32),
+}
+
+/// Six hex digits, with or without `#`.
+pub(super) fn parse_rgb(text: &str) -> Option<u32> {
+    let digits = text.trim().trim_start_matches('#');
+    (digits.len() == 6)
+        .then(|| u32::from_str_radix(digits, 16).ok())
+        .flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const DENIAL: Presets = denial_look::theme::DENIAL.accents;
+
+    #[test]
+    fn the_menu_lists_wallpaper_the_presets_and_custom() {
+        let presets = DENIAL;
+        assert_eq!(AccentChoice::Wallpaper.index(presets), 0);
+        assert_eq!(AccentChoice::at(1, presets), AccentChoice::Preset(0));
+        assert_eq!(
+            AccentChoice::at(presets.len(), presets),
+            AccentChoice::Preset(presets.len() - 1)
+        );
+        assert_eq!(
+            AccentChoice::at(presets.len() + 1, presets),
+            AccentChoice::Custom
+        );
+        for ix in 0..=presets.len() + 1 {
+            assert_eq!(AccentChoice::at(ix, presets).index(presets), ix);
+        }
+    }
+
+    #[test]
+    fn a_kept_colour_names_its_preset_or_custom() {
+        let teal = u64::from(DENIAL[2].1);
+        assert_eq!(
+            AccentChoice::from_kept(Some("custom"), Some(teal), DENIAL),
+            AccentChoice::Preset(2)
+        );
+        assert_eq!(
+            AccentChoice::from_kept(Some("custom"), Some(0xFF12_3456), DENIAL),
+            AccentChoice::Custom
+        );
+        assert_eq!(
+            AccentChoice::from_kept(Some("wallpaper"), Some(teal), DENIAL),
+            AccentChoice::Wallpaper
+        );
+        assert_eq!(
+            AccentChoice::from_kept(None, None, DENIAL),
+            AccentChoice::Wallpaper
+        );
+    }
+
+    #[test]
+    fn the_menu_follows_the_theme_s_presets() {
+        const TWO: Presets = &[("One", 0xFF11_1111), ("Two", 0xFF22_2222)];
+        assert_eq!(AccentChoice::Custom.index(TWO), 3);
+        assert_eq!(
+            AccentChoice::from_kept(Some("custom"), Some(0xFF22_2222), TWO),
+            AccentChoice::Preset(1)
+        );
+        // A colour another theme offers is a custom one here.
+        let teal = u64::from(DENIAL[2].1);
+        assert_eq!(
+            AccentChoice::from_kept(Some("custom"), Some(teal), TWO),
+            AccentChoice::Custom
+        );
+    }
+
+    #[test]
+    fn hex_takes_six_digits() {
+        assert_eq!(parse_rgb("#c7b7fa"), Some(0xC7B7FA));
+        assert_eq!(parse_rgb("C7B7FA"), Some(0xC7B7FA));
+        assert_eq!(parse_rgb("#c7b7f"), None);
+    }
+}
