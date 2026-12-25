@@ -38,11 +38,14 @@
 11 apps/packages/src/packages/sheet.rs
 9 apps/packages/src/packages/tabs.rs
 7 apps/packages/src/store.rs
+2 apps/polkit/src/agent/keyring/bus.rs
+1 apps/polkit/src/agent/keyring/mod.rs
 4 apps/polkit/src/agent/mod.rs
 4 apps/polkit/src/agent/ui.rs
 11 apps/polkit/src/dialog/access.rs
 8 apps/polkit/src/dialog/choice.rs
 14 apps/polkit/src/dialog/chooser.rs
+29 apps/polkit/src/dialog/files.rs
 18 apps/polkit/src/dialog/mod.rs
 44 apps/polkit/src/dialog/prompt.rs
 1 apps/sensors/src/draw.rs

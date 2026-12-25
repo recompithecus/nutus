@@ -37,7 +37,7 @@ gpui = { path = "../../../gpui/crates/gpui", features = ["test-support"] }
 # needs Phonewave. What follows is that workspace's, kept the same as the
 # repository root's.
 [workspace]
-members = [".", "../polkit", "../../libraries/denial-plugins"]
+members = [".", "../polkit", "../../libraries/denial-keyring", "../../libraries/denial-plugins"]
 
 [profile.release]
 lto = "thin"
