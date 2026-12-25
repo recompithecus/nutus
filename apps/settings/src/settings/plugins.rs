@@ -245,7 +245,10 @@ impl Settings {
     pub(super) fn follow_plugins(&mut self, cx: &mut Context<Self>) {
         // A system that builds the plugins in has nothing to ask the
         // manager, nor anything for it to prepare.
-        if !self.screen.is_page("plugins") || plugins::system().is_some() {
+        if !self.screen.is_page("plugins")
+            || !plugins::available()
+            || plugins::system().is_some()
+        {
             self.plugins.following = None;
             return;
         }
@@ -355,6 +358,10 @@ impl Settings {
     pub(super) fn plugins_page(&self, layer: Layer, cx: &mut Context<Self>) -> Vec<Div> {
         if let Some(system) = plugins::system() {
             return self.built_plugins_page(system, layer, cx);
+        }
+        // Without the plugin manager there are only the options of what runs.
+        if !plugins::available() {
+            return self.plugin_pages(layer.live(), cx).into_iter().collect();
         }
         let state = &self.plugins;
         let Some(summary) = &state.summary else {

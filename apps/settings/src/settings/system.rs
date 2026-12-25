@@ -114,6 +114,7 @@ impl Settings {
             let apps = cx.background_spawn(async { apps::read() }).await;
             let _ = this.update(cx, |view, cx| {
                 view.installed.apps = apps;
+                view.follow_slots(cx);
                 cx.notify();
             });
         })

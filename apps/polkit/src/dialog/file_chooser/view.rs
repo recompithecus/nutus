@@ -27,7 +27,9 @@ const DESK_LEAST_HEIGHT: Metric = Metric::shell(300.0, 300.0);
 /// The phone's sheet before it knows the screen's height.
 const SHEET_FIRST: Metric = Metric::shell(560.0, 560.0);
 
-gpui::actions!(file_chooser, [Up]);
+// Its own namespace: GPUI registers every action of the program once, and
+// upstream's files.rs already names `file_chooser::Up`.
+gpui::actions!(denial_files, [Up]);
 
 /// The window: on the phone the screen above the keyboard, the drawer in it
 /// (`drawer`); a window on the desk, which Denial pins over the app and
