@@ -95,10 +95,17 @@ fn style() -> Screen {
 /// A tall window: every row of the style page is drawn at once.
 const TALL: (f32, f32) = (430.0, 9000.0);
 
+/// Between two samples of a finger, as a touchscreen takes them.
+const SAMPLED: std::time::Duration = std::time::Duration::from_millis(8);
+
 /// One finger's touch at each of `points`: down at the first, moved
-/// through the rest, up at the last.
+/// through the rest, up at the last. Each says when it was sampled, as a
+/// touchscreen's do: without, GPUI takes the speed of the fling from when the
+/// host got to each, and a pause between two can turn the fling around.
 fn touch(points: &[Point<Pixels>], cx: &mut VisualTestContext) {
     let last = points.len() - 1;
+    // Sampled before now: GPUI takes a later time as now.
+    let first = std::time::Instant::now() - SAMPLED * points.len() as u32;
     for (ix, &at) in points.iter().enumerate() {
         let phase = match ix {
             0 => TouchPhase::Started,
@@ -109,6 +116,7 @@ fn touch(points: &[Point<Pixels>], cx: &mut VisualTestContext) {
             id: TouchId(1),
             phase,
             position: at,
+            timestamp: Some(first + SAMPLED * ix as u32),
             ..Default::default()
         });
     }
