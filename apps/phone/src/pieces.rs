@@ -7,6 +7,7 @@ use std::time::Instant;
 use denial_contacts::dialable;
 pub use denial_look::mobile::ROW_AVATAR;
 use denial_look::mobile::touch_size;
+use denial_look::theme::LabelPlace;
 use denial_look::words::tr;
 use denial_look::{Look, gutter, motion, on, palette};
 pub use denial_look_gpui::Segment;
@@ -326,8 +327,14 @@ pub trait Pieces: Sized + 'static {
         group.draw(self.look(), &ROW, row)
     }
 
-    /// An island around `content`, under its section's name.
-    fn named(&self, name: &'static str, content: impl IntoElement) -> Div {
+    /// An island around `content`, under its section's name. `clear` is what
+    /// the content lacks over itself where the name is not in the island.
+    fn named(&self, name: &'static str, clear: f32, content: impl IntoElement) -> Div {
+        let clear = match self.look().theme.parts.label.place {
+            LabelPlace::Inside => 0.0,
+            LabelPlace::Above => clear,
+        };
+        let content = div().pt(px(clear)).child(content);
         named_group(self.look(), &ROW, name, island(self.look()), content)
     }
 
