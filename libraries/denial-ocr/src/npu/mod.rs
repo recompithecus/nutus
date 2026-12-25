@@ -145,6 +145,7 @@ struct Conn {
 }
 
 pub struct NpuBackend {
+    permit: fn() -> bool,
     config: NpuConfig,
     conn: Option<Conn>,
     last: BackendTiming,
@@ -155,7 +156,22 @@ impl NpuBackend {
         Self {
             config,
             conn: None,
+            permit: || true,
             last: BackendTiming::default(),
+        }
+    }
+
+    /// A background caller can yield before each load and each graph run.
+    pub fn while_allowed(mut self, permit: fn() -> bool) -> Self {
+        self.permit = permit;
+        self
+    }
+
+    fn check_priority(&self) -> Result<(), EngineError> {
+        if (self.permit)() {
+            Ok(())
+        } else {
+            Err(EngineError::Timeout("foreground request".into()))
         }
     }
 
@@ -170,6 +186,7 @@ impl NpuBackend {
                 ping.version
             )));
         }
+        self.check_priority()?;
         let det = load(&mut s, &self.config.det)?;
         let dims = det
             .inputs
@@ -184,6 +201,7 @@ impl NpuBackend {
         let mut recs = Vec::new();
         for name in &self.config.recs {
             set_deadline(&s, deadline)?;
+            self.check_priority()?;
             let ctx = load(&mut s, name)?;
             let d = ctx
                 .inputs
@@ -217,6 +235,7 @@ impl NpuBackend {
         deadline: Instant,
         f: impl FnOnce(&mut Conn) -> Result<T, EngineError>,
     ) -> Result<T, EngineError> {
+        self.check_priority()?;
         let conn = self
             .conn
             .as_mut()
