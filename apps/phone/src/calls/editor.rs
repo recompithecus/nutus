@@ -954,6 +954,7 @@ impl Calls {
             parts.push(
                 self.named(
                     tr("Save to"),
+                    0.,
                     div()
                     .flex()
                     .flex_col()
@@ -1108,7 +1109,7 @@ impl Calls {
                 .pb(px(6.))
                 .when(!on_sim, |foot| foot.child(add_phone)),
         );
-        parts.push(self.named(tr("Phone"), phones_island));
+        parts.push(self.named(tr("Phone"), 0., phones_island));
 
         if !on_sim {
             // 3. Email addresses island.
@@ -1170,7 +1171,7 @@ impl Calls {
                     .justify_start(),
                 ),
             );
-            parts.push(self.named(tr("Email"), emails_island));
+            parts.push(self.named(tr("Email"), 0., emails_island));
 
             // 4. Details island (Birthday and Notes).
             let details = div()
@@ -1187,7 +1188,7 @@ impl Calls {
                         .child(self.editor_field("field-birthday", &editor.birthday, live, cx))
                         .child(self.multiline_field("field-note", &editor.note, live, cx)),
                 );
-            parts.push(self.named(tr("Details"), details));
+            parts.push(self.named(tr("Details"), 10., details));
         }
 
         // 5. Delete contact island when editing an existing contact.
