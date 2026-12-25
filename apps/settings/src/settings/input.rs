@@ -6,10 +6,9 @@ use std::time::Duration;
 use denial_look::words::fill;
 use denial_look::{INSET, Look};
 use denial_look_gpui::input::TextInput;
-use denial_look_gpui::{Icon, icon, island, solid};
+use denial_look_gpui::{Icon, icon, solid};
 use gpui::{Context, Div, Entity, SharedString, Task, div, prelude::*, px};
 
-use super::parts::{ICON, ROW_PAD};
 use super::{Layer, Settings};
 use crate::denial::{KeyboardLayout, KeyboardSettings, KeyboardSnapshot, PointerSettings, Refusal};
 
@@ -22,7 +21,7 @@ pub(super) struct Input {
     active: Option<String>,
     pointer: Option<PointerSettings>,
     reading: Option<Task<()>>,
-    busy: bool,
+    pub(super) busy: bool,
 }
 
 impl Input {
@@ -186,7 +185,7 @@ impl Settings {
             });
             parts.push(self.chip_row("Mouse"));
             parts.push(
-                island(&self.look)
+                self.group()
                     .child(self.pointer_slider(
                         "mouse-speed",
                         "Pointer speed",
@@ -242,7 +241,7 @@ impl Settings {
                 .child(self.toggle(pointer.natural_scroll_enabled));
             parts.push(self.chip_row("Touchpad"));
             parts.push(
-                island(&self.look)
+                self.group()
                     .child(self.live(tap, live, cx, |this, _, cx| {
                         this.edit_pointer(
                             false,
@@ -358,7 +357,7 @@ impl Settings {
     fn keyboard_island(&self, layer: Layer, cx: &mut Context<Self>) -> Div {
         let live = layer.live() && !self.input.busy;
         if self.input.keyboard.is_none() {
-            return island(&self.look).child(self.row(
+            return self.group().child(self.row(
                 "keyboard-unavailable",
                 None,
                 "Waiting for Denial input settings",
@@ -368,20 +367,24 @@ impl Settings {
         }
         let field = |label, input: &Entity<TextInput>| {
             div()
-                .px(px(ROW_PAD))
+                .px(px(self.row_pad()))
                 .pt(px(INSET))
                 .flex()
                 .flex_col()
                 .gap(px(8.))
                 .child(denial_look_gpui::say(label))
                 .child(div().flex().child(self.field(
-                    icon(Icon::Keyboard, px(ICON), solid(self.look.palette.secondary)),
+                    icon(
+                        Icon::Keyboard,
+                        px(self.icon_size()),
+                        solid(self.look.palette.secondary),
+                    ),
                     input,
                 )))
         };
         let delay = self.input.repeat_delay;
         let rate = self.input.repeat_rate;
-        island(&self.look)
+        self.group()
             .child(self.row(
                 "active-keyboard",
                 Some(Icon::Keyboard),
@@ -396,7 +399,7 @@ impl Settings {
             .child(field("XKB options (comma-separated)", &self.input.options))
             .child(
                 div()
-                    .px(px(ROW_PAD))
+                    .px(px(self.row_pad()))
                     .pt(px(INSET))
                     .text_color(solid(self.look.palette.secondary))
                     .child(denial_look_gpui::say(

@@ -389,6 +389,9 @@ pub static GROUPS: &[Group] = &[
                         item("layout.frames", "Show window frames", Kind::Toggle(false))
                             .denial("layout.windowFrames")
                             .only("layout.windows", &[0]),
+                        item("layout.snapZones", "Snap windows to screen edges", Kind::Toggle(true))
+                            .denial("layout.snapZones")
+                            .only("layout.windows", &[0]),
                         item("layout.focus", "Focus follows the cursor", Kind::Toggle(false))
                             .denial("layout.focusFollowsCursor"),
                         item("layout.minimized", "Minimized windows", Kind::Segmented(&["On desktop", "Off-screen"], 1))
@@ -674,6 +677,9 @@ pub static GROUPS: &[Group] = &[
                             .from(Source::Own),
                         item("power.suspendMode", "Suspend mode", Kind::Opens)
                             .from(Source::Own),
+                        item("power.gamepad", "Controller wakes the screen", Kind::Choice(&["Home button", "Never", "Any button"], 0))
+                            .detail("Controller input keeps the screen on. Once it is off, only this turns it on.")
+                            .from(Source::Words("power.gamepadWakesDisplay", &["home", "never", "any"])),
                         item("power.idleInhibit", "Idle inhibition", Kind::Info(""))
                             .icon(Icon::Info)
                             .detail("Application activity such as video playback can temporarily pause these timers."),
@@ -762,6 +768,9 @@ pub static GROUPS: &[Group] = &[
                             "Accent colour",
                             Kind::Choice(
                                 &[
+                                    // Denial's own presets; the menu
+                                    // shows the look's theme's
+                                    // (settings/accent.rs).
                                     "From wallpaper",
                                     "Lavender",
                                     "Blue",
@@ -769,16 +778,14 @@ pub static GROUPS: &[Group] = &[
                                     "Green",
                                     "Amber",
                                     "Rose",
+                                    "Custom",
                                 ],
                                 0,
                             ),
                         )
+                        .detail("Switches that are on, Shift, Undo and the focused window's border")
                         .icon(Icon::Palette)
                         .from(Source::Own),
-                        item("style.customAccent", "Custom accent colour", Kind::Opens)
-                            .detail("The focused-window border follows the accent.")
-                            .from(Source::Own),
-                        item("style.resetAccent", "Reset custom accent colour", Kind::Action("")).from(Source::Own),
                     ]),
                     section(
                         "Application appearance",
@@ -1231,7 +1238,7 @@ pub static GROUPS: &[Group] = &[
                     section(
                         "Keyboard",
                         &[
-                            item("language.layout", "Keyboard layout", Kind::Opens)
+                            item("language.layout", "Keyboard layouts", Kind::Opens)
                                 .from(Source::Own),
                             item("language.suggestions", "Suggestion languages", Kind::Opens)
                                 .from(Source::Own),
@@ -1253,7 +1260,15 @@ pub static GROUPS: &[Group] = &[
                             item("language.split", "Split keyboard", Kind::Toggle(true))
                                 .detail("On a wide screen, the keys part in two halves, one under each thumb")
                                 .denial("osk.split"),
-                            item("language.height", "Keyboard height", Kind::Slider(0.5)).fixed(),
+                            measured(
+                                "language.height",
+                                "Keyboard height",
+                                "osk.height",
+                                1.0,
+                                0.8,
+                                1.3,
+                                SliderUnit::Percent,
+                            ),
                         ],
                     ),
                 ]),
@@ -1516,7 +1531,14 @@ const HOURS: &[&str] = &[
 /// The Display page's settings under its screen controls, each only on a
 /// device that has what it needs: a light sensor, the home screen, or a panel
 /// that keeps a picture while off. More of the dark screen's options go last.
+/// The first section shows under the brightness slider, the rest after the
+/// screen's settings.
 pub static DISPLAY_SETTINGS: &[Section] = &[
+    lead(&[
+        item("display.extraDim", "Extra dim on the brightness slider", Kind::Toggle(false))
+            .detail("Below the dimmest backlight, the slider dims the picture further. Waking in bright light undoes it")
+            .denial("appearance.extraDim"),
+    ]),
     section(
         "Automatic brightness",
         &[
@@ -1695,6 +1717,20 @@ mod tests {
     }
 
     #[test]
+    fn the_monitor_page_keeps_the_phone_screen_on_by_default() {
+        set_monitor(true);
+        let (page, _, item) = items()
+            .find(|(_, _, item)| item.key == "monitor.phoneScreen")
+            .expect("monitor.phoneScreen");
+        assert!(matches!(page.content, Content::Monitor(_)));
+        assert!(matches!(item.kind, Kind::Toggle(true)));
+        assert!(matches!(
+            item.source,
+            Source::Denial("power.phoneScreenWithMonitor")
+        ));
+    }
+
+    #[test]
     fn own_choices_match_their_tables() {
         let options = |key: &str| match items().find(|(_, _, item)| item.key == key) {
             Some((
@@ -1708,9 +1744,27 @@ mod tests {
             _ => panic!("{key}"),
         };
         let accents: Vec<&str> = ACCENTS.iter().map(|(name, _)| *name).collect();
-        assert_eq!(options("style.accent")[1..], accents[..]);
+        assert_eq!(options("style.accent")[1..=ACCENTS.len()], accents[..]);
+        assert_eq!(options("style.accent").last(), Some(&"Custom"));
         let delays: Vec<&str> = LOCK_DELAYS.iter().map(|(name, _)| *name).collect();
         assert_eq!(options("security.after")[..delays.len()], delays[..]);
         assert_eq!(options("security.after")[delays.len()..], ["Never"]);
+    }
+
+    #[test]
+    fn a_controller_wakes_the_screen_on_its_home_button_unless_told_otherwise() {
+        let (page, section, item) = items()
+            .find(|(_, _, item)| item.key == "power.gamepad")
+            .expect("power.gamepad");
+        assert_eq!(page.id, "power");
+        assert_eq!(section.title, Some("Automatic idle actions"));
+        assert!(matches!(
+            item.kind,
+            Kind::Choice(&["Home button", "Never", "Any button"], 0)
+        ));
+        assert!(matches!(
+            item.source,
+            Source::Words("power.gamepadWakesDisplay", &["home", "never", "any"])
+        ));
     }
 }

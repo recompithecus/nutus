@@ -13,6 +13,7 @@ with the `denial` package as `/usr/lib/denial-apps/polkit`, with the command
 | `denial-polkit-agent --app-chooser` | denial-portal's app chooser: which app opens a link or file, once or always. The portal starts it |
 | `denial-polkit-agent --file-chooser` | denial-portal's file chooser: the files or the folder an app opens, the file it saves, or the folder it saves several files into. The portal starts it |
 | `denial-polkit-agent --denial-files` | Denial Files, a second file chooser for the same request: a drawer on the phone, a resizable 880 × 600 lp window on the desk. denial-portal's `denial-files` backend starts it |
+| `denial-polkit-agent --keyring` | The keyring's password card. The agent's keyring prompter starts it |
 
 The agent starts the dialog as `/proc/self/exe`: when a package update
 replaces the file, the dialog still is the agent's own program, and the two
@@ -130,6 +131,52 @@ you confirm.
 - Replies travel through a private socket, never argv, the environment,
   files or logs. The buffers this program writes them through are cleared
   after use; the text field's own copies are not guaranteed to be.
+
+## The keyring prompter
+
+The agent also owns `org.gnome.keyring.SystemPrompter` on the session bus
+(`agent/keyring/`), so the keyring daemon, gnome-keyring or oo7, asks for
+passwords through Denial's card instead of gcr's. It speaks gcr's protocol
+(`org.gnome.keyring.internal.Prompter`: BeginPrompting, PerformPrompt,
+StopPrompting, and PromptReady and PromptDone back), one caller at a time.
+The password goes back sealed in gcr's secret exchange, `sx-aes-1`
+(`libraries/denial-keyring`); it never crosses D-Bus as text.
+
+- **Unlock**: "An app wants to use your keyring". GNOME Keyring 50 passes
+  the asking app's window id on empty, so the card names no app. A
+  `denial:app=<id>;for=<provider>` hint, if one ever arrives, puts the
+  app's name and the provider in the words, only for Denial's own app ids;
+  it is never taken as proof of who asks.
+- **After a restart**: Denial asks to unlock the keyring right after the
+  first PIN since the phone started (`lockScreen.keyringAfterRestart`), and
+  leaves `$XDG_RUNTIME_DIR/denial-ai/after-restart` just before. A fresh hint
+  (under two minutes) makes the card say "Unlock your keyring too" with
+  Later instead of Cancel; Later leaves later prompts free. The hint only
+  changes words.
+- **Create**: the account password, checked with PAM (the lock screen's
+  service, `DENIAL_PAM_SERVICE`, else `login`) before the daemon gets it,
+  so the lock screen's password and the keyring's are one. "Use a
+  different password" takes one typed twice instead. libpam is loaded
+  when first needed.
+- **Cancel, or three wrong passwords**, set the declined marker
+  (`$XDG_RUNTIME_DIR/denial-ai/declined`): later unlock prompts answer
+  no at once, with no card, until the screen is unlocked (the agent clears
+  the marker when logind's `LockedHint` goes false) or Unlock is tapped in
+  Settings. Phonewave's `denial-ai-providers` reads the same file.
+- The card opens with its field focused and takes the keyboard as it
+  opens (an exclusive layer on the phone), so the on-screen keyboard comes
+  up for a password field ([denial#482](https://github.com/denialwm/denial/issues/482):
+  the authentication card waits for a tap). Its layer is named
+  `dev.denial.Polkit`, so the shell places it as the password card and a
+  stray tap around it does not dismiss it.
+
+Another prompter that owns the name first keeps it; Denial's NixOS module
+must not install gcr's prompter service, or the agent must start first.
+`DENIAL_KEYRING_PROMPTER=0` turns the prompter off.
+
+`tests/keyring-live.sh` runs the prompter against gnome-keyring on a
+private bus with a monitor on it: create, unlock, three wrong passwords,
+held back, a screen unlock, cancel; and no password in the monitor's log.
 
 ## Turning it off
 

@@ -1,0 +1,7 @@
+{"game":null,"idle_inhibitors":[{"pid":null,"why":"portal","window":null}],"windows":[
+{"app_id":"","focused":false,"fullscreen":true,"id":"19","minimized":true,"output":"DSI-1","paused":true,"pid":12078,"title":"Reader"},
+{"app_id":"org.denialwm.Markup","focused":false,"fullscreen":false,"id":"25","minimized":true,"output":"DSI-1","paused":true,"pid":15424,"title":"Markup"},
+{"app_id":"org.denialwm.Tasks","focused":false,"fullscreen":false,"id":"28","minimized":true,"output":"DSI-1","paused":true,"pid":19270,"title":"Tasks"},
+{"app_id":"org.denialwm.Markup","focused":false,"fullscreen":false,"id":"30","minimized":true,"output":"DSI-1","paused":true,"pid":20467,"title":"Markup"},
+{"app_id":"chrome-notebook.example-tailnet.ts.net__-Default","focused":false,"fullscreen":false,"id":"11","minimized":true,"output":"DSI-1","paused":true,"pid":8406,"title":"Notebook"},
+{"app_id":"chrome-www.youtube.com__-Default","focused":false,"fullscreen":true,"id":"31","minimized":true,"output":"DSI-1","paused":true,"pid":8406,"title":"How to Bake Sourdough Bread at Home - YouTube"}]}

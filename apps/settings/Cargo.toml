@@ -28,12 +28,16 @@ gpui = { path = "../../../gpui/crates/gpui" }
 gpui_platform = { path = "../../../gpui/crates/gpui_platform", features = ["wayland"] }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 
+[dev-dependencies]
+# GPUI's test window, for the dialog tests (settings/dialog_tests.rs).
+gpui = { path = "../../../gpui/crates/gpui", features = ["test-support"] }
+
 # A workspace of its own: Denial builds Settings and the Polkit agent from
 # this repository and gpui alone, where the other apps' workspace also
 # needs Phonewave. What follows is that workspace's, kept the same as the
 # repository root's.
 [workspace]
-members = [".", "../polkit", "../../libraries/denial-plugins"]
+members = [".", "../polkit", "../../libraries/denial-keyring", "../../libraries/denial-plugins"]
 
 [profile.release]
 lto = "thin"

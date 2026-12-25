@@ -91,7 +91,10 @@ pub enum Icon {
     Sun,
     File,
     Folder,
+    FolderFilled,
     Home,
+    Tree,
+    Graph,
     ArrowUp,
     FolderPlus,
     Cut,
@@ -113,7 +116,7 @@ pub enum Icon {
     ChevronDown,
 }
 
-const ALL: [Icon; 104] = [
+const ALL: [Icon; 107] = [
     Icon::Accessibility,
     Icon::Airplane,
     Icon::Alert,
@@ -198,7 +201,10 @@ const ALL: [Icon; 104] = [
     Icon::Sun,
     Icon::File,
     Icon::Folder,
+    Icon::FolderFilled,
     Icon::Home,
+    Icon::Tree,
+    Icon::Graph,
     Icon::ArrowUp,
     Icon::FolderPlus,
     Icon::Cut,
@@ -307,7 +313,10 @@ impl Icon {
             Icon::Sun => "sun",
             Icon::File => "file",
             Icon::Folder => "folder",
+            Icon::FolderFilled => "folder-filled",
             Icon::Home => "home",
+            Icon::Tree => "tree",
+            Icon::Graph => "graph",
             Icon::ArrowUp => "arrow-up",
             Icon::FolderPlus => "folder-plus",
             Icon::Cut => "cut",
@@ -517,6 +526,9 @@ impl Icon {
             Icon::Folder => {
                 r#"<path d="M3 6.5A1.5 1.5 0 014.5 5H9l2 2.5h8.5A1.5 1.5 0 0121 9v9.5a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 18.5z"/>"#
             }
+            Icon::FolderFilled => {
+                r#"<path fill="black" d="M3 6.5A1.5 1.5 0 014.5 5H9l2 2.5h8.5A1.5 1.5 0 0121 9v9.5a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 18.5z"/>"#
+            }
             Icon::Private => {
                 r#"<path d="M3 11h18M6 11l1.6-6h8.8L18 11"/><circle cx="7" cy="16.5" r="2.8"/><circle cx="17" cy="16.5" r="2.8"/><path d="M9.8 16c1.4-.8 3-.8 4.4 0"/>"#
             }
@@ -524,6 +536,10 @@ impl Icon {
                 r#"<path d="M9.5 6.5a2.3 2.3 0 0 1 4.6 0H18v4.2a2.3 2.3 0 0 1 0 4.6V20h-4.4a2.3 2.3 0 0 0-4.6 0H5v-4.7a2.3 2.3 0 0 0 0-4.6V6.5z"/>"#
             }
             Icon::Home => r#"<path d="M4 10.5L12 4l8 6.5V20h-5v-6H9v6H4z"/>"#,
+            Icon::Tree => {
+                r#"<path d="M5 4v14h5M5 11h5"/><rect x="12" y="8" width="7" height="6" rx="1.5"/><rect x="12" y="15" width="7" height="6" rx="1.5"/>"#
+            }
+            Icon::Graph => r#"<path d="M3.5 17l5-6 4 3 7-9"/><path d="M3.5 20.5h17"/>"#,
             Icon::ArrowUp => r#"<path d="M12 19V5M6 11l6-6 6 6"/>"#,
             Icon::FolderPlus => {
                 r#"<path d="M3 6.5A1.5 1.5 0 014.5 5H9l2 2.5h8.5A1.5 1.5 0 0121 9v9.5a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 18.5z"/><path d="M12 11v6M9 14h6"/>"#
