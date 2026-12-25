@@ -439,6 +439,7 @@ impl Icon {
             Icon::Shield => "permissions",
             Icon::Device | Icon::PhoneDevice => "phone-device",
             Icon::Pinned => "pin.on",
+            Icon::Tree => "process-tree",
             Icon::Minus => "remove",
             Icon::Reset => "reset",
             Icon::Flip => "retry",

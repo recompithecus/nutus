@@ -42,10 +42,10 @@ pub(super) enum Fill {
 
 impl Tasks {
     pub(super) fn pressed(&self) -> gpui::Hsla {
-        color(self.look.palette.foreground, denial_look::PRESSED_FILL)
+        ui::pressed_fill(&self.look)
     }
     pub(super) fn hover(&self) -> gpui::Hsla {
-        color(self.look.palette.foreground, denial_look::HOVER_FILL)
+        ui::hover_fill(&self.look)
     }
     pub(super) fn separator(&self) -> gpui::Hsla {
         color(
@@ -86,7 +86,7 @@ impl Tasks {
         action: impl Fn(&mut Self, &mut Window, &mut Cx) + 'static,
     ) -> Button {
         self.button(id, cx, action)
-            .size(px(TOUCH))
+            .size(px(touch_size()))
             .child(icon(glyph, px(ICON), self.ink()))
     }
     /// A button with words: a touch high (36 under a pointer), the control
@@ -99,7 +99,7 @@ impl Tasks {
         action: impl Fn(&mut Self, &mut Window, &mut Cx) + 'static,
     ) -> Button {
         let (ground, ink) = match fill {
-            Fill::Control => (control_fill(&self.look), self.look.palette.foreground),
+            Fill::Control => (control(&self.look).bare(), control(&self.look).reads(self.look.palette.foreground)),
             Fill::Pressed => (self.pressed(), self.look.palette.foreground),
             Fill::Accent => (solid(self.look.accent), self.look.on_accent),
             Fill::Destructive => (
@@ -108,21 +108,14 @@ impl Tasks {
             ),
         };
         let pressed = match fill {
-            Fill::Accent => solid(denial_look::lerp_rgb(
-                self.look.accent,
-                self.look.palette.foreground,
-                denial_look::PRESSED_FILL,
-            )),
-            Fill::Destructive => solid(denial_look::lerp_rgb(
-                palette::DESTRUCTIVE,
-                self.look.palette.foreground,
-                denial_look::PRESSED_FILL,
-            )),
-            _ => self.pressed(),
+            Fill::Accent => ui::pressed_on(&self.look, self.look.accent),
+            Fill::Destructive => ui::pressed_on(&self.look, palette::DESTRUCTIVE),
+            Fill::Control => control(&self.look).lit(self.pressed()),
+            Fill::Pressed => self.pressed(),
         };
         let pointer = self.p.mouse;
         self.pressable(id, cx, action)
-            .h(px(if pointer { 36. } else { TOUCH }))
+            .h(px(if pointer { 36. } else { touch_size() }))
             .px(px(if pointer { 16. } else { 18. }))
             .gap(px(8.))
             .bg(ground)
@@ -294,8 +287,8 @@ impl Tasks {
             .items_center()
             .justify_center()
             .rounded(px(side * 0.24))
-            .bg(control_fill(&self.look))
-            .child(icon(glyph, px((side * 0.58).round()), self.ink()))
+            .grounded(control(&self.look))
+            .child(icon(glyph, px((side * 0.58).round()), control(&self.look).ink()))
     }
 }
 

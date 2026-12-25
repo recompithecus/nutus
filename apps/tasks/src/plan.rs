@@ -1,5 +1,5 @@
 //! The approved plan.js in Denial app units. No device or orientation tests.
-use denial_look::{INSET, mobile::*};
+use denial_look::{gutter, mobile::*};
 pub const SIDEBAR: f32 = 320.;
 const PAGE_MIN: f32 = 480.;
 const PAGE_MAX: f32 = 960.;
@@ -252,7 +252,7 @@ pub fn plan(width: f32, height: f32, t: Tune, columns: &Columns) -> Plan {
     let main_x = if wide {
         SIDEBAR
     } else if inline {
-        CONTENT_EDGE + GRAPH_COLUMN
+        content_edge() + GRAPH_COLUMN
     } else {
         0.
     };
@@ -261,16 +261,16 @@ pub fn plan(width: f32, height: f32, t: Tune, columns: &Columns) -> Plan {
     let main_w = w
         - main_x
         - if side {
-            SIDE + if wide { INSET } else { ISLAND_GAP }
+            SIDE + if wide { gutter() } else { island_gap() }
         } else {
             0.
         };
     let content_w = if wide {
-        (main_w - 2. * INSET).min(PAGE_MAX)
+        (main_w - 2. * gutter()).min(PAGE_MAX)
     } else {
-        main_w - 2. * CONTENT_EDGE
+        main_w - 2. * content_edge()
     };
-    let table = full && page - if wide { 2. * INSET } else { 0. } >= t.table_min;
+    let table = full && page - if wide { 2. * gutter() } else { 0. } >= t.table_min;
     let measure = if !full {
         Measure::More
     } else if table {
@@ -283,7 +283,7 @@ pub fn plan(width: f32, height: f32, t: Tune, columns: &Columns) -> Plan {
     let row = match (t.mouse, table || !full) {
         (true, true) => t.pointer,
         (false, false) => t.touch,
-        _ => TOUCH,
+        _ => touch_size(),
     };
     let tile = if table {
         if t.mouse { 22. } else { 32. }
@@ -291,9 +291,9 @@ pub fn plan(width: f32, height: f32, t: Tune, columns: &Columns) -> Plan {
         40.
     };
     let inner = content_w.min(PAGE_MAX) - 2. * PAD - tile - GAP;
-    let top = if wide { 0. } else { t.top + INSET };
+    let top = if wide { 0. } else { t.top + gutter() };
     let content_top = if wide {
-        INSET
+        gutter()
             + if t.contract_gap {
                 reveal_gap(h, 0.).round()
             } else {
@@ -311,18 +311,18 @@ pub fn plan(width: f32, height: f32, t: Tune, columns: &Columns) -> Plan {
     } else {
         0.
     };
-    let pad_bottom = INSET + t.keyboard.max(if wide || !full { 0. } else { h - bars });
-    let avail = h - t.keyboard - content_top - KEYBOARD_GAP;
+    let pad_bottom = gutter() + t.keyboard.max(if wide || !full { 0. } else { h - bars });
+    let avail = h - t.keyboard - content_top - gutter();
     let grid = (full && !wide && t.keyboard > 0. && avail < BAND).then(|| {
-        let cols = ((w - 2. * CONTENT_EDGE + ISLAND_GAP) / (RESULT + ISLAND_GAP))
+        let cols = ((w - 2. * content_edge() + island_gap()) / (RESULT + island_gap()))
             .floor()
             .max(1.);
-        let rows = ((avail + INSET) / (TOUCH + INSET)).floor().max(1.);
+        let rows = ((avail + gutter()) / (touch_size() + gutter())).floor().max(1.);
         (cols as usize, rows as usize)
     });
     let strip = (shape == Shape::Strip).then(|| {
         let m = (w * 0.3).min(420.);
-        let cells = ((w - m - 2. * TOUCH - INSET - 3. * CONTENT_EDGE) / 220.)
+        let cells = ((w - m - 2. * touch_size() - gutter() - 3. * content_edge()) / 220.)
             .floor()
             .clamp(1., 5.);
         (m, cells as usize)

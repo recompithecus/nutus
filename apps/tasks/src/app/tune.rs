@@ -115,7 +115,7 @@ impl Tasks {
             .flex()
             .items_center()
             .flex_wrap()
-            .gap(px(INSET))
+            .gap(px(gutter()))
             .child(self.label(d.label, 15.).flex_1().min_w(px(94.)));
         for plus in [false, true] {
             let next = if plus {
@@ -145,13 +145,13 @@ impl Tasks {
                         v.apply(s, cx);
                     }
                 })
-                .size(px(TOUCH))
-                .bg(control_fill(&self.look))
+                .size(px(touch_size()))
+                .grounded(control(&self.look))
                 .opacity(if enabled { 1. } else { 0.45 })
                 .child(icon(
                     if plus { Icon::Plus } else { Icon::Minus },
                     px(18.),
-                    self.ink(),
+                    control(&self.look).ink(),
                 )),
             );
         }
@@ -159,14 +159,14 @@ impl Tasks {
             .flex_none()
             .flex()
             .flex_col()
-            .gap(px(INSET))
+            .gap(px(gutter()))
             .child(row)
             .child(
                 div()
                     .h(px(4.))
                     .rounded_full()
                     .overflow_hidden()
-                    .bg(control_fill(&self.look))
+                    .bg(control(&self.look).bare())
                     .child(
                         div()
                             .h_full()

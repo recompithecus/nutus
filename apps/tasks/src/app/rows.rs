@@ -80,7 +80,7 @@ impl Tasks {
             }
         }
         let top = if p.shape != Shape::Full {
-            p.top + GROUP_HEIGHT + INSET
+            p.top + group_height() + gutter()
         } else {
             p.content_top - if p.wide { 0. } else { p.top }
         };
@@ -112,22 +112,22 @@ impl Tasks {
                 item
             },
         );
-        let width = p.row_width() + 2. * CONTENT_EDGE;
+        let width = p.row_width() + 2. * content_edge();
         div()
             .absolute()
             .top_0()
             .bottom_0()
             .w(px(width))
             .left(px(
-                p.content_x() - p.main_x - CONTENT_EDGE + (p.content_w - p.row_width()) / 2.
+                p.content_x() - p.main_x - content_edge() + (p.content_w - p.row_width()) / 2.
             ))
             .child(list)
             .into_any_element()
     }
-    // island_list inserts ISLAND_GAP before separate items. Settings' wide
-    // page instead keeps INSET. Only first segments consume the adjustment.
+    // island_list inserts island_gap before separate items. Settings' wide
+    // page instead keeps gutter. Only first segments consume the adjustment.
     fn desk_gap(&self, item: Item) -> Item {
-        let adjust = px(INSET - ISLAND_GAP);
+        let adjust = px(gutter() - island_gap());
         match item {
             Item::Apart(child) => Item::apart(div().mt(adjust).child(child)),
             Item::Row { segment, row, .. } if segment.first => {
@@ -204,10 +204,11 @@ impl Tasks {
                 if segment.first || i == 0 {
                     0.
                 } else {
-                    -ISLAND_GAP
+                    -island_gap()
                 },
                 self.piece(segment, separator, row).into_any_element(),
             ),
+            Item::Under(element) => Item::Under(element),
             Item::None => Item::None,
         }
     }
@@ -227,7 +228,7 @@ impl Tasks {
                 self.button(("result", i * n + j), cx, move |v, _, cx| {
                     v.open(key.clone(), cx)
                 })
-                .h(px(TOUCH))
+                .h(px(touch_size()))
                 .px(px(PAD))
                 .gap(px(GAP))
                 .bg(ui::island_fill(&self.look))
@@ -243,7 +244,7 @@ impl Tasks {
                 .child(self.value(l, measure))
                 .into_any_element()
             });
-        Item::apart(ui::grid_row(n, ISLAND_GAP, cells))
+        Item::apart(ui::grid_row(n, island_gap(), cells))
     }
     fn item(&self, i: usize, cx: &mut Cx) -> Item {
         let p = &self.p;
@@ -261,7 +262,7 @@ impl Tasks {
         let segment = Segment { first, last };
         let after_row = i > 0 && matches!(rows[i - 1], Row::Task(..) | Row::Gone(..));
         // An item that draws nothing still takes the list's gap above it.
-        let nothing = || Item::apart(div().mt(px(-ISLAND_GAP)));
+        let nothing = || Item::apart(div().mt(px(-island_gap())));
         match r {
             Row::Skeleton => Item::row(
                 Segment::at(i, rows.len()),
@@ -287,7 +288,7 @@ impl Tasks {
                 let bare = self.m.tab == Tab::Apps && !p.meters;
                 Item::apart(
                     self.header(cx)
-                        .when(bare, |header| header.mt(px(-ISLAND_GAP))),
+                        .when(bare, |header| header.mt(px(-island_gap()))),
                 )
             }
             Row::Label(label, v) => Item::row(
@@ -328,7 +329,7 @@ impl Tasks {
                     .rounded(px(0.))
                     .rounded_b(px(self.look.group_radius()))
                     .pl(px(self.name_x()))
-                    .h(px(if p.mouse { 30. } else { TOUCH }))
+                    .h(px(if p.mouse { 30. } else { touch_size() }))
                     .text_size(px(if p.mouse { 13. } else { 15. }))
                     .font_weight(FontWeight::BOLD)
                     .text_color(self.accent())
@@ -470,10 +471,10 @@ impl Tasks {
                 .w(relative(width))
                 .h(px(height))
                 .rounded_full()
-                .bg(control_fill(&self.look))
+                .bg(control(&self.look).bare())
         };
         div()
-            .h(px(self.p.row.max(TOUCH)))
+            .h(px(self.p.row.max(touch_size())))
             .flex()
             .items_center()
             .px(px(PAD))
@@ -483,7 +484,7 @@ impl Tasks {
                     .flex_none()
                     .size(px(self.p.tile))
                     .rounded(px(self.p.tile * 0.24))
-                    .bg(control_fill(&self.look)),
+                    .bg(control(&self.look).bare()),
             )
             .child(
                 div()
@@ -524,8 +525,8 @@ impl Tasks {
                     .items_center()
                     .justify_center()
                     .rounded(control_radius(&self.look))
-                    .bg(control_fill(&self.look))
-                    .child(icon(glyph, px(ICON), self.ink())),
+                    .grounded(control(&self.look))
+                    .child(icon(glyph, px(ICON), control(&self.look).ink())),
             )
             .child(self.text(text, 20.).font_weight(FontWeight::BOLD))
             .when(!body.is_empty(), |d| {
@@ -671,7 +672,7 @@ impl Tasks {
     pub(super) fn row_height(&self) -> f32 {
         match (self.filtering(), self.p.mouse) {
             (false, _) => self.p.row,
-            (true, true) => TOUCH,
+            (true, true) => touch_size(),
             (true, false) => 60.,
         }
     }
