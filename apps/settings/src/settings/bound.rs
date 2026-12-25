@@ -319,6 +319,11 @@ impl Settings {
         if let Some(shown) = self.own_shown(item) {
             return shown;
         }
+        if item.key == "style.accent"
+            && let Some(name) = self.accent_name(item)
+        {
+            return name;
+        }
         let Kind::Choice(options, _) = item.kind else {
             return SharedString::default();
         };
