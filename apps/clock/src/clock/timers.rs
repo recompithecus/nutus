@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use denial_clock::model::{AlarmTone, TimerEntry};
+use denial_clock::model::{AlarmTone, BuiltInTone, TimerEntry};
 use denial_clock::schedule::{format_duration_ms, format_time, now_epoch_ms};
 use denial_clock::tz::local_datetime;
 use denial_look::mobile::{content_edge, island_gap, touch_size};
@@ -203,7 +203,7 @@ impl TimersView {
         cx.emit(TimerEvent::Start {
             label,
             duration_ms: total_secs * 1000,
-            tone: AlarmTone::Chime,
+            tone: AlarmTone::BuiltIn(BuiltInTone::Chime),
             vibrate: true,
         });
     }
