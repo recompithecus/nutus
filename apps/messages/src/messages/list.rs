@@ -7,11 +7,14 @@ use std::ops::Range;
 use std::time::Instant;
 
 use denial_contacts::dialable;
-use denial_look::mobile::{AVATAR, CONTENT_EDGE, GROUP_HEIGHT, ISLAND_GAP, ROW_AVATAR, TOUCH};
-use denial_look::{CONTROL_FILL, INSET, MIN_RADIUS, floating};
+use denial_look::mobile::{AVATAR, ROW_AVATAR, content_edge, group_height, touch_size};
+use denial_look::{MIN_RADIUS, gutter};
+use denial_look_gpui::parts::{
+    GroupRow, Name, Row, action as action_fill, detail_ink, ink_on, inset, line_gap, mark_ink, menu, row,
+    text, unread as unread_mark, weight,
+};
 use denial_look_gpui::{
-    Icon, chip, color, control_radius, glass_group, icon, island_edge, island_fill, island_run,
-    lifted, solid,
+    Icon, chip, color, Grounded, control, control_radius, icon, island_run, solid,
 };
 use gpui::{
     AnyElement, Context, Div, Entity, Focusable, FontWeight, HighlightStyle, SharedString,
@@ -27,6 +30,13 @@ use denial_look_gpui::input::{TextInput, press_anywhere};
 const ROW_PAD: f32 = 16.0;
 /// Between a row's avatar and its text.
 const ROW_GAP: f32 = 12.0;
+/// A row of a section island, as Denial draws it.
+const ROW: Row = Row {
+    inset: ROW_PAD,
+    inset_y: 10.0,
+    gap: ROW_GAP,
+    divider: ROW_PAD + ROW_AVATAR + ROW_GAP,
+};
 
 /// The section island a conversation lists in, in list order.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -115,22 +125,22 @@ impl Messages {
                     return div().into_any_element();
                 };
                 let segment = Segment::of(ix, shown.len(), |ix| this.section_of(shown[ix]));
-                let label = segment
+                let name = segment
                     .first
-                    .then(|| this.section_label(this.section_of(index), shown));
+                    .then(|| Name::at(ix, this.section_label(this.section_of(index), shown)));
                 let held = Held::Conversation(this.conversations[index].peer.clone());
                 let lift = this.lift(&held, now);
                 let motion = this.item_motion(layer, ix.saturating_sub(first), lift.is_some(), now);
                 place(
                     div()
-                        .px(px(CONTENT_EDGE))
+                        .px(px(content_edge()))
                         .when(ix == 0, |item| item.pt(px(this.first_item_top())))
                         .when(ix + 1 == shown.len(), |item| {
                             item.pb(px(this.list_bottom(Instant::now())))
                         })
                         .child(
                             this.conversation_row(
-                                index, None, segment, label, layer, lift, now, cx,
+                                index, None, segment, name, layer, lift, now, cx,
                             ),
                         ),
                     motion,
@@ -161,7 +171,7 @@ impl Messages {
                 Some(self.button(
                     "reconnect",
                     Face::Both(Icon::Retry, tr("Try again")),
-                    Fill::Accent,
+                    Fill::Action,
                     live,
                     cx,
                     |this, _, cx| this.reconnect(cx),
@@ -179,8 +189,8 @@ impl Messages {
                 tr("Texts you send and receive with this SIM appear here."),
                 Some(self.button(
                     "first",
-                    Face::Both(Icon::New, tr("New message")),
-                    Fill::Accent,
+                    Face::Both(Icon::Compose, tr("New message")),
+                    Fill::Action,
                     live,
                     cx,
                     |this, window, cx| this.open(Screen::Compose, window, cx),
@@ -188,7 +198,7 @@ impl Messages {
             ),
         };
         div()
-            .px(px(CONTENT_EDGE))
+            .px(px(content_edge()))
             .pt(px(self.screen_top()))
             .child(place(island, self.item_motion(layer, 0, false, now)))
             .into_any_element()
@@ -200,74 +210,23 @@ impl Messages {
     fn segment(
         &self,
         segment: Segment,
-        label: Option<String>,
+        name: Option<Name>,
         fill: Option<u32>,
         lift: Option<f32>,
         row: impl IntoElement,
     ) -> Div {
-        let look = &self.look;
-        let palette = &look.palette;
-        let radius = px(look.group_radius());
-        let (fill, edge) = match fill {
-            Some(fill) => (solid(fill), None),
-            None => (island_fill(look), island_edge(look)),
+        let group = GroupRow {
+            segment,
+            name,
+            fill: fill.map(solid),
+            lift,
         };
-        let mut island = div().bg(fill);
-        if segment.first {
-            island = island.rounded_t(radius);
-        }
-        if segment.last {
-            island = island.rounded_b(radius);
-        }
-        if let Some(color) = edge {
-            let edge = px(floating::EDGE_WIDTH);
-            island = island
-                .border_color(color)
-                .border_l(edge)
-                .border_r(edge)
-                .when(segment.first, |island| island.border_t(edge))
-                .when(segment.last, |island| island.border_b(edge));
-        }
-        if let Some(t) = lift {
-            island = island.shadow(lifted(t));
-        }
-        div()
-            .when(segment.first, |item| item.pt(px(ISLAND_GAP)))
-            .child(
-                island
-                    .children(label.map(|label| {
-                        div()
-                            .px(px(ROW_PAD))
-                            .pt(px(11.))
-                            .pb(px(3.))
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(solid(look.accent_text))
-                            .child(label.to_uppercase())
-                    }))
-                    .children((!segment.first).then(|| {
-                        div()
-                            .h(px(1.))
-                            .ml(px(ROW_PAD + ROW_AVATAR + ROW_GAP))
-                            .bg(color(palette.separator, palette.separator_alpha))
-                    }))
-                    .child(row),
-            )
+        group.draw(&self.look, &ROW, row)
     }
 
     /// The press of a row in a segment, its corners matching the island's.
     fn segment_row(&self, id: impl Into<gpui::ElementId>, segment: Segment) -> gpui::Stateful<Div> {
-        let row = div()
-            .id(id)
-            .flex()
-            .items_center()
-            .gap(px(ROW_GAP))
-            .px(px(ROW_PAD))
-            .py(px(10.))
-            .when(segment.last, |row| {
-                row.rounded_b(px(self.look.group_radius()))
-            });
-        self.press(row, Fill::Clear)
+        row(&self.look, &ROW, id, segment)
     }
 
     /// Conversation `index` as a row of its section island, the parts of
@@ -279,7 +238,7 @@ impl Messages {
         index: usize,
         query: Option<&str>,
         segment: Segment,
-        label: Option<String>,
+        section: Option<Name>,
         layer: Layer,
         lift: Option<f32>,
         now: Instant,
@@ -306,9 +265,9 @@ impl Messages {
             data::list_time(conversation.last_time, data::now()),
         );
         let ink = if unread {
-            palette.foreground
+            solid(palette.foreground)
         } else {
-            palette.secondary
+            detail_ink(&self.look)
         };
         let dot = if conversation.unread > 0 || self.marked.contains(&peer) {
             Some(1.0)
@@ -327,7 +286,7 @@ impl Messages {
                         .min_w_0()
                         .flex()
                         .flex_col()
-                        .gap(px(2.))
+                        .gap(line_gap(&self.look, 2.))
                         .child(
                             div()
                                 .flex()
@@ -338,21 +297,21 @@ impl Messages {
                                         .flex_1()
                                         .min_w_0()
                                         .truncate()
-                                        .font_weight(if unread {
-                                            FontWeight::BOLD
-                                        } else {
-                                            FontWeight::SEMIBOLD
+                                        .text_size(text(&self.look, 16.))
+                                        .font_weight(match unread {
+                                            true => weight(&self.look, FontWeight::BOLD),
+                                            false => weight(&self.look, FontWeight::SEMIBOLD),
                                         })
                                         .child(self.marked_text(name, marks)),
                                 )
                                 .children(self.pins.contains(&peer).then(|| {
-                                    icon(Icon::Pin, px(CHIP_ICON), solid(palette.secondary))
+                                    icon(Icon::Pinned, px(CHIP_ICON), solid(palette.secondary))
                                 }))
                                 .child(
                                     div()
                                         .flex_none()
-                                        .text_size(px(12.))
-                                        .text_color(solid(ink))
+                                        .text_size(text(&self.look, 12.))
+                                        .text_color(ink)
                                         .child(time),
                                 ),
                         )
@@ -366,8 +325,8 @@ impl Messages {
                                         .flex_1()
                                         .min_w_0()
                                         .truncate()
-                                        .text_size(px(14.))
-                                        .text_color(solid(ink))
+                                        .text_size(text(&self.look, 14.))
+                                        .text_color(ink)
                                         .child(preview),
                                 )
                                 .children(dot.map(|opacity| {
@@ -375,7 +334,7 @@ impl Messages {
                                         .flex_none()
                                         .size(px(10.))
                                         .rounded_full()
-                                        .bg(solid(self.look.accent))
+                                        .bg(unread_mark(&self.look))
                                         .opacity(opacity)
                                 })),
                         ),
@@ -392,14 +351,14 @@ impl Messages {
             row = self.holdable(row, Held::Conversation(peer.clone()), cx);
         }
         div()
-            .child(self.segment(segment, label, None, lift, row))
+            .child(self.segment(segment, section, None, lift, row))
             .children(lift.map(|_| self.conversation_actions(&peer, now, cx)))
     }
 
     /// Text with the `marks` drawn bold in the accent text colour.
     fn marked_text(&self, text: String, marks: Vec<Range<usize>>) -> StyledText {
         let mark = HighlightStyle {
-            color: Some(solid(self.look.accent_text)),
+            color: Some(mark_ink(&self.look)),
             font_weight: Some(FontWeight::BOLD),
             ..Default::default()
         };
@@ -462,7 +421,7 @@ impl Messages {
             buttons.push(self.button(
                 "block",
                 Face::Both(
-                    Icon::Block,
+                    Icon::BuiltIn(&Icon::Block),
                     if blocked { tr("Unblock") } else { tr("Block") },
                 ),
                 Fill::Clear,
@@ -543,21 +502,19 @@ impl Messages {
                         let segment = Segment::of(ix, count, |ix| {
                             matches!(items[ix], Found::Conversation(_))
                         });
-                        let label = segment.first.then(|| {
+                        let name = segment.first.then(|| {
                             let matched = items
                                 .iter()
                                 .filter(|item| matches!(item, Found::Conversation(_)))
                                 .count();
-                            fill(
-                                "Conversations · {count}",
-                                &[("count", &matched.to_string())],
-                            )
+                            let count = matched.to_string();
+                            Name::at(ix, fill("Conversations · {count}", &[("count", &count)]))
                         });
                         this.conversation_row(
                             index,
                             Some(&query),
                             segment,
-                            label,
+                            name,
                             layer,
                             None,
                             now,
@@ -568,7 +525,7 @@ impl Messages {
                 };
                 place(
                     div()
-                        .px(px(CONTENT_EDGE))
+                        .px(px(content_edge()))
                         .when(ix == 0, |item| item.pt(px(this.first_item_top())))
                         .when(ix + 1 == count, |item| {
                             item.pb(px(this.list_bottom(Instant::now())))
@@ -614,7 +571,7 @@ impl Messages {
             .pt(px(9.))
             .flex()
             .items_end()
-            .gap(px(INSET))
+            .gap(px(gutter()))
             .child(self.avatar(&self.hits.1[hit].0, AVATAR))
             .child(
                 div()
@@ -650,7 +607,7 @@ impl Messages {
                 };
                 place(
                     div()
-                        .px(px(CONTENT_EDGE))
+                        .px(px(content_edge()))
                         .when(ix == 0, |item| item.pt(px(this.first_item_top())))
                         .when(ix + 1 >= count, |item| {
                             item.pb(px(this.list_bottom(Instant::now())))
@@ -690,15 +647,13 @@ impl Messages {
             detail,
             typed,
         } = candidate;
-        let (fill, ink, secondary) = if *typed {
-            (
-                Some(self.look.accent),
-                self.look.on_accent,
-                self.look.on_accent,
-            )
+        let (fill, ink, second) = if *typed {
+            let ground = action_fill(&self.look);
+            let ink = ink_on(&self.look, ground);
+            (Some(ground), ink, solid(ink))
         } else {
             let palette = &self.look.palette;
-            (None, palette.foreground, palette.secondary)
+            (None, palette.foreground, detail_ink(&self.look))
         };
         let avatar = if *typed {
             div()
@@ -723,18 +678,19 @@ impl Messages {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .gap(px(2.))
+                    .gap(line_gap(&self.look, 2.))
                     .child(
                         div()
                             .truncate()
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(text(&self.look, 16.))
+                            .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
                             .child(title.clone()),
                     )
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(14.))
-                            .text_color(solid(secondary))
+                            .text_size(text(&self.look, 14.))
+                            .text_color(second)
                             .when(*typed, |detail| detail.opacity(0.8))
                             .child(detail.replace('\n', " ")),
                     ),
@@ -746,8 +702,8 @@ impl Messages {
                 this.start(peer.clone(), window, cx);
             }));
         }
-        let label = (segment.first && !*typed).then(|| tr("Contacts and recent").to_owned());
-        self.segment(segment, label, fill, None, row)
+        let name = (segment.first && !*typed).then(|| Name::at(index, tr("Contacts and recent")));
+        self.segment(segment, name, fill, None, row)
     }
 
     /// A text field in the top group: `lead`, a glyph or a label, before it.
@@ -755,20 +711,20 @@ impl Messages {
         press_anywhere(div(), input)
             .flex_1()
             .min_w_0()
-            .h(px(TOUCH))
+            .h(px(touch_size()))
             .flex()
             .items_center()
             .gap(px(8.))
             .px(px(11.))
             .rounded(control_radius(&self.look))
-            .bg(color(self.look.palette.foreground, CONTROL_FILL))
-            .text_color(solid(self.look.palette.secondary))
+            .grounded(control(&self.look))
+            .text_color(control(&self.look).secondary())
             .child(div().flex_none().child(lead))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_color(solid(self.look.palette.foreground))
+                    .text_color(control(&self.look).ink())
                     .child(input.clone()),
             )
     }
@@ -781,7 +737,7 @@ impl Messages {
             return self
                 .top_row()
                 .child(self.field(
-                    icon(Icon::Search, px(ICON), solid(self.look.palette.secondary)),
+                    icon(Icon::Search, px(ICON), control(&self.look).secondary()),
                     &self.search,
                 ))
                 .child(self.button(
@@ -794,7 +750,7 @@ impl Messages {
                 ));
         }
         self.top_row()
-            .pl(px(17.))
+            .pl(inset(&self.look, 17.))
             .child(self.title("Messages"))
             .child(self.button(
                 "search",
@@ -819,8 +775,8 @@ impl Messages {
             .child(
                 self.button(
                     "new",
-                    Face::Icon(Icon::New),
-                    Fill::Accent,
+                    Face::Icon(Icon::Compose),
+                    Fill::Action,
                     live,
                     cx,
                     |this, window, cx| this.open(Screen::Compose, window, cx),
@@ -852,8 +808,8 @@ impl Messages {
             .flex_1()
             .min_w_0()
             .truncate()
-            .text_size(px(20.))
-            .font_weight(FontWeight::SEMIBOLD)
+            .text_size(text(&self.look, 20.))
+            .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
             .child(title.into())
     }
 
@@ -891,13 +847,13 @@ impl Messages {
             div()
                 .absolute()
                 .top(
-                    px(self.status_top + INSET * 2. - self.top_away.away() - 6.0 * (1.0 - p))
-                        + px(GROUP_HEIGHT),
+                    px(self.status_top + gutter() * 2. - self.top_away.away() - 6.0 * (1.0 - p))
+                        + px(group_height()),
                 )
-                .right(px(INSET))
+                .right(px(gutter()))
                 .opacity(p)
                 .child(
-                    glass_group(&self.look)
+                    menu(&self.look)
                         .flex()
                         .flex_col()
                         .items_stretch()

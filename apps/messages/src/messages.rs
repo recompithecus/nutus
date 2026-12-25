@@ -3,6 +3,8 @@
 //! modules below, all to Denial's mobile materials (Islands,
 //! denial/docs/MOBILE_APP_MATERIALS.md).
 
+#[cfg(test)]
+mod lengths_tests;
 mod list;
 mod parts;
 mod settings;
@@ -23,14 +25,17 @@ use ::messages::dmail::{
 };
 use denial_contacts::{Contacts, Watch, dialable, same_number};
 use denial_look::mobile::{
-    COMPOSER_HEIGHT, GROUP_HEIGHT, ISLAND_GAP, ScrollAway, bottom_inset, content_bottom,
-    content_top,
+    ScrollAway, bottom_inset, composer_height, content_bottom, content_top, group_height,
+    island_gap,
 };
 use denial_look::{
-    INSET, Look, SettingsWatch, Tween, decelerate, ease_in_cubic, ease_out_cubic, motion, stagger,
+    Look, SettingsWatch, Tween, decelerate, ease_in_cubic, ease_out_cubic, gutter, motion, stagger,
 };
 use denial_look_gpui::motion::{Notice as NoticeMotion, Overlay as OverlayMotion};
-use denial_look_gpui::{Icon, backing, glass_group, modal_layer, modal_sheet, solid};
+use denial_look_gpui::parts::text;
+use denial_look_gpui::{
+    Icon, backing, glass_group, modal_layer, modal_sheet, remeasure, solid, trusted,
+};
 use futures_lite::{Stream, StreamExt};
 use gpui::{
     AnyElement, App, AsyncApp, ClipboardItem, Context, Div, Entity, FocusHandle, Focusable, Font,
@@ -376,9 +381,9 @@ impl Messages {
     /// Opens on the list, or on the conversation with `peer`.
     pub fn new(peer: Option<String>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let look = Look::load();
-        let search = cx.new(|cx| TextInput::new(tr("Search"), &look, 1, cx));
-        let recipient = cx.new(|cx| TextInput::new(tr("Name or phone number"), &look, 1, cx));
-        let composer = cx.new(|cx| TextInput::new(tr("Message"), &look, COMPOSER_LINES, cx));
+        let search = cx.new(|cx| TextInput::new(tr("Search"), &look, 1, cx).themed());
+        let recipient = cx.new(|cx| TextInput::new(tr("Name or phone number"), &look, 1, cx).themed());
+        let composer = cx.new(|cx| TextInput::new(tr("Message"), &look, COMPOSER_LINES, cx).on_island(&look).themed());
         let mut subscriptions = vec![
             cx.observe(&search, |this, _, cx| this.find(cx)),
             cx.observe(&recipient, |this, _, cx| {
@@ -423,6 +428,12 @@ impl Messages {
         };
         let samples = Flag::load("samples");
         let conversations = with_samples(conversations, samples.on());
+        // A sample has its messages from the start; dmail's come later.
+        if let Screen::Thread(peer) = &screen
+            && let Some(shown) = conversations.iter().find(|c| c.peer == *peer)
+        {
+            thread_list.reset(shown.messages.len());
+        }
         let font = Self::font(&look, cx);
         let folder = Contacts::folder();
         let people = People::new(folder.as_deref().map(Contacts::load).unwrap_or_default());
@@ -469,7 +480,7 @@ impl Messages {
             screen,
             arrival,
             keyboard,
-            composer_height: Rc::new(Cell::new(COMPOSER_HEIGHT)),
+            composer_height: Rc::new(Cell::new(composer_height())),
             rows: ListState::new(0, ListAlignment::Top, px(600.)),
             archive: ListState::new(0, ListAlignment::Top, px(600.)),
             found: ListState::new(0, ListAlignment::Bottom, px(600.)),
@@ -496,7 +507,7 @@ impl Messages {
     fn font(look: &Look, cx: &App) -> Font {
         Font {
             fallbacks: Some(FontFallbacks::from_fonts(vec![EMOJI_FONT.into()])),
-            ..gpui::font(look.font_family(&cx.text_system().all_font_names()))
+            ..denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx)
         }
     }
 
@@ -561,7 +572,17 @@ impl Messages {
     }
 
     fn take_look(&mut self, look: Look, cx: &mut Context<Self>) {
-        self.font = Self::font(&look, cx);
+        let font = Self::font(&look, cx);
+        let lists = [
+            &self.thread_list,
+            &self.rows,
+            &self.archive,
+            &self.found,
+            &self.candidates,
+            &self.blocked_list,
+        ];
+        remeasure((&self.look, &self.font), (&look, &font), lists);
+        self.font = font;
         for input in [&self.search, &self.recipient, &self.composer] {
             input.update(cx, |input, cx| input.restyle(&look, cx));
         }
@@ -1916,7 +1937,7 @@ impl Messages {
                 .left_0()
                 .right_0()
                 .bottom(gpui::relative(1.))
-                .pb(px((INSET - dy).max(0.0)))
+                .pb(px((gutter() - dy).max(0.0)))
                 .flex()
                 .justify_center()
                 .opacity(p)
@@ -1948,7 +1969,7 @@ impl Messages {
             .left_0()
             .right_0()
             .bottom(px(-motion.offset))
-            .px(px(INSET))
+            .px(px(gutter()))
             .pb(px(bottom_inset(self.keyboard.height(now))))
             .opacity(motion.opacity)
             .children(notice)
@@ -1959,13 +1980,13 @@ impl Messages {
     /// gap under it. Screens reach the window's top, so what scrolls passes
     /// under the top group and the status bar.
     pub(super) fn screen_top(&self) -> f32 {
-        self.status_top + INSET + content_top()
+        self.status_top + gutter() + content_top()
     }
 
-    /// Over a list's first item, whose island keeps `ISLAND_GAP` over
+    /// Over a list's first item, whose island keeps `island_gap` over
     /// itself: the rest of [`Self::screen_top`].
     pub(super) fn first_item_top(&self) -> f32 {
-        self.screen_top() - ISLAND_GAP
+        self.screen_top() - island_gap()
     }
 
     /// Padding under the last island of a list: clear of the gesture zone,
@@ -1995,12 +2016,12 @@ impl Messages {
                     layer.on_click(cx.listener(|this, _, _, cx| this.dismiss(cx)))
                 })
                 .child(
-                    modal_sheet(&self.look)
+                    trusted(&self.look, cx, modal_sheet(&self.look))
                         .id("confirm-sheet")
                         .relative()
                         .top(px(motion::BOTTOM_TRAVEL * (1.0 - appear)))
                         .opacity(appear)
-                        .px(px(INSET))
+                        .px(px(gutter()))
                         .pb(px(bottom_inset(self.keyboard.height(now))))
                         .on_click(|_, _, cx| cx.stop_propagation())
                         .child(self.dialog(confirm, cx)),
@@ -2029,7 +2050,7 @@ impl Messages {
         match self.scrolled(&self.screen) {
             Some(offset) if !self.searching => {
                 self.top_away
-                    .follow(offset, self.status_top + INSET + GROUP_HEIGHT);
+                    .follow(offset, self.status_top + gutter() + group_height());
             }
             offset => self.top_away = ScrollAway::shown(offset.unwrap_or(0.0)),
         }
@@ -2059,10 +2080,10 @@ impl Messages {
             });
         div()
             .absolute()
-            .top(px(self.status_top + INSET - self.top_away.away()))
-            .left(px(INSET))
-            .right(px(INSET))
-            .h(px(GROUP_HEIGHT))
+            .top(px(self.status_top + gutter() - self.top_away.away()))
+            .left(px(gutter()))
+            .right(px(gutter()))
+            .h(px(group_height()))
             .child(
                 glass_group(&self.look)
                     .size_full()
@@ -2173,6 +2194,7 @@ impl Render for Messages {
             .on_action(cx.listener(Self::back))
             .bg(backing(&self.look))
             .font(self.font.clone())
+            .text_size(text(&self.look, 16.))
             .text_color(solid(self.look.palette.foreground))
             .children(leaving)
             .child(shown)

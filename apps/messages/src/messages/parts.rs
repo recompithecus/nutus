@@ -5,11 +5,10 @@
 use denial_look::words::{fill, tr};
 use std::time::Instant;
 
-use denial_look::mobile::{AVATAR, TOUCH};
-use denial_look::{INSET, PRESSED_FILL, lerp_rgb, on, palette};
-use denial_look_gpui::{
-    Icon, color, control_fill, control_radius, glass_group, icon, island, solid,
-};
+use denial_look::mobile::{AVATAR, touch_size};
+use denial_look::{gutter, on, palette};
+use denial_look_gpui::parts::{Plate, action, ink_on, inset, menu, plate, secondary, secondary_ground, text, weight};
+use denial_look_gpui::{Icon, Grounded, control, control_radius, icon, island, solid};
 use gpui::{
     Context, Div, FontWeight, HitboxBehavior, LongPressEvent, MouseButton, ObjectFit, Stateful,
     TouchPhase, Window, canvas, div, img, prelude::*, px,
@@ -33,7 +32,10 @@ pub(super) enum Fill {
     Danger,
     /// The control fill inside an island or group: the foreground, faint.
     Control,
-    Accent,
+    /// The button that starts what the screen is for.
+    Action,
+    /// Beside it, the one that leaves things as they are.
+    Secondary,
     Destructive,
 }
 
@@ -66,17 +68,23 @@ impl Messages {
             .justify_center()
             .bg(solid(fill))
             .text_size(px(diameter * 0.36))
-            .font_weight(FontWeight::SEMIBOLD)
+            .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
             .text_color(solid(on(fill)))
             .child(data::initials(self.people.name(peer)))
     }
 
     /// Shows the press on `element`, drawn with `fill`.
     pub(super) fn press(&self, element: Stateful<Div>, fill: Fill) -> Stateful<Div> {
-        let foreground = self.look.palette.foreground;
         let pressed = match self.fill(fill) {
-            Some(fill) => solid(lerp_rgb(fill, foreground, PRESSED_FILL)),
-            None => color(foreground, PRESSED_FILL),
+            Some(fill) => denial_look_gpui::pressed_on(&self.look, fill),
+            None => {
+                let own = denial_look_gpui::pressed_fill(&self.look);
+                match fill {
+                    Fill::Control => control(&self.look).lit(own),
+                    Fill::Secondary => secondary_ground(&self.look).lit(own),
+                    _ => own,
+                }
+            }
         };
         element.cursor_pointer().active(move |s| s.bg(pressed))
     }
@@ -85,8 +93,8 @@ impl Messages {
     /// which takes the tint of the island or group under it.
     fn fill(&self, fill: Fill) -> Option<u32> {
         match fill {
-            Fill::Clear | Fill::Danger | Fill::Control => None,
-            Fill::Accent => Some(self.look.accent),
+            Fill::Clear | Fill::Danger | Fill::Control | Fill::Secondary => None,
+            Fill::Action => Some(action(&self.look)),
             Fill::Destructive => Some(palette::DESTRUCTIVE),
         }
     }
@@ -102,8 +110,10 @@ impl Messages {
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
         let ink = match (self.fill(fill), fill) {
-            (Some(fill), _) => on_fill(&self.look, fill),
+            (Some(fill), _) => ink_on(&self.look, fill),
             (None, Fill::Danger) => self.look.palette.error,
+            (None, Fill::Secondary) => secondary(&self.look).1,
+            (None, Fill::Control) => control(&self.look).reads(self.look.palette.foreground),
             (None, _) => self.look.palette.foreground,
         };
         let (glyph, label) = match face {
@@ -111,17 +121,20 @@ impl Messages {
             Face::Label(label) => (None, Some(label)),
             Face::Both(glyph, label) => (Some(glyph), Some(label)),
         };
+        let id = id.into();
+        let name = id.clone();
         let mut button = div()
             .id(id)
+            .debug_selector(move || format!("button-{name}"))
             .flex_none()
-            .h(px(TOUCH))
-            .min_w(px(TOUCH))
+            .h(px(touch_size()))
+            .min_w(px(touch_size()))
             .flex()
             .items_center()
             .justify_center()
             .gap(px(8.))
             .rounded(control_radius(&self.look))
-            .font_weight(FontWeight::SEMIBOLD)
+            .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
             .text_color(solid(ink))
             .children(glyph.map(|glyph| icon(glyph, px(ICON), solid(ink))))
             .children(label);
@@ -131,7 +144,9 @@ impl Messages {
         if let Some(fill) = self.fill(fill) {
             button = button.bg(solid(fill));
         } else if matches!(fill, Fill::Control) {
-            button = button.bg(control_fill(&self.look));
+            button = button.grounded(control(&self.look));
+        } else if matches!(fill, Fill::Secondary) {
+            button = button.bg(secondary(&self.look).0);
         }
         if live {
             button = self
@@ -195,8 +210,8 @@ impl Messages {
 
     /// The action group under a lifted island, fading in with the dim.
     pub(super) fn action_group(&self, now: Instant, buttons: Vec<Stateful<Div>>) -> Div {
-        div().pt(px(INSET)).opacity(self.dim(now)).child(
-            glass_group(&self.look)
+        div().pt(px(gutter())).opacity(self.dim(now)).child(
+            menu(&self.look)
                 .flex()
                 .flex_wrap()
                 .gap(px(4.))
@@ -210,7 +225,7 @@ impl Messages {
     pub(super) fn section(&self, label: impl Into<gpui::SharedString>) -> Div {
         div()
             .pt(px(10.))
-            .pl(px(AVATAR) + px(INSET))
+            .pl(px(AVATAR) + px(gutter()))
             .flex()
             .child(denial_look_gpui::chip(&self.look).child(label.into()))
     }
@@ -248,23 +263,14 @@ impl Messages {
             .flex_col()
             .items_start()
             .gap(px(9.))
-            .px(px(21.))
-            .pt(px(24.))
-            .pb(px(20.))
+            .px(inset(&self.look, 21.))
+            .pt(inset(&self.look, 24.))
+            .pb(inset(&self.look, 20.))
+            .child(plate(&self.look, self.tile(46.0, ICON), |size, ink| icon(glyph, size, ink)))
             .child(
                 div()
-                    .size(px(46.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .rounded(control_radius(&self.look))
-                    .bg(control_fill(&self.look))
-                    .child(icon(glyph, px(ICON), solid(self.look.palette.foreground))),
-            )
-            .child(
-                div()
-                    .text_size(px(20.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(text(&self.look, 20.))
+                    .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
                     .line_height(gpui::relative(1.2))
                     .child(title),
             )
@@ -274,6 +280,17 @@ impl Messages {
                     .child(body),
             )
             .children(action.map(|action| div().pt(px(6.)).child(action)))
+    }
+
+    /// The tile under a leading glyph, `size` wide.
+    pub(super) fn tile(&self, size: f32, glyph: f32) -> Plate {
+        Plate {
+            size,
+            radius: Some(control_radius(&self.look)),
+            glyph,
+            ink: solid(self.look.palette.foreground),
+            telling: false,
+        }
     }
 
     /// The dialog that asks before something that cannot be undone, in the
@@ -289,21 +306,21 @@ impl Messages {
                         &[("name", &self.people.name(&peer))],
                     ),
                     tr("Delete"),
-                    Icon::Delete,
+                    Icon::BuiltIn(&Icon::Delete),
                 )
             }
             Confirm::DeleteConversation(_) => (
                 tr("Delete this conversation?").to_string(),
                 tr("Its messages are removed from this phone.").to_string(),
                 tr("Delete"),
-                Icon::Delete,
+                Icon::BuiltIn(&Icon::Delete),
             ),
             Confirm::Block(peer) => (
                 fill("Block {name}?", &[("name", &self.people.name(peer))]),
                 tr("Their messages go to Blocked messages in settings, without a notification.")
                     .to_string(),
                 tr("Block"),
-                Icon::Block,
+                Icon::BuiltIn(&Icon::Block),
             ),
         };
         let shown = confirm.clone();
@@ -312,13 +329,13 @@ impl Messages {
             .flex()
             .flex_col()
             .gap(px(7.))
-            .px(px(20.))
-            .pt(px(21.))
-            .pb(px(16.))
+            .px(inset(&self.look, 20.))
+            .pt(inset(&self.look, 21.))
+            .pb(inset(&self.look, 16.))
             .child(
                 div()
-                    .text_size(px(20.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(text(&self.look, 20.))
+                    .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
                     .child(title),
             )
             .child(
@@ -331,11 +348,11 @@ impl Messages {
                     .pt(px(9.))
                     .flex()
                     .justify_end()
-                    .gap(px(INSET))
+                    .gap(px(gutter()))
                     .child(self.button(
                         "cancel",
                         Face::Label(tr("Cancel")),
-                        Fill::Control,
+                        Fill::Secondary,
                         true,
                         cx,
                         |this, _, cx| this.dismiss(cx),
@@ -374,13 +391,4 @@ pub(super) fn place(element: impl IntoElement, motion: Motion) -> Div {
         .top(px(motion.offset))
         .opacity(motion.opacity)
         .child(element)
-}
-
-/// Text on `fill`: the accent's own, else readable on it.
-pub(super) fn on_fill(look: &denial_look::Look, fill: u32) -> u32 {
-    if fill == look.accent {
-        look.on_accent
-    } else {
-        on(fill)
-    }
 }
