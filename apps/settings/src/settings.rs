@@ -7,10 +7,11 @@
 
 mod accent;
 mod ai;
+mod always_on;
 mod android;
 mod app_info;
+mod app_slots;
 mod bound;
-mod built_plugins;
 mod call_volume;
 mod cellular;
 mod color;
@@ -43,6 +44,7 @@ mod keyring;
 mod kit;
 mod layout;
 mod lights;
+mod lock_preview;
 mod menu;
 mod monitor;
 mod networks;
@@ -72,6 +74,7 @@ mod page_tests;
 mod test_window;
 mod theme_list;
 mod themes;
+mod tones;
 mod wallpapers;
 mod welcome;
 
@@ -85,12 +88,13 @@ use denial_look::{gutter, Look, SettingsWatch, motion};
 use denial_look_gpui::input::{Submitted, TextInput};
 use denial_look_gpui::motion::{Notice, Overlay};
 use denial_look_gpui::{
-    Icon, backing, chip, color, control, icon, modal_layer, say, shadow, solid, trusted,
+    Icon, Item, backing, chip, color, control, grow_count, icon, island_list, list_state,
+    modal_layer, say, shadow, solid, trusted,
 };
 use gpui::{
     AnyElement, App, AsyncApp, Context, Div, ElementId, Entity, FocusHandle, Focusable, Font,
-    KeyboardInset, ScrollHandle, SharedString, Stateful, Subscription, Task, WeakEntity, Window,
-    actions, div, prelude::*, px,
+    KeyboardInset, ListState, ScrollHandle, SharedString, Stateful, Subscription, Task, WeakEntity,
+    Window, actions, div, prelude::*, px,
 };
 
 use crate::about;
@@ -129,6 +133,7 @@ pub struct Settings {
     permissions: permissions::Permissions,
     plugins: plugins::Plugins,
     plugin_options: plugin_options::PluginOptions,
+    _plugin_pages: Task<()>,
     /// The Dark mode plugin's schedule, read while Display shows.
     schedule: schedule::Schedule,
     developer: developer::Developer,
@@ -165,6 +170,8 @@ pub struct Settings {
     scrolls: HashMap<&'static str, ScrollHandle>,
     /// Every text field below and the modules' own, for a change of look.
     fields: fields::Fields,
+    /// The same of the screens that are virtual lists.
+    lists: HashMap<&'static str, ListState>,
     dialog: Overlay<Dialog>,
     /// The password dialog's field, and whether it shows what is typed.
     password: Entity<TextInput>,
@@ -199,6 +206,8 @@ pub struct Settings {
     push_auth_field: Entity<TextInput>,
     /// What to look for among the keyboard layouts.
     layout_field: Entity<TextInput>,
+    /// What to look for among the apps of a picker.
+    app_field: Entity<TextInput>,
     /// The slider under a finger or the mouse.
     /// The key of the slider the finger holds.
     sliding: Option<ElementId>,
@@ -250,6 +259,9 @@ pub struct Settings {
     keyring: keyring::KeyringPage,
     dictation: dictation::Dictation,
     wallpapers: Wallpapers,
+    tones: tones::Tones,
+    always_on: always_on::State,
+    slots: app_slots::Slots,
     bluetooth: Bluetooth,
     android: android::Android,
     app_info: app_info::AppInfo,
@@ -350,6 +362,7 @@ impl Settings {
         let country_field = cx.new(|cx| TextInput::new("Search countries", &look, 1, cx));
         let city_field = cx.new(|cx| TextInput::new("City name", &look, 1, cx));
         let push_server_field = cx.new(|cx| TextInput::new("https://ntfy.sh", &look, 1, cx));
+        let app_field = cx.new(|cx| TextInput::new("Search applications", &look, 1, cx));
         let layout_field = cx.new(|cx| TextInput::new("Search layouts", &look, 1, cx));
         let secret = |hint: &str, cx: &mut Context<Self>| {
             cx.new(|cx| {
@@ -397,6 +410,7 @@ impl Settings {
             cx.observe(&push_server_field, |_, _, cx| cx.notify()),
             cx.observe(&push_auth_field, |_, _, cx| cx.notify()),
             cx.observe(&layout_field, |_, _, cx| cx.notify()),
+            cx.observe(&app_field, |this, _, cx| this.fill_slot(cx)),
             cx.subscribe_in(
                 &wallhaven_field,
                 window,
@@ -462,6 +476,12 @@ impl Settings {
         subscriptions.push(cx.observe_window_visibility(window, |this, seen, _, cx| {
             this.themes_seen(seen.is_visible(), cx)
         }));
+        // A tone being tried stops as the person turns to something else.
+        subscriptions.push(cx.observe_window_activation(window, |this, window, cx| {
+            if !window.is_window_active() {
+                this.stop_tone(cx);
+            }
+        }));
         // Denial stops lifting the window for the keyboard and reports it
         // instead; elsewhere the window stays as it is.
         if window.handle_keyboard_inset() {
@@ -500,6 +520,7 @@ impl Settings {
             permissions: permissions::Permissions::default(),
             plugins: plugins::Plugins::default(),
             plugin_options: plugin_options::PluginOptions::default(),
+            _plugin_pages: cx.spawn(async move |this, cx| Self::find_plugin_pages(this, cx).await),
             schedule: schedule::Schedule::default(),
             developer,
             profile: profile::Profile::default(),
@@ -519,6 +540,7 @@ impl Settings {
             top_bar_offset: ScrollHandle::new(),
             scrolls: HashMap::new(),
             fields,
+            lists: HashMap::new(),
             dialog: Overlay::default(),
             password,
             revealed: false,
@@ -538,6 +560,7 @@ impl Settings {
             push_server_field,
             push_auth_field,
             layout_field,
+            app_field,
             sliding: None,
             slid_to: gpui::Pixels::ZERO,
             slider_momentum: Default::default(),
@@ -599,10 +622,10 @@ impl Settings {
             ai,
             keyring: keyring::KeyringPage::default(),
             dictation: dictation::Dictation::default(),
-            wallpapers: Wallpapers {
-                current: wallpaper::current(None),
-                ..Wallpapers::default()
-            },
+            wallpapers: Wallpapers::default(),
+            tones: tones::Tones::default(),
+            always_on: always_on::State::default(),
+            slots: app_slots::Slots::default(),
             _display: cx.spawn(async move |this, cx| Self::follow_display(this, cx).await),
             reading_panel: None,
             reading_volume: None,
@@ -725,9 +748,9 @@ impl Settings {
                 view.denial.document = document;
                 view.denial.read = true;
                 view.list_themes(cx);
-                if view.screen == Screen::Wallpapers && view.wallpapers.lock_screen {
-                    view.read_lock_wallpaper(cx);
-                }
+                view.follow_lock_wallpaper(cx);
+                view.follow_tones(cx);
+                view.follow_slots(cx);
                 cx.notify();
             });
             if taken.is_err() {
@@ -822,6 +845,7 @@ impl Settings {
             if self.screen == Screen::Themes {
                 self.themes.list.to_top();
             }
+            self.lists.remove(self.screen.key());
         }
         self.top_away = ScrollAway::shown(self.scrolled(&self.screen).unwrap_or(0.0));
         self.arrival = Arrival {
@@ -855,6 +879,8 @@ impl Settings {
         self.follow_shortcuts(cx);
         self.follow_themes(cx);
         self.follow_volume(cx);
+        self.follow_tones(cx);
+        self.follow_slots(cx);
         self.follow_input(cx);
         self.follow_clock(cx);
         self.follow_push(cx);
@@ -872,6 +898,8 @@ impl Settings {
             || self.screen.is_page("location")
             || self.screen.is_page("environment")
             || self.screen.is_page("shortcuts")
+            || self.screen.is_page("security")
+            || matches!(self.screen, Screen::Slot(_))
             || matches!(self.screen, Screen::Charging { .. })
         {
             self.read_apps(cx);
@@ -882,15 +910,23 @@ impl Settings {
         if self.screen.is_page("security") {
             self.read_lock(cx);
         }
+        if self.screen.is_page("display")
+            || self.screen.is_page("security")
+            || matches!(self.screen, Screen::AlwaysOn { .. })
+        {
+            self.read_current();
+            self.read_always_on(cx);
+        }
         if self.screen.is_page("about") {
             self.read_about(cx);
         }
         if self.screen.is_page("style") {
-            self.wallpapers.current = wallpaper::current(None);
+            self.read_current();
+            self.read_previews(cx);
             self.read_cursors(cx);
         }
         if self.screen.is_page("monitor") {
-            self.read_monitor_wallpaper();
+            self.read_current();
             self.read_densities();
         }
         if self.screen.is_page("android") {
@@ -898,13 +934,14 @@ impl Settings {
         }
         self.follow_wallpaper_status(cx);
         match self.screen {
-            Screen::Wallpapers => self.read_wallpapers(None, cx),
+            Screen::Wallpapers | Screen::PlaceWallpaper { .. } => self.read_wallpapers(None, cx),
             Screen::MonitorWallpapers => {
                 let output = self.monitor.as_ref().map(|monitor| monitor.name.clone());
                 self.read_wallpapers(output, cx)
             }
             _ => {}
         }
+        self.read_videos(cx);
         if self.screen == Screen::Fingers {
             self.read_fingers(cx);
         } else {
@@ -1017,12 +1054,19 @@ impl Settings {
             } => Screen::SavedNetworks,
             Screen::Network { .. } | Screen::SavedNetworks => wifi,
             Screen::Device { .. } => catalog::page("bluetooth").map_or(Screen::Home, Screen::Page),
-            Screen::Wallpapers | Screen::AccentCustom | Screen::Themes => {
+            Screen::Wallpapers | Screen::Themes => {
                 catalog::page("style").map_or(Screen::Home, Screen::Page)
             }
+            Screen::PlaceWallpaper { .. } => Screen::Wallpapers,
             Screen::MonitorWallpapers => {
                 catalog::page("monitor").map_or(Screen::Home, Screen::Page)
             }
+            Screen::AlwaysOn { from_lock } => {
+                catalog::page(if *from_lock { "security" } else { "display" })
+                    .map_or(Screen::Home, Screen::Page)
+            }
+            Screen::Slot(slot) => catalog::page(slot.page()).map_or(Screen::Home, Screen::Page),
+            Screen::Tones(_) => catalog::page("sound").map_or(Screen::Home, Screen::Page),
             Screen::Fingers => catalog::page("security").map_or(Screen::Home, Screen::Page),
             Screen::Zones | Screen::Countries | Screen::WeatherCountries => {
                 catalog::page("time").map_or(Screen::Home, Screen::Page)
@@ -1035,6 +1079,13 @@ impl Settings {
                 catalog::page("android").map_or(Screen::Home, Screen::Page)
             }
             Screen::App { .. } => catalog::page("apps").map_or(Screen::Home, Screen::Page),
+            Screen::PluginOptions {
+                page,
+                part: Some(_),
+            } => Screen::PluginOptions {
+                page: page.clone(),
+                part: None,
+            },
             Screen::PluginOptions { .. } => {
                 catalog::page("plugins").map_or(Screen::Home, Screen::Page)
             }
@@ -1090,6 +1141,58 @@ impl Settings {
     /// The scroll position of `screen`, made when first asked for.
     fn scroll(&mut self, screen: &Screen) -> ScrollHandle {
         self.scrolls.entry(screen.key()).or_default().clone()
+    }
+
+    /// How many items `screen` has, for one that is a virtual list.
+    fn listed(&self, screen: &Screen) -> Option<usize> {
+        match screen {
+            Screen::Slot(_) => Some(self.slots_len()),
+            Screen::Tones(_) => Some(self.tones_len()),
+            _ if screen.shows_wallpapers() => Some(self.wallpapers_len(screen)),
+            _ => None,
+        }
+    }
+
+    /// Item `ix` of `screen`, a virtual list in a column `width` wide.
+    fn list_item(
+        &self,
+        screen: &Screen,
+        ix: usize,
+        width: f32,
+        layer: Layer,
+        cx: &mut Context<Self>,
+    ) -> Item {
+        match screen {
+            Screen::Slot(slot) => self.slots_item(*slot, ix, layer.live(), cx),
+            Screen::Tones(kind) => self.tones_item(*kind, ix, layer.live(), cx),
+            _ if screen.shows_wallpapers() => {
+                self.wallpapers_item(screen, ix, width, layer.live(), cx)
+            }
+            _ => Item::None,
+        }
+    }
+
+    /// The column of `screen`, a virtual list of `count` items, `top` and
+    /// `bottom` lp clear at its ends.
+    fn list(
+        &mut self,
+        screen: &Screen,
+        count: usize,
+        layer: Layer,
+        width: f32,
+        (top, bottom): (f32, f32),
+        cx: &mut Context<Self>,
+    ) -> gpui::List {
+        let state = self
+            .lists
+            .entry(screen.key())
+            .or_insert_with(|| list_state(count));
+        grow_count(state, count);
+        let state = state.clone();
+        let screen = screen.clone();
+        island_list(&state, &self.look, top, bottom, cx, move |view, ix, _, cx| {
+            view.list_item(&screen, ix, width, layer, cx)
+        })
     }
 
     /// How far `screen` is scrolled, lp, once it has been drawn.
