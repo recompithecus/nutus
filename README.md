@@ -52,24 +52,96 @@ profile changes.
 
 A theme is a file, `denial/themes/<id>.json` in `$XDG_DATA_HOME` or one of
 `$XDG_DATA_DIRS`, and `appearance.theme` in Denial's settings names it by its
-id. Open apps follow the settings and that file, with no build and no restart.
+id, of at most 64 characters. Open apps follow the settings and that file, with
+no build and no restart.
 
 ```json
 {
   "format": 1,
   "id": "dusk",
+  "name": "Dusk",
+  "surfaces": "opaque",
+  "suggests": { "accent": "#C7B7FA" },
   "apps": {
     "dark": { "canvas": "#14171D" },
+    "light": { "canvas": "#F5F5F9" },
     "space": { "gutter": 8, "groupGap": { "touch": 20, "pointer": 12 } },
     "states": { "hover": { "kind": "ink", "alpha": 0.1 }, "picked": "accent" }
   }
 }
 ```
 
+`denial/themes/<id>/theme.json`, a package, is the same file with room beside
+it: `fonts/` in the package holds up to eight TrueType or OpenType fonts of at
+most 8 MiB, which an app loads while the theme is in use. A package's font
+files show in the shell, and in apps only where no protected control is drawn:
+an app that asks for a secret, or whether to allow, remove or answer something,
+never loads them (`denial_look_gpui::Faces::Installed`). That is every app here
+but Sensors. They still draw with a family the theme names and the system has. `fonts` in `apps`
+names their families. A font whose family the system has is left out for the
+system's. An app keeps a font it has loaded until it ends: after the
+theme changes the family is not offered, and a font file changed in place shows
+its new shape once the app starts again.
+
+`icons/` in the package holds a drawing for each meaning,
+`icons/search.svg`, and `icons/favorite.on.svg` beside `icons/favorite.svg`
+for the few that can be on: `libraries/denial-look/theme_icons/meanings.json`
+lists them, and Denial's shell reads the same files. An app draws an
+`Icon` of `denial_look_gpui` from there, and Denial's own where the theme has
+none; under four fifths of what the apps draw, the family is left out whole.
+`icons.stroke` beside `apps` is the stroke, 0.5 to 4 of the 24. Where a person
+unlocks, types a secret, allows, refuses or removes something, an icon never
+comes from these files: `Icon::BuiltIn`, or `built_in_icons` round a page.
+
+`denial_look::themes::list` is what a
+page that picks a theme shows, the ones that do not work included.
+
 `apps` has the fields of `denial_look::Theme` in camelCase; one left out is
-Denial's own. `cargo run -p denial-look --example apps_section -- <id>` prints a
+Denial's own. `dark` and `light` go together. The foreground must reach 4.5:1
+and the secondary and tertiary text, `error` and `success` 3:1 on the canvas, both tiers
+and the panel. The shell checks its own section the same way, with its warning
+inks: a theme for both must pass both. `surfaces`,
+for the shell and the apps alike, is `opaque` or `glass`, whatever the user's
+transparency setting is; without it the setting decides.
+`suggests.accent` is the accent only of a user who picks the theme's
+(`appearance.accentSource` is `theme`). `cargo run -p denial-look --example apps_section -- <id>` prints a
 theme with every field. An invalid file is refused whole, and an open app keeps
 the last good one. The format is in `libraries/denial-look/src/theme_file.rs`.
+
+`parts` is how the parts the apps share are drawn
+(`denial_look_gpui::parts`). Denial's own values, where a file leaves one out:
+
+| Field | Values | Denial's |
+|---|---|---|
+| `roles` | `true`: rows, names and text take `space`, `typeScale` and `weights`; `false`: each app keeps the measures it was drawn with | `false` |
+| `label.place` | `inside` its group, or `above` it | `inside` |
+| `label.case` | `upper` or `sentence` | `upper` |
+| `label.ink` | `accent`, `foreground`, `secondary` or `tertiary` | `accent` |
+| `place` | a fill: the shown tab or page | `accent` |
+| `action` | a fill: the button that starts what a screen is for | `accent` |
+| `secondary` | a fill: the button beside it, Cancel; with `clear` its text is the secondary colour | ink at 0.08 |
+| `toggled` | a fill: an option that is on where several can be, or none. One that is off has `states.control`; where both are the same, the text of the one that is on takes the accent | `accent` |
+| `roundToggled` | a fill: as `toggled`, for an option that is a circle, a weekday or a call's Mute; with `{"kind": "ink", "alpha": 1}` the circle is the text's colour and its letter dark on it, the other way round in a light look | `accent` |
+| `unread` | a fill: the dot on something not read | `accent` |
+| `own` | a fill: your side of a conversation | `accent` |
+| `mark` | an ink, as `label.ink`: what a search matched, a clock's hand, the caret | `accent` |
+
+A fill is `"clear"`, `"secondary"`, `"accent"`, `{"kind": "ink", "alpha": 0.1}`
+or `{"kind": "tier", "tier": "control"}` (`canvas`, `raised` or `control`).
+`components.glyphs` is `plate`, Denial's disc behind a leading glyph, or `bare`.
+Calls, Messages and Clock draw from these; `tests/shared_parts.rs` lists the
+apps that still have copies of their own.
+
+### Which apps are moved
+
+Calls, Messages and Clock draw from `denial_look_gpui::parts` and follow a theme
+whole. Settings and the Polkit file picker do too, with parts of their own
+drawn from the theme; Polkit's prompts keep Denial's shapes in its colours. Camera,
+Clip, Files, Gallery, Markup, Packages, Sensors, Tasks and Vector5 take its
+lengths but still draw bars, labels and buttons of their own, so under another
+theme than Denial's they look half moved: they need porting onto
+`denial_look_gpui::parts` before this can be merged as a whole.
+`NOT_YET` in `libraries/denial-look/tests/shared_parts.rs` lists what is left.
 
 ### Motion
 
