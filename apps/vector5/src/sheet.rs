@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use denial_look::mobile::{TOUCH, bottom_inset};
 use denial_look::{INSET, Look, PRESSED_FILL, Tween, decelerate, motion};
-use denial_look_gpui::input::{Submitted, TextInput};
+use denial_look_gpui::input::{Submitted, TextInput, press_anywhere};
 use denial_look_gpui::{
     Icon, color, control_fill, control_radius, icon, list_state, modal_island, modal_layer,
     modal_sheet, say, solid,
@@ -314,8 +314,7 @@ impl Browser {
                 )
             })
             .children(sheet.fields.iter().enumerate().map(|(at, field)| {
-                let focus = field.focus_handle(cx);
-                div()
+                press_anywhere(div(), field)
                     .id(("field", at))
                     .h(px(TOUCH))
                     .flex()
@@ -323,7 +322,6 @@ impl Browser {
                     .px(px(12.))
                     .rounded(control_radius(&self.look))
                     .bg(control_fill(&self.look))
-                    .on_click(move |_, window, cx| window.focus(&focus, cx))
                     .child(div().flex_1().min_w_0().child(field.clone()))
             }));
         let list = (!ask.options.is_empty()).then(|| {
@@ -553,6 +551,15 @@ impl Browser {
                     .truncate()
                     .child(say(option.label.clone())),
             )
+            .children((!option.detail.is_empty()).then(|| {
+                div()
+                    .flex_none()
+                    .max_w(px(150.))
+                    .truncate()
+                    .text_size(px(12.5))
+                    .text_color(solid(self.look.palette.secondary))
+                    .child(say(option.detail.clone()))
+            }))
             .children(chosen.then(|| icon(Icon::Read, px(20.), solid(self.look.accent_text))))
             .map(|row| {
                 if option.disabled {

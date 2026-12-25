@@ -9,6 +9,7 @@ use denial_look::floating;
 use denial_look::mobile::{CONTENT_EDGE, GESTURE_INSET, GROUP_HEIGHT, TAB_BAR, TOUCH};
 use denial_look::words::{fill, tr};
 use denial_look::{HOVER_FILL, INSET, PRESSED_FILL, decelerate, lerp_rgb};
+use denial_look_gpui::input::press_anywhere;
 use denial_look_gpui::{
     Icon, bar_fill, chip, color, control_fill, control_radius, glass_group, icon, solid,
 };
@@ -21,9 +22,11 @@ use super::parts::{Face, Fill, button, secondary};
 use super::{DropTarget, FileClipboard, Files, MobileTab, Sheet};
 use crate::model::{Location, ViewMode};
 
-const PILL_WIDTH: f32 = 56.0;
-const PILL_HEIGHT: f32 = 28.0;
-const PILL_TOP: f32 = 6.0;
+const PILL_WIDTH: f32 = 62.0;
+const PILL_HEIGHT: f32 = 32.0;
+const TAB_ICON_SIZE: f32 = 24.0;
+const TAB_GESTURE_PAD: f32 = 16.0;
+const PILL_TOP: f32 = 20.0;
 
 const MOBILE_TABS: [(MobileTab, Icon, &str); 3] = [
     (MobileTab::Browse, Icon::Storage, "Browse"),
@@ -368,7 +371,7 @@ impl Files {
 
     fn path_box(&self, cx: &mut Context<Self>) -> Div {
         let look = &self.look;
-        div()
+        press_anywhere(div(), &self.path_input)
             .h(px(40.))
             .w_full()
             .rounded(control_radius(look))
@@ -382,22 +385,26 @@ impl Files {
             .pr(px(4.))
             .child(icon(Icon::Folder, px(16.), solid(look.accent_text)))
             .child(div().flex_1().min_w_0().child(self.path_input.clone()))
-            .child(button(
-                look,
-                "cancel-path",
-                Face::Icon(Icon::Close),
-                Fill::Clear,
-                true,
-                true,
-                cx,
-                |this, window, cx| this.cancel_edit_path(window, cx),
-            ))
+            .child(
+                button(
+                    look,
+                    "cancel-path",
+                    Face::Icon(Icon::Close),
+                    Fill::Clear,
+                    true,
+                    true,
+                    cx,
+                    |this, window, cx| this.cancel_edit_path(window, cx),
+                )
+                // A press on it is not one on the field around it.
+                .block_mouse_except_scroll(),
+            )
     }
 
     fn search_box(&self, compact: bool, now: Instant, cx: &mut Context<Self>) -> Div {
         let look = &self.look;
         let height = if compact { 40.0 } else { TOUCH };
-        div()
+        press_anywhere(div(), &self.search_input)
             .h(px(height))
             .w_full()
             .rounded(control_radius(look))
@@ -410,16 +417,20 @@ impl Files {
             .child(icon(Icon::Search, px(18.), secondary(look)))
             .child(div().flex_1().min_w_0().child(self.search_input.clone()))
             .children(self.loading_spinner(now))
-            .child(button(
-                look,
-                "close-search",
-                Face::Icon(Icon::Close),
-                Fill::Clear,
-                compact,
-                true,
-                cx,
-                |this, window, cx| this.stop_search(window, cx),
-            ))
+            .child(
+                button(
+                    look,
+                    "close-search",
+                    Face::Icon(Icon::Close),
+                    Fill::Clear,
+                    compact,
+                    true,
+                    cx,
+                    |this, window, cx| this.stop_search(window, cx),
+                )
+                // A press on it is not one on the field around it.
+                .block_mouse_except_scroll(),
+            )
     }
 
     /// Mobile top floating glass group under the status bar.
@@ -825,7 +836,8 @@ impl Files {
         let palette = &look.palette;
         let pill = self.tab_indicator.value();
         let cell = width / MOBILE_TABS.len() as f32;
-        let mut tabs = div().relative().h(px(TAB_BAR)).flex().child(
+        let tab_area = TAB_BAR + GESTURE_INSET - TAB_GESTURE_PAD;
+        let mut tabs = div().relative().h(px(tab_area)).flex().child(
             div()
                 .absolute()
                 .top(px(PILL_TOP))
@@ -847,7 +859,7 @@ impl Files {
                 .items_center()
                 .justify_center()
                 .rounded_full()
-                .child(icon(glyph, px(20.), solid(glyph_ink)));
+                .child(icon(glyph, px(TAB_ICON_SIZE), solid(glyph_ink)));
             tabs = tabs.child(
                 div()
                     .id(label)
@@ -857,8 +869,9 @@ impl Files {
                     .flex_col()
                     .items_center()
                     .pt(px(PILL_TOP))
-                    .gap(px(2.))
+                    .gap(px(3.))
                     .text_size(px(11.))
+                    .line_height(px(14.))
                     .font_weight(if selected {
                         FontWeight::BOLD
                     } else {
@@ -886,7 +899,7 @@ impl Files {
                 .bg(bar_fill(&look))
                 .border_t(px(floating::EDGE_WIDTH))
                 .border_color(color(palette.foreground, palette.edge_alpha))
-                .pb(px(GESTURE_INSET))
+                .pb(px(TAB_GESTURE_PAD))
                 .child(tabs),
         )
     }
