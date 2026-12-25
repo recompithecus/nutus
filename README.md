@@ -13,7 +13,7 @@ Device services and per-device configuration are in
 | `apps/<name>/` | One app per directory, with its own README and device build scripts. |
 | `libraries/<name>/` | Our crates shared by the apps. |
 
-Everything but Settings and the Polkit agent is one Cargo workspace. The root `Cargo.toml` carries
+Everything but Settings, the quota widget and the Polkit agent is one Cargo workspace. The root `Cargo.toml` carries
 the release profile. Settings is a workspace of its own, with its own `Cargo.lock` and
 the same profile in `apps/settings/Cargo.toml`, and the Polkit
 agent is its second member: Denial builds both for every distribution from
@@ -38,6 +38,7 @@ profile changes.
 | [`polkit`](apps/polkit) | Denial's Polkit agent, its password and PIN dialog, and denial-portal's Access dialog; Denial builds and packages it |
 | [`packages`](apps/packages) | Denial's package manager: search, install, update and remove the repositories' packages, apps named and drawn from AppStream |
 | [`packages-service`](apps/packages-service) | `denial-packages`: pacman's repositories for Packages over D-Bus (search, plans, Polkit-gated changes) and the notifier for Denial's updates |
+| [`quota-widget`](apps/quota-widget) | What is left of the AI accounts, on the home screen: a `denial-widget-v1` provider, a workspace of its own |
 | [`sensors`](apps/sensors) | What the phone's sensors read, from Phonewave's steinerd: orientation, compass, level, gyroscope, ambient light, proximity |
 
 ## Libraries
