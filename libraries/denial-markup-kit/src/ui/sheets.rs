@@ -3,9 +3,9 @@
 
 use std::time::Instant;
 
-use denial_look::mobile::{TOUCH, bottom_inset};
-use denial_look::{INSET, PRESSED_FILL, Tween, decelerate, ease_in, motion, nested_radius, on, palette};
-use denial_look_gpui::{Icon, color, control_fill, modal_layer, modal_sheet, solid};
+use denial_look::mobile::{bottom_inset, touch_size};
+use denial_look::{Tween, decelerate, ease_in, gutter, motion, nested_radius, on, palette};
+use denial_look_gpui::{Icon, Grounded, control, modal_layer, modal_sheet, pressed_fill, solid, trusted};
 use gpui::{AnyElement, AppContext, Context, FontWeight, IntoElement, Window, div, list, prelude::*, px};
 
 use super::host::Host;
@@ -16,14 +16,18 @@ use super::icons::{Glyph, glyph};
 const DIM: f32 = 0.6;
 const WIDEST: f32 = 480.0;
 /// From the sheet's sides to what it shows, as Camera's confirmation.
-const SIDE: f32 = INSET + 20.0;
+fn side() -> f32 {
+    gutter() + 20.0
+}
 /// A row's icon and the space to the row's text.
 const ROW_ICON: f32 = 24.0;
 const ROW_GAP: f32 = 14.0;
 /// An app's letter tile: it reaches this far out of the icon's column.
 const TILE_OUT: f32 = 2.0;
 /// Between two rows, and between the sheet's parts: the gutter.
-const ROW_SPACE: f32 = INSET;
+fn row_space() -> f32 {
+    gutter()
+}
 /// The app rows the sheet shows before its list scrolls: the last one cut
 /// in half, so more plainly follows.
 const ROWS_SHOWN: f32 = 7.5;
@@ -114,17 +118,17 @@ impl<H: Host> Editor<H> {
             Sheet::App(kind) => H::sheet_body(self, kind, cx).unwrap_or_else(|| div().into_any_element()),
         };
         let leaving = sheet.leaving || matches!(sheet.kind, Sheet::App(kind) if H::sheet_holds(self, kind));
-        let content = modal_sheet(look)
+        let content = trusted(look, cx, modal_sheet(look))
             .id("sheet")
             .w(px(width))
             .mb(px(-travel))
             .opacity((shown * 2.0).min(1.0))
-            .px(px(SIDE))
+            .px(px(side()))
             .pt(px(20.))
             .pb(px(bottom_inset(self.keyboard) + 20.))
             .flex()
             .flex_col()
-            .gap(px(ROW_SPACE))
+            .gap(px(row_space()))
             .text_color(solid(look.palette.foreground))
             .on_click(|_, _, cx| cx.stop_propagation())
             .child(body);
@@ -147,11 +151,11 @@ impl<H: Host> Editor<H> {
     /// A row of the sheet, as a row of an island: its press runs from one
     /// side of the sheet to the other, and its text keeps the sheet's side.
     pub fn sheet_row(&self, id: impl Into<gpui::ElementId>) -> gpui::Stateful<gpui::Div> {
-        let pressed = color(self.look.palette.foreground, PRESSED_FILL);
+        let pressed = pressed_fill(&self.look);
         div()
             .id(id)
-            .h(px(TOUCH))
-            .px(px(SIDE))
+            .h(px(touch_size()))
+            .px(px(side()))
             .flex()
             .items_center()
             .gap(px(ROW_GAP))
@@ -167,13 +171,13 @@ impl<H: Host> Editor<H> {
         // have any number that open images.
         let rows: Option<AnyElement> = match &self.apps {
             Some(apps) if apps.is_empty() => Some(
-                div().h(px(TOUCH)).px(px(SIDE)).mx(px(-SIDE)).flex().items_center().text_size(px(15.)).text_color(secondary).child("No app here opens images").into_any_element(),
+                div().h(px(touch_size())).px(px(side())).mx(px(-side())).flex().items_center().text_size(px(15.)).text_color(secondary).child("No app here opens images").into_any_element(),
             ),
             Some(apps) => {
-                let height = (apps.len() as f32).min(ROWS_SHOWN) * (TOUCH + ROW_SPACE);
+                let height = (apps.len() as f32).min(ROWS_SHOWN) * (touch_size() + row_space());
                 Some(
                     list(self.share_list.clone(), cx.processor(|this, ix: usize, _, cx| this.app_row(ix, cx)))
-                        .mx(px(-SIDE))
+                        .mx(px(-side()))
                         .h(px(height))
                         .into_any_element(),
                 )
@@ -183,11 +187,11 @@ impl<H: Host> Editor<H> {
         div()
             .flex()
             .flex_col()
-            .gap(px(ROW_SPACE))
+            .gap(px(row_space()))
             .child(self.sheet_title("Share"))
             .child(
                 self.sheet_row("copy-image")
-                    .mx(px(-SIDE))
+                    .mx(px(-side()))
                     .child(glyph(Glyph::Shared(Icon::Copy), ROW_ICON, secondary))
                     .child("Copy image")
                     .on_click(cx.listener(|this, _, _, cx| {
@@ -215,26 +219,26 @@ impl<H: Host> Editor<H> {
                     .size(px(ROW_ICON + 2.0 * TILE_OUT))
                     .mx(px(-TILE_OUT))
                     // A tile in a row in the sheet: the island's corner, nested twice.
-                    .rounded(px(nested_radius(nested_radius(look.group_radius(), INSET), INSET)))
-                    .bg(control_fill(look))
+                    .rounded(px(nested_radius(nested_radius(look.group_radius(), gutter()), gutter())))
+                    .grounded(control(look))
                     .flex()
                     .items_center()
                     .justify_center()
                     .text_size(px(14.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(solid(look.palette.secondary))
+                    .text_color(control(look).secondary())
                     .child(letter),
             )
             .child(div().flex_1().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(name))
             .on_click(cx.listener(move |this, _, _, cx| this.share_to(app.clone(), cx)));
-        div().pb(px(ROW_SPACE)).child(row).into_any_element()
+        div().pb(px(row_space())).child(row).into_any_element()
     }
 
     fn discard_body(&self, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .flex()
             .flex_col()
-            .gap(px(ROW_SPACE))
+            .gap(px(row_space()))
             .child(self.sheet_title(H::DISCARD[0]))
             .child(div().text_size(px(14.)).text_color(solid(self.look.palette.secondary)).child(H::DISCARD[1]))
             .child(self.sheet_buttons(true, cx))
@@ -247,7 +251,7 @@ impl<H: Host> Editor<H> {
             div()
                 .id(id)
                 .flex_1()
-                .h(px(TOUCH))
+                .h(px(touch_size()))
                 .rounded_full()
                 .flex()
                 .items_center()
@@ -264,8 +268,8 @@ impl<H: Host> Editor<H> {
             .gap(px(8.))
             .child(
                 button("cancel", "Cancel")
-                    .bg(control_fill(look))
-                    .text_color(solid(look.palette.foreground))
+                    .grounded(control(look))
+                    .text_color(control(look).ink())
                     .on_click(cx.listener(|this, _, _, cx| this.close_sheet(cx))),
             )
             .when(discard, |row| {

@@ -969,6 +969,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79"
 
 [[package]]
+name = "clip"
+version = "0.1.0"
+dependencies = [
+ "denial-look",
+ "denial-look-gpui",
+ "denial-markup-kit",
+ "gpui",
+ "gpui_platform",
+ "image",
+ "libc",
+ "serde",
+ "serde_json",
+ "tiny-skia",
+]
+
+[[package]]
 name = "clock"
 version = "0.1.0"
 dependencies = [
@@ -1333,6 +1349,23 @@ dependencies = [
  "denial-look",
  "gpui",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "denial-markup-kit"
+version = "0.1.0"
+dependencies = [
+ "denial-look",
+ "denial-look-gpui",
+ "fontdb",
+ "gpui",
+ "image",
+ "libc",
+ "serde",
+ "serde_json",
+ "sha1_smol",
+ "tiny-skia",
+ "ttf-parser",
 ]
 
 [[package]]
@@ -3464,6 +3497,18 @@ name = "macro_rules_attribute-proc_macro"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc04a4c58212d57930a24bf47d3fa87485264a3a054e9c10e042eb373573ad3c"
+
+[[package]]
+name = "markup"
+version = "0.1.0"
+dependencies = [
+ "denial-look",
+ "denial-look-gpui",
+ "denial-markup-kit",
+ "gpui",
+ "gpui_platform",
+ "image",
+]
 
 [[package]]
 name = "maybe-rayon"

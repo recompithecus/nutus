@@ -1,8 +1,8 @@
 //! The current tool's options, or the selected mark's: what the options
 //! group, the Style popover and the text bar show, and how one looks.
 
-use denial_look::{Look, PRESSED_FILL};
-use denial_look_gpui::{Icon, color, solid};
+use denial_look::Look;
+use denial_look_gpui::{Icon, color, pressed_fill, solid};
 use gpui::{AnyElement, Div, FontWeight, IntoElement, div, prelude::*, px};
 
 use super::icons::{Glyph, glyph};
@@ -210,14 +210,14 @@ pub fn content(look: &Look, item: &OptItem, v: &Values, named: bool) -> AnyEleme
         Opt::Aspect(Aspect::Original) => labelled(Glyph::Original, "Original"),
         Opt::Aspect(Aspect::Square) => labelled(Glyph::Square, "Square"),
         Opt::Reset => labelled(Glyph::Shared(Icon::Retry), "Reset"),
-        Opt::Trash => ic(Glyph::Shared(Icon::Delete), 24.0),
+        Opt::Trash => ic(Glyph::Shared(Icon::BuiltIn(&Icon::Delete)), 24.0),
         Opt::Shows => labelled(if v.shows == Some(Shows::Part) { Glyph::ShowsPart } else { Glyph::ShowsWhole }, "Shows"),
     }
 }
 
 /// The pressed-fill pill of a chosen option or tool.
 pub fn pill_fill(look: &Look) -> gpui::Hsla {
-    color(look.palette.foreground, PRESSED_FILL)
+    pressed_fill(look)
 }
 
 #[cfg(test)]

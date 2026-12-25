@@ -4,9 +4,11 @@
 
 use std::time::Instant;
 
-use denial_look::mobile::TOUCH;
-use denial_look::{HOVER_FILL, INSET, PRESSED_FILL, decelerate};
-use denial_look_gpui::{Icon, color, control_radius, modal_island, solid};
+use denial_look::mobile::touch_size;
+use denial_look::{decelerate, gutter};
+use denial_look_gpui::{
+    Icon, color, control_radius, hover_fill, modal_island, pressed_fill, solid,
+};
 use gpui::{AnyElement, Context, IntoElement, div, prelude::*, px};
 
 use super::chrome::{WIDE_OPTION, item_glyph, item_name, tool_of_item, tool_glyph};
@@ -19,13 +21,19 @@ use crate::plan::{Item, Mode, TOOLS};
 use crate::style::Tool;
 
 /// A menu's row, and an option's cell.
-const ROW: f32 = TOUCH;
+fn row_height() -> f32 {
+    touch_size()
+}
 /// A menu's rows sit the gutter inside its island, so their corners follow
 /// the island's.
-const PAD: f32 = INSET;
+fn menu_pad() -> f32 {
+    gutter()
+}
 /// The narrowest menu row: its icon, and room for "Delete mark".
 const ROW_MIN: f32 = 184.0;
-const MENU_W: f32 = ROW_MIN + 2.0 * PAD;
+fn menu_w() -> f32 {
+    ROW_MIN + 2.0 * menu_pad()
+}
 /// A row's icon, the space after it, and the row's ends.
 const ROW_ICON: f32 = 20.0;
 const ROW_GAP: f32 = 14.0;
@@ -89,17 +97,17 @@ impl<H: Host> Editor<H> {
         let rows = self.menu_rows(pop.kind);
         let option_rows = self.option_rows(pop.kind);
         let header = pop.kind == Pop::Style && self.sel.is_some() && self.crop.is_none();
-        let row_w = |row: &Vec<OptItem>| row.iter().map(|item| if item.wide { WIDE_OPTION } else { ROW }).sum::<f32>();
+        let row_w = |row: &Vec<OptItem>| row.iter().map(|item| if item.wide { WIDE_OPTION } else { row_height() }).sum::<f32>();
         // Option cells sit `pad` inside the island, so their faces keep
         // the gutter, as in a group; a menu's rows are their own faces.
-        let pad = if option_rows.is_empty() { PAD } else { self.k.pad() };
+        let pad = if option_rows.is_empty() { menu_pad() } else { self.k.pad() };
         let (w, h) = if option_rows.is_empty() {
-            (MENU_W, rows.len() as f32 * ROW + 2.0 * pad)
+            (menu_w(), rows.len() as f32 * row_height() + 2.0 * pad)
         } else {
             let widest = option_rows.iter().map(row_w).fold(0.0, f32::max);
             let header_rows = if H::shows(self).is_some() { 1 + super::host::SHOWS_ROWS.len() } else { 1 };
-            let header_h = if header { header_rows as f32 * ROW + 2.0 * self.k.pad() } else { 0.0 };
-            (widest.max(if header { MENU_W - 2.0 * pad } else { 0.0 }) + 2.0 * pad, option_rows.len() as f32 * ROW + header_h + 2.0 * pad)
+            let header_h = if header { header_rows as f32 * row_height() + 2.0 * self.k.pad() } else { 0.0 };
+            (widest.max(if header { menu_w() - 2.0 * pad } else { 0.0 }) + 2.0 * pad, option_rows.len() as f32 * row_height() + header_h + 2.0 * pad)
         };
         let r = self.pop_place(anchor, w, h);
         let mut body = modal_island(&self.look)
@@ -121,7 +129,7 @@ impl<H: Host> Editor<H> {
         if header && !timed {
             body = body.child(
                 div()
-                    .mx(px(PAD - pad))
+                    .mx(px(menu_pad() - pad))
                     .pb(px(self.k.pad()))
                     .mb(px(self.k.pad()))
                     .border_b(line)
@@ -133,11 +141,11 @@ impl<H: Host> Editor<H> {
             body = body.child(self.menu_row(*row, index, cx));
         }
         for (index, row) in option_rows.iter().enumerate() {
-            let mut cells = div().relative().h(px(ROW)).w(px(row_w(row)));
+            let mut cells = div().relative().h(px(row_height())).w(px(row_w(row)));
             let mut x = 0.0;
             for (column, item) in row.iter().enumerate() {
-                let item_w = if item.wide { WIDE_OPTION } else { ROW };
-                cells = cells.child(self.option_button(*item, Rect::new(x, 0.0, item_w, ROW), ("pop-opt", index * 16 + column), cx));
+                let item_w = if item.wide { WIDE_OPTION } else { row_height() };
+                cells = cells.child(self.option_button(*item, Rect::new(x, 0.0, item_w, row_height()), ("pop-opt", index * 16 + column), cx));
                 x += item_w;
             }
             body = body.child(cells);
@@ -145,8 +153,8 @@ impl<H: Host> Editor<H> {
         if timed {
             let shows = (0..super::host::SHOWS_ROWS.len()).map(|index| self.menu_row(Row::Shows(index), index, cx));
             body = body
-                .child(div().mx(px(PAD - pad)).mt(px(self.k.pad())).border_t(line).border_color(edge).flex().flex_col().children(shows))
-                .child(div().mx(px(PAD - pad)).border_t(line).border_color(edge).child(self.menu_row(Row::Delete, 0, cx)));
+                .child(div().mx(px(menu_pad() - pad)).mt(px(self.k.pad())).border_t(line).border_color(edge).flex().flex_col().children(shows))
+                .child(div().mx(px(menu_pad() - pad)).border_t(line).border_color(edge).child(self.menu_row(Row::Delete, 0, cx)));
         }
         Some(body.into_any_element())
     }
@@ -159,19 +167,19 @@ impl<H: Host> Editor<H> {
         let in_rail = self.plan.mode == Mode::Rails && !self.plan.typing;
         let (x, y) = if in_rail {
             let x = if anchor.x < canvas.x { anchor.right() + OFFSET } else { anchor.x - w - OFFSET };
-            (x, anchor.y.min(win_h - h - INSET))
+            (x, anchor.y.min(win_h - h - gutter()))
         } else if anchor.bottom() <= canvas.y {
             (anchor.centre()[0] - w / 2.0, anchor.bottom() + OFFSET)
         } else {
             (anchor.centre()[0] - w / 2.0, anchor.y - h - OFFSET)
         };
-        Rect::new(x.min(win_w - w - INSET).max(INSET), y.min(win_h - h - INSET).max(INSET), w, h)
+        Rect::new(x.min(win_w - w - gutter()).max(gutter()), y.min(win_h - h - gutter()).max(gutter()), w, h)
     }
 
     fn menu_row(&self, row: Row, index: usize, cx: &mut Context<Self>) -> AnyElement {
         let look = &self.look;
         let (icon, label, on) = match row {
-            Row::Delete => (Glyph::Shared(Icon::Delete), "Delete mark", false),
+            Row::Delete => (Glyph::Shared(Icon::BuiltIn(&Icon::Delete)), "Delete mark", false),
             Row::Shows(index) => (super::host::SHOWS_ROWS[index].1, super::host::SHOWS_ROWS[index].0, false),
             Row::Item(item) => {
                 let on = match tool_of_item(item) {
@@ -185,11 +193,11 @@ impl<H: Host> Editor<H> {
                 (icon, item_name(item), on)
             }
         };
-        let pressed = color(look.palette.foreground, PRESSED_FILL);
-        let hover = color(look.palette.foreground, HOVER_FILL);
+        let pressed = pressed_fill(look);
+        let hover = hover_fill(look);
         div()
             .id(("menu", index + if row == Row::Delete { 100 } else { 0 } + if matches!(row, Row::Shows(_)) { 200 } else { 0 }))
-            .h(px(ROW))
+            .h(px(row_height()))
             .min_w(px(ROW_MIN))
             .pl(px(ROW_START))
             .pr(px(ROW_END))
