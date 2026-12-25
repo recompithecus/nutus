@@ -12,7 +12,8 @@ use gpui::{
     px, size,
 };
 
-use crate::home::{self, Site};
+use crate::home;
+use crate::sites::Site;
 
 /// Where the card's picture is, as the grid laid it out in this frame.
 pub type CardPlace = Rc<Cell<Option<Bounds<Pixels>>>>;
@@ -70,7 +71,13 @@ impl Hero {
         !self.moving() && self.at.target() == 0.0
     }
 
+    /// It has arrived at a page it has no picture of.
+    pub fn is_bare(&self) -> bool {
+        self.at_page() && self.picture.is_none() && !self.home
+    }
+
     /// Draws it over the window, between `page` and the card.
+    #[allow(clippy::too_many_arguments)]
     pub fn element(
         &self,
         page: Bounds<Pixels>,
@@ -79,6 +86,7 @@ impl Hero {
         pane: Hsla,
         look: Rc<Look>,
         sites: Rc<[Site]>,
+        gap: f32,
     ) -> Div {
         let at = self.at();
         let shown = at.clamp(0.0, 1.0);
@@ -118,7 +126,7 @@ impl Hero {
         let labels = (1.0 - 3.0 * shown).max(0.0);
         let home = self.home.then(|| {
             let place = place.clone();
-            home::small(look, sites, page.size, labels, move |_| place())
+            home::small(look, sites, page.size, gap, labels, move |_| place())
         });
         layer
             .child(

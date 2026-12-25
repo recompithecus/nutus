@@ -13,6 +13,7 @@ const FILE: &str = "searches.json";
 const KEPT: usize = 200;
 
 /// The searches, or none while they are not kept.
+#[derive(Clone)]
 pub struct Searches(Option<Vec<SharedString>>);
 
 impl Searches {
@@ -70,9 +71,6 @@ impl Searches {
         let Some(searches) = &self.0 else {
             return Vec::new();
         };
-        if typed.is_empty() {
-            return searches.iter().take(count).cloned().collect();
-        }
         let typed = typed.to_lowercase();
         searches
             .iter()

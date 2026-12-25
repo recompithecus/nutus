@@ -9,6 +9,7 @@ use std::time::Instant;
 use denial_look::mobile::{GESTURE_INSET, GROUP_HEIGHT, TAB_BAR, TOUCH};
 use denial_look::words::tr;
 use denial_look::{INSET, decelerate, floating, lerp_rgb, motion};
+use denial_look_gpui::input::press_anywhere;
 use denial_look_gpui::{
     Icon, bar_fill, color, control_fill, control_radius, glass_group, icon, island, solid,
 };
@@ -21,9 +22,11 @@ use super::parts::{
 use super::{BrowseKind, Density, Gallery, SIDEBAR_WIDTH, Section, Tab};
 use crate::icons::{Glyph, glyph};
 
-const PILL_WIDTH: f32 = 56.0;
-const PILL_HEIGHT: f32 = 28.0;
-const PILL_TOP: f32 = 6.0;
+const PILL_WIDTH: f32 = 62.0;
+const PILL_HEIGHT: f32 = 32.0;
+const TAB_ICON_SIZE: f32 = 24.0;
+const TAB_GESTURE_PAD: f32 = 16.0;
+const PILL_TOP: f32 = 20.0;
 
 const TABS: [(Tab, Icon, &str); 3] = [
     (Tab::Photos, Icon::Photos, "Photos"),
@@ -86,7 +89,7 @@ impl Gallery {
             .items_center()
             .gap(px(6.))
             .child(
-                div()
+                press_anywhere(div(), &self.search)
                     .flex_1()
                     .min_w_0()
                     .h(px(42.))
@@ -370,7 +373,9 @@ impl Gallery {
                     .justify_center()
                     .child(match thumb {
                         Some(image) => img(image)
-                            .size_full()
+                            .size(px(32.))
+                            .aspect_square()
+                            .rounded(px(7.))
                             .object_fit(ObjectFit::Cover)
                             .into_any_element(),
                         None => icon(Icon::Folder, px(16.), secondary(look)).into_any_element(),
@@ -699,7 +704,7 @@ impl Gallery {
                 .gap(px(4.))
                 .px(px(4.))
                 .child(
-                    div()
+                    press_anywhere(div(), &self.search)
                         .flex_1()
                         .min_w_0()
                         .h(px(TOUCH))
@@ -811,7 +816,8 @@ impl Gallery {
         let palette = &look.palette;
         let pill = self.tab_indicator.value();
         let cell = width / TABS.len() as f32;
-        let mut tabs = div().relative().h(px(TAB_BAR)).flex().child(
+        let tab_area = TAB_BAR + GESTURE_INSET - TAB_GESTURE_PAD;
+        let mut tabs = div().relative().h(px(tab_area)).flex().child(
             div()
                 .absolute()
                 .top(px(PILL_TOP))
@@ -836,8 +842,9 @@ impl Gallery {
                     .flex_col()
                     .items_center()
                     .pt(px(PILL_TOP))
-                    .gap(px(2.))
+                    .gap(px(3.))
                     .text_size(px(11.))
+                    .line_height(px(14.))
                     .font_weight(if selected {
                         FontWeight::BOLD
                     } else {
@@ -857,7 +864,7 @@ impl Gallery {
                             .items_center()
                             .justify_center()
                             .rounded_full()
-                            .child(icon(ic, px(20.), solid(glyph_ink))),
+                            .child(icon(ic, px(TAB_ICON_SIZE), solid(glyph_ink))),
                     )
                     .child(div().max_w_full().truncate().child(tr(label))),
             );
@@ -874,7 +881,7 @@ impl Gallery {
                 .bg(bar_fill(&look))
                 .border_t(px(floating::EDGE_WIDTH))
                 .border_color(color(palette.foreground, palette.edge_alpha))
-                .pb(px(GESTURE_INSET))
+                .pb(px(TAB_GESTURE_PAD))
                 .child(tabs),
         )
     }
