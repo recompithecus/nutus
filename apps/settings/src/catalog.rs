@@ -515,7 +515,7 @@ pub static GROUPS: &[Group] = &[
                             &["stacking", "dwindle", "scrolling"],
                         )),
                         item("monitor.wallpaper", "Wallpaper", Kind::Opens)
-                            .icon(Icon::Photos)
+                            .icon(Icon::Wallpaper)
                             .from(Source::Own),
                     ],
                 ), section(
@@ -757,8 +757,10 @@ pub static GROUPS: &[Group] = &[
                 summary: "Wallpaper, accent, glass",
                 content: Content::Settings(&[
                     lead(&[
+                        // First: it decides how everything else looks.
+                        item("style.theme", "Theme", Kind::Opens).from(Source::Own),
                         item("style.wallpaper", "Wallpaper", Kind::Opens)
-                            .icon(Icon::Photos)
+                            .icon(Icon::Wallpaper)
                             .from(Source::Own),
                         item("style.pauseWallpaper", "Pause live wallpaper under apps", Kind::Toggle(false))
                             .detail("A moving wallpaper stops while an app is open, even a translucent one")

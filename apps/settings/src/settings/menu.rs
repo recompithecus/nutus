@@ -3,7 +3,7 @@
 //! end), the rest above and below it, the panel kept inside the window. It
 //! replaces the dialog on the window's edge for every pick.
 
-use denial_look_gpui::{Icon, color, icon, say, solid};
+use denial_look_gpui::{Icon, color, icon, say, solid, trusted};
 use gpui::{
     BoxShadow, Context, Div, SharedString, Stateful, div, linear_color_stop, linear_gradient,
     point, prelude::*, px,
@@ -64,6 +64,10 @@ impl Settings {
 
     /// The scrim and the menu over the window, while a pick is up.
     pub(super) fn menu_layer(&self, now: Instant, cx: &mut Context<Self>) -> Option<Div> {
+        self.screen.draw(|| self.menu_over(now, cx))
+    }
+
+    fn menu_over(&self, now: Instant, cx: &mut Context<Self>) -> Option<Div> {
         let options = self.menu_options()?;
         let appear = self.dialog.progress(now);
         let space = &self.theme().space;
@@ -143,6 +147,7 @@ impl Settings {
                 icon(Icon::Read, px(glyph), self.ink()).when(!on, |check| check.opacity(0.0));
             let row = div()
                 .id(ix)
+                .debug_selector(move || format!("option-{ix}"))
                 .relative()
                 .h(px(option))
                 .flex()
@@ -186,7 +191,8 @@ impl Settings {
                     this.pick(ix, window, cx)
                 }))
         });
-        div()
+        // A permission's answers are picked here too.
+        trusted(&self.look, cx, div())
             .id("menu")
             .role(gpui::Role::ListBox)
             .aria_label(say(options.title.clone()))

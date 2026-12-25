@@ -4,10 +4,13 @@
 
 use denial_look::words::fill;
 
-use denial_look::mobile::TOUCH;
-use denial_look::{INSET, motion};
+use denial_look::mobile::touch_size;
+use denial_look::{gutter, motion};
 use denial_look_gpui::input::{TextInput, press_anywhere};
-use denial_look_gpui::{Icon, color, control_radius, modal_sheet, say, solid};
+use denial_look_gpui::{
+    Grounded, Icon, built_in_icons, control, control_radius, modal_sheet, pressed_fill, say, solid,
+    trusted,
+};
 use gpui::{
     Context, Div, Entity, Focusable, ObjectFit, SharedString, Stateful, Window, div, img,
     prelude::*, px,
@@ -46,16 +49,19 @@ impl Settings {
         inset: f32,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        modal_sheet(&self.look)
+        // Every dialog, its fields, answers and errors: most ask for a PIN or
+        // a password, or whether to remove something.
+        trusted(&self.look, cx, modal_sheet(&self.look))
             .id("dialog-sheet")
             .relative()
             .top(px(motion::BOTTOM_TRAVEL * (1.0 - appear)))
             .opacity(appear)
             // What it shows stays where it was on a card a gutter in.
-            .px(px(INSET))
+            .px(px(gutter()))
             .pb(px(inset))
             .on_click(|_, _, cx| cx.stop_propagation())
-            .child(self.dialog_island(dialog, cx))
+            // Secrets are typed here, and what cannot be undone is confirmed.
+            .child(built_in_icons(|| self.dialog_island(dialog, cx)))
     }
 
     /// What a dialog shows.
@@ -71,7 +77,7 @@ impl Settings {
                 let rows = options.iter().enumerate().map(|(ix, option)| {
                     let row = div()
                         .id(ix)
-                        .h(px(TOUCH))
+                        .h(px(touch_size()))
                         .flex()
                         .items_center()
                         .gap(px(self.row_gap()))
@@ -486,23 +492,27 @@ impl Settings {
     /// A text field in a dialog. A secret one ends in a button that shows
     /// what is typed, or hides it again.
     fn dialog_field(&self, input: &Entity<TextInput>, secret: bool, cx: &mut Context<Self>) -> Div {
+        let field = input.entity_id();
+        // Its word in the accent, on the field's own fill.
+        let marked = control(&self.look).marked(solid(self.look.accent_text));
         let reveal = secret.then(|| {
             let label = if self.revealed { "Hide" } else { "Show" };
             let button = div()
                 .id("reveal")
                 .flex_none()
-                .h(px(TOUCH))
+                .min_h(px(touch_size()))
                 .px(px(12.))
                 .flex()
                 .items_center()
                 .rounded(control_radius(&self.look))
                 .font_weight(self.strong())
-                .text_color(solid(self.look.accent_text))
+                .text_color(marked.ink())
                 // A press on it is not one on the field around it.
                 .block_mouse_except_scroll()
                 .child(say(label));
             let input = input.clone();
-            self.pressable(button, cx, move |this, _, cx| {
+            let lit = marked.lit_over(pressed_fill(&self.look));
+            self.pressable_as(button, lit, cx, move |this, _, cx| {
                 this.revealed = !this.revealed;
                 let revealed = this.revealed;
                 input.update(cx, |input, cx| input.set_secret(!revealed, cx));
@@ -510,17 +520,15 @@ impl Settings {
             })
         });
         press_anywhere(div(), input)
+            .debug_selector(move || format!("field-{field}"))
             .mt(px(9.))
-            .h(px(TOUCH))
+            .min_h(px(touch_size()))
             .flex()
             .items_center()
             .pl(px(14.))
             .pr(px(if secret { 0. } else { 14. }))
             .rounded(control_radius(&self.look))
-            .bg(color(
-                self.look.palette.foreground,
-                denial_look::CONTROL_FILL,
-            ))
+            .grounded(control(&self.look))
             .child(div().flex_1().min_w_0().child(input.clone()))
             .children(reveal)
     }

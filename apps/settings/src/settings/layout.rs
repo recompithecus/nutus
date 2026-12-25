@@ -10,6 +10,7 @@ impl Settings {
         self.arrival.running(now)
             || self.dialog.running(now)
             || self.notice.running(now)
+            || self.theme_changing(now)
             || self.keyboard.motion.running(now)
             || self.wallpapers.target_enter.running(now)
             || self.wallpapers.tab_enter.running(now)
@@ -56,6 +57,17 @@ impl Settings {
     }
 
     pub(super) fn screen_parts(
+        &self,
+        screen: &Screen,
+        layer: Layer,
+        width: f32,
+        now: Instant,
+        cx: &mut Context<Self>,
+    ) -> Vec<Div> {
+        screen.draw(|| self.parts_of(screen, layer, width, now, cx))
+    }
+
+    fn parts_of(
         &self,
         screen: &Screen,
         layer: Layer,
@@ -128,7 +140,10 @@ impl Settings {
             Screen::Wallpapers | Screen::MonitorWallpapers => {
                 self.wallpapers_screen(width, layer, now, cx)
             }
-            Screen::Fingers => self.fingers_screen(layer, cx),
+            Screen::Fingers => {
+                let parts = self.fingers_screen(layer, cx).into_iter();
+                parts.map(|part| trusted(&self.look, cx, part)).collect()
+            }
             Screen::Zones => self.zones_screen(layer, cx),
             Screen::Countries => self.countries_screen(false, layer, cx),
             Screen::WeatherCountries => self.countries_screen(true, layer, cx),
@@ -139,6 +154,8 @@ impl Settings {
             Screen::App { id } => self.app_screen(id, layer, cx),
             Screen::PluginOptions { page } => self.plugin_options_screen(page, layer, cx),
             Screen::Charging { from_battery } => self.charging_screen(*from_battery, layer, cx),
+            // A virtual list of its own: `themes_pane`, `themes_wide`.
+            Screen::Themes => Vec::new(),
             Screen::AccentCustom => self.accent_custom_screen(layer, cx),
         }
     }
@@ -154,47 +171,12 @@ impl Settings {
         now: Instant,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let scroll = self.scroll(screen);
-        let parts = self.screen_parts(screen, layer, width, now, cx);
-        let sliding = self.arrival.gone(now).is_some();
-        let this = cx.entity().downgrade();
-        let content =
-            div()
-                .cull_offscreen()
-                // A scroll shows the last frame moved, translating both the list
-                // and the top group without re-rendering. Skip during slide
-                // transitions and on the leaving layer, which are not scrolling and
-                // do not need the replay margin.
-                .when(layer.live() && !sliding, |div| {
-                    div.replay_scroll(move |_, _, cx| {
-                        this.update(cx, |this, _| {
-                            this.follow_scroll();
-                            false
-                        })
-                        .unwrap_or(true)
-                    })
-                })
-                .id(screen.key())
-                .size_full()
-                .overflow_y_scroll()
-                .track_scroll(&scroll)
-                .px(px(self.plan.edge))
-                .pt(px(self.content_top(screen)))
-                .pb(px(self.list_bottom(now)))
-                .child(
-                    // In a window wider than the page, the page sits in its
-                    // middle.
-                    div()
-                        .w_full()
-                        .max_w(px(self.plan.content))
-                        .mx_auto()
-                        .flex()
-                        .flex_col()
-                        .gap(px(self.gap()))
-                        .children(parts.into_iter().enumerate().map(|(ix, part)| {
-                            parts::place(part, self.item_motion(layer, ix, now))
-                        })),
-                );
+        let content = if *screen == Screen::Themes {
+            self.themes_pane(layer, now, cx).into_any_element()
+        } else {
+            self.scrolled_parts(screen, layer, width, now, cx)
+                .into_any_element()
+        };
         let (shift, opacity) = self.arrival.shift(layer, now);
         let mut layer_div = div()
             .id(match layer {
@@ -216,6 +198,57 @@ impl Settings {
                 .on_click(cx.listener(|this, _, window, cx| this.dismiss(window, cx)));
         }
         layer_div.into_any_element()
+    }
+
+    /// `screen`'s parts in the column that scrolls them.
+    fn scrolled_parts(
+        &mut self,
+        screen: &Screen,
+        layer: Layer,
+        width: f32,
+        now: Instant,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let scroll = self.scroll(screen);
+        let parts = self.screen_parts(screen, layer, width, now, cx);
+        let sliding = self.arrival.gone(now).is_some();
+        let this = cx.entity().downgrade();
+        div()
+            .cull_offscreen()
+            // A scroll shows the last frame moved, translating both the list
+            // and the top group without re-rendering. Skip during slide
+            // transitions and on the leaving layer, which are not scrolling and
+            // do not need the replay margin.
+            .when(layer.live() && !sliding, |div| {
+                div.replay_scroll(move |_, _, cx| {
+                    this.update(cx, |this, _| {
+                        this.follow_scroll();
+                        false
+                    })
+                    .unwrap_or(true)
+                })
+            })
+            .id(screen.key())
+            .size_full()
+            .overflow_y_scroll()
+            .track_scroll(&scroll)
+            .px(px(self.plan.edge))
+            .pt(px(self.content_top(screen)))
+            .pb(px(self.list_bottom(now)))
+            .child(
+                // In a window wider than the page, the page sits in its
+                // middle.
+                div()
+                    .w_full()
+                    .max_w(px(self.plan.content))
+                    .mx_auto()
+                    .flex()
+                    .flex_col()
+                    .gap(px(self.gap()))
+                    .children(parts.into_iter().enumerate().map(|(ix, part)| {
+                        parts::place(part, self.item_motion(layer, ix, now))
+                    })),
+            )
     }
 
     /// What sits on the gesture zone, or rides on the keyboard while it is
@@ -272,20 +305,21 @@ impl Settings {
         let button = div()
             .id("apply-changes")
             .flex_none()
-            .h(px(height))
+            .min_h(px(height))
             .px(px(self.row_pad()))
             .flex()
             .items_center()
             .gap(px(self.m(self.theme().space.gap_control)))
             .rounded(px(height / 2.0))
-            .bg(control_fill(&self.look))
+            .bg(control(&self.look).bare())
+            .text_color(control(&self.look).ink())
             .shadow(shadow(&self.look))
             .text_size(px(self.title_size()))
             .font_weight(self.medium())
-            .child(icon(Icon::Read, px(self.icon_size()), self.ink()))
+            .child(icon(Icon::Read, px(self.icon_size()), control(&self.look).ink()))
             .child(say("Apply"));
         let button = if live {
-            self.tappable(button, cx, move |this, window, cx| {
+            self.tappable_control(button, cx, move |this, window, cx| {
                 if displays {
                     this.apply_output_modes(cx);
                 } else {
@@ -364,6 +398,16 @@ impl Settings {
         show_back: bool,
         cx: &mut Context<Self>,
     ) -> Div {
+        screen.draw(|| self.bar_of(screen, layer, show_back, cx))
+    }
+
+    fn bar_of(
+        &self,
+        screen: &Screen,
+        layer: Layer,
+        show_back: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let title: SharedString = match screen {
             Screen::Home => return self.home_top(layer, cx),
             Screen::Page(page) => page.title.into(),
@@ -390,6 +434,7 @@ impl Settings {
             Screen::SuggestionLanguages => "Suggestion languages".into(),
             Screen::KeyboardLayouts => "Keyboard layouts".into(),
             Screen::Charging { .. } => "Battery and charging".into(),
+            Screen::Themes => "Theme".into(),
             Screen::AccentCustom => "Custom accent colour".into(),
             Screen::PluginOptions { page } => self.plugin_page_title(page),
             Screen::AndroidApp { package } => self
@@ -447,15 +492,27 @@ impl Settings {
         scroll: &ScrollHandle,
         pane: Stateful<Div>,
     ) -> Div {
+        let (view, over) = (scroll.bounds().size.height, scroll.max_offset().y);
+        self.marked_at(group, (view, over, scroll.offset().y), pane)
+    }
+
+    /// [`Self::marked`] for a `pane` that says itself how high it is, how far
+    /// it scrolls and where it is, upwards.
+    fn marked_at(
+        &self,
+        group: &'static str,
+        (view, over, at): (gpui::Pixels, gpui::Pixels, gpui::Pixels),
+        pane: impl IntoElement,
+    ) -> Div {
         const WIDTH: f32 = 3.0;
         const EDGE: f32 = 2.0;
         const SHORTEST: f32 = 32.0;
         // As the pane was last laid out: a frame behind at most.
-        let view = f32::from(scroll.bounds().size.height) - 2.0 * EDGE;
-        let over = f32::from(scroll.max_offset().y);
+        let view = f32::from(view) - 2.0 * EDGE;
+        let over = f32::from(over);
         let mark = (view > SHORTEST && over > 0.0).then(|| {
             let length = (view * view / (view + over)).max(SHORTEST);
-            let through = (-f32::from(scroll.offset().y) / over).clamp(0.0, 1.0);
+            let through = (-f32::from(at) / over).clamp(0.0, 1.0);
             let shade = color(self.look.palette.foreground, 0.35);
             div()
                 .absolute()
@@ -533,6 +590,31 @@ impl Settings {
             .overflow_hidden();
         let detail = if screen == Screen::Home {
             detail.child(div().p(px(edge)).child(self.notice_row("Select a setting")))
+        } else if screen == Screen::Themes {
+            let list = self.themes_wide(bottom, layer, cx);
+            let state = &self.themes.list.state;
+            let at = (
+                state.viewport_bounds().size.height,
+                state.max_offset_for_scrollbar().y,
+                state.scroll_px_offset_for_scrollbar().y,
+            );
+            let motion = if layer.live() {
+                self.arrival.rising(0, now)
+            } else {
+                Motion {
+                    opacity: 1.0,
+                    offset: 0.0,
+                }
+            };
+            let list = parts::place(list, motion).flex_1().min_h_0();
+            detail.child(
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .opacity(fade)
+                    .child(self.marked_at("page-pane", at, list)),
+            )
         } else {
             // A page is named by its row of the list, so it starts at the
             // top. What a page opens has no row: it keeps its name, and
@@ -629,7 +711,16 @@ impl Render for Settings {
         if self.animating(now) {
             window.request_animation_frame();
         }
+        self.settle_focus(window, cx);
         let root = self.render_root(window, now, cx);
+        // While a theme changes, the contents fade and the ground stays.
+        let root = match self.theme_fade(now) {
+            Some(shown) => div()
+                .size_full()
+                .bg(backing(&self.look))
+                .child(root.bg(gpui::transparent_black()).opacity(shown)),
+            None => root,
+        };
         if self.appeared.borrow_mut().finish_render() {
             window.request_animation_frame();
         }
@@ -683,6 +774,7 @@ impl Settings {
             .key_context("Settings")
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(Self::back))
+            .on_key_down(cx.listener(Self::theme_keys))
             .bg(backing(&self.look))
             .font(self.font.clone())
             .text_color(solid(self.look.palette.foreground));

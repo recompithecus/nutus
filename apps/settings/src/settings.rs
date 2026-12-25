@@ -20,12 +20,15 @@ mod developer;
 mod devices;
 #[cfg(test)]
 mod dialog_tests;
+#[cfg(test)]
+mod lengths_tests;
 mod dialogs;
 mod display_controls;
 mod environment;
 mod extra_dim;
 #[cfg(test)]
 mod fake_denial;
+mod fields;
 mod fingers;
 mod home;
 mod idle_power;
@@ -54,9 +57,14 @@ mod screen;
 mod scroll_tests;
 mod shortcuts;
 mod state;
+mod surfaces;
 mod system;
 #[cfg(test)]
+mod page_tests;
+#[cfg(test)]
 mod test_window;
+mod theme_list;
+mod themes;
 mod wallpapers;
 mod welcome;
 
@@ -65,12 +73,12 @@ use std::time::{Duration, Instant};
 
 use futures_lite::FutureExt;
 
-use denial_look::mobile::{GROUP_HEIGHT, ScrollAway, bottom_inset, content_bottom};
-use denial_look::{INSET, Look, SettingsWatch, motion};
+use denial_look::mobile::{group_height, ScrollAway, bottom_inset, content_bottom};
+use denial_look::{gutter, Look, SettingsWatch, motion};
 use denial_look_gpui::input::{Submitted, TextInput};
 use denial_look_gpui::motion::{Notice, Overlay};
 use denial_look_gpui::{
-    Icon, backing, chip, color, control_fill, icon, modal_layer, say, shadow, solid,
+    Icon, backing, chip, color, control, icon, modal_layer, say, shadow, solid, trusted,
 };
 use gpui::{
     AnyElement, App, AsyncApp, Context, Div, ElementId, Entity, FocusHandle, Focusable, Font,
@@ -126,6 +134,8 @@ pub struct Settings {
     environment_name: Entity<TextInput>,
     environment_value: Entity<TextInput>,
     shortcuts: shortcuts::Shortcuts,
+    /// The installed themes, read while Wallpaper and style or Theme shows.
+    themes: themes::Themes,
     /// The first-start tour, when this is Welcome and not Settings.
     welcome: Option<welcome::Welcome>,
     expanded_sections: HashSet<&'static str>,
@@ -146,6 +156,8 @@ pub struct Settings {
     /// Each screen's scroll position, by `Screen::key`. A page opened afresh
     /// starts at its top; one gone back to is where it was left.
     scrolls: HashMap<&'static str, ScrollHandle>,
+    /// Every text field below and the modules' own, for a change of look.
+    fields: fields::Fields,
     dialog: Overlay<Dialog>,
     /// The password dialog's field, and whether it shows what is typed.
     password: Entity<TextInput>,
@@ -295,6 +307,8 @@ impl Settings {
         cx: &mut Context<Self>,
     ) -> Self {
         let look = Look::load();
+        // Before the first field is made, so it knows them all.
+        let fields = fields::Fields::gather(cx);
         let search = cx.new(|cx| {
             let mut field = TextInput::new("Search settings", &look, 1, cx);
             // Search text is a row title's size, as the theme gives it.
@@ -429,6 +443,9 @@ impl Settings {
                 |this, _, _: &Submitted, window, cx| this.submit_dialog(window, cx),
             ),
         ];
+        subscriptions.push(cx.observe_window_visibility(window, |this, seen, _, cx| {
+            this.themes_seen(seen.is_visible(), cx)
+        }));
         // Denial stops lifting the window for the keyboard and reports it
         // instead; elsewhere the window stays as it is.
         if window.handle_keyboard_inset() {
@@ -443,7 +460,7 @@ impl Settings {
             .as_deref()
             .and_then(Screen::named)
             .unwrap_or(Screen::Home);
-        let font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+        let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
         let arrival = Arrival {
             clock: look.tween(0),
             launch: true,
@@ -476,6 +493,7 @@ impl Settings {
             environment_name,
             environment_value,
             shortcuts: shortcuts::Shortcuts::default(),
+            themes: themes::Themes::default(),
             welcome: welcome_state,
             expanded_sections: HashSet::new(),
             cursors: cursor::Cursors::default(),
@@ -484,6 +502,7 @@ impl Settings {
             top_away: ScrollAway::default(),
             top_bar_offset: ScrollHandle::new(),
             scrolls: HashMap::new(),
+            fields,
             dialog: Overlay::default(),
             password,
             revealed: false,
@@ -597,6 +616,7 @@ impl Settings {
         if !welcome && !settings.screen.is_page("sound") {
             settings.read_call_volume(cx);
         }
+        settings.settle_theme(cx);
         settings.follow_screen(cx);
         settings
     }
@@ -612,7 +632,7 @@ impl Settings {
                 return eprintln!("settings: following Denial's settings: {error}");
             }
             let look = cx.background_spawn(async { Look::load() }).await;
-            let taken = this.update(cx, |view, cx| view.take_look(look, cx));
+            let taken = this.update(cx, |view, cx| view.receive_look(look, cx));
             if taken.is_err() {
                 return;
             }
@@ -620,35 +640,13 @@ impl Settings {
     }
 
     fn take_look(&mut self, look: Look, cx: &mut Context<Self>) {
-        self.font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
-        for input in [
-            &self.search,
-            &self.password,
-            &self.hidden_name,
-            &self.environment_search,
-            &self.environment_name,
-            &self.environment_value,
-            &self.pin,
-            &self.code_field,
-            &self.name_field,
-            &self.finger_field,
-            &self.clock_field,
-            &self.output_field,
-            &self.wallhaven_field,
-            &self.country_field,
-            &self.city_field,
-            &self.push_server_field,
-            &self.push_auth_field,
-            &self.layout_field,
-            &self.input.layouts,
-            &self.input.options,
-        ] {
-            input.update(cx, |input, cx| input.restyle(&look, cx));
-        }
+        self.font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
+        self.fields.restyle(&look, cx);
         let size = self.m(look.theme.type_scale.title);
         self.search
             .update(cx, |search, cx| search.set_text_size(size, cx));
         self.look = look;
+        self.settle_theme(cx);
         cx.notify();
     }
 
@@ -705,6 +703,7 @@ impl Settings {
             let taken = this.update(cx, |view, cx| {
                 view.denial.document = document;
                 view.denial.read = true;
+                view.list_themes(cx);
                 if view.screen == Screen::Wallpapers && view.wallpapers.lock_screen {
                     view.read_lock_wallpaper(cx);
                 }
@@ -799,6 +798,9 @@ impl Settings {
         let leaving = std::mem::replace(&mut self.screen, screen);
         if !back {
             self.scrolls.insert(self.screen.key(), ScrollHandle::new());
+            if self.screen == Screen::Themes {
+                self.themes.list.to_top();
+            }
         }
         self.top_away = ScrollAway::shown(self.scrolled(&self.screen).unwrap_or(0.0));
         self.arrival = Arrival {
@@ -830,6 +832,7 @@ impl Settings {
         self.follow_developer(cx);
         self.follow_profile(cx);
         self.follow_shortcuts(cx);
+        self.follow_themes(cx);
         self.follow_volume(cx);
         self.follow_input(cx);
         self.follow_clock(cx);
@@ -993,7 +996,7 @@ impl Settings {
             } => Screen::SavedNetworks,
             Screen::Network { .. } | Screen::SavedNetworks => wifi,
             Screen::Device { .. } => catalog::page("bluetooth").map_or(Screen::Home, Screen::Page),
-            Screen::Wallpapers | Screen::AccentCustom => {
+            Screen::Wallpapers | Screen::AccentCustom | Screen::Themes => {
                 catalog::page("style").map_or(Screen::Home, Screen::Page)
             }
             Screen::MonitorWallpapers => {
@@ -1075,7 +1078,7 @@ impl Settings {
     fn follow_scroll(&mut self) {
         match self.scrolled(&self.screen) {
             Some(offset) if self.screen == Screen::Home && !self.searching => {
-                self.top_away.follow(offset, INSET + GROUP_HEIGHT);
+                self.top_away.follow(offset, gutter() + group_height());
             }
             offset => self.top_away = ScrollAway::shown(offset.unwrap_or(0.0)),
         }

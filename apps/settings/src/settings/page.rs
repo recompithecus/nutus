@@ -42,18 +42,28 @@ impl Settings {
                     continue;
                 }
                 let expanded = self.expanded_sections.contains(title);
+                let unused = self.unused_card(group);
                 let glyph = self.chevron();
-                let chevron = self.eased((title, 1usize), expanded, move |t| {
-                    div().flex().items_center().justify_center().child(
-                        glyph
-                            .with_transformation(Transformation::rotate(gpui::Radians(
+                let chevron =
+                    self.eased((title, 1usize), expanded, move |t| {
+                        div().flex().items_center().justify_center().child(
+                            glyph.with_transformation(Transformation::rotate(gpui::Radians(
                                 std::f32::consts::FRAC_PI_2 * t,
                             ))),
-                    )
-                });
+                        )
+                    });
                 let header = self
-                    .row(title, None, title, None, (true, !expanded))
+                    .row(
+                        title,
+                        None,
+                        title,
+                        // Opened, the card says it over its settings.
+                        unused.clone().filter(|_| !expanded),
+                        (true, !expanded),
+                    )
                     .role(gpui::Role::Button)
+                    .aria_label(say(title))
+                    .when_some(unused.clone(), |row, why| row.aria_description(why))
                     .aria_expanded(expanded)
                     .child(chevron);
                 let header = self.live(header, layer.live(), cx, move |this, _, cx| {
@@ -74,6 +84,10 @@ impl Settings {
                     .gap(px(self.card_inset()))
                     .px(px(self.card_inset()))
                     .pb(px(self.card_inset()));
+                if let Some(why) = unused {
+                    let note = self.caption(why).px(px(self.card_inset()));
+                    opened = opened.child(note.debug_selector(|| "card-note".into()));
+                }
                 self.nested.set(true);
                 for section in visible {
                     if let Some(named) = section.title
@@ -242,8 +256,14 @@ impl Settings {
                     .child(self.value(shown)),
             )
             .child(
-                self.slider(key, (level, mark), live && !self.dialog.is_open(), cx, slide)
-                    .mt(px(self.slider_reach(self.m(self.theme().space.gap_control)))),
+                self.slider(
+                    key,
+                    (level, mark),
+                    live && !self.dialog.is_open(),
+                    cx,
+                    slide,
+                )
+                .mt(px(self.slider_reach(self.m(self.theme().space.gap_control)))),
             )
             // The thumb, not its hit band, keeps the inset to the group's
             // edge.
@@ -277,7 +297,7 @@ impl Settings {
             .child(self.segmented(options, picked, live, cx, pick))
     }
 
-    /// One setting's row.
+    /// One setting's row; one the theme took over is read out as such.
     pub(super) fn setting(
         &self,
         item: &'static Item,
@@ -286,7 +306,29 @@ impl Settings {
         layer: Layer,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let changes = item.source.changes() && !self.held_opaque(item);
+        let Some(why) = self.taken_over(item) else {
+            return self.setting_row(item, first, last, layer, cx);
+        };
+        // Said once for a card that is all taken over, else on the row.
+        let row = if self.said_by_card(item) {
+            self.setting_row(item, first, last, layer, cx)
+        } else {
+            self.taken_row(item, why.clone(), cx)
+        };
+        self.read_out(row, item, why)
+    }
+
+    fn setting_row(
+        &self,
+        item: &'static Item,
+        first: bool,
+        last: bool,
+        layer: Layer,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let changes = item.source.changes()
+            && !self.held_opaque(item)
+            && self.taken_over(item).is_none();
         let live = layer.live() && changes;
         if item.key == "style.cursorTheme" {
             return self.cursor_cards(item.key, (first, last), live, cx);
@@ -325,7 +367,7 @@ impl Settings {
                     item.title,
                     detail,
                     options,
-                    self.picked(item).unwrap_or(options.len()),
+                    self.picked_now(item).unwrap_or(options.len()),
                     live,
                     (first, last),
                     cx,
@@ -336,6 +378,11 @@ impl Settings {
                 .when(!changes, |row| row.opacity(FAINT)),
             Kind::Choice(..) | Kind::Opens => {
                 let screen = matches!(item.kind, Kind::Opens) && self.opens_screen(item.key);
+                let row = if item.key == super::themes::DOOR {
+                    self.door(row, layer)
+                } else {
+                    row
+                };
                 let row = row.child(
                     line(item.title.into(), detail)
                         .child(self.choice_value(item))
@@ -391,7 +438,8 @@ impl Settings {
     pub(super) fn opens_screen(&self, key: &str) -> bool {
         matches!(
             key,
-            "style.wallpaper"
+            super::themes::DOOR
+                | "style.wallpaper"
                 | "style.lockLayout"
                 | "monitor.wallpaper"
                 | "security.fingerprint"

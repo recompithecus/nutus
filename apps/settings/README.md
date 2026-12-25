@@ -290,6 +290,31 @@ where its value lives (`src/settings/bound.rs`):
   PIN proven to it. Either way the PIN is asked again after five minutes or
   once the screen closes. The count on the Security page is fprintd's list.
   While the phone is locked Denial holds the reader.
+- The theme (`src/settings/themes.rs`): Wallpaper and style › Theme lists
+  Denial's own look and every installed theme, each with a swatch of its
+  ground, groups and controls, where it comes from, and a check on the one
+  in `appearance.theme`. A tap writes that key and no other. A theme is a
+  file `<id>.json` or a folder `<id>/` with `theme.json` in
+  `$XDG_DATA_HOME/denial/themes`, else `~/.local/share/denial/themes`; the
+  folders are looked at every two seconds while a theme's name or the list is on
+  a screen, and a file is read only after it changed, so one put there appears
+  by itself. An id longer than 64 characters is refused: Denial's settings do
+  not keep it. A theme that does not work says why and cannot be
+  picked. One in use that is no longer installed keeps its row and its check
+  until another is picked. Tab, Up and Down move between the rows; Enter or
+  Space picks. When the theme in use suggests an accent, the accent's menu
+  offers it second (`appearance.accentSource`: `theme`); under a theme that
+  suggests none, that source gives the custom colour, and the menu checks
+  that one.
+- What a theme takes over (`src/settings/surfaces.rs`): under a theme that
+  sets `surfaces`, the Surfaces row shows the theme's pick, faint and still,
+  with "<Name> sets this"; Welcome's Window material does the same. The glass and
+  blur rows it has no use for are faint and still, and the reason, "Not used
+  with <Name>", is said once: by the Material effects card when nothing in it
+  is used, by the row itself when only some are not. A screen reader has it on
+  every row. The user's values stay as saved and apply again
+  under a theme that leaves `surfaces` out. A new glass or blur setting
+  belongs here once the catalog gives it `.only("style.material", ...)`.
 - The wallpaper (`src/wallpaper.rs`): Denial's own and the pictures in the
   wallpaper folder (`$DENIAL_WALLPAPER_DIR`, else `~/Pictures/Wallpapers`, as
   the shell has it), three to a row on a screen of their own, from

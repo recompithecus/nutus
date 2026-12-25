@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use denial_look::words::fill;
-use denial_look::{INSET, Look};
+use denial_look::{Look, gutter};
 use denial_look_gpui::input::TextInput;
 use denial_look_gpui::{Icon, icon, solid};
 use gpui::{Context, Div, Entity, SharedString, Task, div, prelude::*, px};
@@ -340,7 +340,7 @@ impl Settings {
         if self.input.keyboard.is_some() {
             actions.push(self.action(
                 "keyboard-reset",
-                Icon::Retry,
+                Icon::BuiltIn(&Icon::Retry),
                 "Reset",
                 false,
                 live && differs,
@@ -368,7 +368,7 @@ impl Settings {
         let field = |label, input: &Entity<TextInput>| {
             div()
                 .px(px(self.row_pad()))
-                .pt(px(INSET))
+                .pt(px(gutter()))
                 .flex()
                 .flex_col()
                 .gap(px(8.))
@@ -377,7 +377,7 @@ impl Settings {
                     icon(
                         Icon::Keyboard,
                         px(self.icon_size()),
-                        solid(self.look.palette.secondary),
+                        denial_look_gpui::control(&self.look).secondary(),
                     ),
                     input,
                 )))
@@ -400,7 +400,7 @@ impl Settings {
             .child(
                 div()
                     .px(px(self.row_pad()))
-                    .pt(px(INSET))
+                    .pt(px(gutter()))
                     .text_color(solid(self.look.palette.secondary))
                     .child(denial_look_gpui::say(
                         "Super+Space switches layouts. Add Shift to go back.",

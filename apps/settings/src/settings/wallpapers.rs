@@ -13,9 +13,9 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use denial_look::INSET;
+use denial_look::gutter;
 use denial_look::words::fill;
-use denial_look_gpui::{Icon, icon, say, solid};
+use denial_look_gpui::{control, Icon, icon, say, solid};
 use gpui::{
     AnyElement, Context, Div, Focusable, ObjectFit, SharedString, Stateful, StyledImage, Task,
     Window, div, img, prelude::*, px,
@@ -264,7 +264,7 @@ impl Settings {
         self.group()
             .child(self.row(
                 "wallpaper-folder",
-                Some(Icon::Photos),
+                Some(Icon::Wallpaper),
                 "Wallpaper folder",
                 Some(folder.unwrap_or_default().into()),
                 (true, false),
@@ -319,7 +319,7 @@ impl Settings {
                 .h(px(height))
                 .rounded(radius)
                 .overflow_hidden()
-                .bg(denial_look_gpui::control_fill(&self.look))
+                .bg(control(&self.look).bare())
                 .children(picture),
         )
     }
@@ -860,7 +860,7 @@ impl Settings {
         picked: bool,
         width: f32,
     ) -> Stateful<Div> {
-        let inner = width - 2.0 * INSET - 2.0 * PAD;
+        let inner = width - 2.0 * gutter() - 2.0 * PAD;
         let tile_width = (inner - (COLUMNS - 1) as f32 * GAP) / COLUMNS as f32;
         let tile_height = match self.wallpaper_screen() {
             (wide, high) if wide > 0 && high > 0 => tile_width * high as f32 / wide as f32,
@@ -889,7 +889,7 @@ impl Settings {
             .h(px(tile_height))
             .rounded(radius)
             .overflow_hidden()
-            .bg(denial_look_gpui::control_fill(&self.look))
+            .bg(control(&self.look).bare())
             .when(picked, |tile| {
                 tile.border(px(3.)).border_color(solid(self.look.accent))
             })
@@ -908,7 +908,7 @@ impl Settings {
                 icon(
                     Icon::Search,
                     px(self.icon_size()),
-                    solid(self.look.palette.secondary),
+                    denial_look_gpui::control(&self.look).secondary(),
                 ),
                 &self.wallhaven_field,
             ))

@@ -5,6 +5,7 @@ use std::time::Instant;
 use gpui::SharedString;
 
 use denial_look::{Tween, decelerate, ease_out_cubic, motion, stagger};
+use denial_look_gpui::built_in_icons;
 
 use super::STAGGERED;
 use crate::catalog::{self, Content, Page};
@@ -29,6 +30,8 @@ pub(super) enum Screen {
     },
     /// The wallpapers to pick from.
     Wallpapers,
+    /// The installed themes to pick from.
+    Themes,
     /// The custom accent colour: its preview, Hue, Strength and hex.
     AccentCustom,
     /// The wallpapers to pick from for the monitor beside the phone.
@@ -72,6 +75,7 @@ impl PartialEq for Screen {
             (Screen::Home, Screen::Home)
             | (Screen::SavedNetworks, Screen::SavedNetworks)
             | (Screen::Wallpapers, Screen::Wallpapers)
+            | (Screen::Themes, Screen::Themes)
             | (Screen::AccentCustom, Screen::AccentCustom)
             | (Screen::MonitorWallpapers, Screen::MonitorWallpapers)
             | (Screen::Fingers, Screen::Fingers)
@@ -103,6 +107,7 @@ impl Screen {
             Screen::Network { .. } => "network",
             Screen::Device { .. } => "device",
             Screen::Wallpapers => "wallpapers",
+            Screen::Themes => "themes",
             Screen::AccentCustom => "accent-custom",
             Screen::MonitorWallpapers => "monitor-wallpapers",
             Screen::Fingers => "fingers",
@@ -149,6 +154,7 @@ impl Screen {
             "charging" => Some(Screen::Charging {
                 from_battery: false,
             }),
+            "theme" => Some(Screen::Themes),
             "accent-custom" => Some(Screen::AccentCustom),
             _ => catalog::page(id).map(Screen::Page),
         }
@@ -157,6 +163,22 @@ impl Screen {
     /// Whether this is the page with id `id`.
     pub(super) fn is_page(&self, id: &str) -> bool {
         matches!(self, Screen::Page(page) if page.id == id)
+    }
+
+    /// Whether the phone's lock is set here, the keyring opened, a key typed,
+    /// or what an app may do said: no icon on it comes from a theme's files.
+    pub(super) fn guards(&self) -> bool {
+        const PAGES: [&str; 4] = ["security", "permissions", "remote-control", "location"];
+        let secret = matches!(self, Screen::Fingers);
+        secret || PAGES.iter().any(|page| self.is_page(page))
+    }
+
+    /// What `build` gives for this screen.
+    pub(super) fn draw<T>(&self, build: impl FnOnce() -> T) -> T {
+        match self.guards() {
+            true => built_in_icons(build),
+            false => build(),
+        }
     }
 
     /// Wi-Fi shows networks in range here, so it keeps looking for them.

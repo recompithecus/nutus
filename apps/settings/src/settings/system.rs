@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use denial_look::words::{fill, tr};
-use denial_look_gpui::{Icon, icon, solid};
+use denial_look_gpui::{Icon, icon};
 use gpui::{
     Context, Div, Focusable, ObjectFit, SharedString, Stateful, StyledImage, Window, div, img,
     prelude::*, px,
@@ -575,7 +575,7 @@ impl Settings {
                 icon(
                     Icon::Search,
                     px(self.icon_size()),
-                    solid(self.look.palette.secondary),
+                    denial_look_gpui::control(&self.look).secondary(),
                 ),
                 &self.country_field,
             ))
@@ -904,7 +904,7 @@ impl Settings {
                 icon(
                     Icon::Search,
                     px(self.icon_size()),
-                    solid(self.look.palette.secondary),
+                    denial_look_gpui::control(&self.look).secondary(),
                 ),
                 &self.layout_field,
             ))
