@@ -65,9 +65,16 @@ impl Kit {
         self.state(self.theme().states.control)
     }
 
-    /// What a mark over a picture stands on: the ground.
-    pub fn ground(&self) -> Hsla {
-        solid(self.look.palette.canvas)
+    /// What a mark over a picture stands on, as the theme draws it: the
+    /// disc's width, its colour, and the mark's on it.
+    pub fn picture_mark(&self) -> (f32, Hsla, Hsla) {
+        let colours = self.look.picture_mark();
+        let (disc, alpha) = colours.disc;
+        (
+            self.m(self.theme().picture_mark.disc),
+            denial_look_gpui::color(disc, alpha),
+            solid(colours.ink),
+        )
     }
 
     /// What nests in a group's corner: a picture's corner in its tile.

@@ -229,13 +229,31 @@ pub(super) struct Adding {
 /// The wallpapers as Settings knows them.
 #[derive(Default)]
 pub(super) struct Wallpapers {
-    /// What every screen shows, as the shell names it.
-    pub(super) current: Option<String>,
+    /// What the home and the lock screen show, as the sliders have it.
+    now: denial_wallpaper::Current,
+    /// What the monitor shows.
+    monitor: Option<denial_wallpaper::Picture>,
+    /// The pictures that show, small and whole, by their resource.
+    previews: HashMap<String, wallpapers::Small>,
     pub(super) choices: Vec<wallpaper::Choice>,
-    /// Each picture's thumbnail, by its resource, once made.
+    /// The videos, and whether they have been listed.
+    videos: Vec<std::path::PathBuf>,
+    videos_read: bool,
+    /// Each picture's thumbnail, by its resource, and each video's.
     pub(super) thumbs: HashMap<String, std::path::PathBuf>,
     /// Reading the pictures and making their thumbnails.
     pub(super) reading: Option<Task<()>>,
+    /// Listing the videos while their tab shows.
+    reading_videos: Option<Task<()>>,
+    /// A video can be the wallpaper here, as the screen found when it
+    /// opened.
+    plays: bool,
+    /// The wallpaper folder, as its row names it.
+    folder: SharedString,
+    /// The video picked, and what is being done with it.
+    busy: Option<(std::path::PathBuf, &'static str)>,
+    /// Wallpapers on their way to the files.
+    setting: usize,
     /// The tab the pictures come from.
     pub(super) tab: wallpapers::Tab,
     pub(super) target_enter: ContentEnter,
@@ -245,16 +263,9 @@ pub(super) struct Wallpapers {
     pub(super) status_task: Option<Task<()>>,
     /// What Wallhaven offers.
     pub(super) online: wallpapers::Online,
-    /// Where the shown wallpaper sits, as the sliders have it.
-    pub(super) placement: wallpaper::Placement,
     /// The screen they are for: the monitor by its connector, or None for
     /// the phone.
     pub(super) output: Option<String>,
-    /// What the monitor shows, for its page's row.
-    pub(super) monitor: Option<String>,
-    /// The shown wallpaper whole, for the placement preview: its resource,
-    /// the picture and its size.
-    pub(super) preview: Option<(String, std::path::PathBuf, (u32, u32))>,
 }
 
 /// What the phone is, read each time About opens.
