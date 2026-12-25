@@ -9,6 +9,7 @@ use std::time::Instant;
 
 use denial_contacts::sim;
 use denial_contacts::{Contact, Contacts, Email, EmailKind, Kind, Phone, dialable, same_number};
+use denial_look_gpui::parts::Name;
 use denial_look_gpui::{
     Icon, color, control, control_radius, icon, island, modal_layer, modal_sheet, shadow, solid,
 };
@@ -951,10 +952,11 @@ impl Calls {
                 })
             };
             parts.push(
-                island(&self.look)
+                self.named(
+                    tr("Save to"),
+                    div()
                     .flex()
                     .flex_col()
-                    .child(self.island_label(tr("Save to")))
                     .child(
                         div()
                             .p(px(6.))
@@ -970,6 +972,7 @@ impl Calls {
                                 .child(tr("A SIM contact holds a name and one number.")),
                         )
                     }),
+                ),
             );
         }
 
@@ -1046,10 +1049,7 @@ impl Calls {
         parts.push(identity);
 
         // 2. Phone numbers island.
-        let mut phones_island = island(&self.look)
-            .flex()
-            .flex_col()
-            .child(self.island_label(tr("Phone")));
+        let mut phones_island = div().flex().flex_col();
         let mut phone_rows = div()
             .flex()
             .flex_col()
@@ -1108,14 +1108,11 @@ impl Calls {
                 .pb(px(6.))
                 .when(!on_sim, |foot| foot.child(add_phone)),
         );
-        parts.push(phones_island);
+        parts.push(self.named(tr("Phone"), phones_island));
 
         if !on_sim {
             // 3. Email addresses island.
-            let mut emails_island = island(&self.look)
-                .flex()
-                .flex_col()
-                .child(self.island_label(tr("Email")));
+            let mut emails_island = div().flex().flex_col();
             if !editor.emails.is_empty() {
                 let mut email_rows = div()
                     .flex()
@@ -1173,13 +1170,12 @@ impl Calls {
                     .justify_start(),
                 ),
             );
-            parts.push(emails_island);
+            parts.push(self.named(tr("Email"), emails_island));
 
             // 4. Details island (Birthday and Notes).
-            let details = island(&self.look)
+            let details = div()
                 .flex()
                 .flex_col()
-                .child(self.island_label(tr("Details")))
                 .child(
                     div()
                         .flex()
@@ -1191,7 +1187,7 @@ impl Calls {
                         .child(self.editor_field("field-birthday", &editor.birthday, live, cx))
                         .child(self.multiline_field("field-note", &editor.note, live, cx)),
                 );
-            parts.push(details);
+            parts.push(self.named(tr("Details"), details));
         }
 
         // 5. Delete contact island when editing an existing contact.
@@ -1678,7 +1674,7 @@ impl Calls {
                 let segment = Segment::at(ix, count);
                 let label = segment
                     .first
-                    .then(|| fill("Add {number} to", &[("number", &number)]));
+                    .then(|| Name::at(ix, fill("Add {number} to", &[("number", &number)])));
                 let contact = &this.people.all()[index];
                 let mut row = this
                     .segment_row(("pick-contact", index), segment)
