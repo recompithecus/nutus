@@ -6,11 +6,12 @@
 
 use std::time::Instant;
 
-use denial_look::Appearance;
+use denial_look::{Appearance, WARNING, warning_on};
 use denial_look::words::fill;
 use denial_look_gpui::input::{Submitted, TextInput, press_anywhere};
 use denial_look_gpui::motion::{self, Blink, Presence, Pulse, Shake};
-use denial_look_gpui::{color, say, solid};
+use denial_look_gpui::parts::{mark_fill, mark_ink};
+use denial_look_gpui::{color, control, quieter, say, solid};
 use gpui::{
     Bounds, ClickEvent, ContentMask, Context, Div, Entity, FocusHandle, Focusable, FontWeight,
     ObjectFit, SharedString, Stateful, Task, Window, canvas, div, fill as paint, img, point,
@@ -33,8 +34,6 @@ const FIELD_HEIGHT: f32 = 48.0;
 /// A secret reply's dots: their radius and the distance between them.
 const DOT_RADIUS: f32 = 4.2;
 const DOT_SPACING: f32 = 14.0;
-/// Time limits and Caps Lock.
-const WARNING: u32 = 0xF0A030;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
@@ -103,7 +102,8 @@ pub struct Prompt {
 impl Prompt {
     pub fn new(frame: Frame, link: Link, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let field = cx.new(|cx| {
-            let mut field = TextInput::new(SharedString::default(), &frame.look, 1, cx);
+            let field = TextInput::new(SharedString::default(), &frame.look, 1, cx);
+            let mut field = frame.field(field);
             field.set_text_size(15.0, cx);
             field.set_secret(true, cx);
             // The dialog draws a secret reply's dots and its cursor itself.
@@ -363,7 +363,11 @@ impl Prompt {
         } else {
             color(0xFFFFFF, 0.95)
         };
-        let (accent, on_accent) = (look.accent, look.on_accent);
+        // In a theme with tiers the letter stands on a plate, as a glyph does.
+        let (fill, ink) = match self.frame.tiers() {
+            true => (control(look).bare(), control(look).ink()),
+            false => (solid(look.accent), solid(look.on_accent)),
+        };
         let monogram = move || {
             let letter: String = name
                 .chars()
@@ -373,14 +377,14 @@ impl Prompt {
             div()
                 .size_full()
                 .rounded_full()
-                .bg(solid(accent))
+                .bg(fill)
                 .flex()
                 .items_center()
                 .justify_center()
                 .text_size(px(diameter * 0.42))
                 .line_height(px(diameter * 0.42))
                 .font_weight(FontWeight::BOLD)
-                .text_color(solid(on_accent))
+                .text_color(ink)
                 .child(letter)
                 .into_any_element()
         };
@@ -437,7 +441,12 @@ impl Prompt {
                     div()
                         .w_full()
                         .text_size(px(11.5))
-                        .text_color(color(look.palette.secondary, 0.7))
+                        .text_color(quieter(
+                            look,
+                            look.palette.secondary,
+                            0.7,
+                            self.frame.card(),
+                        ))
                         .truncate()
                         .child(identity.name.clone()),
                 )
@@ -448,12 +457,12 @@ impl Prompt {
     /// on with it.
     fn identity_list(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let look = &self.frame.look;
-        let foreground = look.palette.foreground;
         let rows = self.identities.iter().map(|identity| {
             let uid = identity.uid;
             let selected = self.selected == Some(uid);
             let name = identity.profile.display_name.clone();
-            div()
+            let (ink, weight) = self.frame.row_name(selected, FontWeight::SEMIBOLD);
+            let row = div()
                 .id(("identity", uid as usize))
                 .h(px(IDENTITY_ROW))
                 .flex_none()
@@ -461,9 +470,10 @@ impl Prompt {
                 .flex()
                 .items_center()
                 .gap(px(12.))
-                .cursor_pointer()
-                .hover(move |style| style.bg(color(foreground, 0.06)))
-                .active(move |style| style.bg(color(foreground, 0.1)))
+                .cursor_pointer();
+            // Denial tells the picked one by its ink and its tick alone.
+            self.frame
+                .row(row, selected && self.frame.themed())
                 .child(self.picture(Some(identity), SMALL_AVATAR))
                 .child(
                     div()
@@ -475,12 +485,8 @@ impl Prompt {
                         .child(
                             div()
                                 .flex_none()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(solid(if selected {
-                                    look.accent_text
-                                } else {
-                                    foreground
-                                }))
+                                .font_weight(weight)
+                                .text_color(ink)
                                 .child(name.clone()),
                         )
                         .when(name != identity.name, |row| {
@@ -498,7 +504,7 @@ impl Prompt {
                         div()
                             .flex_none()
                             .text_size(px(16.))
-                            .text_color(solid(look.accent_text))
+                            .text_color(mark_ink(look))
                             .child("✓"),
                     )
                 })
@@ -511,7 +517,7 @@ impl Prompt {
                 }))
         });
         self.frame
-            .toolbar(div().id("identities"))
+            .listed(div().id("identities"))
             .flex_1()
             .min_w_0()
             .flex()
@@ -534,7 +540,11 @@ impl Prompt {
             .is_some_and(|(kind, _)| *kind == NoticeKind::Error);
         let secret = !self.echo;
         let caps = secret && self.phase == Phase::Prompting && !locked && window.capslock().on;
-        let (ink, accent) = (look.palette.foreground, look.accent);
+        let ground = self.frame.ground();
+        let (ink, accent) = (
+            ground.reads(look.palette.foreground),
+            ground.mark(mark_fill(look)),
+        );
         let (dots, pulse) = (self.dots.clone(), self.pulse);
         let now = Instant::now();
         let caret = self.caret_blinks() && self.blink.visible(now);
@@ -580,7 +590,7 @@ impl Prompt {
                                     point(caret_x + px(1.), y),
                                     size(px(2.), px(20.)),
                                 ),
-                                solid(accent),
+                                accent,
                             )
                             .corner_radii(px(1.)),
                         );
@@ -604,9 +614,10 @@ impl Prompt {
             .when(secret, |field| field.child(dots));
         self.frame
             .toolbar(press_anywhere(div(), &self.field))
+            .debug_selector(|| "reply".into())
             .flex_1()
             .min_w_0()
-            .h(px(FIELD_HEIGHT))
+            .min_h(px(FIELD_HEIGHT))
             .flex()
             .items_center()
             .pl(px(16.))
@@ -624,7 +635,7 @@ impl Prompt {
                         .pl(px(8.))
                         .text_size(px(12.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(solid(WARNING))
+                        .text_color(ground.warning(look))
                         .child(format!("⇪ {}", say("Caps Lock"))),
                 )
             })
@@ -757,6 +768,7 @@ impl Prompt {
             );
         }
         let limit = self.time_limit().map(|limit| {
+            let drawn = denial_look::lerp_rgb(self.frame.card(), WARNING, 0.16);
             div()
                 .flex_none()
                 .max_w(px(220.))
@@ -767,7 +779,7 @@ impl Prompt {
                 .text_size(px(11.5))
                 .line_height(gpui::relative(1.25))
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(solid(WARNING))
+                .text_color(solid(warning_on(look.theme, drawn)))
                 .line_clamp(3)
                 .child(if self.locked() {
                     format!("{} · {limit}", say("Temporarily locked"))
@@ -849,7 +861,8 @@ impl Prompt {
                 NoticeKind::Error => (look.palette.error, text.clone()),
                 NoticeKind::Info => (look.palette.secondary, text.clone()),
             });
-        let limit = self.time_limit().map(|limit| (WARNING, limit));
+        let warning = warning_on(look.theme, self.frame.card());
+        let limit = self.time_limit().map(|limit| (warning, limit));
         let status = notice.into_iter().chain(limit).map(|(ink, text)| {
             div()
                 .text_size(px(14.))

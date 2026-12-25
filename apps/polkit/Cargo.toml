@@ -23,3 +23,7 @@ zeroize = "1"
 # The local denialwm/gpui checkout, as Settings builds against.
 gpui = { path = "../../../gpui/crates/gpui" }
 gpui_platform = { path = "../../../gpui/crates/gpui_platform", features = ["wayland"] }
+
+[dev-dependencies]
+# GPUI's test window, for what the dialogs measure.
+gpui = { path = "../../../gpui/crates/gpui", features = ["test-support"] }
