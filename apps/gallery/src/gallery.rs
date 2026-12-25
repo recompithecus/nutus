@@ -12,6 +12,7 @@ mod chrome;
 mod editor_ui;
 mod grid;
 mod parts;
+mod playback;
 mod sheets;
 mod viewer;
 
@@ -23,15 +24,16 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use denial_look::mobile::ScrollAway;
-use denial_look::words::{fill, tr};
+use denial_look::words::{fill, tr, translate};
 use denial_look::{Look, SettingsWatch, Tween, decelerate, motion};
 use denial_look_gpui::input::TextInput;
 use denial_look_gpui::motion::{ContentEnter, Indicator, Notice, Overlay, Reveal};
 use denial_look_gpui::{backing, keep_count, list_state, solid};
+use denial_wallpaper::{Places, Want, Wanted};
 use gpui::{
     AnyView, App, AsyncApp, AsyncWindowContext, Bounds, Context, Entity, FocusHandle, Focusable,
     Font, KeyboardInset, ListState, Pixels, RenderImage, SharedString, StyleRefinement,
-    Subscription, Task, WeakEntity, Window, actions, div, prelude::*, px,
+    Subscription, Task, WeakEntity, Window, WindowVisibility, actions, div, prelude::*, px,
 };
 use crate::editor::EditSpec;
 use crate::exif::{MediaDetails, day_label};
@@ -40,6 +42,7 @@ use crate::library::{
     self, Album, DecodeRequest, DecodeResult, LibrarySnapshot, LibraryWatch, MediaItem, MediaKind,
 };
 use editor_ui::EditorState;
+use playback::Playback;
 use viewer::ViewerState;
 
 actions!(
@@ -56,6 +59,10 @@ actions!(
         ZoomOut,
         ZoomReset,
         FocusSearch,
+        TogglePlayback,
+        MutePlayback,
+        SeekBack,
+        SeekForward,
     ]
 );
 
@@ -63,9 +70,9 @@ actions!(
 pub(super) const WIDE_BREAKPOINT: f32 = 800.0;
 pub(super) const SIDEBAR_WIDTH: f32 = 264.0;
 /// Bounded GPU thumbnail cache size.
-const MAX_THUMBNAILS: usize = 260;
-/// Debounce window for filesystem inotify bursts.
-const WATCH_DEBOUNCE: Duration = Duration::from_millis(280);
+const MAX_THUMBNAILS: usize = 220;
+/// Short follow-up scan delay after a newly created subfolder gets watched.
+const NEW_DIR_FOLLOWUP: Duration = Duration::from_millis(300);
 /// Notice chip display duration.
 const NOTICE_DURATION: Duration = Duration::from_millis(motion::NOTICE);
 
@@ -144,6 +151,8 @@ pub(super) enum GridRow {
 pub(super) enum Sheet {
     Delete(PathBuf),
     More(PathBuf),
+    /// Where the photo or video goes as a wallpaper.
+    Wallpaper(Want),
     Info(PathBuf),
     ExternalEditors {
         path: PathBuf,
@@ -238,6 +247,8 @@ impl Render for BrowseLayer {
     }
 }
 
+pub(super) type TileBoundsMap = Rc<RefCell<HashMap<PathBuf, (u64, Bounds<Pixels>)>>>;
+
 pub struct Gallery {
     pub(super) look: Rc<Look>,
     pub(super) font: Font,
@@ -248,6 +259,7 @@ pub struct Gallery {
 
     // Library state
     pub(super) scanning: bool,
+    window_hidden: bool,
     pub(super) items: Vec<MediaItem>,
     pub(super) albums: Vec<Album>,
     pub(super) favorites: HashSet<PathBuf>,
@@ -276,9 +288,10 @@ pub struct Gallery {
     pub(super) browse_move: Option<BrowseMove>,
     pub(super) section_enter: ContentEnter,
     pub(super) thumb_fade: HashMap<PathBuf, Tween>,
-    /// Last painted window bounds of visible grid tiles, keyed by path, for
-    /// hero open and close transitions.
-    pub(super) tile_bounds: Rc<RefCell<HashMap<PathBuf, Bounds<Pixels>>>>,
+    /// Last painted window bounds of visible grid tiles, keyed by path and
+    /// stamped with `tile_bounds_gen`, for hero open and close transitions.
+    pub(super) tile_bounds: TileBoundsMap,
+    pub(super) tile_bounds_gen: u64,
 
     // Cached browse entity
     browse_layer: Entity<BrowseLayer>,
@@ -286,7 +299,13 @@ pub struct Gallery {
     // Viewer & Editor overlays
     viewer: Option<ViewerState>,
     editor: Overlay<EditorState>,
+    playback: Option<Playback>,
+    /// Players whose place the window still has to cover.
+    retired: Vec<crate::video::Player>,
+    video_muted: bool,
     pub(super) sheet: Overlay<Sheet>,
+    /// A video can be the wallpaper: its player is installed.
+    plays_wallpapers: bool,
     pub(super) details_cache: HashMap<PathBuf, MediaDetails>,
     pub(super) notice: Notice<SharedString>,
     notice_seq: u64,
@@ -307,9 +326,12 @@ pub struct Gallery {
     _settings: Task<()>,
     _decoded: Task<()>,
     _scan: Task<()>,
+    _follow_up_scan: Task<()>,
     _watch: Task<()>,
     _details: Task<()>,
     _save: Task<()>,
+    _retire: Task<()>,
+    _hide_bars: Task<()>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -341,6 +363,21 @@ impl Gallery {
                 this.keyboard_moved(window.keyboard_inset(), window, cx)
             }));
         }
+
+        subscriptions.push(cx.observe_window_visibility(window, |this, visibility, window, cx| {
+            match visibility {
+                WindowVisibility::Hidden => {
+                    this.window_hidden = true;
+                    this.pause_playback(cx);
+                }
+                WindowVisibility::Visible => {
+                    if this.window_hidden {
+                        this.window_hidden = false;
+                        this.start_scan(window, cx);
+                    }
+                }
+            }
+        }));
 
         let favorites = library::load_favorites();
         let mut extra_roots = Vec::new();
@@ -376,6 +413,7 @@ impl Gallery {
             keyboard: Keyboard::default(),
 
             scanning: true,
+            window_hidden: false,
             items: Vec::new(),
             albums: Vec::new(),
             favorites,
@@ -390,7 +428,7 @@ impl Gallery {
             search,
             query: String::new(),
             visible: Vec::new(),
-            grid_columns: if wide { 5 } else { 3 },
+            grid_columns: if wide { 5 } else { 4 },
             grid_rows: Vec::new(),
             grid_list: list_state(0),
             albums_columns: 2,
@@ -404,12 +442,17 @@ impl Gallery {
             section_enter: ContentEnter::default(),
             thumb_fade: HashMap::new(),
             tile_bounds: Rc::new(RefCell::new(HashMap::new())),
+            tile_bounds_gen: 0,
 
             browse_layer,
 
             viewer: None,
             editor: Overlay::default(),
+            playback: None,
+            retired: Vec::new(),
+            video_muted: false,
             sheet: Overlay::default(),
+            plays_wallpapers: denial_wallpaper::video::installed(),
             details_cache: HashMap::new(),
             notice: Notice::default(),
             notice_seq: 0,
@@ -430,9 +473,12 @@ impl Gallery {
                 Self::follow_decoded(this, decoded_rx, cx).await
             }),
             _scan: Task::ready(()),
+            _follow_up_scan: Task::ready(()),
             _watch: Task::ready(()),
             _details: Task::ready(()),
             _save: Task::ready(()),
+            _retire: Task::ready(()),
+            _hide_bars: Task::ready(()),
             _subscriptions: subscriptions,
         };
         gallery.start_scan(window, cx);
@@ -541,6 +587,14 @@ impl Gallery {
             }
             DecodeResult::Screen(path, image) => {
                 if self.wanted_screens().contains(&path) {
+                    if let Some(item) = self.items.iter_mut().find(|item| item.path == path)
+                        && item.kind == MediaKind::Video
+                    {
+                        // The scan leaves a video's size out.
+                        let size = image.size(0);
+                        item.width = size.width.0.max(0) as u32;
+                        item.height = size.height.0.max(0) as u32;
+                    }
                     if let Some(old) = self.screens.insert(path, image) {
                         let _ = window.drop_image(old);
                     }
@@ -600,12 +654,50 @@ impl Gallery {
     ) {
         self.scanning = false;
         let viewer_path = self.viewer_current_path();
+        let prev_meta: HashMap<PathBuf, (u64, i64, u32, u32)> = self
+            .items
+            .iter()
+            .map(|item| (item.path.clone(), (item.bytes, item.timestamp, item.width, item.height)))
+            .collect();
+        let mut stale_paths: Vec<PathBuf> = Vec::new();
+        let mut next_paths: HashSet<PathBuf> = HashSet::with_capacity(snapshot.items.len());
+        for item in &snapshot.items {
+            next_paths.insert(item.path.clone());
+            let sig = (item.bytes, item.timestamp, item.width, item.height);
+            match prev_meta.get(&item.path) {
+                Some(&old) if old == sig => {}
+                _ => stale_paths.push(item.path.clone()),
+            }
+        }
+        for old_path in prev_meta.keys() {
+            if !next_paths.contains(old_path) {
+                stale_paths.push(old_path.clone());
+            }
+        }
+        for path in stale_paths {
+            self.invalidate_path_cache(&path, window);
+        }
+
         self.items = snapshot.items;
         self.albums = snapshot.albums;
+        let had_watched_dirs = !self.watched_dirs.is_empty();
+        let new_dir_added = had_watched_dirs
+            && snapshot
+                .watched_dirs
+                .iter()
+                .any(|dir| !self.watched_dirs.contains(dir));
         let dirs_changed = self.watched_dirs != snapshot.watched_dirs;
         self.watched_dirs = snapshot.watched_dirs;
         if dirs_changed {
             self.restart_watcher(window, cx);
+        }
+        if new_dir_added {
+            self._follow_up_scan = cx.spawn_in(window, async move |this, cx| {
+                cx.background_executor().timer(NEW_DIR_FOLLOWUP).await;
+                let _ = this.update_in(cx, |view, window, cx| {
+                    view.start_scan(window, cx);
+                });
+            });
         }
 
         // If the currently viewed album no longer exists, fall back to Photos.
@@ -651,7 +743,6 @@ impl Gallery {
                 if watch.changed().await.is_err() {
                     return;
                 }
-                cx.background_executor().timer(WATCH_DEBOUNCE).await;
                 let alive = this.update_in(cx, |view, window, cx| {
                     view.start_scan(window, cx);
                 });
@@ -720,6 +811,9 @@ impl Gallery {
             self.rebuild_visible();
             if let Some(vis_idx) = self.visible.iter().position(|&idx| idx == item_idx) {
                 self.open_viewer(vis_idx, window, cx);
+                if let Some(viewer) = &mut self.viewer {
+                    viewer.play_when_open = true;
+                }
                 return true;
             }
         }
@@ -1072,20 +1166,67 @@ impl Gallery {
         });
     }
 
-    pub(super) fn set_wallpaper_for(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+    /// Whether the photo or video at `path` can be the wallpaper: a video
+    /// where its player is installed.
+    pub(super) fn may_be_wallpaper(&self, path: &Path) -> bool {
+        match library::media_kind(path) {
+            Some(MediaKind::Photo) => true,
+            Some(MediaKind::Video) => self.plays_wallpapers,
+            None => false,
+        }
+    }
+
+    /// Asks where the photo or video at `path` goes as a wallpaper; first,
+    /// for a video, takes its still, which says whether this device can play
+    /// it and can take seconds. A desktop's lock screen shows no video: there
+    /// one goes to the desktop unasked.
+    pub(super) fn ask_wallpaper(&mut self, path: PathBuf, cx: &mut Context<Self>) {
+        let video = library::media_kind(&path) == Some(MediaKind::Video);
+        if video {
+            self.show_notice(tr("Checking the video…"), cx);
+        }
         cx.spawn(async move |this, cx| {
-            let result = cx
-                .background_spawn(async move { crate::wallpaper::set_as_wallpaper(&path) })
+            let checked = cx
+                .background_spawn(async move {
+                    let path = std::fs::canonicalize(&path).unwrap_or(path);
+                    if video {
+                        denial_wallpaper::video::still(&path)?;
+                        Ok::<_, String>(Want::Video(path))
+                    } else {
+                        Ok(Want::Picture(denial_wallpaper::resource(&path)))
+                    }
+                })
                 .await;
-            let _ = this.update(cx, |view, cx| match result {
-                Ok(()) => view.show_notice(tr("Wallpaper updated"), cx),
-                Err(error) => view.show_notice(
-                    fill(
-                        "Could not set wallpaper: {error}",
-                        &[("error", &error.to_string())],
-                    ),
-                    cx,
-                ),
+            let _ = this.update(cx, |view, cx| match checked {
+                Ok(want) if video && !denial_wallpaper::mobile() => {
+                    view.set_wallpaper(want, Places::Desktop, cx)
+                }
+                Ok(want) => view.open_sheet(Sheet::Wallpaper(want), cx),
+                Err(why) => {
+                    let said = translate(&why).map_or(why.clone(), str::to_owned);
+                    view.show_notice(said, cx)
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub(super) fn set_wallpaper(&mut self, want: Want, places: Places, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let set = cx
+                .background_spawn(async move {
+                    denial_wallpaper::set(Wanted::Show(want, places))
+                })
+                .await;
+            let _ = this.update(cx, |view, cx| match set {
+                Ok(_) => view.show_notice(tr("Wallpaper updated"), cx),
+                Err(why) => {
+                    let why = translate(&why).unwrap_or(&why);
+                    view.show_notice(
+                        fill("Could not set wallpaper: {error}", &[("error", why)]),
+                        cx,
+                    )
+                }
             });
         })
         .detach();
@@ -1100,6 +1241,65 @@ impl Gallery {
             let _ = this.update(cx, |view, cx| {
                 view.open_sheet(Sheet::ExternalEditors { path, apps }, cx);
             });
+        })
+        .detach();
+    }
+
+    pub(super) fn open_external_app(
+        &mut self,
+        app: ExternalApp,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let token_rx = window.request_activation_token();
+        cx.spawn(async move |this, cx| {
+            let token = resolve_activation_token(token_rx, cx).await;
+            let result = cx
+                .background_spawn(async move {
+                    crate::external::launch(&app, &path, token.as_deref())
+                })
+                .await;
+            if let Err(error) = result {
+                let _ = this.update(cx, |view, cx| {
+                    view.show_notice(
+                        fill(
+                            "Could not open app: {error}",
+                            &[("error", &error.to_string())],
+                        ),
+                        cx,
+                    );
+                });
+            }
+        })
+        .detach();
+    }
+
+    pub(super) fn open_in_system_app(
+        &mut self,
+        path: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let token_rx = window.request_activation_token();
+        cx.spawn(async move |this, cx| {
+            let token = resolve_activation_token(token_rx, cx).await;
+            let result = cx
+                .background_spawn(async move {
+                    crate::external::open_system_default(&path, token.as_deref())
+                })
+                .await;
+            if let Err(error) = result {
+                let _ = this.update(cx, |view, cx| {
+                    view.show_notice(
+                        fill(
+                            "Could not open app: {error}",
+                            &[("error", &error.to_string())],
+                        ),
+                        cx,
+                    );
+                });
+            }
         })
         .detach();
     }
@@ -1233,6 +1433,7 @@ impl Gallery {
             self.switch_tab(Tab::Photos, cx);
             return;
         }
+        self.close_playback();
         window.remove_window();
     }
 
@@ -1340,13 +1541,12 @@ impl Gallery {
         let cols = if wide {
             let target = self.density.target_tile();
             let gap = 6.0;
-            ((pane_width + gap) / (target + gap)).floor() as usize
-        } else if viewport_width >= 540.0 {
-            4
+            (((pane_width + gap) / (target + gap)).floor() as usize).clamp(3, 10)
+        } else if viewport_width >= 600.0 {
+            5
         } else {
-            3
-        }
-        .clamp(3, 10);
+            4
+        };
 
         let album_cols = if wide {
             ((pane_width + 12.0) / 210.0).floor() as usize
@@ -1408,6 +1608,13 @@ impl Gallery {
         let width = f32::from(viewport.width);
         self.sync_layout_metrics(width);
 
+        let showing_albums =
+            self.section == Section::Albums && self.query.is_empty() && !self.wide;
+        if !showing_albums {
+            self.tile_bounds_gen = self.tile_bounds_gen.wrapping_add(1);
+            self.tile_bounds.borrow_mut().clear();
+        }
+
         if self.wide {
             self.render_wide_browse(width, now, cx)
         } else {
@@ -1453,9 +1660,13 @@ impl Render for Gallery {
         self.sheet.tick(now);
         self.notice.tick(now);
 
-        if self.viewer.as_ref().is_some_and(|v| v.close_finished(now)) {
-            self.finish_close_viewer(window);
+        if self.advance_viewer_hero(now, window, cx) {
+            self.browse_layer.update(cx, |_, cx| cx.notify());
         }
+
+        self.leave_playback(cx);
+        self.play_opened(now, window, cx);
+        let hole = self.video_hole(now, window);
 
         let look = self.look.clone();
         denial_look_gpui::motion::drive(window, self.animating(now));
@@ -1466,7 +1677,9 @@ impl Render for Gallery {
             let bottom = if self.editor.is_visible() {
                 denial_look::mobile::GESTURE_INSET + 128.0
             } else if self.viewer.is_some() {
-                denial_look::mobile::GESTURE_INSET + 72.0
+                denial_look::mobile::GESTURE_INSET
+                    + 72.0
+                    + self.playback.as_ref().map_or(0.0, |_| playback::TRANSPORT_HEIGHT + 8.0)
             } else if !self.wide && !matches!(self.section, Section::Album(_)) {
                 denial_look::mobile::GESTURE_INSET + denial_look::mobile::TAB_BAR + 14.0
             } else {
@@ -1506,17 +1719,22 @@ impl Render for Gallery {
             .on_action(cx.listener(Self::zoom_out_action))
             .on_action(cx.listener(Self::zoom_reset_action))
             .on_action(cx.listener(Self::focus_search_action))
-            .bg(backing(&look))
+            .on_action(cx.listener(Self::toggle_playback_action))
+            .on_action(cx.listener(Self::mute_action))
+            .on_action(cx.listener(Self::seek_back_action))
+            .on_action(cx.listener(Self::seek_forward_action))
+            .when(hole.is_none(), |root| root.bg(backing(&look)))
             .font(self.font.clone())
             .text_color(solid(look.palette.foreground))
-            .child(
+            // The video is under the window, so nothing may lie over it.
+            .children(hole.is_none().then(|| {
                 AnyView::from(self.browse_layer.clone())
-                    .cached(StyleRefinement::default().size_full()),
-            )
+                    .cached(StyleRefinement::default().size_full())
+            }))
             .children(
                 self.viewer
                     .is_some()
-                    .then(|| self.render_viewer(window, now, cx)),
+                    .then(|| self.render_viewer(hole, window, now, cx)),
             )
             .children(
                 self.editor
@@ -1526,4 +1744,21 @@ impl Render for Gallery {
             .children(notice)
             .children(self.sheet.is_visible().then(|| self.render_sheet(now, cx)))
     }
+}
+
+async fn resolve_activation_token<F, E>(rx: Option<F>, cx: &AsyncApp) -> Option<String>
+where
+    F: std::future::Future<Output = Result<String, E>>,
+{
+    let rx = rx?;
+    futures_lite::future::or(
+        async move { rx.await.ok() },
+        async {
+            cx.background_executor()
+                .timer(Duration::from_millis(150))
+                .await;
+            None
+        },
+    )
+    .await
 }
