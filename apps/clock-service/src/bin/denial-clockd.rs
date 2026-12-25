@@ -1,21 +1,20 @@
 //! `denial-clockd`: user session daemon (`org.denialwm.Clock1`) that persists
 //! alarms, timers, and world clock cities; synchronizes the earliest deadline
-//! with `denial-clock-wake` for `s2idle` hardware RTC wake; plays synthesized
-//! alarm audio and `hapticd` vibrations; wakes the display and posts urgent
+//! with `denial-clock-wake` for `s2idle` hardware RTC wake; plays alarm
+//! tones and `hapticd` vibrations; wakes the display and posts urgent
 //! notifications; and handles Snooze/Dismiss actions.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::process::{Child, Command as ProcessCommand, ExitCode, Stdio};
-use std::sync::{Arc, Mutex};
+use std::process::{Command as ProcessCommand, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
 use async_channel::{Receiver, Sender};
 use async_io::Timer;
+use clock_service::playback::Playback;
 use clock_service::{
     arm_abs_ns, create_clock_jump_watch, create_timerfd, rearm_clock_jump_watch, wait_timerfd,
 };
-use denial_clock::audio::synthesize_wav;
 use denial_clock::dbus::{
     CLOCK_APP_ID, CLOCK_PATH, CLOCK_SERVICE, ClockWake1Proxy, load_state, save_state, state_path,
 };
@@ -36,8 +35,6 @@ use zbus::{Connection, fdo};
 const AUTO_SILENCE_SECS: i64 = 15 * 60;
 /// Catch up an alarm that fired up to 5 minutes ago (e.g. slight wake latency).
 const FIRE_GRACE_SECS: i64 = 5 * 60;
-/// A player that failed this often in a row, about a second, makes no sound.
-const SILENT_AFTER: u32 = 4;
 /// Vibration pattern chunk duration (~28 s, under hapticd's 30 s limit).
 const HAPTIC_BEATS: u32 = 14;
 
@@ -89,228 +86,6 @@ trait ScreenSaver {
 trait Haptics1 {
     fn play_pattern(&self, device: &str, steps: &[(u32, f64)]) -> zbus::Result<u64>;
     fn cancel(&self, effect_id: u64) -> zbus::Result<()>;
-}
-
-// --- Background audio playback controller ---
-
-/// Generation-safe looping and preview audio player using `pw-play`, `paplay`,
-/// or `aplay`.
-#[derive(Clone)]
-struct TonePlayback {
-    inner: Arc<Mutex<PlaybackInner>>,
-    runtime_dir: PathBuf,
-    /// Starts a player on a file.
-    player: fn(&PathBuf) -> Option<Child>,
-    /// Told once for each ringing that makes no sound.
-    silent: Sender<()>,
-}
-
-struct PlaybackInner {
-    generation: u64,
-    child: Option<Child>,
-}
-
-impl TonePlayback {
-    fn new(player: fn(&PathBuf) -> Option<Child>, silent: Sender<()>) -> Self {
-        let runtime_dir = std::env::var_os("XDG_RUNTIME_DIR")
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-            .unwrap_or_else(|| PathBuf::from("/tmp"))
-            .join("denial-clock");
-        let _ = std::fs::create_dir_all(&runtime_dir);
-        Self {
-            inner: Arc::new(Mutex::new(PlaybackInner {
-                generation: 0,
-                child: None,
-            })),
-            runtime_dir,
-            player,
-            silent,
-        }
-    }
-
-    fn stop(&self) {
-        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        guard.generation = guard.generation.wrapping_add(1);
-        if let Some(mut child) = guard.child.take() {
-            let _ = child.kill();
-            let _ = child.wait();
-        }
-    }
-
-    fn ensure_wav(&self, tone: AlarmTone, gradual: bool, preview: bool) -> Option<PathBuf> {
-        let kind = if preview {
-            "preview"
-        } else if gradual {
-            "ramp"
-        } else {
-            "full"
-        };
-        let path = self.runtime_dir.join(format!("{}-{kind}.wav", tone.id()));
-        if !path.exists() {
-            let wav = synthesize_wav(tone, gradual, preview);
-            let tmp = path.with_extension("wav.tmp");
-            std::fs::write(&tmp, &wav).ok()?;
-            std::fs::rename(&tmp, &path).ok()?;
-        }
-        Some(path)
-    }
-
-    fn play_preview(&self, tone: AlarmTone) {
-        let serial = {
-            let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-            guard.generation = guard.generation.wrapping_add(1);
-            if let Some(mut child) = guard.child.take() {
-                let _ = child.kill();
-                let _ = child.wait();
-            }
-            guard.generation
-        };
-        let this = self.clone();
-        std::thread::spawn(move || {
-            let Some(wav) = this.ensure_wav(tone, false, true) else {
-                return;
-            };
-            this.play_file_once(&wav, serial);
-        });
-    }
-
-    fn start_ringing(&self, tone: AlarmTone, gradual: bool) {
-        let serial = {
-            let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-            guard.generation = guard.generation.wrapping_add(1);
-            if let Some(mut child) = guard.child.take() {
-                let _ = child.kill();
-                let _ = child.wait();
-            }
-            guard.generation
-        };
-        let this = self.clone();
-        std::thread::spawn(move || {
-            let ramp_wav = if gradual {
-                this.ensure_wav(tone, true, false)
-            } else {
-                None
-            };
-            let Some(full_wav) = this.ensure_wav(tone, false, false) else {
-                return this.say_silent("the alarm tone could not be written");
-            };
-            // A ramp that does not play is no reason to stay silent: the full
-            // tone follows, and is tried again.
-            if let Some(ramp) = ramp_wav {
-                this.play_file_once(&ramp, serial);
-            }
-            let mut failures = 0;
-            while this.is_generation(serial) {
-                if this.play_file_once(&full_wav, serial) {
-                    failures = 0;
-                    continue;
-                }
-                if !this.is_generation(serial) {
-                    return;
-                }
-                failures += 1;
-                if failures == SILENT_AFTER {
-                    this.say_silent("no sound player (pw-play, paplay, aplay) could play it");
-                }
-                // Brief pause before retry if PipeWire is still resuming.
-                std::thread::sleep(Duration::from_millis(250));
-            }
-        });
-    }
-
-    /// Logs that the ringing alarm makes no sound, and has it shown.
-    fn say_silent(&self, why: &str) {
-        eprintln!("denial-clockd: the alarm makes no sound: {why}");
-        let _ = self.silent.try_send(());
-    }
-
-    fn is_generation(&self, serial: u64) -> bool {
-        self.inner
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .generation
-            == serial
-    }
-
-    fn play_file_once(&self, path: &PathBuf, serial: u64) -> bool {
-        if !self.is_generation(serial) {
-            return false;
-        }
-        let Some(child) = (self.player)(path) else {
-            return false;
-        };
-        let pid = child.id();
-        {
-            let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-            if guard.generation != serial {
-                let mut child = child;
-                let _ = child.kill();
-                let _ = child.wait();
-                return false;
-            }
-            guard.child = Some(child);
-        }
-        loop {
-            if !self.is_generation(serial) {
-                return false;
-            }
-            let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-            if guard.generation != serial {
-                return false;
-            }
-            match guard.child.as_mut() {
-                Some(child) if child.id() == pid => match child.try_wait() {
-                    Ok(Some(status)) => {
-                        guard.child = None;
-                        return status.success();
-                    }
-                    Ok(None) => {}
-                    Err(_) => {
-                        guard.child = None;
-                        return false;
-                    }
-                },
-                _ => return false,
-            }
-            drop(guard);
-            std::thread::sleep(Duration::from_millis(60));
-        }
-    }
-}
-
-fn spawn_audio_player(path: &PathBuf) -> Option<Child> {
-    // 1. PipeWire native player (installed on all Phonewave images & modern desktops).
-    if let Ok(child) = ProcessCommand::new("pw-play")
-        .args(["--media-role=Alarm", "--volume=1.0"])
-        .arg(path)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-    {
-        return Some(child);
-    }
-    // 2. PulseAudio / pipewire-pulse player.
-    if let Ok(child) = ProcessCommand::new("paplay")
-        .args(["--property=media.role=alarm", "--client-name=Clock"])
-        .arg(path)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-    {
-        return Some(child);
-    }
-    // 3. ALSA fallback.
-    ProcessCommand::new("aplay")
-        .arg("-q")
-        .arg(path)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()
 }
 
 // --- D-Bus command channel ---
@@ -489,8 +264,6 @@ enum LoopEvent {
     NotifAction(u32, String),
     NotifToken(u32, String),
     HapticsRenew,
-    /// The ringing alert makes no sound.
-    Silent,
 }
 
 struct Daemon {
@@ -516,12 +289,12 @@ struct Daemon {
     haptic_playing: Option<(u64, Instant)>,
     /// Whether audio is currently playing for a ringing alert.
     audio_ringing_key: Option<(AlarmTone, bool)>,
-    playback: TonePlayback,
+    playback: Playback,
     next_id_seq: u64,
 }
 
 impl Daemon {
-    fn new(silent: Sender<()>) -> Self {
+    fn new() -> Self {
         let path = state_path();
         let mut state = load_state(&path);
         for alarm in &mut state.alarms {
@@ -540,7 +313,7 @@ impl Daemon {
             screensaver_cookie: None,
             haptic_playing: None,
             audio_ringing_key: None,
-            playback: TonePlayback::new(spawn_audio_player, silent),
+            playback: Playback::new(),
             next_id_seq: (now_epoch_ms() as u64) & 0xFFFF_FFFF,
         }
     }
@@ -679,7 +452,7 @@ impl Daemon {
                     fired_at: now,
                     hour: alarm.hour,
                     minute: alarm.minute,
-                    tone: alarm.tone,
+                    tone: alarm.tone.clone(),
                     vibrate: alarm.vibrate,
                     snooze_minutes: alarm.snooze_minutes,
                     gradual_volume: alarm.gradual_volume,
@@ -712,7 +485,7 @@ impl Daemon {
                         fired_at: now,
                         hour: 0,
                         minute: 0,
-                        tone: timer.tone,
+                        tone: timer.tone.clone(),
                         vibrate: timer.vibrate,
                         snooze_minutes: 0,
                         gradual_volume: false,
@@ -895,8 +668,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let local_timer = create_timerfd(libc::CLOCK_REALTIME)?;
     let jump_watch = create_clock_jump_watch().ok();
 
-    let (silent_tx, silent_rx) = async_channel::unbounded();
-    let mut daemon = Daemon::new(silent_tx);
+    let mut daemon = Daemon::new();
     let iface_ref = session
         .object_server()
         .interface::<_, ClockInterface>(CLOCK_PATH)
@@ -908,9 +680,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     loop {
         let cmd_fut = async { cmd_rx.recv().await.ok().map(LoopEvent::Cmd) };
-        let ext_fut = future::or(async { ext_rx.recv().await.ok() }, async {
-            silent_rx.recv().await.ok().map(|()| LoopEvent::Silent)
-        });
+        let ext_fut = async { ext_rx.recv().await.ok() };
         let timer_fut = async {
             let _ = wait_timerfd(&local_timer).await;
             Some(LoopEvent::TimerTick)
@@ -1130,7 +900,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
             LoopEvent::Cmd(Cmd::PreviewTone(tone)) => {
                 if daemon.ringing.is_empty() {
-                    daemon.playback.play_preview(AlarmTone::from_id(&tone));
+                    daemon.playback.preview(AlarmTone::from_id(&tone));
                 }
             }
             LoopEvent::Cmd(Cmd::StopPreview) => {
@@ -1206,11 +976,6 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         }
                         _ => {}
                     }
-                }
-            }
-            LoopEvent::Silent => {
-                if !daemon.ringing.is_empty() {
-                    post_silent_notif(notifications.as_ref()).await;
                 }
             }
             LoopEvent::HapticsRenew => {
@@ -1369,11 +1134,11 @@ async fn reconcile_ringing(
             }
         }
         // 3. Play looping alarm tone.
-        let desired_audio = Some((alert.tone, alert.gradual_volume));
+        let desired_audio = Some((alert.tone.clone(), alert.gradual_volume));
         if daemon.audio_ringing_key != desired_audio {
             daemon
                 .playback
-                .start_ringing(alert.tone, alert.gradual_volume);
+                .ring(alert.tone.clone(), alert.gradual_volume);
             daemon.audio_ringing_key = desired_audio;
         }
         // 4. Vibrate via hapticd if requested.
@@ -1583,33 +1348,6 @@ async fn post_missed_notif(label: &str, notifications: Option<&NotificationsProx
         .await;
 }
 
-/// Says that the alarm rings without sound, beside the ringing notification.
-async fn post_silent_notif(notifications: Option<&NotificationsProxy<'_>>) {
-    let Some(notifs) = notifications else {
-        return;
-    };
-    let hints = HashMap::from([
-        ("desktop-entry", Value::from(CLOCK_APP_ID)),
-        ("category", Value::from("alarm")),
-        ("urgency", Value::from(2u8)),
-    ]);
-    if let Err(error) = notifs
-        .notify(
-            "Clock",
-            0,
-            CLOCK_APP_ID,
-            "The alarm makes no sound",
-            "Clock could not play it. Check the sound output.",
-            &["default", "Open"],
-            hints,
-            -1,
-        )
-        .await
-    {
-        eprintln!("denial-clockd: saying that the alarm makes no sound: {error}");
-    }
-}
-
 async fn session_locked(system: Option<&Connection>) -> bool {
     let Some(bus) = system else {
         return false;
@@ -1718,7 +1456,7 @@ mod tests {
             screensaver_cookie: None,
             haptic_playing: None,
             audio_ringing_key: None,
-            playback: TonePlayback::new(|_| None, async_channel::unbounded().0),
+            playback: Playback::new(),
             next_id_seq: 1,
         }
     }
@@ -1737,7 +1475,7 @@ mod tests {
             fired_at: now,
             hour: 7,
             minute: 0,
-            tone: AlarmTone::Dawn,
+            tone: AlarmTone::default(),
             vibrate: true,
             snooze_minutes: 5,
             gradual_volume: true,
@@ -1758,44 +1496,6 @@ mod tests {
         let _ = std::fs::remove_file(&d.path);
     }
 
-    /// Whether `silent` hears of a ringing without sound within three seconds.
-    fn told_silent(silent: &Receiver<()>) -> bool {
-        future::block_on(future::or(async { silent.recv().await.is_ok() }, async {
-            Timer::after(Duration::from_secs(3)).await;
-            false
-        }))
-    }
-
-    #[test]
-    fn a_ringing_without_a_player_is_told_once() {
-        let (tx, silent) = async_channel::unbounded();
-        let playback = TonePlayback::new(|_| None, tx);
-        playback.start_ringing(AlarmTone::Chime, true);
-        assert!(told_silent(&silent));
-        std::thread::sleep(Duration::from_millis(1500));
-        assert!(silent.is_empty(), "told once, though it goes on failing");
-        playback.stop();
-    }
-
-    #[test]
-    fn a_player_that_fails_at_first_is_tried_again() {
-        use std::sync::atomic::{AtomicU32, Ordering};
-        static STARTS: AtomicU32 = AtomicU32::new(0);
-        let (tx, silent) = async_channel::unbounded();
-        // The gradual tone fails, as while PipeWire resumes; then it plays.
-        let playback = TonePlayback::new(
-            |_| {
-                let ok = STARTS.fetch_add(1, Ordering::SeqCst) > 0;
-                ok.then(|| ProcessCommand::new("sleep").arg("0.1").spawn().ok())?
-            },
-            tx,
-        );
-        playback.start_ringing(AlarmTone::Bells, true);
-        assert!(!told_silent(&silent));
-        assert!(STARTS.load(Ordering::SeqCst) > 3, "the tone goes on");
-        playback.stop();
-    }
-
     #[test]
     fn timer_completes_and_add_minute_restarts() {
         let mut d = test_daemon();
@@ -1807,7 +1507,7 @@ mod tests {
             remaining_ms: 180_000,
             end_epoch_ms: Some(now_ms - 1000),
             running: true,
-            tone: AlarmTone::Chime,
+            tone: AlarmTone::from_id("chime"),
             vibrate: true,
         });
 
