@@ -64,7 +64,7 @@ fn desktop(line: &Line) -> (SharedString, Option<SharedString>) {
 }
 
 /// `denial_top_bar` reads "Top Bar", as the manager titles it.
-pub(super) fn title(name: &str) -> String {
+fn title(name: &str) -> String {
     name.strip_prefix("denial_")
         .unwrap_or(name)
         .split('_')
@@ -243,9 +243,7 @@ impl Settings {
     /// Reads the manager while the Plugins page shows: often while it
     /// works, every few seconds otherwise.
     pub(super) fn follow_plugins(&mut self, cx: &mut Context<Self>) {
-        // A system that builds the plugins in has nothing to ask the
-        // manager, nor anything for it to prepare.
-        if !self.screen.is_page("plugins") || plugins::system().is_some() {
+        if !self.screen.is_page("plugins") || !plugins::available() {
             self.plugins.following = None;
             return;
         }
@@ -353,8 +351,9 @@ impl Settings {
     }
 
     pub(super) fn plugins_page(&self, layer: Layer, cx: &mut Context<Self>) -> Vec<Div> {
-        if let Some(system) = plugins::system() {
-            return self.built_plugins_page(system, layer, cx);
+        // Without the plugin manager there are only the options of what runs.
+        if !plugins::available() {
+            return self.plugin_pages(layer.live(), cx).into_iter().collect();
         }
         let state = &self.plugins;
         let Some(summary) = &state.summary else {
