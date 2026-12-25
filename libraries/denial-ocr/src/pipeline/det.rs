@@ -2,6 +2,8 @@
 //! post-processing of the probability map into line quads (PaddleOCR's
 //! `DBPostProcess`, quad mode; the phase 1 `ocr_pipeline.py` port).
 
+use std::collections::VecDeque;
+
 use image::RgbaImage;
 
 use super::geom::{self, Pt};
@@ -17,6 +19,11 @@ pub struct DbParams {
     pub thresh: f32,
     pub box_thresh: f32,
     pub unclip_ratio: f32,
+    /// Detector pixels by which the map is widened to the left and the right
+    /// before regions are looked for. Small text comes out faint and in pieces:
+    /// the pieces fall under `box_thresh`, and what is left ends inside a letter.
+    /// Lines on one row that are less than twice this apart become one.
+    pub join: usize,
     pub min_size: f32,
     pub max_candidates: usize,
 }
@@ -27,6 +34,7 @@ impl Default for DbParams {
             thresh: 0.2,
             box_thresh: 0.45,
             unclip_ratio: 1.4,
+            join: 16,
             min_size: 3.0,
             max_candidates: 3000,
         }
@@ -103,6 +111,13 @@ pub fn postprocess(
     p: &DbParams,
 ) -> Vec<(Quad, f32)> {
     let mut boxes = Vec::new();
+    let joined;
+    let prob = if p.join > 0 {
+        joined = joined_rows(prob, w, p.join, p.thresh);
+        &joined
+    } else {
+        prob
+    };
     for region in regions(prob, w, h, p.thresh)
         .into_iter()
         .take(p.max_candidates)
@@ -148,6 +163,49 @@ pub fn postprocess(
         ka.0.total_cmp(&kb.0).then(ka.1.total_cmp(&kb.1))
     });
     boxes
+}
+
+/// Each pixel as the largest within `by` pixels beside it, rows in bands on all
+/// cores. Rows without anything above `thresh` stay as they are.
+fn joined_rows(prob: &[f32], w: usize, by: usize, thresh: f32) -> Vec<f32> {
+    let mut out = prob.to_vec();
+    let threads = std::thread::available_parallelism()
+        .map_or(4, |n| n.get())
+        .clamp(1, 8);
+    let rows = prob.len() / w.max(1);
+    let band = rows.div_ceil(threads).max(1) * w;
+    std::thread::scope(|s| {
+        for (out, src) in out.chunks_mut(band).zip(prob.chunks(band)) {
+            s.spawn(move || {
+                // Places of what can still be the largest, the largest first.
+                let mut best: VecDeque<usize> = VecDeque::new();
+                for (out, src) in out.chunks_exact_mut(w).zip(src.chunks_exact(w)) {
+                    if src.iter().all(|&p| p <= thresh) {
+                        continue;
+                    }
+                    best.clear();
+                    for x in 0..w + by {
+                        if x < w {
+                            while best.back().is_some_and(|&b| src[b] <= src[x]) {
+                                best.pop_back();
+                            }
+                            best.push_back(x);
+                        }
+                        let Some(at) = x.checked_sub(by) else {
+                            continue;
+                        };
+                        while best.front().is_some_and(|&b| b + by < at) {
+                            best.pop_front();
+                        }
+                        if let Some(&b) = best.front() {
+                            out[at] = src[b];
+                        }
+                    }
+                }
+            });
+        }
+    });
+    out
 }
 
 /// The probability map thresholded once into bytes (1 above `thresh`),
@@ -495,7 +553,11 @@ mod tests {
                 prob[y * w + x] = 0.9;
             }
         }
-        let boxes = postprocess(&prob, w, h, 0.5, 200, 80, &DbParams::default());
+        let tight = DbParams {
+            join: 0,
+            ..DbParams::default()
+        };
+        let boxes = postprocess(&prob, w, h, 0.5, 200, 80, &tight);
         assert_eq!(boxes.len(), 1);
         let (q, score) = boxes[0];
         assert!(score > 0.85);
@@ -507,6 +569,35 @@ mod tests {
             q,
             [[30.0, 20.0], [168.0, 20.0], [168.0, 58.0], [30.0, 58.0]]
         );
+    }
+
+    #[test]
+    fn rows_are_joined_and_nothing_moves_up_or_down() {
+        let (w, h) = (12, 3);
+        let mut prob = vec![0f32; w * h];
+        prob[w + 3] = 0.9;
+        prob[w + 8] = 0.5;
+        let out = joined_rows(&prob, w, 2, 0.2);
+        let mut want = vec![0f32; w * h];
+        want[w + 1..=w + 5].fill(0.9);
+        want[w + 6..=w + 10].fill(0.5);
+        assert_eq!(out, want);
+        // Three faint pieces, 6 pixels apart, are one line.
+        let (w, h) = (120, 40);
+        let mut prob = vec![0f32; w * h];
+        for x0 in [20, 40, 60] {
+            for y in 15..25 {
+                prob[y * w + x0..y * w + x0 + 14].fill(0.9);
+            }
+        }
+        let boxes = |join| {
+            let p = DbParams {
+                join,
+                ..DbParams::default()
+            };
+            postprocess(&prob, w, h, 1.0, 120, 40, &p).len()
+        };
+        assert_eq!((boxes(0), boxes(4)), (3, 1));
     }
 
     #[test]
@@ -524,7 +615,11 @@ mod tests {
         fill(5, 30, 6, 13, 0.9); // left, same row
         fill(5, 40, 40, 48, 0.3); // faint: under box_thresh
         fill(50, 52, 40, 42, 0.9); // tiny
-        let boxes = postprocess(&prob, w, h, 1.0, 100, 60, &DbParams::default());
+        let apart = DbParams {
+            join: 0,
+            ..DbParams::default()
+        };
+        let boxes = postprocess(&prob, w, h, 1.0, 100, 60, &apart);
         assert_eq!(boxes.len(), 2);
         assert!(boxes[0].0[0][0] < boxes[1].0[0][0]);
     }
