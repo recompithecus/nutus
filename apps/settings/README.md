@@ -109,6 +109,32 @@ restart the radio (`Modem1.RestartRadio`) and start the modem over
 The bus is open to root and the `dmail` group only. dmail has no roaming,
 network type, APN or airplane mode settings yet, so the page has none.
 
+Data usage, under Mobile network (`settings data-usage`; `src/usage.rs`,
+`src/usage/`, `src/settings/data_usage.rs`, `src/settings/data_chart.rs`),
+reads divergence, Phonewave's count per SIM and billing cycle
+(`org.divergence.Usage1` on the system bus), and follows its property
+changes. It leads with the pace in one sentence ("On pace for 4.4 GB by
+Dec 31", or the day this pace reaches the limit) over a chart of the cycle's
+use by day, added up, with the limit and the warning across it and a dashed
+forecast to the cycle's end. The forecast waits for three whole days of
+counting. Past the limit the line turns red and the lead offers Add 1 GB and
+Turn on anyway, or Turn off when the limit was reached and data stayed on.
+Then the limits: the day a cycle starts, Warn me and Turn mobile data off
+(each a switch and a size), Correct usage (the carrier's figure), and the
+earlier cycles. With two SIMs seen, one in each slot, the bar's SIM pill
+shows the other one's cycles; its limits are set while it is the SIM used.
+Setting needs polkit's `org.divergence.configure`, which the active
+session's user has. Data Saver and Unrestricted data are written
+(`src/settings/data_saver.rs`) and hidden until per-app blocking exists.
+
+`data-usage-notifier` (`src/bin/data-usage-notifier.rs`, a user unit in
+`packaging/`) posts the warning and the limit as one notification, replaced
+in place: "Mobile data off" only when divergence's `LimitReached` says the
+link went down, with Add 1 GB and Turn on anyway; "Limit reached" with Turn
+off when it did not; "Mobile data on" after either action. A tap opens Data
+usage. It uses zbus only and shares `src/usage/{pace,notes,bus}.rs` with
+Settings.
+
 Location is real (`src/location.rs`, `src/settings/position.rs`). Its GPS
 part reads dmail's `org.dmail.Location1` and follows its changes: where the
 GPS is (off, looking for satellites and how many it hears, located and how
@@ -248,6 +274,35 @@ wallpaper file (`outputs`, `outputAlignments`, `outputZooms`). Phone screen
 is Denial's `power.phoneScreenWithMonitor`, on unless set: off, the phone's
 panel turns off while the monitor is connected. It changes at once, with no
 question to keep it, since the monitor stays lit to turn it back on.
+
+AI providers (`src/ai/`, `src/settings/ai/`) is built with the `ai-providers`
+feature only: it links Phonewave's `denial-ai-providers`, a git dependency
+pinned to an integration tag (`Cargo.toml`), so Denial's build of this
+workspace keeps working without it; without the feature the page says it is
+not built in. The page lists the providers (the phone's NPU and CPU, then
+those in `~/.config/denial/ai-providers.toml`), each with where it sends
+data and what is live about it in words, then the tasks, each with who
+answers first, and a link to the keyring. A task's page has its order, one
+grip per route to drag it; a route that cannot run, is not allowed or waits
+for the keyring stays in place, faint, with its reason and one action. Then
+where its data may go (This phone, Your devices, Cloud), its contexts
+(password fields, Markup redact: This phone unless widened; widening asks
+first, Cancel the default), Recent from the runtime history, and Reset to
+suggested order. A provider's page has Test, its connection, its place in
+each task and Skip on mobile data. Add provider tests the address
+(`/models`, no redirects) and saves the key only in the keyring, the file
+keeping its `secret-service:` reference. Settings edits the file through
+the crate's `doc` module, which checks every save against the registry.
+
+The keyring (`src/keyring.rs`, `src/settings/keyring.rs`) is Lock screen and
+security › Keyring, through the Secret Service: Create keyring while there is
+none (the account password, checked by the prompter with PAM, as the first
+saved key does), then Unlocked or Locked with Lock now or Unlock, Ask after a restart (`lockScreen.keyringAfterRestart` in
+Denial's document), the password, and the keys saved. A key goes to the
+daemon sealed in the `dh-ietf1024-sha256-aes128-cbc-pkcs7` session
+(`libraries/denial-keyring`); Settings shows its last four from the item's
+`last4` attribute and never reads a key back. Unlock here clears the
+declined marker, so the keyring may ask again after a Cancel.
 
 Accessibility and Updates are kept in the catalog but not listed.
 
