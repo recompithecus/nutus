@@ -34,7 +34,7 @@ use ::phone::dmail::{
 use denial_contacts::{dialable, same_number};
 use denial_look_gpui::input::{Submitted, TextInput};
 use denial_look_gpui::motion::{Notice as NoticeMotion, Overlay as OverlayMotion};
-use denial_look_gpui::{Icon, glass_group, remeasure};
+use denial_look_gpui::{Icon, glass_group};
 use futures_lite::{Stream, StreamExt};
 use gpui::{
     AnyElement, App, AsyncApp, ClipboardItem, Context, Div, Entity, EventEmitter, FocusHandle,
@@ -532,8 +532,9 @@ impl Messages {
         }
     }
 
-    /// Takes the look Phone read, and the `font` it draws with.
-    pub fn take_look(&mut self, look: Rc<Look>, font: Font, cx: &mut Context<Self>) {
+    /// Takes the look Phone read. `resized` says that it draws the rows in
+    /// another size.
+    pub fn take_look(&mut self, look: Rc<Look>, resized: bool, cx: &mut Context<Self>) {
         let lists = [
             &self.thread_list,
             &self.rows,
@@ -542,8 +543,9 @@ impl Messages {
             &self.candidates,
             &self.blocked_list,
         ];
-        remeasure((&self.look, &self.font), (&look, &font), lists);
-        self.font = font;
+        if resized {
+            lists.into_iter().for_each(ListState::remeasure);
+        }
         for input in [&self.search, &self.recipient, &self.composer] {
             input.update(cx, |input, cx| input.restyle(&look, cx));
         }
