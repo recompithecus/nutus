@@ -22,7 +22,9 @@ pub struct DbParams {
     /// Detector pixels by which the map is widened to the left and the right
     /// before regions are looked for. Small text comes out faint and in pieces:
     /// the pieces fall under `box_thresh`, and what is left ends inside a letter.
-    /// Lines on one row that are less than twice this apart become one.
+    /// Texts on one row that are less than twice this apart become one, and a
+    /// number that touches its neighbour is no private detail any more. So it is
+    /// off (0), and never for redaction. For photos of signs 16 reads more.
     pub join: usize,
     pub min_size: f32,
     pub max_candidates: usize,
@@ -34,7 +36,7 @@ impl Default for DbParams {
             thresh: 0.2,
             box_thresh: 0.45,
             unclip_ratio: 1.4,
-            join: 16,
+            join: 0,
             min_size: 3.0,
             max_candidates: 3000,
         }
@@ -553,11 +555,7 @@ mod tests {
                 prob[y * w + x] = 0.9;
             }
         }
-        let tight = DbParams {
-            join: 0,
-            ..DbParams::default()
-        };
-        let boxes = postprocess(&prob, w, h, 0.5, 200, 80, &tight);
+        let boxes = postprocess(&prob, w, h, 0.5, 200, 80, &DbParams::default());
         assert_eq!(boxes.len(), 1);
         let (q, score) = boxes[0];
         assert!(score > 0.85);
@@ -615,11 +613,7 @@ mod tests {
         fill(5, 30, 6, 13, 0.9); // left, same row
         fill(5, 40, 40, 48, 0.3); // faint: under box_thresh
         fill(50, 52, 40, 42, 0.9); // tiny
-        let apart = DbParams {
-            join: 0,
-            ..DbParams::default()
-        };
-        let boxes = postprocess(&prob, w, h, 1.0, 100, 60, &apart);
+        let boxes = postprocess(&prob, w, h, 1.0, 100, 60, &DbParams::default());
         assert_eq!(boxes.len(), 2);
         assert!(boxes[0].0[0][0] < boxes[1].0[0][0]);
     }

@@ -76,6 +76,10 @@ impl<B: Backend> PipelineEngine<B> {
             params: det::DbParams::default(),
         }
     }
+    /// The same with other thresholds for finding lines than the default ones.
+    pub fn with_params(self, params: det::DbParams) -> Self {
+        Self { params, ..self }
+    }
 
     fn classes(&mut self) -> Result<&[String], EngineError> {
         if self.classes.is_none() {
