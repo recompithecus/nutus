@@ -244,5 +244,5 @@ pub fn fill(look: &Look, fill: Fill) -> Hsla {
 
 /// Radius of a control inset by the gutter inside an island or group.
 pub fn control_radius(look: &Look) -> Pixels {
-    px(look.nested(look.group_radius(), look.theme.space.gutter))
+    px(look.nested(look.group_radius(), denial_look::gutter()))
 }

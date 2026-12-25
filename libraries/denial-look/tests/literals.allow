@@ -1,21 +1,21 @@
 # Literal sizes, colours and durations each file may still hold: COUNT PATH.
 # tests/literals.rs explains. The counts only go down.
 5 apps/calls/src/calls.rs
-13 apps/calls/src/calls/call.rs
-35 apps/calls/src/calls/contacts.rs
-13 apps/calls/src/calls/keypad.rs
-33 apps/calls/src/calls/parts.rs
-9 apps/calls/src/calls/recents.rs
+10 apps/calls/src/calls/call.rs
+22 apps/calls/src/calls/contacts.rs
+9 apps/calls/src/calls/keypad.rs
+16 apps/calls/src/calls/parts.rs
+3 apps/calls/src/calls/recents.rs
 2 apps/calls/src/main.rs
 48 apps/camera/src/camera.rs
 33 apps/camera/src/camera/gallery.rs
 2 apps/camera/src/main.rs
 2 apps/messages/src/main.rs
 6 apps/messages/src/messages.rs
-27 apps/messages/src/messages/list.rs
-20 apps/messages/src/messages/parts.rs
-21 apps/messages/src/messages/settings.rs
-22 apps/messages/src/messages/thread.rs
+15 apps/messages/src/messages/list.rs
+11 apps/messages/src/messages/parts.rs
+16 apps/messages/src/messages/settings.rs
+18 apps/messages/src/messages/thread.rs
 1 apps/packages-service/src/main.rs
 1 apps/packages-service/src/pacman.rs
 2 apps/packages/src/main.rs
@@ -32,7 +32,7 @@
 19 apps/polkit/src/dialog/access.rs
 14 apps/polkit/src/dialog/chooser.rs
 18 apps/polkit/src/dialog/mod.rs
-45 apps/polkit/src/dialog/prompt.rs
+44 apps/polkit/src/dialog/prompt.rs
 1 apps/sensors/src/draw.rs
 2 apps/sensors/src/main.rs
 25 apps/sensors/src/sensors.rs
@@ -79,6 +79,7 @@
 2 apps/settings/src/settings/profile.rs
 1 apps/settings/src/settings/shortcuts.rs
 4 apps/settings/src/settings/system.rs
+1 apps/settings/src/settings/themes.rs
 53 apps/settings/src/settings/wallpapers.rs
 31 apps/settings/src/settings/welcome.rs
 3 apps/settings/src/wallhaven.rs
@@ -90,6 +91,7 @@
 5 libraries/denial-look-gpui/src/input.rs
 6 libraries/denial-look-gpui/src/lib.rs
 2 libraries/denial-look-gpui/src/list.rs
+7 libraries/denial-look-gpui/src/parts.rs
 5 libraries/denial-plugins/src/manager.rs
 1 libraries/denial-plugins/src/notifications.rs
 7 libraries/denial-plugins/src/rebuild.rs

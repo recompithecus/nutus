@@ -1,13 +1,17 @@
 //! The look an app takes from Denial's settings.
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 use std::time::Instant;
 
 use serde_json::Value;
 
 use crate::accent;
+use crate::chosen::{Chosen, last_loaded};
 use crate::files::{settings, wallpaper_accent, wallpaper_accent_path};
-use crate::theme::{self, Input, Theme};
+use crate::fonts::ThemeFont;
+use crate::icons::IconFamily;
+use crate::live;
+use crate::theme::{Ink, Input, Surfaces, Theme};
 use crate::{
     Appearance, DEFAULT_ACCENT, GLASS_OPACITY, INTERFACE_ROUNDNESS, MIN_WINDOW_ALPHA, Spring,
     SpringParams, Tween, WINDOW_ROUNDNESS, palette, words,
@@ -17,6 +21,17 @@ pub struct Look {
     /// Every value the look is built from; `palette` is its colours in the
     /// appearance the user chose.
     pub theme: &'static Theme,
+    /// The fonts the theme's package brings, for the app's text system
+    /// (`denial_look_gpui::ui_font`).
+    pub theme_fonts: Vec<ThemeFont>,
+    /// The icons it brings, which `denial_look_gpui::ui_font` puts in use.
+    pub theme_icons: Option<Arc<IconFamily>>,
+    /// What the theme makes surfaces of, whatever the user's transparency
+    /// setting is; none leaves it to the setting.
+    pub surfaces: Option<Surfaces>,
+    /// The accent the theme suggests, 0xRRGGBB: the accent only while
+    /// `appearance.accentSource` is `theme`.
+    pub suggested_accent: Option<u32>,
     pub appearance: Appearance,
     pub palette: palette::Palette,
     pub accent: u32,
@@ -50,7 +65,14 @@ impl Look {
             .and_then(|path| std::fs::read(path).ok())
             .and_then(|bytes| wallpaper_accent(&bytes));
         let look = Self::from_settings_and_wallpaper(&settings, wallpaper);
-        *last_loaded() = Some(look.theme);
+        live::set_first_theme(look.theme);
+        *last_loaded() = Some(Chosen {
+            theme: look.theme,
+            fonts: look.theme_fonts.clone(),
+            icons: look.theme_icons.clone(),
+            surfaces: look.surfaces,
+            accent: look.suggested_accent,
+        });
         look
     }
 
@@ -69,25 +91,41 @@ impl Look {
                 .filter(|n| n.is_finite())
                 .unwrap_or(default)
         };
-        let theme = chosen_theme(appearance["theme"].as_str());
+        let Chosen {
+            theme,
+            fonts: theme_fonts,
+            icons: theme_icons,
+            surfaces,
+            accent: suggested_accent,
+        } = Chosen::of(appearance["theme"].as_str());
         // noPreference keeps Denial's dark fallback, as the shell does.
         let (scheme, palette) = match appearance["colorSchemePreference"].as_str() {
             Some("preferLight") => (Appearance::Light, theme.light),
             _ => (Appearance::Dark, theme.dark),
         };
-        let accent = match (
-            appearance["accentSource"].as_str(),
-            appearance["customAccentColor"].as_u64(),
-        ) {
-            (Some("custom"), Some(argb)) => (argb & 0xFF_FFFF) as u32,
-            _ => wallpaper.unwrap_or(DEFAULT_ACCENT),
+        let custom = appearance["customAccentColor"].as_u64();
+        let custom = custom.map(|argb| (argb & 0xFF_FFFF) as u32);
+        let kept = match appearance["accentSource"].as_str() {
+            // With nothing suggested, the theme's is the user's own.
+            Some("theme") => suggested_accent.or(custom),
+            Some("custom") => custom,
+            _ => None,
+        };
+        let accent = match kept {
+            Some(accent) => accent,
+            None => wallpaper.unwrap_or(DEFAULT_ACCENT),
         };
         let glass = &appearance["glass"];
         // As the shell reads the glass: a missing control takes the older
         // shared opacity.
         let glass_number =
             |key: &str, default: f32| number(&glass[key], number(&glass["opacity"], default));
-        let (window_alpha, panel_alpha) = match appearance["transparencyMode"].as_str() {
+        let mode = match surfaces {
+            Some(Surfaces::Opaque) => Some("off"),
+            Some(Surfaces::Glass) => Some("glass"),
+            None => appearance["transparencyMode"].as_str(),
+        };
+        let (window_alpha, panel_alpha) = match mode {
             // Match ShellAppearanceSettings, which defaults to glass when omitted.
             Some("glass") | None => (
                 glass_number("windowOpacity", GLASS_OPACITY),
@@ -115,6 +153,10 @@ impl Look {
         let base = theme.radii.base;
         Self {
             theme,
+            theme_fonts,
+            theme_icons,
+            surfaces,
+            suggested_accent,
             appearance: scheme,
             palette,
             accent: accent.fill,
@@ -140,10 +182,38 @@ impl Look {
         self.accent_text = accent.text;
     }
 
+    /// The size of text that Denial's own look draws at `own`: the theme's
+    /// role for it. Text larger than a heading is its app's own, as a clock's
+    /// time is.
+    pub fn text_size(&self, own: f32) -> f32 {
+        self.theme.text_size(own)
+    }
+
+    /// The weight of text that Denial's own look draws at `own`: a theme with
+    /// roles has one for the names you act on and one for the rest.
+    pub fn text_weight(&self, own: f32) -> f32 {
+        let weights = &self.theme.weights;
+        match (self.theme.parts.roles, own) {
+            (false, _) => own,
+            (true, 500.0..) => weights.medium,
+            (true, _) => weights.regular,
+        }
+    }
+
+    /// The colour of `ink`.
+    pub fn ink(&self, ink: Ink) -> u32 {
+        match ink {
+            Ink::Accent => self.accent_text,
+            Ink::Foreground => self.palette.foreground,
+            Ink::Secondary => self.palette.secondary,
+            Ink::Tertiary => self.palette.tertiary,
+        }
+    }
+
     /// Radius of a floating group or island placed `INSET` from the window
-    /// edge, laid out for the finger.
+    /// edge, laid out for what the session is used with.
     pub fn group_radius(&self) -> f32 {
-        self.group_radius_for(Input::Touch)
+        self.group_radius_for(live::session_input())
     }
 
     /// Radius of a group laid out for `input`.
@@ -162,10 +232,7 @@ impl Look {
     /// `container`: it follows the container's, and keeps the theme's share
     /// of it where the inset would take it all.
     pub fn nested(&self, container: f32, inset: f32) -> f32 {
-        let radii = &self.theme.radii;
-        (container - inset)
-            .max(container * radii.nested_share)
-            .max(radii.min)
+        self.theme.radii.nested(container, inset)
     }
 
     /// Radius of message bubbles and of the conversation islands shaped like
@@ -260,31 +327,3 @@ pub(crate) const FALLBACK_FONTS: [&str; 5] = [
     "Cantarell",
     "DejaVu Sans",
 ];
-
-/// The theme [`Look::load`] last gave, which a watch made next starts from.
-pub(crate) fn last_loaded() -> MutexGuard<'static, Option<&'static Theme>> {
-    static LOADED: Mutex<Option<&'static Theme>> = Mutex::new(None);
-    LOADED.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// The id the settings name a theme by, if any, and the theme it gives now.
-pub(crate) fn chosen_now() -> (Option<String>, &'static Theme) {
-    let id = settings()["appearance"]["theme"]
-        .as_str()
-        .map(str::to_owned);
-    let theme = chosen_theme(id.as_deref());
-    (id, theme)
-}
-
-/// The theme `id` names; Denial's own when there is none, or when no theme
-/// has that id, which is said once.
-fn chosen_theme(id: Option<&str>) -> &'static Theme {
-    static UNKNOWN: std::sync::Once = std::sync::Once::new();
-    let Some(id) = id else {
-        return &theme::DENIAL;
-    };
-    theme::by_id(id).unwrap_or_else(|| {
-        UNKNOWN.call_once(|| log::warn!("no theme {id:?}; Denial's own look instead"));
-        &theme::DENIAL
-    })
-}

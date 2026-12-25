@@ -117,7 +117,7 @@ pub struct Weights {
 pub struct Space {
     /// Between floating groups and islands, and from them to the window's
     /// edge.
-    pub gutter: f32,
+    pub gutter: Metric,
     /// From a page's content to the window's sides.
     pub edge: Metric,
     /// `edge` in a window narrower than `narrow`: space yields first.
@@ -307,6 +307,17 @@ pub struct Radii {
     pub pointer_share: f32,
 }
 
+impl Radii {
+    /// The corner of a shape set `inset` into a container with the corner
+    /// `container`: it follows the container's, and keeps a share of it where
+    /// the inset would take it all.
+    pub fn nested(&self, container: f32, inset: f32) -> f32 {
+        (container - inset)
+            .max(container * self.nested_share)
+            .max(self.min)
+    }
+}
+
 /// How long things take, in milliseconds on Denial's duration scale, and
 /// the distances that go with them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -351,6 +362,97 @@ pub enum AccentRule {
     Floor { ratio: f32 },
 }
 
+/// Which of a palette's text colours a part takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ink {
+    /// The accent, moved until it reads as text.
+    Accent,
+    Foreground,
+    Secondary,
+    Tertiary,
+}
+
+/// Where a section's name stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LabelPlace {
+    /// In its group, over the first row.
+    Inside,
+    /// Over its group, nearer to it than to the group before.
+    Above,
+}
+
+/// How a section's name is written, whatever the app's own words are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Case {
+    Upper,
+    Sentence,
+}
+
+/// A section's name.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Label {
+    pub place: LabelPlace,
+    pub case: Case,
+    pub ink: Ink,
+}
+
+/// What a glyph that leads a row or a card stands on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Glyphs {
+    /// A disc or a tile in the control fill.
+    Plate,
+    /// Nothing.
+    Bare,
+}
+
+/// The kinds of the shapes a theme chooses from, named as the shell names
+/// them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Components {
+    pub glyphs: Glyphs,
+}
+
+/// How the parts the apps share are drawn (`denial_look_gpui::parts`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Parts {
+    /// Rows, names and text take the theme's roles: `space`, `type_scale` and
+    /// `weights`. Without it each app keeps the measures it was drawn with,
+    /// as in Denial's own look.
+    pub roles: bool,
+    pub label: Label,
+    /// The shown place in navigation: a tab, a page in a side list.
+    pub place: Fill,
+    /// The button that starts what a screen is for.
+    pub action: Fill,
+    /// The button beside it that leaves things as they are, Cancel; without a
+    /// fill its text is the secondary colour.
+    pub secondary: Fill,
+    /// An option that is on where several can be, or none: a weekday. One
+    /// that is off has the control fill. Where both have the same, the text of
+    /// the one that is on takes the accent.
+    pub toggled: Fill,
+    /// As `toggled`, for one that is a circle: a weekday's letter, a call's
+    /// Mute.
+    pub round_toggled: Fill,
+    /// The dot on something not read yet.
+    pub unread: Fill,
+    /// Your side of a conversation.
+    pub own: Fill,
+    /// Words and glyphs that stand out from the text around them: what a
+    /// search matched, a link.
+    pub mark: Ink,
+}
+
+/// Whether the desktop shows through what the shell and the apps are drawn
+/// on. A theme's file says so for both ([`crate::Look::surfaces`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Surfaces {
+    /// Never, whatever the user's transparency setting is.
+    Opaque,
+    /// As glass, at the user's opacities, also when they turned it off.
+    Glass,
+}
+
 /// Every value an app's look is built from.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Theme {
@@ -365,6 +467,8 @@ pub struct Theme {
     pub sizes: Sizes,
     pub radii: Radii,
     pub elevation: Elevation,
+    pub parts: Parts,
+    pub components: Components,
     pub timing: Timing,
     pub accent: AccentRule,
     /// The accent colours Settings offers besides the wallpaper's and a
@@ -417,7 +521,7 @@ pub const DENIAL: Theme = Theme {
         strong: 600.0,
     },
     space: Space {
-        gutter: crate::INSET,
+        gutter: Metric::same(crate::INSET),
         edge: Metric::same(mobile::CONTENT_EDGE),
         edge_tight: Metric::same(mobile::CONTENT_EDGE),
         narrow: Metric::same(0.0),
@@ -469,6 +573,25 @@ pub const DENIAL: Theme = Theme {
         hairline: floating::EDGE_WIDTH,
         row_dividers: true,
     },
+    parts: Parts {
+        roles: false,
+        label: Label {
+            place: LabelPlace::Inside,
+            case: Case::Upper,
+            ink: Ink::Accent,
+        },
+        place: Fill::Accent,
+        action: Fill::Accent,
+        secondary: Fill::Ink(crate::CONTROL_FILL),
+        toggled: Fill::Accent,
+        round_toggled: Fill::Accent,
+        unread: Fill::Accent,
+        own: Fill::Accent,
+        mark: Ink::Accent,
+    },
+    components: Components {
+        glyphs: Glyphs::Plate,
+    },
     timing: Timing {
         launch_delay: motion::LAUNCH_DELAY,
         launch_step: motion::LAUNCH_STEP,
@@ -507,14 +630,15 @@ const DENIAL_ACCENTS: [(&str, u32); 6] = [
 /// installed ones ([`crate::theme_file`]), then the build's contributed ones
 /// no file replaces. It reads the theme folders: never call it from a render.
 pub fn themes() -> impl Iterator<Item = &'static Theme> {
-    let installed = crate::installed::themes();
+    let installed = crate::installed::all().into_iter();
+    let installed: Vec<_> = installed.filter_map(|(_, found)| found.theme).collect();
     let contributed: Vec<_> = contributed()
         .filter(|theme| installed.iter().all(|file| file.id != theme.id))
         .collect();
     std::iter::once(&DENIAL).chain(installed).chain(contributed)
 }
 
-fn contributed() -> impl Iterator<Item = &'static Theme> {
+pub(crate) fn contributed() -> impl Iterator<Item = &'static Theme> {
     crate::contributed::THEMES.iter().copied()
 }
 
@@ -525,5 +649,41 @@ pub fn by_id(id: &str) -> Option<&'static Theme> {
     if id == DENIAL.id {
         return Some(&DENIAL);
     }
-    crate::installed::by_id(id).or_else(|| contributed().find(|theme| theme.id == id))
+    crate::installed::by_id(id)
+        .and_then(|found| found.theme)
+        .or_else(|| contributed().find(|theme| theme.id == id))
+}
+
+impl Theme {
+    /// [`crate::Look::text_size`], for what keeps no look.
+    pub fn text_size(&self, own: f32) -> f32 {
+        if !self.parts.roles || own > 22.0 {
+            return own;
+        }
+        let scale = &self.type_scale;
+        let role = match own {
+            18.0.. => scale.heading,
+            15.0.. => scale.title,
+            12.0.. => scale.body,
+            _ => scale.caption,
+        };
+        role.at(crate::live::session_input())
+    }
+}
+
+impl Theme {
+    /// Whether what is drawn with either is as large: they differ at most in
+    /// colours, corners and motion, so a list's rows keep their heights.
+    pub fn measures_as(&self, other: &Theme) -> bool {
+        std::ptr::eq(self, other)
+            || (self.type_scale == other.type_scale
+                && self.weights == other.weights
+                && self.space == other.space
+                && self.sizes == other.sizes
+                && self.parts == other.parts
+                && self.components == other.components
+                && self.app_text_ratio == other.app_text_ratio
+                && self.elevation.hairline == other.elevation.hairline
+                && self.elevation.row_dividers == other.elevation.row_dividers)
+    }
 }

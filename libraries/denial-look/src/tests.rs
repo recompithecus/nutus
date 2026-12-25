@@ -176,6 +176,12 @@ fn the_top_scrolls_away_and_back_from_anywhere() {
     // Down again, then back to the start, where it is all there.
     assert_eq!(top.follow(780.0, 100.0), 80.0);
     assert_eq!(top.follow(20.0, 100.0), 0.0);
+    // A theme with a higher top, whose rows are higher too: all the way up
+    // stays all the way up, and half way half.
+    assert_eq!(top.follow(900.0, 100.0), 100.0);
+    assert_eq!(top.follow(1300.0, 140.0), 140.0);
+    assert_eq!(top.follow(1230.0, 140.0), 70.0);
+    assert_eq!(top.follow(800.0, 100.0), 50.0);
 }
 
 #[test]

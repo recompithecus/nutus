@@ -1,6 +1,9 @@
 //! Layout of a phone screen, in the app's own units ([`APP_ZOOM`]). What
 //! the shell draws over the window keeps the shell's size on the screen.
 
+use crate::live::gutter;
+pub use crate::live::{composer_height, content_edge, group_height, island_gap, touch_size};
+
 /// Denial's status strip, above the window: the app is configured below
 /// it, and the strip is painted with the window's pixel at (5, 5).
 pub const STATUS_STRIP: f32 = 34.0 / super::APP_ZOOM;
@@ -45,13 +48,13 @@ pub const CHIP_TEXT: f32 = 12.0;
 /// fields ride on the keys; everything else stays where it is, under the
 /// keyboard's glass.
 pub fn bottom_inset(keyboard: f32) -> f32 {
-    (keyboard + KEYBOARD_GAP).max(GESTURE_INSET)
+    (keyboard + gutter()).max(GESTURE_INSET)
 }
 
 /// Padding above the first island of a scroll viewport, which starts at
 /// the top group's upper edge: the group and the gap under it.
 pub fn content_top() -> f32 {
-    GROUP_HEIGHT + ISLAND_GAP
+    group_height() + island_gap()
 }
 
 /// Padding under the last island of a scroll viewport, which runs to the
@@ -65,7 +68,7 @@ pub fn content_bottom(keyboard: f32, fixed: f32, riding: f32) -> f32 {
     } else {
         keyboard
     };
-    (GESTURE_INSET + fixed).max(keys) + super::INSET
+    (GESTURE_INSET + fixed).max(keys) + gutter()
 }
 
 /// The top of a scrolling screen that leaves as its content scrolls on
@@ -76,6 +79,8 @@ pub struct ScrollAway {
     /// The content's scroll offset when last followed.
     last: f32,
     away: f32,
+    /// How far it could go when last followed.
+    range: f32,
 }
 
 impl ScrollAway {
@@ -84,15 +89,23 @@ impl ScrollAway {
         Self {
             last: offset,
             away: 0.0,
+            range: 0.0,
         }
     }
 
     /// Follows the content to `offset`, lp scrolled from its start, and
     /// says how far up the top is now. It moves with the content, up to
     /// `range` away, and never further than the content has scrolled, so
-    /// at the start it is all there.
+    /// at the start it is all there. With another `range`, in a theme whose
+    /// top is higher, it stays away by the same share: the rows above have
+    /// other heights too, so how far the content moved says nothing.
     pub fn follow(&mut self, offset: f32, range: f32) -> f32 {
         let offset = offset.max(0.0);
+        if self.range > 0.0 && self.range != range {
+            self.away *= range / self.range;
+            self.last = offset;
+        }
+        self.range = range;
         self.away = (self.away + offset - self.last).clamp(0.0, range.min(offset));
         self.last = offset;
         self.away

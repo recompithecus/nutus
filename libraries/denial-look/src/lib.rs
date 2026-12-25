@@ -12,30 +12,48 @@
 //! Every value comes from a [`Theme`]: Denial's own look ([`theme::DENIAL`])
 //! unless `appearance.theme` names another, a file in the data folders
 //! ([`theme_file`]) or one the build has ([`contributed`]). The constants below are Denial's
-//! own values, kept for apps that do not read the theme yet.
+//! own values; an app takes them from the theme: the shared lengths from
+//! [`gutter`] and its neighbours, which follow the theme while it is open.
 
 mod accent;
 mod apart;
+mod bounds;
+mod chosen;
 mod color;
 pub mod contributed;
 mod easing;
+mod alone;
 mod files;
+mod icon_file;
+mod icon_ink;
+pub mod icons;
 pub mod floating;
+mod fonts;
 mod installed;
+mod live;
 mod look;
 pub mod mobile;
 pub mod motion;
 pub mod palette;
 pub mod spring;
+mod stamp;
 pub mod theme;
 pub mod theme_file;
+pub mod themes;
 mod watch;
 pub mod words;
 
 pub use accent::{Accent, from_hsl, to_hsl};
-pub use color::{contrast, lerp, lerp_rgb, on};
+pub use alone::{alone, run_alone};
+pub use bounds::{theme_at_every_length, themes_of_every_length};
+pub use color::{APART, FAINT_PRESS, FAINT_READS, HEAVIER, NEWS_TINT, READS, SELECTED, SHADE, TOLD, VEILS, inks_apart, alpha_that_reads, away_from, WARNING, warning_on, contrast, lerp, lerp_rgb, on, on_own_tint, reads_on};
 pub use easing::{
     Tween, cubic_bezier, decelerate, ease_in, ease_in_cubic, ease_out_back, ease_out_cubic, stagger,
+};
+pub use fonts::{ThemeFont, is_engine_name};
+pub use live::{
+    content_edge, group_height, gutter, island_gap, nested_radius, session_input, set_theme,
+    touch_size,
 };
 pub use look::Look;
 pub use spring::{Spring, SpringParams, springs};
@@ -114,15 +132,6 @@ const DEFAULT_ACCENT: u32 = 0xD0BCFF;
 /// Accent text is shifted toward the foreground until it reaches this
 /// contrast against canvas.
 const ACCENT_TEXT_CONTRAST: f32 = 4.5;
-
-/// `R_child = max(R_min, R_container - d, 0.55 R_container)`: the corner
-/// follows its container's, and stays round where the gutter would take
-/// the whole radius.
-pub fn nested_radius(container: f32, inset: f32) -> f32 {
-    (container - inset)
-        .max(container * NESTED_SHARE)
-        .max(MIN_RADIUS)
-}
 
 #[cfg(test)]
 mod easing_tests;

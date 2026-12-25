@@ -1,7 +1,7 @@
 use serde_json::json;
 
 use crate::theme::{self, DENIAL, Fill, Input, Metric, Steps, Tier};
-use crate::{Look, palette};
+use crate::{Look, contrast, lerp_rgb, on, on_own_tint, palette};
 
 #[test]
 fn denial_is_the_default_and_looks_as_before() {
@@ -177,4 +177,39 @@ fn every_theme_offers_accents_with_names_of_their_own() {
         }
     }
     assert_eq!(DENIAL.accents.len(), 6);
+}
+
+#[test]
+fn denial_s_own_text_keeps_what_its_app_gave_it_and_a_theme_with_roles_its_own() {
+    let mut look = Look::from_settings(&json!({}));
+    for own in [11.0, 12.0, 13.0, 14.0, 16.0, 20.0, 34.0] {
+        assert_eq!((look.text_size(own), look.text_weight(own * 25.0)), (own, own * 25.0));
+    }
+    let mut theme = DENIAL;
+    theme.parts.roles = true;
+    theme.type_scale.title = Metric::same(17.5);
+    theme.type_scale.body = Metric::same(14.5);
+    theme.weights.medium = 500.0;
+    look.theme = Box::leak(Box::new(theme));
+    let sizes = [11.0, 12.0, 14.0, 16.0, 20.0, 34.0].map(|own| look.text_size(own));
+    assert_eq!(sizes, [12.0, 14.5, 14.5, 17.5, 20.0, 34.0]);
+    let weights = [400.0, 500.0, 600.0, 700.0].map(|own| look.text_weight(own));
+    assert_eq!(weights, [400.0, 500.0, 500.0, 500.0]);
+}
+
+#[test]
+fn a_status_colour_on_a_tint_of_itself_reads() {
+    // Every one of Denial's keeps its own colour.
+    for palette in [&DENIAL.dark, &DENIAL.light] {
+        for status in [palette.error, palette.success] {
+            assert_eq!(on_own_tint(status, 0.18, palette.raised), status);
+        }
+    }
+    // 3.3:1 on the surface alone, less on its own tint: the stronger ink.
+    let (status, surface) = (0x666666, 0x101010);
+    let fill = lerp_rgb(surface, status, 0.18);
+    assert!(contrast(status, surface) >= 3.0 && contrast(status, fill) < 3.0);
+    let ink = on_own_tint(status, 0.18, surface);
+    assert_eq!(ink, on(fill));
+    assert!(contrast(ink, fill) >= 4.5);
 }

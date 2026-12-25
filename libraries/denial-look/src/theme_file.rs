@@ -1,9 +1,12 @@
-//! A theme as a file: `denial/themes/<id>.json` in a data folder. Its
+//! A theme as a file: `denial/themes/<id>.json` in a data folder, or
+//! `<id>/theme.json` there, a package with room for its fonts. Its
 //! `apps` section holds [`Theme`]'s fields under their names in camelCase,
 //! with lengths in an app's own units; the shell reads `shell` and nothing
 //! here looks at it. A field left out keeps Denial's own value. One that is
-//! wrong refuses the section: no theme is applied in part. No field of a
-//! theme is optional, so `null` is always wrong.
+//! wrong refuses the section: no theme is applied in part. A length out of
+//! what can be used is brought into it ([`crate::bounds`]). No field of a
+//! theme is optional, so `null` is always wrong in it. `surfaces` and
+//! `suggests`, beside the sections, are the shell's and the apps' alike.
 //!
 //! [`tokens!`] lists each part's fields once, for reading and for writing.
 
@@ -16,8 +19,9 @@ use serde_json::{Map, Value, json};
 use crate::palette::Palette;
 use crate::spring::SpringParams;
 use crate::theme::{
-    AccentRule, DENIAL, Elevation, Fill, Metric, Radii, Shadow, Sizes, Space, States, Theme, Tier,
-    Timing, TypeScale, Weights,
+    AccentRule, Case, Components, DENIAL, Elevation, Fill, Glyphs, Ink, Label, LabelPlace, Metric, Parts,
+    Radii, Shadow, Sizes, Space, States, Surfaces, Theme, Tier, Timing, TypeScale,
+    Weights,
 };
 
 type Range = RangeInclusive<f64>;
@@ -38,6 +42,50 @@ const RATIO: Range = 0.25..=4.0;
 /// WCAG's contrast, from none to black on white.
 const CONTRAST: Range = 1.0..=21.0;
 
+/// What a theme file says for the apps and for whoever lists it.
+#[derive(Debug)]
+pub(crate) struct Parsed {
+    /// What a picker shows, when the file has one.
+    pub name: Option<String>,
+    /// What the theme makes surfaces of, if it says.
+    pub surfaces: Option<Surfaces>,
+    /// The accent the theme suggests, 0xRRGGBB.
+    pub accent: Option<u32>,
+    /// None for a file without an `apps` section: a theme for the shell only.
+    pub apps: Option<ThemeFile>,
+}
+
+/// Why a theme file is refused.
+#[derive(Clone, Debug)]
+pub(crate) struct Refused {
+    /// For the log: what is wrong, and where.
+    pub log: String,
+    /// For the page that lists themes: one short plain line.
+    pub reason: String,
+    /// The theme's name, when that much could be read.
+    pub name: Option<String>,
+}
+
+impl Refused {
+    pub fn new(log: impl Into<String>, reason: impl Into<String>) -> Self {
+        Self {
+            log: log.into(),
+            reason: reason.into(),
+            name: None,
+        }
+    }
+}
+
+/// A field's: `apps.space.gutter: not a number from 0.0 to 10000.0`.
+impl From<String> for Refused {
+    fn from(log: String) -> Self {
+        let field = log.split(": ").next().unwrap_or_default();
+        let field = field.strip_prefix("apps.").unwrap_or(field);
+        let reason = format!("{field} has a value that does not work");
+        Self::new(log, reason)
+    }
+}
+
 /// A theme read from a file, with what it holds of its own.
 #[derive(Debug)]
 pub(crate) struct ThemeFile {
@@ -51,40 +99,74 @@ pub(crate) struct ThemeFile {
 }
 
 impl ThemeFile {
-    /// Reads the file of the theme `id`, or says why it is refused. None for
-    /// a file without an `apps` section, which is a theme for the shell only.
-    pub fn parse(id: &str, bytes: &[u8]) -> Result<Option<Self>, String> {
+    /// Reads the file of the theme `id`, or says why it is refused.
+    pub fn parse(id: &str, bytes: &[u8]) -> Result<Parsed, Refused> {
         // The sections stay text until asked for: whatever is wrong in the
         // shell's does not matter here.
-        let file: BTreeMap<String, Box<RawValue>> =
+        let file: Sections =
             serde_json::from_slice(bytes).map_err(|error| match error.is_data() {
                 // serde would quote what it found, however long.
-                true => "not an object".to_owned(),
-                false => error.to_string(),
+                true => Refused::new("not an object", "not a theme file"),
+                false => {
+                    let reason = format!("not valid JSON, line {}", error.line());
+                    Refused::new(error.to_string(), reason)
+                }
             })?;
-        let part = |key: &str| match file.get(key) {
-            Some(raw) => serde_json::from_str::<Value>(raw.get())
-                .map(Some)
-                .map_err(|error| format!("{key}: {error}")),
-            None => Ok(None),
-        };
-        match part("format")? {
+        match part(&file, "format")? {
             Some(format) if format.as_f64() == Some(1.0) => {}
             Some(format) => {
                 let format = quoted(&format.to_string());
-                return Err(format!("format {format}, and this build reads 1"));
+                let log = format!("format {format}, and this build reads 1");
+                return Err(Refused::new(log, "made for another version of Denial"));
             }
-            None => return Err("no format".into()),
+            None => return Err(Refused::new("no format", "not a theme file")),
         }
-        let named = part("id")?.unwrap_or_default();
+        let named = part(&file, "id")?.unwrap_or_default();
         if named.as_str() != Some(id) {
             let named = quoted(&named.to_string());
-            return Err(format!("its id is {named}, not its file's name"));
+            let log = format!("its id is {named}, not its file's name");
+            return Err(Refused::new(log, "its id is not its file's name"));
         }
-        let Some(apps) = part("apps")? else {
-            return Ok(None);
+        let name = match part(&file, "name")? {
+            Some(Value::String(name)) => Some(name),
+            Some(_) => return Err("name: not text".to_owned().into()),
+            None => None,
         };
-        let known = ["format", "id", "name", "shell", "apps"];
+        Self::sections(id, &file, name.clone()).map_err(|refused| Refused { name, ..refused })
+    }
+
+    /// What the rest of `file` says, once it is known to be the theme's.
+    fn sections(id: &str, file: &Sections, name: Option<String>) -> Result<Parsed, Refused> {
+        let surfaces = match part(file, "surfaces")? {
+            None | Some(Value::Null) => None,
+            Some(Value::String(kind)) if kind == "opaque" => Some(Surfaces::Opaque),
+            Some(Value::String(kind)) if kind == "glass" => Some(Surfaces::Glass),
+            Some(_) => return Err("surfaces: not opaque or glass".to_owned().into()),
+        };
+        let mut reader = Reader {
+            path: vec!["suggests".into()],
+            unknown: Vec::new(),
+        };
+        let mut accent = None;
+        if let Some(suggests) = part(file, "suggests")? {
+            let object = reader.object(&suggests, &["accent"])?;
+            if object.get("accent").is_some_and(|accent| !accent.is_null()) {
+                let mut color = 0;
+                reader.field(object, "accent", &mut color, &ANY)?;
+                accent = Some(color);
+            }
+        }
+        let Some(apps) = part(file, "apps")? else {
+            return Ok(Parsed {
+                name,
+                surfaces,
+                accent,
+                apps: None,
+            });
+        };
+        let known = [
+            "format", "id", "name", "surfaces", "suggests", "icons", "shell", "apps",
+        ];
         let beside = file.keys().filter(|key| !known.contains(&key.as_str()));
         let mut theme = Self {
             id: id.to_owned(),
@@ -93,11 +175,23 @@ impl ThemeFile {
             fonts: DENIAL.fonts.iter().map(|&font| font.to_owned()).collect(),
             unknown: beside.map(|key| quoted(key)).collect(),
         };
+        theme.unknown.extend(reader.unknown);
+        // A bad value there leaves only the icons out, which their reader says.
+        if let Ok(Some(Value::Object(icons))) = part(file, "icons") {
+            let unknown = icons.keys().filter(|key| *key != "stroke");
+            let unknown = unknown.map(|key| format!("icons.{}", quoted(key)));
+            theme.unknown.extend(unknown);
+        }
         theme.read(apps)?;
-        Ok(Some(theme))
+        Ok(Parsed {
+            name,
+            surfaces,
+            accent,
+            apps: Some(theme),
+        })
     }
 
-    fn read(&mut self, mut apps: Value) -> Result<(), String> {
+    fn read(&mut self, mut apps: Value) -> Result<(), Refused> {
         let mut reader = Reader {
             path: vec!["apps".into()],
             unknown: Vec::new(),
@@ -118,15 +212,32 @@ impl ThemeFile {
         }
         if let Some(fonts) = fonts {
             self.fonts = reader.list("fonts", &fonts, |reader, item| match item.as_str() {
+                Some(font) if crate::fonts::is_engine_name(font) => {
+                    reader.refuse("a name the shell keeps for itself")
+                }
                 Some(font) => Ok(font.to_owned()),
                 None => reader.refuse("not a font's name"),
             })?;
         }
+        for (one, other) in [("dark", "light"), ("light", "dark")] {
+            if apps.get(one).is_some() && apps.get(other).is_none() {
+                let log = format!("apps: {one} without {other}");
+                return Err(Refused::new(log, format!("no {other} colours")));
+            }
+        }
         self.values.read(&apps, &ANY, &mut reader)?;
+        for (name, palette) in [("dark", &self.values.dark), ("light", &self.values.light)] {
+            if let Some(problem) = unreadable(palette) {
+                let log = format!("apps.{name}: {problem}");
+                return Err(Refused::new(log, "text too close to its background"));
+            }
+        }
         if !settles(self.values.timing.control) {
-            return Err("apps.timing.control: a spring too slow to settle".into());
+            let log = "apps.timing.control: a spring too slow to settle";
+            return Err(Refused::new(log, "a movement that takes too long to end"));
         }
         self.unknown.extend(reader.unknown);
+        self.values = self.values.bounded();
         Ok(())
     }
 
@@ -159,6 +270,23 @@ impl ThemeFile {
             fonts: self.fonts.into_iter().map(text).collect::<Vec<_>>().leak(),
             ..self.values
         }))
+    }
+}
+
+/// A file's parts, not looked into yet.
+type Sections = BTreeMap<String, Box<RawValue>>;
+
+fn part(file: &Sections, key: &str) -> Result<Option<Value>, Refused> {
+    let Some(raw) = file.get(key) else {
+        return Ok(None);
+    };
+    match serde_json::from_str(raw.get()) {
+        Ok(value) => Ok(Some(value)),
+        Err(error) => {
+            // Its text is JSON, so it is a number or a depth out of bounds.
+            let reason = format!("{key} has a value that does not work");
+            Err(Refused::new(format!("{key}: {error}"), reason))
+        }
     }
 }
 
@@ -327,7 +455,8 @@ macro_rules! tokens {
 }
 
 tokens!(Theme {
-    ANY: dark light states type_scale weights space sizes radii elevation timing accent;
+    ANY: dark light states type_scale weights space sizes radii elevation timing accent
+        parts components;
     RATIO: app_text_ratio;
 });
 tokens!(Palette {
@@ -356,6 +485,13 @@ tokens!(Radii {
 tokens!(Elevation {
     ANY: island_shadow floating row_dividers;
     LENGTH: hairline;
+});
+tokens!(Parts {
+    ANY: roles label place action secondary toggled round_toggled unread own mark;
+});
+tokens!(Components { ANY: glyphs; });
+tokens!(Label {
+    ANY: place case ink;
 });
 tokens!(Shadow {
     LENGTH: offset blur;
@@ -466,25 +602,37 @@ impl Token for Metric {
     }
 }
 
-impl Token for Tier {
-    fn read(&mut self, value: &Value, _: &Range, reader: &mut Reader) -> Result<(), String> {
-        *self = match value.as_str() {
-            Some("canvas") => Tier::Canvas,
-            Some("raised") => Tier::Raised,
-            Some("control") => Tier::Control,
-            _ => return reader.refuse("not canvas, raised or control"),
-        };
-        Ok(())
-    }
+/// Reads and writes a choice without data by its names.
+macro_rules! names {
+    ($type:ty { $($name:literal: $value:path),+ $(,)? }) => {
+        impl Token for $type {
+            fn read(&mut self, value: &Value, _: &Range, reader: &mut Reader) -> Result<(), String> {
+                *self = match value.as_str() {
+                    $(Some($name) => $value,)+
+                    _ => return reader.refuse(&format!("not one of {}", [$($name),+].join(", "))),
+                };
+                Ok(())
+            }
 
-    fn write(&self) -> Value {
-        json!(match self {
-            Tier::Canvas => "canvas",
-            Tier::Raised => "raised",
-            Tier::Control => "control",
-        })
-    }
+            fn write(&self) -> Value {
+                json!(match self {
+                    $($value => $name,)+
+                })
+            }
+        }
+    };
 }
+
+names!(Tier { "canvas": Tier::Canvas, "raised": Tier::Raised, "control": Tier::Control });
+names!(Ink {
+    "accent": Ink::Accent,
+    "foreground": Ink::Foreground,
+    "secondary": Ink::Secondary,
+    "tertiary": Ink::Tertiary,
+});
+names!(Glyphs { "plate": Glyphs::Plate, "bare": Glyphs::Bare });
+names!(LabelPlace { "inside": LabelPlace::Inside, "above": LabelPlace::Above });
+names!(Case { "upper": Case::Upper, "sentence": Case::Sentence });
 
 impl Token for Fill {
     fn read(&mut self, value: &Value, _: &Range, reader: &mut Reader) -> Result<(), String> {
@@ -558,6 +706,33 @@ impl Token for AccentRule {
 fn settles(spring: SpringParams) -> bool {
     let (stiffness, damping) = (f64::from(spring.stiffness), f64::from(spring.damping));
     damping >= 2.0 && stiffness >= damping - 1.0
+}
+
+/// The text of `palette` that does not read on one of the surfaces it is
+/// drawn on, if any: the primary needs 4.5:1, the others 3:1. What went wrong
+/// is said in the error ink, and what went well in the success ink. The shell checks its own section the same way.
+fn unreadable(palette: &Palette) -> Option<String> {
+    let surfaces = [
+        ("canvas", palette.canvas),
+        ("raised", palette.raised),
+        ("control", palette.control),
+        ("panel", palette.panel),
+    ];
+    surfaces.into_iter().find_map(|(surface, color)| {
+        [
+            ("foreground", palette.foreground, 4.5),
+            ("secondary", palette.secondary, 3.0),
+            ("tertiary", palette.tertiary, 3.0),
+            ("error", palette.error, 3.0),
+            ("success", palette.success, 3.0),
+        ]
+        .into_iter()
+        .map(|(text, ink, least)| (text, crate::contrast(ink, color), least))
+        .find(|(_, ratio, least)| ratio < least)
+        .map(|(text, ratio, least)| {
+            format!("{text} on {surface} is {ratio:.2}:1, and text needs {least}:1")
+        })
+    })
 }
 
 /// What a file says, as a log line quotes it: on that line, and at most 80
