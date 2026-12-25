@@ -56,17 +56,17 @@ impl Settings {
         content_bottom(self.keyboard.height(now), 0.0, 0.0)
     }
 
-    pub(super) fn screen_parts(
+    pub(super) fn drawn_parts(
         &self,
         screen: &Screen,
         layer: Layer,
         width: f32,
         cx: &mut Context<Self>,
     ) -> Vec<Div> {
-        screen.draw(|| self.parts_of(screen, layer, width, cx))
+        screen.draw(|| self.screen_parts(screen, layer, width, cx))
     }
 
-    fn parts_of(
+    fn screen_parts(
         &self,
         screen: &Screen,
         layer: Layer,
@@ -222,7 +222,7 @@ impl Settings {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let scroll = self.scroll(screen);
-        let parts = self.screen_parts(screen, layer, width, cx);
+        let parts = self.drawn_parts(screen, layer, width, cx);
         let sliding = self.arrival.gone(now).is_some();
         let this = cx.entity().downgrade();
         div()
@@ -371,7 +371,7 @@ impl Settings {
                     .w(px(width))
                     .opacity(opacity * self.arrival.group(now))
                     .bg(backing(&self.look))
-                    .child(self.top_contents(screen, layer, true, cx))
+                    .child(self.drawn_top(screen, layer, true, cx))
             })
         };
         let leaving = self
@@ -403,17 +403,17 @@ impl Settings {
     }
 
     /// What the bar holds on `screen`.
-    pub(super) fn top_contents(
+    pub(super) fn drawn_top(
         &self,
         screen: &Screen,
         layer: Layer,
         show_back: bool,
         cx: &mut Context<Self>,
     ) -> Div {
-        screen.draw(|| self.bar_of(screen, layer, show_back, cx))
+        screen.draw(|| self.top_contents(screen, layer, show_back, cx))
     }
 
-    fn bar_of(
+    fn top_contents(
         &self,
         screen: &Screen,
         layer: Layer,
@@ -640,7 +640,7 @@ impl Settings {
                     .flex_none()
                     .h(px(self.m(self.theme().sizes.bar)))
                     .mx(px(-edge))
-                    .child(self.top_contents(&screen, layer, true, cx))
+                    .child(self.drawn_top(&screen, layer, true, cx))
             });
             let rising = |view: &Self, index| {
                 if layer.live() {
@@ -679,7 +679,7 @@ impl Settings {
                     )
             } else {
                 let scroll = self.scroll(&screen);
-                let parts = self.screen_parts(&screen, layer, page_width, cx);
+                let parts = self.drawn_parts(&screen, layer, page_width, cx);
                 self.marked(
                     "page-pane",
                     &scroll,
