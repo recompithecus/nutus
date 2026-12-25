@@ -14,6 +14,7 @@ use denial_look::words::{fill, tr};
 use denial_look::{
     HOVER_FILL, INSET, Look, PRESSED_FILL, Spring, Tween, decelerate, motion, springs,
 };
+use denial_look_gpui::input::press_anywhere;
 use denial_look_gpui::{
     Icon, color, control_fill, control_radius, icon, modal_island, modal_layer, modal_sheet, solid,
 };
@@ -171,9 +172,9 @@ impl Files {
                                 tr("Open"),
                                 false,
                                 cx,
-                                move |this, _, cx| {
+                                move |this, window, cx| {
                                     this.close_context_menu(cx);
-                                    this.open_entry(open_entry.clone(), cx);
+                                    this.open_entry(open_entry.clone(), window, cx);
                                 },
                             )
                             .into_any_element(),
@@ -834,7 +835,7 @@ impl Files {
                     cx,
                     move |this, window, cx| {
                         this.close_sheet(window, cx);
-                        this.open_entry(open_entry.clone(), cx);
+                        this.open_entry(open_entry.clone(), window, cx);
                     },
                 ));
                 let info_entry = entry.clone();
@@ -1312,7 +1313,7 @@ impl Files {
                     .child(sub)
             }))
             .child(
-                div()
+                press_anywhere(div(), &self.sheet_input)
                     .w_full()
                     .min_h(px(46.))
                     .px(px(14.))
