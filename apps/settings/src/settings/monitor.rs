@@ -67,8 +67,6 @@ impl Settings {
         .detach();
     }
 
-    }
-
     /// The Monitor page's islands: the scale and refresh rate, then its
     /// sections.
     pub(super) fn monitor_page(
