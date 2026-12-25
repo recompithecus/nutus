@@ -48,6 +48,10 @@
 29 apps/polkit/src/dialog/files.rs
 18 apps/polkit/src/dialog/mod.rs
 45 apps/polkit/src/dialog/prompt.rs
+1 apps/quota-widget/src/lanes.rs
+3 apps/quota-widget/src/provider.rs
+1 apps/quota-widget/src/provider/tile.rs
+3 apps/quota-widget/src/style.rs
 1 apps/sensors/src/draw.rs
 2 apps/sensors/src/main.rs
 25 apps/sensors/src/sensors.rs
