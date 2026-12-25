@@ -871,7 +871,7 @@ impl Calls {
                 .py(px(8.))
                 .child(self.avatar(suggestion.contact, &number, ROW_AVATAR))
                 .child(self.row_text(title, None, div().truncate().child(detail)))
-                .child(self.button(
+                .child(self.row_button(
                     ("suggestion-dial", ix),
                     Face::Icon(Icon::Phone),
                     Fill::Clear,
