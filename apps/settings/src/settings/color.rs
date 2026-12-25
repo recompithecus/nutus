@@ -10,9 +10,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use denial_look::words::tr;
-use denial_look_gpui::{Icon, color as tint, control_fill, island, say, solid};
+use denial_look_gpui::{Icon, color as tint, control_fill, say, solid};
 use gpui::{
-    AnyElement, Context, DispatchPhase, Div, ElementId, FontWeight, HitboxBehavior, MouseButton,
+    AnyElement, Context, DispatchPhase, Div, ElementId, HitboxBehavior, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString, Stateful, Task,
     TouchDragEvent, TouchPhase, canvas, div, hsla, prelude::*, px,
 };
@@ -194,7 +194,7 @@ impl Settings {
             .rounded_full()
             .bg(fill)
             .text_size(px(12.))
-            .font_weight(FontWeight::SEMIBOLD)
+            .font_weight(self.strong())
             .text_color(ink)
             .child(say(text))
             .into_any_element()
@@ -243,7 +243,7 @@ impl Settings {
                     .flex()
                     .items_center()
                     .rounded_full()
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(self.strong())
                     .when(picked, |chip| {
                         chip.bg(solid(self.look.accent))
                             .text_color(solid(self.look.on_accent))
@@ -294,7 +294,7 @@ impl Settings {
             cx,
             |this, _, cx| this.set_color_grade(Grade::default(), true, cx),
         );
-        island(&self.look)
+        self.group()
             .child(target)
             .child(self.separator(0.))
             .child(status)
@@ -461,7 +461,7 @@ impl Settings {
                         .child(say(Control::Tone(tone).title())),
                 )
         });
-        island(&self.look)
+        self.group()
             .child(self.color_slider(Control::Contrast, grade, live, (true, false), cx))
             .child(self.separator(0.))
             .child(div().flex().px(px(8.)).py(px(14.)).children(wheels))
@@ -589,7 +589,7 @@ impl Settings {
                 cx,
             );
         });
-        island(&self.look)
+        self.group()
             .child(base)
             .child(self.separator(0.))
             .child(self.color_slider(Control::Vibrance, &target.grade, live, (false, true), cx))

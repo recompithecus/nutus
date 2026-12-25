@@ -786,6 +786,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "clip"
+version = "0.1.0"
+dependencies = [
+ "denial-look",
+ "denial-look-gpui",
+ "denial-markup-kit",
+ "gpui",
+ "gpui_platform",
+ "image",
+ "libc",
+ "serde",
+ "serde_json",
+ "tiny-skia",
+]
+
+[[package]]
 name = "clock"
 version = "0.1.0"
 dependencies = [
@@ -1074,6 +1090,7 @@ version = "0.1.0"
 dependencies = [
  "async-io",
  "libc",
+ "log",
  "serde_json",
 ]
 
@@ -1087,12 +1104,40 @@ dependencies = [
 ]
 
 [[package]]
+name = "denial-markup-kit"
+version = "0.1.0"
+dependencies = [
+ "denial-look",
+ "denial-look-gpui",
+ "fontdb",
+ "gpui",
+ "image",
+ "libc",
+ "serde",
+ "serde_json",
+ "sha1_smol",
+ "tiny-skia",
+ "ttf-parser",
+]
+
+[[package]]
 name = "denial-packages"
 version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
  "zbus 5.19.0",
+]
+
+[[package]]
+name = "denial-procs"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -3136,6 +3181,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc04a4c58212d57930a24bf47d3fa87485264a3a054e9c10e042eb373573ad3c"
 
 [[package]]
+name = "markup"
+version = "0.1.0"
+dependencies = [
+ "denial-look",
+ "denial-look-gpui",
+ "denial-markup-kit",
+ "gpui",
+ "gpui_platform",
+ "image",
+]
+
+[[package]]
 name = "maybe-rayon"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5014,6 +5071,20 @@ dependencies = [
  "serde",
  "slotmap",
  "smallvec",
+]
+
+[[package]]
+name = "tasks"
+version = "0.1.0"
+dependencies = [
+ "async-channel",
+ "denial-look",
+ "denial-look-gpui",
+ "denial-procs",
+ "gpui",
+ "gpui_platform",
+ "libc",
+ "serde_json",
 ]
 
 [[package]]
