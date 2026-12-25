@@ -629,54 +629,6 @@ impl Clock {
                 .child(pill)
                 .child(
                     div()
-                        .relative()
-                        .w(px(58.))
-                        .h(px(btn_h * 2.0 + gap + 6.0))
-                        .p(px(3.))
-                        .rounded(radius)
-                        .bg(track_bg)
-                        .child(
-                            div()
-                                .absolute()
-                                .left(px(3.))
-                                .right(px(3.))
-                                .top(px(3.0 + (btn_h + gap) * t))
-                                .h(px(btn_h))
-                                .rounded(px(denial_look::nested_radius(radius.as_f32(), 3.0)))
-                                .bg(accent),
-                        )
-                        .child(
-                            div()
-                                .relative()
-                                .flex()
-                                .flex_col()
-                                .gap(px(gap))
-                                .child(
-                                    div()
-                                        .h(px(btn_h))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .text_size(px(14.))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(solid(lerp_rgb(on_accent, fg, t)))
-                                        .child("AM"),
-                                )
-                                .child(
-                                    div()
-                                        .h(px(btn_h))
-                                        .flex()
-                                        .items_center()
-                                        .justify_center()
-                                        .text_size(px(14.))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(solid(lerp_rgb(fg, on_accent, t)))
-                                        .child("PM"),
-                                ),
-                        )
-                });
-                div().pl(px(8.)).relative().child(pill).child(
-                    div()
                         .absolute()
                         .inset_0()
                         .pl(px(8.))
@@ -684,20 +636,28 @@ impl Clock {
                         .flex()
                         .flex_col()
                         .gap(px(gap))
-                        .child(div().id("ed-am").h(px(btn_h)).cursor_pointer().on_click(
-                            cx.listener(|this, _, _, cx| {
-                                cx.stop_propagation();
-                                this.set_editor_pm(false, cx);
-                            }),
-                        ))
-                        .child(div().id("ed-pm").h(px(btn_h)).cursor_pointer().on_click(
-                            cx.listener(|this, _, _, cx| {
-                                cx.stop_propagation();
-                                this.set_editor_pm(true, cx);
-                            }),
-                        )),
+                        .child(
+                            div()
+                                .id("ed-am")
+                                .h(px(btn_h))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    this.set_editor_pm(false, cx);
+                                })),
+                        )
+                        .child(
+                            div()
+                                .id("ed-pm")
+                                .h(px(btn_h))
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    this.set_editor_pm(true, cx);
+                                })),
+                        ),
                 )
-            });
+        });
 
         let time_picker = div()
             .py(px(8.))
