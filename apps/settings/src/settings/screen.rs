@@ -148,8 +148,8 @@ impl Screen {
     }
 
     /// The page with id `id`, or a screen other programs open as a page:
-    /// `charging`, `android-app:<package>`, or `app:<desktop id>` (an
-    /// Android app's id opens its Android screen).
+    /// `charging`, `android-app:<package>`, `app:<desktop id>` (an Android
+    /// app's id opens its Android screen), or `plugin:<page id>`.
     pub(super) fn named(id: &str) -> Option<Self> {
         if let Some(package) = id.strip_prefix("android-app:") {
             let valid = !package.is_empty()
@@ -172,6 +172,9 @@ impl Screen {
                     id: app.to_owned().into(),
                 },
             });
+        }
+        if let Some(page) = super::plugin_options::page_named(id) {
+            return Some(Screen::PluginOptions { page });
         }
         match id {
             "charging" => Some(Screen::Charging {
