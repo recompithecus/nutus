@@ -647,8 +647,8 @@ impl Calls {
             &self.found,
             &self.picker_list,
         ];
-        remeasure((&self.look, &self.font), (&look, &font), lists);
-        self.font = font.clone();
+        let resized = remeasure((&self.look, &self.font), (&look, &font), lists);
+        self.font = font;
         self.search
             .update(cx, |search, cx| search.restyle(&look, cx));
         self.picker_search
@@ -661,7 +661,7 @@ impl Calls {
         self.look = Rc::new(look);
         let look = self.look.clone();
         self.messages
-            .update(cx, |messages, cx| messages.take_look(look, font, cx));
+            .update(cx, |messages, cx| messages.take_look(look, resized, cx));
         cx.notify();
     }
 
