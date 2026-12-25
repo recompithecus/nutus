@@ -286,7 +286,11 @@ impl Settings {
         layer: Layer,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let changes = item.source.changes() && !self.held_opaque(item);
+        if item.key.starts_with("language.dictation") || item.key == "language.speechModels" {
+            self.dictation_read(false, cx);
+        }
+        let changes =
+            item.source.changes() && !self.held_opaque(item) && !self.dictation_held(item);
         let live = layer.live() && changes;
         if item.key == "style.cursorTheme" {
             return self.cursor_cards(item.key, (first, last), live, cx);
@@ -403,6 +407,7 @@ impl Settings {
                 | "language.suggestions"
                 | "display.schedule"
                 | "security.keyring"
+                | "language.speechModels"
         ) || key.starts_with("plugin:")
     }
 }

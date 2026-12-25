@@ -1304,6 +1304,20 @@ pub static GROUPS: &[Group] = &[
                             ),
                         ],
                     ),
+                    // Dictation (settings/dictation.rs): the keyboard's mic,
+                    // and what the speech provider (speech-v1) offers.
+                    section(
+                        "Dictation",
+                        &[
+                            item("language.dictation", "Mic on the keyboard", Kind::Toggle(false))
+                                .detail("Speak into any text field")
+                                .icon(Icon::Mic)
+                                .denial("osk.dictation"),
+                            item("language.dictationLanguage", "Dictation language", Kind::Opens)
+                                .from(Source::Own),
+                            item("language.speechModels", "Speech models", Kind::Opens).from(Source::Own),
+                        ],
+                    ),
                 ]),
             },
             Page {

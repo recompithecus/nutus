@@ -386,6 +386,30 @@ pub const LANGUAGES: [Language; 2] = [
     },
 ];
 
+/// Native display name for a language a speech model transcribes (BCP 47,
+/// as speech-v1 gives it): the suggestion languages' names, then the other
+/// languages speech models offer today, then the tag itself.
+pub fn speech_language_name(tag: &str) -> &str {
+    let code = tag.split(['-', '_']).next().unwrap_or(tag);
+    let name = prediction_language_name(code);
+    if name != code {
+        return name;
+    }
+    match code {
+        "bg" => "Български",
+        "el" => "Ελληνικά",
+        "et" => "Eesti",
+        "ja" => "日本語",
+        "lt" => "Lietuvių",
+        "lv" => "Latviešu",
+        "mt" => "Malti",
+        "ru" => "Русский",
+        "uk" => "Українська",
+        "zh" => "中文",
+        _ => tag,
+    }
+}
+
 /// Native display name for a suggestion dictionary language code.
 pub fn prediction_language_name(code: &str) -> &str {
     match code {

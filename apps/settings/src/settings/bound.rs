@@ -293,6 +293,9 @@ impl Settings {
         if self.held_opaque(item) {
             return Some("Stays at 100% until you allow transparent windows".into());
         }
+        if let Some(detail) = self.dictation_detail(item) {
+            return Some(detail);
+        }
         // Accepted, the warning stays in sight.
         if item.key == "style.focusOpacity" && crate::about::opaque_windows() {
             return Some("You allowed transparent windows on a device with little memory. They can make it slow or crash it.".into());

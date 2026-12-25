@@ -16,9 +16,14 @@ mod cellular;
 mod color;
 mod controls;
 mod cursor;
+mod data_chart;
+mod data_saver;
+mod data_usage;
 mod default_apps;
 mod developer;
 mod devices;
+mod dictation;
+mod dictation_screens;
 #[cfg(test)]
 mod dialog_tests;
 mod dialogs;
@@ -201,6 +206,7 @@ pub struct Settings {
     keyboard: Keyboard,
     wifi: Wifi,
     mobile: Mobile,
+    data_usage: data_usage::DataUsage,
     location: Location,
     power: Power,
     /// The device's own lights, read once: they are part of it.
@@ -231,6 +237,7 @@ pub struct Settings {
     ai: ai::Ai,
     /// Lock screen and security › Keyring.
     keyring: keyring::KeyringPage,
+    dictation: dictation::Dictation,
     wallpapers: Wallpapers,
     bluetooth: Bluetooth,
     android: android::Android,
@@ -259,6 +266,7 @@ pub struct Settings {
     /// Joining a network, until it is joined or fails.
     _joining: Task<()>,
     _mobile: Task<()>,
+    _usage: Task<()>,
     _location: Task<()>,
     _power: Task<()>,
     _display: Task<()>,
@@ -527,6 +535,8 @@ impl Settings {
             _joining: Task::ready(()),
             mobile: Mobile::default(),
             _mobile: cx.spawn(async move |this, cx| Self::follow_mobile(this, cx).await),
+            data_usage: Default::default(),
+            _usage: cx.spawn(async move |this, cx| Self::follow_usage(this, cx).await),
             location: Location::default(),
             _location: cx.spawn(async move |this, cx| Self::follow_location(this, cx).await),
             power: Power::default(),
@@ -570,6 +580,7 @@ impl Settings {
             installed: Installed::default(),
             ai,
             keyring: keyring::KeyringPage::default(),
+            dictation: dictation::Dictation::default(),
             wallpapers: Wallpapers {
                 current: wallpaper::current(None),
                 ..Wallpapers::default()
@@ -1033,6 +1044,9 @@ impl Settings {
             }
             Screen::Ai(ai) => ai.parent(),
             Screen::Keyring => catalog::page("security").map_or(Screen::Home, Screen::Page),
+            Screen::DataUsage => catalog::page("mobile").map_or(Screen::Home, Screen::Page),
+            Screen::SpeechModels => catalog::page("language").map_or(Screen::Home, Screen::Page),
+            Screen::SpeechModel { .. } => Screen::SpeechModels,
             Screen::Home | Screen::Page(_) => Screen::Home,
         }
     }
