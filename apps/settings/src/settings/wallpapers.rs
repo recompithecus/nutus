@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 use denial_look::mobile::CONTENT_EDGE;
 use denial_look::words::fill;
 use denial_look_gpui::{
-    Icon, Item, Segment, color, control_fill, grid_row, grid_rows, icon, island, say, solid,
+    Icon, Item, Segment, color, control_fill, grid_row, grid_rows, icon, say, solid,
 };
 use denial_wallpaper::plan::{self, Pick};
 use denial_wallpaper::{
@@ -32,7 +32,7 @@ use gpui::{
     StyledImage, Task, Window, div, img, prelude::*, px,
 };
 
-use super::parts::{Fill, ICON, ROW_PAD};
+use super::parts::Fill;
 use super::{Dialog, Layer, Screen, Settings};
 use crate::catalog;
 use crate::wallhaven::{self, Found};
@@ -521,7 +521,7 @@ impl Settings {
 
     /// The home and the lock screen side by side; a tap opens one alone.
     fn previews_island(&self, width: f32, live: bool, cx: &mut Context<Self>) -> Div {
-        let room = (width - 2.0 * (CONTENT_EDGE + PAD) - ROW_PAD) / 2.0;
+        let room = (width - 2.0 * (CONTENT_EDGE + PAD) - self.row_pad()) / 2.0;
         let places = [
             (Target::Home, "wallpaper-home", "Home screen"),
             (Target::Lock, "wallpaper-lock", "Lock screen"),
