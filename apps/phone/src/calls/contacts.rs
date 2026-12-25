@@ -981,7 +981,7 @@ impl Calls {
         let contact = &self.people.all()[index];
         let palette = &self.look.palette;
         let radius = px(self.look.group_radius());
-        let mut island = island(&self.look).child(self.island_label(tr("Email")));
+        let mut rows = div().pb(px(4.));
         for (ix, email) in contact.emails.iter().enumerate() {
             let last = ix + 1 == contact.emails.len();
             let (copy_btn, copy_hold) = (email.address.clone(), email.address.clone());
@@ -1025,9 +1025,9 @@ impl Calls {
                     this.copy(copy_hold.clone(), tr("Email copied"), cx)
                 });
             }
-            island = island.child(row);
+            rows = rows.child(row);
         }
-        island.pb(px(4.))
+        self.named(tr("Email"), rows)
     }
 
     /// The conversations with whom the page is about, each as it stands, in
@@ -1035,7 +1035,7 @@ impl Calls {
     fn talks(&self, live: bool, cx: &mut Context<Self>) -> Div {
         let palette = &self.look.palette;
         let count = self.page.talks.len();
-        let mut island = island(&self.look).child(self.island_label(tr("Messages")));
+        let mut rows = div();
         for (ix, talk) in self.page.talks.iter().enumerate() {
             let when = data::full_time(talk.time, data::now());
             // Whose number it is matters once there are two.
@@ -1082,14 +1082,15 @@ impl Calls {
                     },
                 ));
             }
-            island = island.child(row);
+            rows = rows.child(row);
         }
-        island
+        self.named(tr("Messages"), rows)
     }
 
     /// A single-value detail island such as Birthday or Notes.
     fn detail_island(&self, label: &'static str, value: impl Into<SharedString>) -> Div {
-        island(&self.look).child(self.island_label(label)).child(
+        self.named(
+            label,
             div()
                 .px(px(ROW_PAD))
                 .pt(px(4.))
@@ -1143,10 +1144,9 @@ impl Calls {
     fn save_number_island(&self, number: &str, live: bool, cx: &mut Context<Self>) -> Div {
         let new_num = number.to_owned();
         let existing_num = number.to_owned();
-        let mut card = island(&self.look)
+        let mut card = div()
             .flex()
             .flex_col()
-            .child(self.island_label(tr("Contacts")))
             .child(
                 div().px(px(6.)).child(
                     self.button(
@@ -1187,7 +1187,7 @@ impl Calls {
                     ),
                 );
         }
-        card.pb(px(6.))
+        self.named(tr("Contacts"), card.pb(px(6.)))
     }
 }
 
