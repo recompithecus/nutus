@@ -7,7 +7,6 @@ use denial_look_gpui::{Icon, Item, Segment, icon, say, solid};
 use gpui::{Context, Focusable, SharedString, div, prelude::*, px};
 use serde_json::{Value, json};
 
-use super::parts::{ICON, ROW_GAP, ROW_PAD};
 use super::system::APP_ICON;
 use super::{Screen, Settings};
 use crate::apps::App;
@@ -272,14 +271,14 @@ impl Settings {
         let Some(row) = self.slots.rows.get(ix) else {
             return Item::None;
         };
-        let separator = Some(ROW_PAD + APP_ICON + ROW_GAP);
+        let separator = Some(self.row_pad() + APP_ICON + self.row_gap());
         match row {
             Row::Search => Item::apart(
                 div()
                     .id("app-field")
                     .flex()
                     .child(self.field(
-                        icon(Icon::Search, px(ICON), solid(self.look.palette.secondary)),
+                        icon(Icon::Search, px(self.icon_size()), solid(self.look.palette.secondary)),
                         &self.app_field,
                     ))
                     .on_click(cx.listener(|this, _, window, cx| {
