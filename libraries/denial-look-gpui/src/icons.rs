@@ -156,7 +156,7 @@ pub enum Icon {
     BuiltIn(&'static Icon),
 }
 
-const ALL: [Icon; 121] = [
+const ALL: [Icon; 123] = [
     Icon::Accessibility,
     Icon::Airplane,
     Icon::Alert,
