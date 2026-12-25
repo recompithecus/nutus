@@ -23,7 +23,7 @@ use denial_clock::schedule::{
 use denial_look::mobile::{GESTURE_INSET, TAB_BAR, content_bottom, content_top, group_height};
 use denial_look::words::tr;
 use denial_look::{Look, SettingsWatch, Tween, decelerate, gutter, lerp_rgb, motion};
-use denial_look_gpui::parts::{Shown, Tab as BarTab, action, edge, ink_on, inset, place, tab_bar, text, unread, weight};
+use denial_look_gpui::parts::{Choice, Shown, Tab as BarTab, action, edge, ink_on, inset, place, tab_bar, text, unread, weight};
 use denial_look_gpui::motion::{ContentEnter, Indicator, Launch, Overlay, Reveal};
 use denial_look_gpui::{
     Icon, backing, glass_group, hover_fill, island, list_state, remeasure, shadow, solid,
@@ -1075,6 +1075,7 @@ impl Clock {
         let pill_pos = self.tab_indicator.value();
         let mark = place(&look);
         let on_mark = ink_on(&look, mark);
+        let places = Choice::places(&look);
         let launch_alpha = self.launch.group(now);
 
         let pill = div()
@@ -1096,7 +1097,7 @@ impl Clock {
         for (idx, (tab, glyph, label)) in Tab::ALL.into_iter().enumerate() {
             let selected = self.tab == tab;
             let under = (1.0 - (pill_pos - idx as f32).abs()).clamp(0.0, 1.0);
-            let hover = hover_fill(&look);
+            let hover = places.lit(false, hover_fill(&look));
             let glyph_ink = lerp_rgb(look.palette.secondary, on_mark, under);
             let label_ink = lerp_rgb(look.palette.foreground, on_mark, under);
             let badge_ink = match under > 0.5 {

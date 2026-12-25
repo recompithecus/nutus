@@ -11,7 +11,7 @@ use denial_look::gutter;
 use denial_look::mobile::{content_edge, group_height, touch_size};
 use denial_look::palette;
 use denial_look_gpui::parts::{Choice, text, weight};
-use denial_look_gpui::{Icon, control, control_radius, glass_group, icon, solid, trusted};
+use denial_look_gpui::{Icon, control_radius, glass_group, icon, pressed_fill, solid, trusted};
 use gpui::{AnyElement, App, Context, Div, FontWeight, Stateful, Window, div, prelude::*, px};
 
 use super::keypad::CALL;
@@ -269,16 +269,9 @@ impl Calls {
         cx: &mut Context<Self>,
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
-        let palette = &self.look.palette;
-        let (tile, ink) = match (self.look.theme.parts.roles, on) {
-            (true, on) => {
-                let choice = Choice::round(&self.look);
-                let t = f32::from(u8::from(on));
-                (choice.fill(t), choice.ink(t))
-            }
-            (false, true) => (solid(palette.foreground), solid(palette.canvas)),
-            (false, false) => (control(&self.look).bare(), control(&self.look).ink()),
-        };
+        let choice = Choice::tiles(&self.look);
+        let (tile, ink) = choice.face(on);
+        let pressed = choice.behind(on, pressed_fill(&self.look));
         let control = div()
             .id(id)
             .flex_1()
@@ -303,7 +296,9 @@ impl Calls {
         if !active {
             return control;
         }
-        self.press(control, Fill::Clear)
+        control
+            .cursor_pointer()
+            .active(move |control| control.bg(pressed))
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 action(this, window, cx)

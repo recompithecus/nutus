@@ -7,7 +7,7 @@ use crate::{hover_fill, pressed_fill, pressed_on, selected_fill, veil_fill};
 
 /// Every kind of fill a theme can set: its text colour at once, half and
 /// hardly there, a mid grey (the secondary ink below), a tier, the accent.
-const FILLS: [Fill; 10] = [
+pub(super) const FILLS: [Fill; 10] = [
     Fill::Clear,
     Fill::Ink(0.08),
     Fill::Ink(0.35),
@@ -22,7 +22,7 @@ const FILLS: [Fill; 10] = [
 
 /// Denial's look with `set` changed, dark and light, its secondary ink a mid
 /// grey that a theme file may have.
-fn looks(set: impl Fn(&mut Theme)) -> [Look; 2] {
+pub(super) fn looks(set: impl Fn(&mut Theme)) -> [Look; 2] {
     let mut theme = DENIAL;
     // Denial's own look is left as it is drawn.
     theme.id = "other";
@@ -44,7 +44,7 @@ fn looks(set: impl Fn(&mut Theme)) -> [Look; 2] {
 }
 
 /// `top` over `under`, as it is drawn.
-fn drawn(top: Hsla, under: u32) -> u32 {
+pub(super) fn drawn(top: Hsla, under: u32) -> u32 {
     let rgb = top.to_rgb();
     let channel = |value: f32| (value * 255.0).round() as u32;
     let rgb = (channel(rgb.r) << 16) | (channel(rgb.g) << 8) | channel(rgb.b);

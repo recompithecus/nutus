@@ -450,7 +450,13 @@ impl Settings {
         let stack = self.segments_stack(options);
         let count = options.len().max(1) as f32;
         let track = Ground::of(&self.look, states.segment_track);
-        let choice = Choice::in_track(&self.look);
+        let choice = Choice::in_track_inked(
+            &self.look,
+            match quiet {
+                true => self.look.palette.tertiary,
+                false => self.look.palette.foreground,
+            },
+        );
         let marker = (picked < options.len()).then(|| {
             div()
                 .absolute()
@@ -487,12 +493,7 @@ impl Settings {
                 }))
         });
         let picked_ink = choice.ink(1.0);
-        let rest_ink = track.reads(match quiet {
-            true => self.look.palette.tertiary,
-            false => self.look.palette.foreground,
-        });
-        let lit = track.inked(rest_ink);
-        let rest_ink = solid(rest_ink);
+        let rest_ink = choice.ink(0.0);
         let size = if quiet {
             self.body_size()
         } else {
@@ -516,7 +517,7 @@ impl Settings {
                 .child(say(*option));
             if ix != picked && live {
                 let pick = pick.clone();
-                let lit = lit.lit_over(pressed_fill(&self.look));
+                let lit = choice.lit_in_track(pressed_fill(&self.look));
                 self.tappable_as(segment, lit, cx, move |this, window, cx| {
                     pick(this, ix, window, cx)
                 })

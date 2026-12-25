@@ -625,6 +625,10 @@ impl Settings {
             ),
             None => {
                 let base = self.look.palette.control;
+                let ground = match fill {
+                    Fill::Danger => ground.inked(ink),
+                    _ => ground,
+                };
                 (
                     ground.lit(veiled(&self.look, base, 1.0)),
                     ground.lit(veiled(&self.look, base, 0.5)),

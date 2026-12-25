@@ -45,7 +45,7 @@ pub mod words;
 
 pub use accent::{Accent, from_hsl, to_hsl};
 pub use bounds::{theme_at_every_length, themes_of_every_length};
-pub use color::{APART, FAINT_PRESS, FAINT_READS, NEWS_TINT, READS, SELECTED, SHADE, TOLD, VEILS, inks_apart, alpha_that_reads, away_from, WARNING, warning_on, contrast, lerp, lerp_rgb, on, on_own_tint, reads_on};
+pub use color::{APART, FAINT_PRESS, FAINT_READS, HEAVIER, NEWS_TINT, READS, SELECTED, SHADE, TOLD, VEILS, inks_apart, alpha_that_reads, away_from, WARNING, warning_on, contrast, lerp, lerp_rgb, on, on_own_tint, reads_on};
 pub use easing::{
     Tween, cubic_bezier, decelerate, ease_in, ease_in_cubic, ease_out_back, ease_out_cubic, stagger,
 };

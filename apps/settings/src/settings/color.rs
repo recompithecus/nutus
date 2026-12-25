@@ -11,8 +11,9 @@ use std::time::Duration;
 
 use denial_look::on_own_tint;
 use denial_look::words::tr;
+use denial_look_gpui::parts::Choice;
 use denial_look_gpui::{
-    Ground, Grounded, Icon, color as tint, control, panel_fill, pressed_fill, say, solid,
+    Icon, color as tint, panel_fill, pressed_fill, say, solid,
 };
 use gpui::{AnyElement, Context, Div, SharedString, Stateful, Task, div, hsla, prelude::*, px};
 
@@ -225,6 +226,8 @@ impl Settings {
         let looks = (0..color::PRESETS.len())
             .map(|index| {
                 let picked = grade == color::preset(index);
+                let choice = Choice::accented(&self.look);
+                let (fill, ink) = choice.face(picked);
                 let chip = div()
                     .id(SharedString::from(format!("color-look:{index}")))
                     .flex_none()
@@ -234,18 +237,11 @@ impl Settings {
                     .items_center()
                     .rounded_full()
                     .font_weight(self.strong())
-                    .when(picked, |chip| {
-                        chip.bg(solid(self.look.accent))
-                            .text_color(solid(self.look.on_accent))
-                    })
-                    .when(!picked, |chip| chip.grounded(control(&self.look)))
+                    .bg(fill)
+                    .text_color(ink)
                     .child(say(color::PRESETS[index]));
                 if live {
-                    let ground = match picked {
-                        true => Ground::accent(&self.look),
-                        false => control(&self.look),
-                    };
-                    let lit = ground.lit(pressed_fill(&self.look));
+                    let lit = choice.lit(picked, pressed_fill(&self.look));
                     self.tappable_as(chip, lit, cx, move |this, _, cx| {
                         this.set_color_grade(color::preset(index), true, cx)
                     })

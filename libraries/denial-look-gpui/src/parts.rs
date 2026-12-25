@@ -5,7 +5,7 @@
 //! with roles puts its own in its place.
 
 use denial_look::theme::{Case, Fill, Glyphs, Ink, LabelPlace, Metric};
-use denial_look::{Look, floating, gutter, island_gap, lerp, lerp_rgb, mobile, on, reads_on, touch_size};
+use denial_look::{HEAVIER, Look, floating, gutter, island_gap, lerp, lerp_rgb, mobile, on, reads_on, touch_size};
 use gpui::{
     AnyElement, BoxShadow, Div, ElementId, FontWeight, Hsla, Pixels, SharedString, Stateful, div, prelude::*, px,
     relative,
@@ -483,19 +483,43 @@ pub struct Choice {
     picked_ink: u32,
     /// Each with what it stands on, for its press.
     grounds: [Ground; 2],
+    /// Whether the picked one's name is also written stronger, which tells it
+    /// apart whatever the fills do.
+    weighs: bool,
 }
+
 
 impl Choice {
     pub fn of(look: &Look) -> Self {
         let states = &look.theme.states;
-        Self::new(look, states.segment_track, states.picked)
+        let written = |weight: FontWeight| look.text_weight(weight.0);
+        let heavier = written(FontWeight::SEMIBOLD) - written(FontWeight::NORMAL);
+        Self {
+            weighs: look.theme.parts.roles && heavier.abs() >= HEAVIER,
+            ..Self::new(look, states.segment_track, states.picked)
+        }
+    }
+
+    /// As [`Choice::of`], where the picked one is in the accent beside others on
+    /// a control's fill.
+    pub fn accented(look: &Look) -> Self {
+        Self::new(look, look.theme.states.control, Fill::Accent)
     }
 
     /// As [`Choice::of`], where the options share one track and the picked
     /// one's fill is drawn over it.
     pub fn in_track(look: &Look) -> Self {
+        Self::over_track(look, Ground::of(look, look.theme.states.segment_track))
+    }
+
+    /// As [`Choice::in_track`], where the others are written in `ink`.
+    pub fn in_track_inked(look: &Look, ink: u32) -> Self {
+        let track = Ground::of(look, look.theme.states.segment_track);
+        Self::over_track(look, track.inked(track.reads(ink)))
+    }
+
+    fn over_track(look: &Look, track: Ground) -> Self {
         let states = &look.theme.states;
-        let track = Ground::of(look, states.segment_track);
         let picked = track.with(look, states.picked);
         let ink = match states.picked {
             Fill::Accent => look.on_accent,
@@ -530,19 +554,44 @@ impl Choice {
             ink: rest.ink_rgb(),
             picked_ink: picked.ink_rgb(),
             grounds: [rest, picked],
+            weighs: false,
         }
+    }
+
+    /// This one, and the other of the two.
+    fn sides(&self, on: bool) -> (&Ground, &Ground) {
+        let [off, picked] = &self.grounds;
+        if on { (picked, off) } else { (off, picked) }
     }
 
     /// The fill of an option while it is pressed or under a pointer: `own`,
     /// what the theme has for that, while the ink of one that is `on`, or not,
-    /// reads on it.
+    /// reads on it and it is not taken for the other of the two at rest.
     pub fn lit(&self, on: bool, own: Hsla) -> Hsla {
-        self.grounds[usize::from(on)].lit(own)
+        let (ground, other) = self.sides(on);
+        match self.weighs {
+            true => ground.lit(own),
+            false => ground.lit_beside(own, other, ground.under(), ground.bare()),
+        }
     }
 
     /// As [`Choice::lit`], for an option without a fill in a shared track.
     pub fn lit_in_track(&self, own: Hsla) -> Hsla {
-        self.grounds[0].lit_over(own)
+        let (ground, other) = self.sides(false);
+        ground.lit_beside(own, other, ground.drawn(), own.opacity(0.0))
+    }
+
+    /// What is pressed behind a tile that keeps its fill, with its name under
+    /// it: `own`, or nothing where the tile would be taken for the other.
+    pub fn behind(&self, on: bool, own: Hsla) -> Hsla {
+        let (ground, other) = self.sides(on);
+        ground.backed_beside(own, other)
+    }
+
+    /// The fill and the ink of one that is `on`, or not.
+    pub fn face(&self, on: bool) -> (Hsla, Hsla) {
+        let (ground, _) = self.sides(on);
+        (ground.bare(), ground.ink())
     }
 
     /// As [`Choice::of`], where several options can be on, or none.
@@ -554,6 +603,25 @@ impl Choice {
     /// draws one.
     pub fn round(look: &Look) -> Self {
         Self::between(look, look.theme.parts.round_toggled)
+    }
+
+    /// The round tiles of a call: as [`Choice::round`] in a theme with roles,
+    /// else filled with the foreground where they are on.
+    pub fn tiles(look: &Look) -> Self {
+        if look.theme.parts.roles {
+            return Self::round(look);
+        }
+        let palette = &look.palette;
+        let on = Ground::tinted(look, palette.foreground, 1.0).inked(palette.canvas);
+        Self::beside(look, look.theme.states.control, on)
+    }
+
+    /// The places of a side list: the shown one on [`place`]'s mark, the others
+    /// on the list, with their glyphs quieter.
+    pub fn places(look: &Look) -> Self {
+        let mark = place(look);
+        let rest = Ground::of(look, Fill::Clear).inked(look.palette.secondary);
+        Self::drawn(rest, Ground::tinted(look, mark, 1.0).inked(ink_on(look, mark)))
     }
 
     fn between(look: &Look, on: Fill) -> Self {

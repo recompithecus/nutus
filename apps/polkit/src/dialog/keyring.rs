@@ -418,6 +418,7 @@ impl Keyring {
         let look = &self.frame.look;
         let theme = look.theme;
         let foreground = look.palette.foreground;
+        let hover = denial_look_gpui::tint(look, foreground, 0.06);
         div()
             .id(id)
             .debug_selector(move || id.into())
@@ -434,7 +435,7 @@ impl Keyring {
             .text_size(px(self.m(theme.type_scale.body)))
             .font_weight(FontWeight(theme.weights.medium))
             .text_color(solid(look.palette.secondary))
-            .hover(move |s| s.bg(denial_look_gpui::color(foreground, 0.06)))
+            .hover(move |s| s.bg(hover))
             .child(say(label))
     }
 

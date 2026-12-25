@@ -515,6 +515,8 @@ impl Settings {
     /// what is typed, or hides it again.
     fn dialog_field(&self, input: &Entity<TextInput>, secret: bool, cx: &mut Context<Self>) -> Div {
         let field = input.entity_id();
+        // Its word in the accent, on the field's own fill.
+        let marked = control(&self.look).marked(solid(self.look.accent_text));
         let reveal = secret.then(|| {
             let label = if self.revealed { "Hide" } else { "Show" };
             let button = div()
@@ -526,12 +528,12 @@ impl Settings {
                 .items_center()
                 .rounded(control_radius(&self.look))
                 .font_weight(self.strong())
-                .text_color(control(&self.look).mark(solid(self.look.accent_text)))
+                .text_color(marked.ink())
                 // A press on it is not one on the field around it.
                 .block_mouse_except_scroll()
                 .child(say(label));
             let input = input.clone();
-            let lit = control(&self.look).lit(pressed_fill(&self.look));
+            let lit = marked.lit_over(pressed_fill(&self.look));
             self.pressable_as(button, lit, cx, move |this, _, cx| {
                 this.revealed = !this.revealed;
                 let revealed = this.revealed;

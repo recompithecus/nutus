@@ -473,6 +473,11 @@ impl Frame {
         let look = &self.look;
         let foreground = look.palette.foreground;
         let (on, hover, pressed) = match self.themed() {
+            true if picked => (
+                selected_fill(look),
+                hover_fill(look),
+                denial_look_gpui::selected_pressed_fill(look),
+            ),
             true => (selected_fill(look), hover_fill(look), pressed_fill(look)),
             false => (
                 color(look.accent, 0.18),

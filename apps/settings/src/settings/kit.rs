@@ -5,7 +5,7 @@
 
 use denial_look::theme::{Fill, Metric};
 use denial_look::{Input, Theme};
-use denial_look_gpui::{pressed_fill, hover_fill, selected_fill, veil_fill, color, island_run, say, shadow, solid};
+use denial_look_gpui::{pressed_fill, hover_fill, selected_fill, selected_pressed_fill, veil_fill, color, island_run, say, shadow, solid};
 use gpui::{Div, FontWeight, Hsla, SharedString, Stateful, div, prelude::*, px, relative};
 
 use super::Settings;
@@ -173,7 +173,10 @@ impl Settings {
     ) -> Stateful<Div> {
         let inset = px(self.m(self.theme().space.highlight));
         let (pressed, hover, chosen) = (
-            pressed_fill(&self.look),
+            match selected {
+                true => selected_pressed_fill(&self.look),
+                false => pressed_fill(&self.look),
+            },
             hover_fill(&self.look),
             selected_fill(&self.look),
         );

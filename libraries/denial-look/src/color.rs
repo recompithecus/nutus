@@ -70,6 +70,8 @@ pub const APART: f32 = 1.2;
 /// A theme's own fill shows what is on from here: the least two tiers beside
 /// each other have in a quiet light theme.
 pub const TOLD: f32 = 1.14;
+/// The least two weights differ by for a name to look stronger than another.
+pub const HEAVIER: f32 = 100.0;
 /// The lightest veil that is tried in its place, and the deepest.
 pub const VEILS: [f32; 2] = [0.04, 0.6];
 

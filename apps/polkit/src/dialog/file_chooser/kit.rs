@@ -3,7 +3,7 @@
 
 use denial_look::Look;
 use denial_look::theme::{Input, Metric, Theme};
-use denial_look_gpui::{Ground, pressed_fill, hover_fill, selected_fill, veil_fill, control, solid};
+use denial_look_gpui::{Ground, pressed_fill, hover_fill, selected_fill, selected_pressed_fill, veil_fill, control, solid};
 use gpui::{Div, ElementId, FontWeight, Hsla, Stateful, div, prelude::*, px};
 
 /// The group name rows take, so their highlight follows their press and
@@ -205,7 +205,11 @@ impl Kit {
     /// highlight's distance in from the row: its first child, under the
     /// rest. The row takes the group [`ROW`].
     pub fn highlight(&self, id: impl Into<ElementId>, selected: bool) -> Stateful<Div> {
-        self.pill(id, self.pressed())
+        let pressed = match selected {
+            true => selected_pressed_fill(&self.look),
+            false => self.pressed(),
+        };
+        self.pill(id, pressed)
             .when(selected, |pill| pill.bg(self.selected()))
     }
 

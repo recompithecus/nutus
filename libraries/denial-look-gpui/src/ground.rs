@@ -129,6 +129,11 @@ impl Ground {
         self.drawn
     }
 
+    /// The surfaces it stands on.
+    pub(crate) fn under(&self) -> [u32; 3] {
+        self.under
+    }
+
     /// The fill alone, for something nothing is written on: a track, the
     /// place of a picture.
     pub fn bare(&self) -> Hsla {
@@ -169,6 +174,13 @@ impl Ground {
         }
     }
 
+    /// The same with a mark of its own colour on it, as [`Ground::mark`] draws
+    /// it: a press is then judged by that mark.
+    pub fn marked(self, ink: Hsla) -> Self {
+        let mark = rgb(self.mark(ink));
+        self.inked(mark)
+    }
+
     /// Its fill while it is pressed, held or under a pointer, which takes the
     /// place of its own: `own`, what the theme has for it, where its inks read
     /// on that as it is painted; else a shade of its own fill on which they do.
@@ -197,6 +209,62 @@ impl Ground {
         solid(shade.unwrap_or(self.drawn[0]))
     }
 
+    /// Whether one that has the ink of this and `fills`, as they are painted,
+    /// can be told from `other` as it rests.
+    fn told_beside(&self, fills: [u32; 3], other: &Self, least: f32) -> bool {
+        let mut places = fills.into_iter().zip(other.drawn);
+        places.all(|(fill, rest)| contrast(fill, rest) >= least)
+            || inks_apart(self.ink, other.ink)
+    }
+
+    /// As [`Ground::lit`], for one of two that say which is picked: in every
+    /// state it can still be told from `other` as that rests. `own`, or a shade
+    /// that can, else `rest`, the fill it has over `under` anyway. The two are
+    /// told apart at rest ([`Ground::told_from`]), so that always shows.
+    pub(crate) fn lit_beside(
+        &self,
+        own: Hsla,
+        other: &Self,
+        under: [u32; 3],
+        rest: Hsla,
+    ) -> Hsla {
+        let lit = self.while_lit(own, under);
+        if self.denial {
+            return lit;
+        }
+        let shows = |fill: Hsla| {
+            let least = if fill == own { TOLD } else { APART };
+            let fills = under.map(|under| lerp_rgb(under, rgb(fill), fill.a));
+            let read = |&fill: &u32| {
+                [self.ink, self.secondary].iter().all(|&ink| contrast(ink, fill) >= READS)
+            };
+            fills.iter().all(read) && self.told_beside(fills, other, least)
+        };
+        let shade = |toward| solid(lerp_rgb(self.drawn[0], toward, SHADE));
+        [
+            lit,
+            shade(palette::LIGHT.foreground),
+            shade(palette::DARK.foreground),
+        ]
+        .into_iter()
+        .find(|&fill| shows(fill))
+        .unwrap_or(rest)
+    }
+
+    /// What is pressed behind one of two that keeps its own fill over it: `own`
+    /// while it can still be read and told from `other` as that rests, else
+    /// nothing.
+    pub(crate) fn backed_beside(&self, own: Hsla, other: &Self) -> Hsla {
+        let behind = |under| lerp_rgb(under, rgb(own), own.a);
+        let over = |under| lerp_rgb(behind(under), rgb(self.fill), self.fill.a);
+        let fills = self.under.map(over);
+        let reads = fills.iter().all(|&fill| contrast(self.ink, fill) >= READS);
+        match self.denial || (reads && self.told_beside(fills, other, TOLD)) {
+            true => own,
+            false => own.opacity(0.0),
+        }
+    }
+
     /// `ink` for words that stay as they are while layers come and go over it:
     /// itself where it reads under each of `states`, the layers of one state
     /// from the lowest up, and with none; else what reads best on the worst.
@@ -222,6 +290,18 @@ fn veils() -> impl Iterator<Item = f32> {
     let count = ((most - least) / step) as u32;
     // As it is painted: an alpha is one of 256.
     (0..=count).map(move |ix| ((least + step * ix as f32) * 255.0).round() / 255.0)
+}
+
+/// What is under a selected row while it is pressed: `pressed`, while the row
+/// can be told by it from one that is not selected, else what it has anyway.
+pub(crate) fn selected_pressed(look: &Look, pressed: Hsla) -> Hsla {
+    let shows = surfaces(look).iter().all(|&under| {
+        contrast(lerp_rgb(under, rgb(pressed), pressed.a), under) >= TOLD
+    });
+    match look.theme.id == denial_look::theme::DENIAL.id || shows {
+        true => pressed,
+        false => selected(look),
+    }
 }
 
 /// What is under a selected row: the theme's own fill while it shows, else a
@@ -326,9 +406,15 @@ pub fn tint(look: &Look, rgb: u32, alpha: f32) -> Hsla {
     let alpha = thinned(alpha, 0.0, |alpha| {
         surfaces(look).iter().all(|&under| {
             let drawn = lerp_rgb(under, rgb, alpha);
+            let reads = |&ink: &u32| contrast(ink, drawn) >= READS;
+            // A row may be written in these: to delete, or to add one. One that
+            // does not read at rest is no reason to show no press.
+            let coloured = [palette.error, look.accent_text];
+            let mut coloured = coloured.iter().filter(|&&ink| contrast(ink, under) >= READS);
             [palette.foreground, palette.secondary, palette.tertiary, mark]
                 .iter()
-                .all(|&ink| contrast(ink, drawn) >= READS)
+                .all(reads)
+                && coloured.all(reads)
         })
     });
     color(rgb, alpha)
@@ -337,3 +423,7 @@ pub fn tint(look: &Look, rgb: u32, alpha: f32) -> Hsla {
 #[cfg(test)]
 #[path = "ground_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "held_tests.rs"]
+mod held_tests;

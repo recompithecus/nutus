@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "same-choice",
+  "surfaces": "opaque",
+  "apps": {
+    "parts": {"roles": true},
+    "weights": {"regular": 500, "medium": 500, "strong": 500},
+    "states": {
+      "segmentTrack": {"kind": "tier", "tier": "control"},
+      "picked": {"kind": "tier", "tier": "control"}
+    }
+  }
+}

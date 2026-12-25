@@ -306,6 +306,11 @@ pub fn selected_fill(look: &Look) -> Hsla {
     ground::selected(look)
 }
 
+/// The fill of that row while it is under the finger, which leaves it marked.
+pub fn selected_pressed_fill(look: &Look) -> Hsla {
+    ground::selected_pressed(look, pressed_fill(look))
+}
+
 /// The fill of a pressed option in a floating panel.
 pub fn veil_fill(look: &Look) -> Hsla {
     ground::under_words(look, look.theme.states.veil)
