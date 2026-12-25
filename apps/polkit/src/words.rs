@@ -23,6 +23,9 @@ pub static CHINESE: &[(&str, &str)] = &[
         "没有可授权此操作的账户。",
     ),
     ("Password", "密码"),
+    ("Authentication", "身份验证"),
+    ("Enter your password", "输入密码"),
+    ("Choose an account", "选择账户"),
     ("Verifying…", "正在验证…"),
     ("Preparing…", "正在准备…"),
     ("Caps Lock", "大写锁定"),
@@ -65,6 +68,12 @@ pub static CHINESE: &[(&str, &str)] = &[
     ("This folder cannot be opened.", "无法打开此文件夹。"),
     ("This folder is empty.", "此文件夹为空。"),
     ("Nothing here to show.", "此处没有可显示的项目。"),
+    ("Share your screen", "共享屏幕"),
+    ("Share", "共享"),
+    ("Choose what the app will see.", "选择应用可以看到的内容。"),
+    ("There is nothing to share.", "没有可共享的内容。"),
+    ("Untitled window", "无标题窗口"),
+    ("Search", "搜索"),
 ];
 
 #[cfg(test)]
