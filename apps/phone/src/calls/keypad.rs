@@ -11,6 +11,7 @@ use denial_contacts::{dialable, same_number};
 use denial_look::{Appearance, ease_out_back, ease_out_cubic, gutter, lerp_rgb, palette};
 use denial_look::mobile::content_edge;
 use denial_look::words::tr;
+use denial_look_gpui::parts::Name;
 use denial_look_gpui::{Icon, chip, color, icon, island, island_fill, shadow, solid};
 use gpui::{
     BorderStyle, Bounds, Context, Div, FontWeight, HitboxBehavior, LongPressEvent, MouseButton,
@@ -835,7 +836,7 @@ impl Calls {
         let mut island = div();
         for (ix, suggestion) in found.iter().enumerate() {
             let segment = Segment::of(ix, found.len(), |_| ());
-            let label = segment.first.then(|| tr("Suggestions").to_owned());
+            let label = segment.first.then(|| Name::at(ix, tr("Suggestions")));
             let number = suggestion.number.clone();
             let marked = |text: String, range: Option<Range<usize>>| {
                 StyledText::new(SharedString::from(text))
