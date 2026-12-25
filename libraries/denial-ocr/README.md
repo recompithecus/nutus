@@ -50,6 +50,12 @@ Stage Phonewave beside the apps workspace, including
 `phonewave/services/ai/denial-ai-providers`. Use a Phonewave integration
 tag containing `local/ai-secret-service`.
 
+The detector's map is widened by 16 pixels to both sides (`DbParams::join`)
+before lines are looked for. On 40 invented signs and receipts the CPU entry
+read 134 of 151 words and 31 of 34 numbers without it, 147 and 33 with 8,
+149 and 34 with 16. Two texts on one row that are less than 32 detector pixels
+apart are then read as one line; their words keep their own boxes.
+
 ## Files on the phone
 
 | What | Default path |
