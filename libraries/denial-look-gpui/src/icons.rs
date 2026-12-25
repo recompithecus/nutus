@@ -123,6 +123,8 @@ pub enum Icon {
     Alarm,
     Play,
     Stopwatch,
+    PictureInPicture,
+    Microphone,
     // Where one of Denial's drawings stands for two things, the second has a
     // name of its own: Denial draws both alike, and a theme need not.
     /// Add one; Denial's pen.
@@ -152,7 +154,7 @@ pub enum Icon {
     BuiltIn(&'static Icon),
 }
 
-const ALL: [Icon; 119] = [
+const ALL: [Icon; 121] = [
     Icon::Accessibility,
     Icon::Airplane,
     Icon::Alert,
@@ -261,6 +263,8 @@ const ALL: [Icon; 119] = [
     Icon::Alarm,
     Icon::Play,
     Icon::Stopwatch,
+    Icon::PictureInPicture,
+    Icon::Microphone,
     Icon::Add,
     Icon::Compose,
     Icon::DataSaver,
@@ -386,6 +390,8 @@ impl Icon {
             Icon::Alarm => "alarm",
             Icon::Play => "play",
             Icon::Stopwatch => "stopwatch",
+            Icon::PictureInPicture => "picture-in-picture",
+            Icon::Microphone => "microphone",
         }
     }
 
@@ -697,6 +703,12 @@ impl Icon {
             }
             Icon::ChevronUp => r#"<path d="M5 15l7-7 7 7"/>"#,
             Icon::ChevronDown => r#"<path d="M5 9l7 7 7-7"/>"#,
+            Icon::PictureInPicture => {
+                r#"<rect x="2.5" y="4.5" width="19" height="15" rx="2"/><rect x="11.5" y="11" width="7.5" height="6" rx="1"/>"#
+            }
+            Icon::Microphone => {
+                r#"<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3"/>"#
+            }
         }
     }
 

@@ -8,37 +8,40 @@ use std::path::Path;
 /// Functions whose every icon is marked: the file, and how each starts.
 const MARKED: [(&str, &str); 5] = [
     // Answer and refuse a call, and end it; the bar over other screens.
-    ("apps/calls/src/calls/call.rs", "if live.ringing_here() {"),
-    ("apps/calls/src/calls/call.rs", "let end = self.round("),
-    ("apps/calls/src/calls/parts.rs", "fn dialog(&self, confirm: &Confirm"),
-    ("apps/messages/src/messages/parts.rs", "fn dialog(&self, confirm: &Confirm"),
+    ("apps/phone/src/calls/call.rs", "if live.ringing_here() {"),
+    ("apps/phone/src/calls/call.rs", "let end = self.round("),
+    ("apps/phone/src/calls/parts.rs", "fn dialog(&self, confirm: &Confirm"),
+    ("apps/phone/src/messages/parts.rs", "fn dialog(&self, confirm: &Confirm"),
     // An alarm that rings, over the lock screen too.
     ("apps/clock/src/clock/ringing.rs", "let glyph = match alert.kind {"),
 ];
 
 /// Icons that are marked wherever the file draws them.
-const NEVER_BARE: [(&str, &str); 1] = [("apps/calls/src/calls/call.rs", "Icon::HangUp")];
+const NEVER_BARE: [(&str, &str); 1] = [("apps/phone/src/calls/call.rs", "Icon::HangUp")];
 
 /// Buttons that remove or reset something at once, with no question after
 /// them, and those that answer that question: the file, and the button's id.
-const REMOVES: [(&str, &str); 7] = [
+const REMOVES: [(&str, &str); 8] = [
+    ("apps/phone/src/calls/editor.rs", r#""remove-photo","#),
     ("apps/clock/src/clock/timers.rs", r#"format!("timer-del-{}""#),
     ("apps/clock/src/clock/timers.rs", r#"format!("timer-reset-{}""#),
     ("apps/clock/src/clock/stopwatch.rs", r#""sw-reset","#),
     ("apps/clock/src/clock/world.rs", r#"("rm-city", ix),"#),
     // Block asks, Unblock does not, and both are this button.
-    ("apps/messages/src/messages/list.rs", "                \"block\",\n"),
+    ("apps/phone/src/messages/list.rs", "                \"block\",\n"),
     ("apps/files/src/files/sheet.rs", r#""del-confirm","#),
     ("apps/files/src/files/sheet.rs", r#""empty-confirm","#),
 ];
 
 /// The apps where every icon that says remove is known, and in them the
 /// buttons that only lead to a question: the file, and how many it has.
-const APPS: [&str; 4] = ["polkit", "calls", "messages", "clock"];
-const ASKS: [(&str, usize); 3] = [
-    ("apps/calls/src/calls/recents.rs", 1),
-    ("apps/messages/src/messages/list.rs", 1),
-    ("apps/messages/src/messages/thread.rs", 1),
+const APPS: [&str; 3] = ["polkit", "phone", "clock"];
+const ASKS: [(&str, usize); 5] = [
+    ("apps/phone/src/calls/contacts.rs", 2),
+    ("apps/phone/src/calls/editor.rs", 1),
+    ("apps/phone/src/calls/recents.rs", 1),
+    ("apps/phone/src/messages/list.rs", 1),
+    ("apps/phone/src/messages/thread.rs", 1),
 ];
 
 /// Files that draw no shared icon, as they ask for a password or a yes.
