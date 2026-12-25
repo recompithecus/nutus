@@ -120,6 +120,7 @@ impl Settings {
             let _ = this.update(cx, |view, cx| {
                 view.installed.apps = apps;
                 view.installed.file_pickers = pickers;
+                view.follow_slots(cx);
                 cx.notify();
             });
         })

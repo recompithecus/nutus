@@ -10,7 +10,7 @@ const OPEN: Need = Need {
 
 /// Shell lp in app units, as the theme converts them.
 fn lp(value: f32) -> f32 {
-    value / denial_look::APP_ZOOM
+    denial_look::Metric::shell(value, value).touch
 }
 
 fn at(width: f32, height: f32, input: Input) -> Plan {
