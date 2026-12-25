@@ -521,7 +521,7 @@ impl Settings {
 
     /// The home and the lock screen side by side; a tap opens one alone.
     fn previews_island(&self, width: f32, live: bool, cx: &mut Context<Self>) -> Div {
-        let room = (width - 2.0 * (content_edge() + PAD) - ROW_PAD) / 2.0;
+        let room = (width - 2.0 * (content_edge() + PAD) - self.row_pad()) / 2.0;
         let places = [
             (Target::Home, "wallpaper-home", "Home screen"),
             (Target::Lock, "wallpaper-lock", "Lock screen"),
