@@ -2,12 +2,13 @@
 //! denial-portal's Access request (`access`), its app chooser (`chooser`),
 //! its file chooser (`files`) and the Denial Files file chooser
 //! (`file_chooser`), which denial-portal's second backend,
-//! `org.freedesktop.impl.portal.desktop.denial-files`, starts.
+//! `org.freedesktop.impl.portal.desktop.denial-files`, starts, and the
+//! screen-share picker (`share`).
 //!
 //! Each is named `dev.denial.Polkit`, `dev.denial.Access`,
-//! `dev.denial.AppChooser` or `dev.denial.FileChooser` and takes the
-//! keyboard only when clicked or tapped: typing meant for another window
-//! never lands in it. Its window opens once the other end's first message
+//! `dev.denial.AppChooser`, `dev.denial.FileChooser` or
+//! `dev.denial.ScreenShare` and takes the keyboard only when clicked or
+//! tapped: typing meant for another window never lands in it. Its window opens once the other end's first message
 //! is in, so it never shows empty, and takes the card's height.
 //!
 //! On the desktop it is an app window, as Settings is: Denial frames,
@@ -28,6 +29,7 @@ mod files;
 mod keyring;
 mod link;
 mod prompt;
+pub mod share;
 
 use std::time::Duration;
 
@@ -119,16 +121,92 @@ pub fn run(kind: Kind) {
             std::process::exit(1);
         }
     };
+    let width = match kind {
+        Kind::FileChooser => files::DESKTOP_WIDTH,
+        _ => DESKTOP_SIZE.0,
+    };
+    if matches!(kind, Kind::DenialFiles) && !on_phone() {
+        // The picker is laid out from the theme's sizes, which are an app's.
+        denial_look_gpui::zoom_app(denial_look::Surface::Window);
+    }
+    start(namespace, title, width, move |frame, options, cx| {
+        // The window never asks to be activated: it waits to be clicked.
+        match kind {
+            Kind::Prompt => open(
+                options,
+                |window, cx| prompt::Prompt::new(frame, link, window, cx),
+                incoming,
+                cx,
+            ),
+            Kind::Access => open(
+                options,
+                |window, cx| access::Access::new(frame, link, window, cx),
+                incoming,
+                cx,
+            ),
+            Kind::AppChooser => open(
+                options,
+                |window, cx| chooser::Chooser::new(frame, link, window, cx),
+                incoming,
+                cx,
+            ),
+            Kind::FileChooser => {
+                files::bind_keys(cx);
+                open(
+                    options,
+                    |window, cx| files::Files::new(frame, link, window, cx),
+                    incoming,
+                    cx,
+                )
+            }
+            Kind::DenialFiles => {
+                file_chooser::bind_keys(cx);
+                open(
+                    file_chooser::window_options(frame.phone),
+                    |window, cx| file_chooser::FileChooser::new(frame, link, window, cx),
+                    incoming,
+                    cx,
+                )
+            }
+            Kind::Keyring => open(
+                taking_the_keyboard(options),
+                |window, cx| keyring::Keyring::new(frame, link, window, cx),
+                incoming,
+                cx,
+            ),
+        }
+    });
+}
+
+/// `options` of a window that takes the keyboard as it opens: the keyring
+/// card, so that the on-screen keyboard comes up for its field (denial#482).
+fn taking_the_keyboard(mut options: WindowOptions) -> WindowOptions {
+    options.focus = true;
+    if let WindowKind::LayerShell(layer) = &mut options.kind {
+        layer.keyboard_interactivity = KeyboardInteractivity::Exclusive;
+    }
+    options
+}
+
+fn on_phone() -> bool {
+    std::env::var("DENIAL_SHELL_PROFILE").is_ok_and(|profile| profile == "mobile")
+}
+
+/// Starts GPUI with the dialogs' look, fonts and keys, and has `open` open
+/// the window named `namespace`. `width` is the desktop window's.
+fn start(
+    namespace: &'static str,
+    title: &'static str,
+    width: f32,
+    open: impl FnOnce(Frame, WindowOptions, &mut App) + 'static,
+) {
     denial_look::words::register_chinese(crate::words::CHINESE);
     let look = Look::load();
-    let phone = std::env::var("DENIAL_SHELL_PROFILE").is_ok_and(|profile| profile == "mobile");
+    let phone = on_phone();
     // A phone's card is a layer surface, which Denial leaves at the shell's
     // scale: it takes the apps scale itself, as large as an app's dialog.
     if phone {
         denial_look_gpui::zoom_app(denial_look::Surface::Layer);
-    } else if matches!(kind, Kind::DenialFiles) {
-        // The picker is laid out from the theme's sizes, which are an app's.
-        denial_look_gpui::zoom_app(denial_look::Surface::Window);
     }
     let material = Material::new(&look, phone);
     application()
@@ -142,9 +220,6 @@ pub fn run(kind: Kind) {
                 KeyBinding::new("back", Cancel, None),
                 KeyBinding::new("enter", Confirm, Some("Dialog")),
             ]);
-            if let Kind::FileChooser = kind {
-                files::bind_keys(cx);
-            }
             let names = cx.text_system().all_font_names();
             let font = gpui::font(look.font_family(&names));
             let mono = MONOSPACE
@@ -158,58 +233,8 @@ pub fn run(kind: Kind) {
                 font,
                 mono,
             };
-            let options = match kind {
-                Kind::DenialFiles => {
-                    file_chooser::bind_keys(cx);
-                    file_chooser::window_options(phone)
-                }
-                Kind::FileChooser => {
-                    frame.window_options(namespace, title, files::DESKTOP_WIDTH, false)
-                }
-                // The keyring card takes the keyboard as it opens, so the
-                // on-screen keyboard comes up for its field (denial#482).
-                Kind::Keyring => frame.window_options(namespace, title, DESKTOP_SIZE.0, true),
-                _ => frame.window_options(namespace, title, DESKTOP_SIZE.0, false),
-            };
-            // The window never asks to be activated: it waits to be clicked.
-            match kind {
-                Kind::Prompt => open(
-                    options,
-                    |window, cx| prompt::Prompt::new(frame, link, window, cx),
-                    incoming,
-                    cx,
-                ),
-                Kind::Access => open(
-                    options,
-                    |window, cx| access::Access::new(frame, link, window, cx),
-                    incoming,
-                    cx,
-                ),
-                Kind::AppChooser => open(
-                    options,
-                    |window, cx| chooser::Chooser::new(frame, link, window, cx),
-                    incoming,
-                    cx,
-                ),
-                Kind::FileChooser => open(
-                    options,
-                    |window, cx| files::Files::new(frame, link, window, cx),
-                    incoming,
-                    cx,
-                ),
-                Kind::DenialFiles => open(
-                    options,
-                    |window, cx| file_chooser::FileChooser::new(frame, link, window, cx),
-                    incoming,
-                    cx,
-                ),
-                Kind::Keyring => open(
-                    options,
-                    |window, cx| keyring::Keyring::new(frame, link, window, cx),
-                    incoming,
-                    cx,
-                ),
-            }
+            let options = frame.window_options(namespace, title, width);
+            open(frame, options, cx);
         });
 }
 
@@ -324,13 +349,7 @@ impl Frame {
     /// `width` is the desktop window's.
     /// `grab`: the window takes the keyboard as it opens, for a card that
     /// must be answered before anything else.
-    fn window_options(
-        &self,
-        namespace: &str,
-        title: &str,
-        width: f32,
-        grab: bool,
-    ) -> WindowOptions {
+    fn window_options(&self, namespace: &str, title: &str, width: f32) -> WindowOptions {
         // Both take the card's height once it is laid out.
         let (bounds, kind) = if self.phone {
             // A sheet across the whole screen.
@@ -345,11 +364,7 @@ impl Frame {
                     margin: None,
                     // On top, but never a keyboard grab: an exclusive layer
                     // takes every key, wherever the user is typing.
-                    keyboard_interactivity: if grab {
-                        KeyboardInteractivity::Exclusive
-                    } else {
-                        KeyboardInteractivity::OnDemand
-                    },
+                    keyboard_interactivity: KeyboardInteractivity::OnDemand,
                 }),
             )
         } else {
@@ -367,7 +382,7 @@ impl Frame {
             }),
             app_id: Some(namespace.to_owned()),
             kind,
-            focus: grab,
+            focus: false,
             show: true,
             is_movable: true,
             is_resizable: false,

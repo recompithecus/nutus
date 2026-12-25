@@ -34,7 +34,9 @@ impl Settings {
         for group in sections.chunk_by(|a, b| a.disclosure == b.disclosure) {
             let first = parts.is_empty();
             let visible = group.iter().filter(|section| {
-                section.pending.is_some() || section.items.iter().any(|item| self.applies(item))
+                section.screen.is_none()
+                    && (section.pending.is_some()
+                        || section.items.iter().any(|item| self.applies(item)))
             });
             let disclosure = group[0].disclosure;
             if let Some(title) = disclosure {
