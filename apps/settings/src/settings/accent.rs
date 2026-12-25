@@ -14,6 +14,12 @@ impl Settings {
         self.look.theme.accents
     }
 
+    /// What the accent in use is called, when the list has it.
+    pub(super) fn accent_name(&self, item: &Item) -> Option<SharedString> {
+        let preset = self.picked(item)?.checked_sub(1)?;
+        Some(self.accents().get(preset)?.0.into())
+    }
+
     /// The accent's list: a dot of each colour beside its name.
     pub(super) fn choose_accent(&mut self, item: &'static Item, cx: &mut Context<Self>) {
         let picked = self.picked(item);
