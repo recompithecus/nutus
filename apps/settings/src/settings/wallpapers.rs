@@ -32,7 +32,7 @@ use gpui::{
     StyledImage, Task, Window, div, img, prelude::*, px,
 };
 
-use super::parts::{Fill, ICON, ROW_PAD};
+use super::parts::Fill;
 use super::{Dialog, Layer, Screen, Settings};
 use crate::catalog;
 use crate::wallhaven::{self, Found};
