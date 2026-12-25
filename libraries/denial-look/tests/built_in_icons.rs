@@ -58,8 +58,8 @@ const ASKS: [(&str, usize); 6] = [
 /// bars and menus.
 const WHOLE: [(&str, &str); 6] = [
     ("dialogs.rs", "built_in_icons(|| self.dialog_island("),
-    ("layout.rs", "screen.draw(|| self.parts_of("),
-    ("layout.rs", "screen.draw(|| self.bar_of("),
+    ("layout.rs", "screen.draw(|| self.screen_parts("),
+    ("layout.rs", "screen.draw(|| self.top_contents("),
     ("menu.rs", "self.screen.draw(|| self.menu_over("),
     ("screen.rs", r#"["security", "permissions", "remote-control", "location"]"#),
     (
@@ -124,8 +124,8 @@ fn what_guards_the_person_is_drawn_with_denial_s_own_icons() {
     // Each is made in one place, the wrapped one, for every layout.
     for (file, made) in [
         ("dialogs.rs", "self.dialog_island("),
-        ("layout.rs", "self.parts_of("),
-        ("layout.rs", "self.bar_of("),
+        ("layout.rs", "self.screen_parts("),
+        ("layout.rs", "self.top_contents("),
         ("menu.rs", "self.menu_over("),
     ] {
         let file = format!("apps/settings/src/settings/{file}");
