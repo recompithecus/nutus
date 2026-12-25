@@ -82,12 +82,16 @@ pub struct Read {
 }
 
 pub struct Chain {
-    entries: Vec<Entry>,
+    pub(crate) entries: Vec<Entry>,
+    pub(crate) registry: Option<std::sync::Arc<denial_ai_providers::Registry>>,
 }
 
 impl Chain {
     pub fn new(entries: Vec<Entry>) -> Self {
-        Self { entries }
+        Self {
+            entries,
+            registry: None,
+        }
     }
 
     pub fn entries(&self) -> &[Entry] {
@@ -104,7 +108,7 @@ impl Chain {
 
     /// Reads `img` with the first allowed entry that works. `on_event` hears
     /// each skip, failover and the final serve as they happen.
-    pub fn run(
+    pub(crate) fn run(
         &mut self,
         img: &RgbaImage,
         req: &Request,
@@ -129,11 +133,23 @@ impl Chain {
                 why.is_none()
             })
             .collect();
+        self.attempt(img, &allowed, on_event)
+    }
+
+    pub(crate) fn attempt(
+        &mut self,
+        img: &RgbaImage,
+        allowed: &[usize],
+        on_event: &mut dyn FnMut(&Event),
+    ) -> Result<Read, AllFailed> {
         let mut failures = Vec::new();
         for (n, &i) in allowed.iter().enumerate() {
             let entry = &mut self.entries[i];
             let start = Instant::now();
-            match entry.engine.recognise(img, start + entry.budget) {
+            match entry
+                .engine
+                .recognise(img, start.checked_add(entry.budget).unwrap_or(start))
+            {
                 Ok(page) => {
                     let ms = start.elapsed().as_millis().min(u32::MAX as u128) as u32;
                     on_event(&Event::Served {
