@@ -1,0 +1,320 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-25T16:23:46.212457Z",
+  "providers": [
+    {
+      "id": "antigravity",
+      "name": "Antigravity",
+      "routing": "pinned",
+      "selectedAccount": "home@example.com",
+      "selectedAt": "2026-10-31T15:46:18.185493Z",
+      "accounts": [
+        {
+          "email": "shop@example.com",
+          "available": false,
+          "selected": false,
+          "priority": 100,
+          "windows": [
+            {
+              "id": "antigravity_gemini",
+              "name": "Gemini",
+              "usedPercent": 0,
+              "remainingPercent": 100,
+              "resetsAt": "2026-12-09T18:27:26Z"
+            },
+            {
+              "id": "antigravity_claude",
+              "name": "Claude",
+              "usedPercent": 0,
+              "remainingPercent": 100,
+              "resetsAt": "2026-12-09T18:27:26Z"
+            },
+            {
+              "id": "antigravity_gpt_oss",
+              "name": "GPT-OSS",
+              "usedPercent": 0,
+              "remainingPercent": 100,
+              "resetsAt": "2026-12-09T18:27:26Z"
+            }
+          ]
+        },
+        {
+          "email": "home@example.com",
+          "available": false,
+          "selected": true,
+          "priority": 100,
+          "windows": [
+            {
+              "id": "antigravity_gemini",
+              "name": "Gemini",
+              "usedPercent": 0,
+              "remainingPercent": 100,
+              "resetsAt": "2026-12-02T23:27:27Z"
+            },
+            {
+              "id": "antigravity_claude",
+              "name": "Claude",
+              "usedPercent": 0,
+              "remainingPercent": 100,
+              "resetsAt": "2026-12-02T23:27:27Z"
+            },
+            {
+              "id": "antigravity_gpt_oss",
+              "name": "GPT-OSS",
+              "usedPercent": 0,
+              "remainingPercent": 100,
+              "resetsAt": "2026-12-02T23:27:27Z"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "claude",
+      "name": "Claude",
+      "routing": "pinned",
+      "selectedAccount": "team@example.com",
+      "selectedAt": "2026-12-25T10:04:57.811302Z",
+      "accounts": [
+        {
+          "email": "work@example.com",
+          "available": false,
+          "selected": false,
+          "priority": -100,
+          "windows": [
+            {
+              "id": "seven_day",
+              "name": "Seven-day",
+              "usedPercent": 100,
+              "remainingPercent": 0,
+              "resetsAt": "2026-12-26T14:00:00Z",
+              "lengthSeconds": 604800
+            },
+            {
+              "id": "weekly_fable",
+              "name": "Fable",
+              "usedPercent": 0,
+              "remainingPercent": 100,
+              "resetsAt": "2026-12-26T14:00:00Z",
+              "lengthSeconds": 604800
+            }
+          ],
+          "resets": {
+            "status": "known",
+            "clockPolicy": "preserve",
+            "availableCount": 2,
+            "applicableCount": 0,
+            "eligible": true,
+            "usableNow": false,
+            "ineligibleReason": null,
+            "weeklyResetsAt": "2026-12-26T14:00:00Z",
+            "cooldownUntil": null,
+            "grants": [
+              {
+                "count": 0,
+                "expiresAt": "2027-03-09T07:59:00Z",
+                "title": "New model launch: one Fable reset for Max, Team Premium and Enterprise Premium",
+                "status": "unavailable",
+                "clears": [
+                  "seven_day_overage_included"
+                ],
+                "usableNow": false,
+                "paused": false,
+                "useRequiresLimit": false
+              },
+              {
+                "count": 1,
+                "expiresAt": "2027-03-09T07:59:00Z",
+                "title": "New model launch: one more Fable reset at 12 months' tenure",
+                "status": "available",
+                "clears": [
+                  "seven_day_overage_included"
+                ],
+                "usableNow": false,
+                "paused": false,
+                "useRequiresLimit": false
+              },
+              {
+                "count": 1,
+                "expiresAt": "2027-03-09T07:59:00Z",
+                "title": "New model launch: one more Fable reset at 6 months' tenure",
+                "status": "available",
+                "clears": [
+                  "seven_day_overage_included"
+                ],
+                "usableNow": false,
+                "paused": false,
+                "useRequiresLimit": false
+              }
+            ],
+            "expiresAt": [
+              "2027-03-09T07:59:00Z",
+              "2027-03-09T07:59:00Z"
+            ],
+            "clears": [
+              "seven_day_overage_included"
+            ],
+            "restartsWindows": false
+          }
+        },
+        {
+          "email": "team@example.com",
+          "available": true,
+          "selected": true,
+          "priority": 100,
+          "windows": [
+            {
+              "id": "seven_day",
+              "name": "Seven-day",
+              "usedPercent": 29,
+              "remainingPercent": 71,
+              "resetsAt": "2027-01-01T08:00:00Z",
+              "lengthSeconds": 604800
+            },
+            {
+              "id": "weekly_fable",
+              "name": "Fable",
+              "usedPercent": 0,
+              "remainingPercent": 100,
+              "resetsAt": "2027-01-01T08:00:00Z",
+              "lengthSeconds": 604800
+            }
+          ],
+          "resets": {
+            "status": "known",
+            "clockPolicy": "preserve",
+            "availableCount": 0,
+            "applicableCount": 0,
+            "eligible": true,
+            "usableNow": false,
+            "ineligibleReason": null,
+            "weeklyResetsAt": "2027-01-01T08:00:00Z",
+            "cooldownUntil": null,
+            "grants": [
+              {
+                "count": 0,
+                "expiresAt": "2027-03-09T07:59:00Z",
+                "title": "New model launch: one Fable reset for Max, Team Premium and Enterprise Premium",
+                "status": "unavailable",
+                "clears": [
+                  "seven_day_overage_included"
+                ],
+                "usableNow": false,
+                "paused": false,
+                "useRequiresLimit": false
+              }
+            ],
+            "expiresAt": [],
+            "clears": [],
+            "restartsWindows": false
+          }
+        },
+        {
+          "email": "home@example.com",
+          "available": false,
+          "selected": false,
+          "priority": -100,
+          "windows": [],
+          "resets": {
+            "status": "unknown",
+            "clockPolicy": "preserve",
+            "availableCount": null,
+            "applicableCount": null,
+            "eligible": null,
+            "usableNow": null,
+            "ineligibleReason": null,
+            "weeklyResetsAt": null,
+            "cooldownUntil": null,
+            "grants": [],
+            "expiresAt": [],
+            "clears": [],
+            "restartsWindows": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "codex",
+      "name": "Codex",
+      "routing": "pinned",
+      "selectedAccount": "team@example.com",
+      "selectedAt": "2026-11-28T02:40:47.818034Z",
+      "accounts": [
+        {
+          "email": "team@example.com",
+          "available": true,
+          "selected": true,
+          "priority": 100,
+          "windows": [
+            {
+              "id": "seven_day",
+              "name": "Seven-day",
+              "usedPercent": 95,
+              "remainingPercent": 5,
+              "resetsAt": "2026-12-26T22:04:52Z",
+              "lengthSeconds": 604800
+            }
+          ],
+          "resets": {
+            "status": "known",
+            "clockPolicy": "restart",
+            "availableCount": 1,
+            "applicableCount": 0,
+            "eligible": null,
+            "usableNow": null,
+            "ineligibleReason": null,
+            "weeklyResetsAt": null,
+            "cooldownUntil": null,
+            "grants": [
+              {
+                "count": 1,
+                "expiresAt": "2026-12-26T05:53:18.865239Z",
+                "title": "Full reset",
+                "status": "available",
+                "clears": [
+                  "five_hour",
+                  "seven_day"
+                ],
+                "usableNow": null,
+                "supportedByPlan": true
+              }
+            ],
+            "expiresAt": [
+              "2026-12-26T05:53:18.865239Z"
+            ],
+            "clears": [
+              "five_hour",
+              "seven_day"
+            ],
+            "restartsWindows": true
+          }
+        }
+      ]
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter",
+      "routing": "rotating",
+      "selectedAccount": "sk-or-v1-000...000",
+      "selectedAt": "2026-09-16T14:49:36.567810Z",
+      "accounts": [
+        {
+          "email": "sk-or-v1-000...000",
+          "available": true,
+          "selected": true,
+          "priority": 0,
+          "windows": [
+            {
+              "id": "openrouter_credits",
+              "name": "Credits",
+              "usedPercent": 99.499176,
+              "remainingPercent": 0.5008239999999944,
+              "resetsAt": null,
+              "remainingAmount": 0.100165
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

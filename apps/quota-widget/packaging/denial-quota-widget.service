@@ -1,0 +1,18 @@
+[Unit]
+Description=Denial: AI quota on the home screen
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/lib/denial-apps/denial-quota-widget
+# The compositor went, or its connection broke: come back with it. 3 says it
+# will not have this provider.
+Restart=on-failure
+RestartSec=3
+RestartPreventExitStatus=3
+# A tap starts Settings from here. It outlives this unit, and takes no
+# sandbox from it.
+KillMode=process
+
+[Install]
+WantedBy=graphical-session.target

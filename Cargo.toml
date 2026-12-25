@@ -3,8 +3,9 @@ resolver = "3"
 members = ["apps/*", "libraries/*"]
 # Settings, the Polkit agent and the plugin manager are a workspace of their
 # own, with its own lock: Denial builds them for every distribution from this
-# repository and gpui alone, and Camera needs Phonewave beside them.
-exclude = ["apps/settings", "apps/polkit", "libraries/denial-keyring", "libraries/denial-plugins"]
+# repository and gpui alone, and Camera needs Phonewave beside them. The quota
+# widget is one too: it needs neither, and a phone builds it alone.
+exclude = ["apps/settings", "apps/polkit", "apps/quota-widget", "libraries/denial-keyring", "libraries/denial-plugins"]
 
 [workspace.package]
 license = "GPL-3.0-or-later"
