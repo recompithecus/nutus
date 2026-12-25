@@ -216,6 +216,39 @@ pub enum Tier {
     Control,
 }
 
+impl Tier {
+    /// This role's colour in `palette`.
+    pub fn of(self, palette: &Palette) -> u32 {
+        match self {
+            Tier::Canvas => palette.canvas,
+            Tier::Raised => palette.raised,
+            Tier::Control => palette.control,
+        }
+    }
+}
+
+/// What a mark over a picture stands on: a picked file's check, a
+/// video's play glyph. A picture is no surface whose tone the theme sets,
+/// so the mark takes a disc of its own under it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PictureMark {
+    /// The disc's width.
+    pub disc: Metric,
+    pub ground: MarkGround,
+}
+
+/// The disc's colour, and so the mark's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum MarkGround {
+    /// A role of the appearance's palette, opaque; the mark in its
+    /// foreground.
+    Tier(Tier),
+    /// A role of the theme's dark palette at `alpha`, in both
+    /// appearances; the mark in the dark palette's foreground, so it
+    /// reads on a white picture and on a black one.
+    Dark { tier: Tier, alpha: f32 },
+}
+
 /// How a state fills what it marks.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Fill {
@@ -238,9 +271,7 @@ impl Fill {
             Fill::Clear => (palette.foreground, 0.0),
             Fill::Ink(alpha) => (palette.foreground, alpha),
             Fill::Secondary => (palette.secondary, 1.0),
-            Fill::Tier(Tier::Canvas) => (palette.canvas, 1.0),
-            Fill::Tier(Tier::Raised) => (palette.raised, 1.0),
-            Fill::Tier(Tier::Control) => (palette.control, 1.0),
+            Fill::Tier(tier) => (tier.of(palette), 1.0),
             Fill::Accent => (accent, 1.0),
         }
     }
@@ -476,6 +507,8 @@ pub struct Theme {
     pub accents: &'static [(&'static str, u32)],
     /// Font families in the order they are tried after the user's own.
     pub fonts: &'static [&'static str],
+    /// The disc under a mark over a picture.
+    pub picture_mark: PictureMark,
     /// How many of the shell's logical pixels in the theme's spec make one
     /// CSS pixel of a web page's text at the same App size: an app title of
     /// `title` spec lp is as large as a web title of `title / ratio` px.
@@ -613,6 +646,11 @@ pub const DENIAL: Theme = Theme {
     accent: AccentRule::Readable,
     accents: &DENIAL_ACCENTS,
     fonts: &crate::look::FALLBACK_FONTS,
+    // The ground, as wide as a switch is high.
+    picture_mark: PictureMark {
+        disc: Metric::same(26.0),
+        ground: MarkGround::Tier(Tier::Canvas),
+    },
     app_text_ratio: 1.0,
 };
 

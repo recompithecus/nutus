@@ -32,6 +32,7 @@ mod fonts;
 mod installed;
 mod live;
 mod look;
+mod marks;
 pub mod mobile;
 pub mod motion;
 pub mod palette;
@@ -50,12 +51,14 @@ pub use color::{APART, FAINT_PRESS, FAINT_READS, HEAVIER, NEWS_TINT, READS, SELE
 pub use easing::{
     Tween, cubic_bezier, decelerate, ease_in, ease_in_cubic, ease_out_back, ease_out_cubic, stagger,
 };
+pub use files::settings;
 pub use fonts::{ThemeFont, is_engine_name};
 pub use live::{
     content_edge, group_height, gutter, island_gap, nested_radius, session_input, set_theme,
     touch_size,
 };
 pub use look::Look;
+pub use marks::MarkColours;
 pub use spring::{Spring, SpringParams, springs};
 pub use theme::{Input, Metric, Theme};
 pub use watch::SettingsWatch;

@@ -61,10 +61,9 @@ impl Settings {
         screen: &Screen,
         layer: Layer,
         width: f32,
-        now: Instant,
         cx: &mut Context<Self>,
     ) -> Vec<Div> {
-        screen.draw(|| self.parts_of(screen, layer, width, now, cx))
+        screen.draw(|| self.parts_of(screen, layer, width, cx))
     }
 
     fn parts_of(
@@ -72,7 +71,6 @@ impl Settings {
         screen: &Screen,
         layer: Layer,
         width: f32,
-        now: Instant,
         cx: &mut Context<Self>,
     ) -> Vec<Div> {
         match screen {
@@ -137,9 +135,13 @@ impl Settings {
             Screen::SavedNetworks => self.saved_networks(layer, cx),
             Screen::Network { id, .. } => self.network(id, layer, cx),
             Screen::Device { path } => self.device_screen(path, layer, cx),
-            Screen::Wallpapers | Screen::MonitorWallpapers => {
-                self.wallpapers_screen(width, layer, now, cx)
-            }
+            // Virtual lists, which `list_item` draws.
+            Screen::Wallpapers
+            | Screen::PlaceWallpaper { .. }
+            | Screen::MonitorWallpapers
+            | Screen::Slot(_)
+            | Screen::Tones(_) => Vec::new(),
+            Screen::AlwaysOn { .. } => self.always_on_screen(layer, cx),
             Screen::Fingers => {
                 let parts = self.fingers_screen(layer, cx).into_iter();
                 parts.map(|part| trusted(&self.look, cx, part)).collect()
@@ -152,11 +154,12 @@ impl Settings {
             Screen::KeyboardLayouts => self.keyboard_layouts_screen(layer, cx),
             Screen::AndroidApp { package } => self.android_app_screen(package, layer, cx),
             Screen::App { id } => self.app_screen(id, layer, cx),
-            Screen::PluginOptions { page } => self.plugin_options_screen(page, layer, cx),
+            Screen::PluginOptions { page, part } => {
+                self.plugin_options_screen(page, part.as_deref(), layer, cx)
+            }
             Screen::Charging { from_battery } => self.charging_screen(*from_battery, layer, cx),
             // A virtual list of its own: `themes_pane`, `themes_wide`.
             Screen::Themes => Vec::new(),
-            Screen::AccentCustom => self.accent_custom_screen(layer, cx),
         }
     }
 
@@ -171,13 +174,22 @@ impl Settings {
         now: Instant,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let content = if *screen == Screen::Themes {
-            self.themes_pane(layer, now, cx).into_any_element()
-        } else {
-            self.scrolled_parts(screen, layer, width, now, cx)
-                .into_any_element()
-        };
         let (shift, opacity) = self.arrival.shift(layer, now);
+        let content = match self.listed(screen) {
+            Some(count) => {
+                let ends = (self.content_top(screen), self.list_bottom(now));
+                div()
+                    .id(screen.key())
+                    .size_full()
+                    .opacity(self.item_motion(layer, 0, now).opacity)
+                    .child(self.list(screen, count, layer, width, ends, cx))
+            }
+            None if *screen == Screen::Themes => div()
+                .id(screen.key())
+                .size_full()
+                .child(self.themes_pane(layer, now, cx)),
+            None => self.column(screen, layer, width, now, cx),
+        };
         let mut layer_div = div()
             .id(match layer {
                 Layer::Shown => "shown",
@@ -200,8 +212,8 @@ impl Settings {
         layer_div.into_any_element()
     }
 
-    /// `screen`'s parts in the column that scrolls them.
-    fn scrolled_parts(
+    /// The islands of `screen`, all of them, in a column that scrolls.
+    fn column(
         &mut self,
         screen: &Screen,
         layer: Layer,
@@ -210,7 +222,7 @@ impl Settings {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let scroll = self.scroll(screen);
-        let parts = self.screen_parts(screen, layer, width, now, cx);
+        let parts = self.screen_parts(screen, layer, width, cx);
         let sliding = self.arrival.gone(now).is_some();
         let this = cx.entity().downgrade();
         div()
@@ -425,7 +437,12 @@ impl Settings {
                 .map(|device| device.name.clone().into())
                 .unwrap_or_default(),
             Screen::Wallpapers => "Wallpaper".into(),
+            Screen::PlaceWallpaper { lock: false } => "Home screen".into(),
+            Screen::PlaceWallpaper { lock: true } => "Lock screen".into(),
             Screen::MonitorWallpapers => "Monitor wallpaper".into(),
+            Screen::AlwaysOn { .. } => "Always-on display".into(),
+            Screen::Slot(slot) => slot.title().into(),
+            Screen::Tones(kind) => kind.title().into(),
             Screen::Fingers => "Fingerprint".into(),
             Screen::Zones => "Time zone".into(),
             Screen::Countries => "Country or region".into(),
@@ -435,8 +452,7 @@ impl Settings {
             Screen::KeyboardLayouts => "Keyboard layouts".into(),
             Screen::Charging { .. } => "Battery and charging".into(),
             Screen::Themes => "Theme".into(),
-            Screen::AccentCustom => "Custom accent colour".into(),
-            Screen::PluginOptions { page } => self.plugin_page_title(page),
+            Screen::PluginOptions { page, part } => self.plugin_page_title(page, part.as_deref()),
             Screen::AndroidApp { package } => self
                 .android_app(package)
                 .map(|app| app.name.clone().into())
@@ -534,7 +550,7 @@ impl Settings {
             .children(mark)
     }
 
-    pub(super) fn wide_layout(&mut self, _width: f32, now: Instant, cx: &mut Context<Self>) -> Div {
+    pub(super) fn wide_layout(&mut self, width: f32, now: Instant, cx: &mut Context<Self>) -> Div {
         // The page that leaves shows a moment longer, fading; then the one
         // that arrives rises in.
         let (screen, layer, fade) = match (self.arrival.fading(now), &self.arrival.leaving) {
@@ -542,7 +558,6 @@ impl Settings {
             _ => (self.screen.clone(), Layer::Shown, 1.0),
         };
         let home_scroll = self.scroll(&Screen::Home);
-        let detail_scroll = self.scroll(&screen);
         let selected = self.selected_page();
         let plan = self.plan;
         let edge = plan.edge;
@@ -620,7 +635,6 @@ impl Settings {
             // top. What a page opens has no row: it keeps its name, and
             // the way back.
             let opened = !matches!(screen, Screen::Page(_));
-            let parts = self.screen_parts(&screen, layer, page_width, now, cx);
             let header = opened.then(|| {
                 div()
                     .flex_none()
@@ -628,10 +642,9 @@ impl Settings {
                     .mx(px(-edge))
                     .child(self.top_contents(&screen, layer, true, cx))
             });
-            let arriving = layer.live();
-            let motion = |index| {
-                if arriving {
-                    self.arrival.rising(index, now)
+            let rising = |view: &Self, index| {
+                if layer.live() {
+                    view.arrival.rising(index, now)
                 } else {
                     Motion {
                         opacity: 1.0,
@@ -639,36 +652,69 @@ impl Settings {
                     }
                 }
             };
-            detail.child(
-                div().size_full().flex().flex_col().opacity(fade).child(
-                    self.marked(
-                        "page-pane",
-                        &detail_scroll,
-                        self.wide_scroll(
-                            screen.key(),
-                            &detail_scroll,
-                            (edge, if opened { 0.0 } else { edge }, bottom),
-                        )
-                        .child(
-                            div()
-                                .w_full()
-                                .max_w(px(page_width))
-                                // In a pane wider than the page, the
-                                // page sits in its middle.
-                                .mx_auto()
-                                .flex()
-                                .flex_col()
-                                .gap(px(self.gap()))
-                                .children(header.map(|header| parts::place(header, motion(0))))
-                                .children(
-                                    parts
-                                        .into_iter()
-                                        .enumerate()
-                                        .map(|(ix, part)| parts::place(part, motion(ix + 1))),
-                                ),
+            let pane = if let Some(count) = self.listed(&screen) {
+                // The list pads its items by the screen edge, which the
+                // column has already: it reaches past it by as much.
+                let inside = page_width.min(width - plan.list - 2.0 * edge);
+                let full = inside + 2.0 * CONTENT_EDGE;
+                let list = self.list(&screen, count, layer, full, (edge, bottom), cx);
+                div()
+                    .size_full()
+                    .px(px(edge))
+                    .flex()
+                    .flex_col()
+                    .children(header.map(|header| {
+                        parts::place(header, rising(self, 0))
+                            .flex_none()
+                            .w_full()
+                            .max_w(px(page_width))
+                            .mx_auto()
+                    }))
+                    .child(
+                        div().flex_1().min_h_0().w(px(inside)).mx_auto().child(
+                            parts::place(list, rising(self, 1))
+                                .h_full()
+                                .mx(px(-CONTENT_EDGE)),
                         ),
+                    )
+            } else {
+                let scroll = self.scroll(&screen);
+                let parts = self.screen_parts(&screen, layer, page_width, cx);
+                self.marked(
+                    "page-pane",
+                    &scroll,
+                    self.wide_scroll(
+                        screen.key(),
+                        &scroll,
+                        (edge, if opened { 0.0 } else { edge }, bottom),
+                    )
+                    .child(
+                        div()
+                            .w_full()
+                            .max_w(px(page_width))
+                            // In a pane wider than the page, the page sits
+                            // in its middle.
+                            .mx_auto()
+                            .flex()
+                            .flex_col()
+                            .gap(px(self.gap()))
+                            .children(header.map(|header| parts::place(header, rising(self, 0))))
+                            .children(
+                                parts
+                                    .into_iter()
+                                    .enumerate()
+                                    .map(|(ix, part)| parts::place(part, rising(self, ix + 1))),
+                            ),
                     ),
-                ),
+                )
+            };
+            detail.child(
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .opacity(fade)
+                    .child(pane),
             )
         };
         let scrim = self.scrim(now, cx).filter(|_| !self.dialog_is_menu());

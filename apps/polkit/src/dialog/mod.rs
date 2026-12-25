@@ -1,11 +1,14 @@
 //! The dialogs, drawn with GPUI: the authentication prompt (`prompt`),
-//! denial-portal's Access request (`access`), its app chooser (`chooser`)
-//! and its file chooser (`file_chooser`).
+//! denial-portal's Access request (`access`), its app chooser (`chooser`),
+//! its file chooser (`files`) and the Denial Files file chooser
+//! (`file_chooser`), which denial-portal's second backend,
+//! `org.freedesktop.impl.portal.desktop.denial-files`, starts, and the
+//! screen-share picker (`share`).
 //!
 //! Each is named `dev.denial.Polkit`, `dev.denial.Access`,
-//! `dev.denial.AppChooser` or `dev.denial.FileChooser` and takes the
-//! keyboard only when clicked or tapped: typing meant for another window
-//! never lands in it. Its window opens once the other end's first message
+//! `dev.denial.AppChooser`, `dev.denial.FileChooser` or
+//! `dev.denial.ScreenShare` and takes the keyboard only when clicked or
+//! tapped: typing meant for another window never lands in it. Its window opens once the other end's first message
 //! is in, so it never shows empty, and takes the card's height.
 //!
 //! On the desktop it is an app window, as Settings is: Denial frames,
@@ -22,8 +25,10 @@ mod access;
 mod choice;
 mod chooser;
 mod file_chooser;
+mod files;
 mod link;
 mod prompt;
+pub mod share;
 
 #[cfg(test)]
 mod lengths_tests;
@@ -76,6 +81,9 @@ pub enum Kind {
     AppChooser,
     /// Which files an app opens or saves; denial-portal started it.
     FileChooser,
+    /// Which files an app opens or saves, in the Denial Files picker;
+    /// denial-portal's denial-files backend started it.
+    DenialFiles,
 }
 
 pub fn run(kind: Kind) {
@@ -98,7 +106,7 @@ pub fn run(kind: Kind) {
             "dev.denial.AppChooser",
             "Open with",
         ),
-        Kind::FileChooser => (
+        Kind::FileChooser | Kind::DenialFiles => (
             "DENIAL_ACCESS_SOCKET",
             "DENIAL_ACCESS_TOKEN",
             "dev.denial.FileChooser",
@@ -112,16 +120,76 @@ pub fn run(kind: Kind) {
             std::process::exit(1);
         }
     };
+    let width = match kind {
+        Kind::FileChooser => files::DESKTOP_WIDTH,
+        _ => DESKTOP_SIZE.0,
+    };
+    if matches!(kind, Kind::DenialFiles) && !on_phone() {
+        // The picker is laid out from the theme's sizes, which are an app's.
+        denial_look_gpui::zoom_app(denial_look::Surface::Window);
+    }
+    start(namespace, title, width, move |frame, options, cx| {
+        // The window never asks to be activated: it waits to be clicked.
+        match kind {
+            Kind::Prompt => open(
+                options,
+                |window, cx| prompt::Prompt::new(frame, link, window, cx),
+                incoming,
+                cx,
+            ),
+            Kind::Access => open(
+                options,
+                |window, cx| access::Access::new(frame, link, window, cx),
+                incoming,
+                cx,
+            ),
+            Kind::AppChooser => open(
+                options,
+                |window, cx| chooser::Chooser::new(frame, link, window, cx),
+                incoming,
+                cx,
+            ),
+            Kind::FileChooser => {
+                files::bind_keys(cx);
+                open(
+                    options,
+                    |window, cx| files::Files::new(frame, link, window, cx),
+                    incoming,
+                    cx,
+                )
+            }
+            Kind::DenialFiles => {
+                file_chooser::bind_keys(cx);
+                open(
+                    file_chooser::window_options(frame.phone),
+                    |window, cx| file_chooser::FileChooser::new(frame, link, window, cx),
+                    incoming,
+                    cx,
+                )
+            }
+        }
+    });
+}
+
+fn on_phone() -> bool {
+    std::env::var("DENIAL_SHELL_PROFILE").is_ok_and(|profile| profile == "mobile")
+}
+
+/// Starts GPUI with the dialogs' look, fonts and keys, and has `open` open
+/// the window named `namespace`. `width` is the desktop window's.
+fn start(
+    namespace: &'static str,
+    title: &'static str,
+    width: f32,
+    open: impl FnOnce(Frame, WindowOptions, &mut App) + 'static,
+) {
     denial_look::words::register_chinese(crate::words::CHINESE);
     let look = Look::load();
-    let phone = std::env::var("DENIAL_SHELL_PROFILE").is_ok_and(|profile| profile == "mobile");
+    let phone = on_phone();
     // A phone's card is a layer surface, which Denial leaves at the shell's
     // scale: it takes the apps scale itself, as large as an app's dialog.
     if phone {
         denial_look_gpui::zoom_app(denial_look::Surface::Layer);
-    } else if matches!(kind, Kind::FileChooser) {
-        // The picker is laid out from the theme's sizes, which are an app's.
-        denial_look_gpui::zoom_app(denial_look::Surface::Window);
     }
     let material = Material::new(&look, phone);
     application()
@@ -151,40 +219,8 @@ pub fn run(kind: Kind) {
                 font,
                 mono,
             };
-            let options = match kind {
-                Kind::FileChooser => {
-                    file_chooser::bind_keys(cx);
-                    file_chooser::window_options(phone)
-                }
-                _ => frame.window_options(namespace, title, DESKTOP_SIZE.0),
-            };
-            // The window never asks to be activated: it waits to be clicked.
-            match kind {
-                Kind::Prompt => open(
-                    options,
-                    |window, cx| prompt::Prompt::new(frame, link, window, cx),
-                    incoming,
-                    cx,
-                ),
-                Kind::Access => open(
-                    options,
-                    |window, cx| access::Access::new(frame, link, window, cx),
-                    incoming,
-                    cx,
-                ),
-                Kind::AppChooser => open(
-                    options,
-                    |window, cx| chooser::Chooser::new(frame, link, window, cx),
-                    incoming,
-                    cx,
-                ),
-                Kind::FileChooser => open(
-                    options,
-                    |window, cx| file_chooser::FileChooser::new(frame, link, window, cx),
-                    incoming,
-                    cx,
-                ),
-            }
+            let options = frame.window_options(namespace, title, width);
+            open(frame, options, cx);
         });
 }
 

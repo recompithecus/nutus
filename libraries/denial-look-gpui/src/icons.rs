@@ -101,8 +101,6 @@ pub enum Icon {
     Folder,
     FolderFilled,
     Home,
-    Tree,
-    Graph,
     ArrowUp,
     FolderPlus,
     Cut,
@@ -125,6 +123,10 @@ pub enum Icon {
     Alarm,
     Play,
     Stopwatch,
+    Tree,
+    Graph,
+    PictureInPicture,
+    Microphone,
     // Where one of Denial's drawings stands for two things, the second has a
     // name of its own: Denial draws both alike, and a theme need not.
     /// Add one; Denial's pen.
@@ -154,7 +156,7 @@ pub enum Icon {
     BuiltIn(&'static Icon),
 }
 
-const ALL: [Icon; 121] = [
+const ALL: [Icon; 123] = [
     Icon::Accessibility,
     Icon::Airplane,
     Icon::Alert,
@@ -241,8 +243,6 @@ const ALL: [Icon; 121] = [
     Icon::Folder,
     Icon::FolderFilled,
     Icon::Home,
-    Icon::Tree,
-    Icon::Graph,
     Icon::ArrowUp,
     Icon::FolderPlus,
     Icon::Cut,
@@ -265,6 +265,10 @@ const ALL: [Icon; 121] = [
     Icon::Alarm,
     Icon::Play,
     Icon::Stopwatch,
+    Icon::Tree,
+    Icon::Graph,
+    Icon::PictureInPicture,
+    Icon::Microphone,
     Icon::Add,
     Icon::Compose,
     Icon::DataSaver,
@@ -368,8 +372,6 @@ impl Icon {
             Icon::Folder => "folder",
             Icon::FolderFilled => "folder-filled",
             Icon::Home => "home",
-            Icon::Tree => "tree",
-            Icon::Graph => "graph",
             Icon::ArrowUp => "arrow-up",
             Icon::FolderPlus => "folder-plus",
             Icon::Cut => "cut",
@@ -392,6 +394,10 @@ impl Icon {
             Icon::Alarm => "alarm",
             Icon::Play => "play",
             Icon::Stopwatch => "stopwatch",
+            Icon::Tree => "tree",
+            Icon::Graph => "graph",
+            Icon::PictureInPicture => "picture-in-picture",
+            Icon::Microphone => "microphone",
         }
     }
 
@@ -662,10 +668,6 @@ impl Icon {
                 r#"<path d="M9.5 6.5a2.3 2.3 0 0 1 4.6 0H18v4.2a2.3 2.3 0 0 1 0 4.6V20h-4.4a2.3 2.3 0 0 0-4.6 0H5v-4.7a2.3 2.3 0 0 0 0-4.6V6.5z"/>"#
             }
             Icon::Home => r#"<path d="M4 10.5L12 4l8 6.5V20h-5v-6H9v6H4z"/>"#,
-            Icon::Tree => {
-                r#"<path d="M5 4v14h5M5 11h5"/><rect x="12" y="8" width="7" height="6" rx="1.5"/><rect x="12" y="15" width="7" height="6" rx="1.5"/>"#
-            }
-            Icon::Graph => r#"<path d="M3.5 17l5-6 4 3 7-9"/><path d="M3.5 20.5h17"/>"#,
             Icon::ArrowUp => r#"<path d="M12 19V5M6 11l6-6 6 6"/>"#,
             Icon::FolderPlus => {
                 r#"<path d="M3 6.5A1.5 1.5 0 014.5 5H9l2 2.5h8.5A1.5 1.5 0 0121 9v9.5a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 18.5z"/><path d="M12 11v6M9 14h6"/>"#
@@ -707,6 +709,16 @@ impl Icon {
             }
             Icon::ChevronUp => r#"<path d="M5 15l7-7 7 7"/>"#,
             Icon::ChevronDown => r#"<path d="M5 9l7 7 7-7"/>"#,
+            Icon::Tree => {
+                r#"<path d="M5 4v14h5M5 11h5"/><rect x="12" y="8" width="7" height="6" rx="1.5"/><rect x="12" y="15" width="7" height="6" rx="1.5"/>"#
+            }
+            Icon::Graph => r#"<path d="M3.5 17l5-6 4 3 7-9"/><path d="M3.5 20.5h17"/>"#,
+            Icon::PictureInPicture => {
+                r#"<rect x="2.5" y="4.5" width="19" height="15" rx="2"/><rect x="11.5" y="11" width="7.5" height="6" rx="1"/>"#
+            }
+            Icon::Microphone => {
+                r#"<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3"/>"#
+            }
         }
     }
 
