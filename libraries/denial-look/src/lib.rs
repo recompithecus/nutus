@@ -51,6 +51,7 @@ pub use color::{APART, FAINT_PRESS, FAINT_READS, HEAVIER, NEWS_TINT, READS, SELE
 pub use easing::{
     Tween, cubic_bezier, decelerate, ease_in, ease_in_cubic, ease_out_back, ease_out_cubic, stagger,
 };
+pub use files::settings;
 pub use fonts::{ThemeFont, is_engine_name};
 pub use live::{
     content_edge, group_height, gutter, island_gap, nested_radius, session_input, set_theme,
