@@ -1345,6 +1345,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "denial-procs"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "deranged"
 version = "0.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5555,6 +5566,20 @@ dependencies = [
  "serde",
  "slotmap",
  "smallvec",
+]
+
+[[package]]
+name = "tasks"
+version = "0.1.0"
+dependencies = [
+ "async-channel",
+ "denial-look",
+ "denial-look-gpui",
+ "denial-procs",
+ "gpui",
+ "gpui_platform",
+ "libc",
+ "serde_json",
 ]
 
 [[package]]
