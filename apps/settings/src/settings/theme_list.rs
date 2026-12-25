@@ -221,7 +221,7 @@ impl Settings {
         cx: &mut Context<Self>,
     ) -> Item {
         let Some(ix) = ix.checked_sub(self.themes.list.head()) else {
-            let bar = self.top_contents(&Screen::Themes, layer, true, cx);
+            let bar = self.drawn_top(&Screen::Themes, layer, true, cx);
             return Item::apart(
                 div()
                     .h(px(self.m(self.theme().sizes.bar)))
