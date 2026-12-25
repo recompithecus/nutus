@@ -7,11 +7,12 @@
 use denial_look::words::{fill, tr};
 use std::time::Instant;
 
-use denial_look::INSET;
-use denial_look::mobile::{CONTENT_EDGE, GROUP_HEIGHT, TOUCH};
+use denial_look::gutter;
+use denial_look::mobile::{content_edge, group_height, touch_size};
 use denial_look::palette;
-use denial_look_gpui::{Icon, control_fill, control_radius, glass_group, icon, solid};
-use gpui::{AnyElement, Context, Div, FontWeight, Stateful, Window, div, prelude::*, px};
+use denial_look_gpui::parts::{Choice, text, weight};
+use denial_look_gpui::{Icon, control_radius, glass_group, icon, pressed_fill, solid, trusted};
+use gpui::{AnyElement, App, Context, Div, FontWeight, Stateful, Window, div, prelude::*, px};
 
 use super::keypad::CALL;
 use super::parts::{Face, Fill, ICON, place};
@@ -39,7 +40,7 @@ impl Calls {
     }
 
     /// Whom the call is with, on the island at the top, and the tones sent.
-    pub(super) fn call_screen(&self, layer: Layer, now: Instant) -> AnyElement {
+    pub(super) fn call_screen(&self, layer: Layer, now: Instant, cx: &App) -> AnyElement {
         let Some(live) = &self.live else {
             return div().into_any_element();
         };
@@ -58,14 +59,14 @@ impl Calls {
             self.people.name(&live.number).to_owned(),
             vec![
                 div()
-                    .text_size(px(17.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(text(&self.look, 17.))
+                    .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
                     .child(self.status(live, now)),
                 self.secondary(detail),
             ],
         );
-        div()
-            .px(px(CONTENT_EDGE))
+        trusted(&self.look, cx, div())
+            .px(px(content_edge()))
             .pt(px(self.screen_top()))
             .child(place(island, self.item_motion(layer, 0, false, now)))
             .into_any_element()
@@ -78,13 +79,13 @@ impl Calls {
         let active = layer.live() && !live.ended();
         if live.ringing_here() {
             return Some(
-                div()
+                trusted(&self.look, cx, div())
                     .flex()
                     .justify_around()
                     .pb(px(16.))
                     .child(self.round(
                         "decline",
-                        Icon::HangUp,
+                        Icon::BuiltIn(&Icon::HangUp),
                         Fill::Destructive,
                         CALL,
                         active,
@@ -93,7 +94,7 @@ impl Calls {
                     ))
                     .child(self.round(
                         "answer",
-                        Icon::Phone,
+                        Icon::BuiltIn(&Icon::Phone),
                         Fill::Call,
                         CALL,
                         active,
@@ -128,7 +129,7 @@ impl Calls {
         });
         let end = self.round(
             "end",
-            Icon::HangUp,
+            Icon::BuiltIn(&Icon::HangUp),
             Fill::Destructive,
             CALL,
             active,
@@ -136,17 +137,17 @@ impl Calls {
             |this, window, cx| this.hang_up(window, cx),
         );
         Some(
-            div()
+            trusted(&self.look, cx, div())
                 .flex()
                 .flex_col()
-                .gap(px(INSET))
-                .when(live.ended(), |zone| zone.opacity(0.5))
+                .gap(px(gutter()))
+                .when(live.ended(), |zone| zone.opacity(self.look.theme.states.disabled))
                 .child(upper)
                 .child(
                     div()
                         .flex()
                         .items_center()
-                        .pt(px(INSET))
+                        .pt(px(gutter()))
                         .child(div().flex_1())
                         .child(end)
                         .child(div().flex_1().flex().justify_center().children(hide)),
@@ -268,14 +269,12 @@ impl Calls {
         cx: &mut Context<Self>,
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
-        let palette = &self.look.palette;
-        let (tile, ink) = if on {
-            (solid(palette.foreground), palette.canvas)
-        } else {
-            (control_fill(&self.look), palette.foreground)
-        };
+        let choice = Choice::tiles(&self.look);
+        let (tile, ink) = choice.face(on);
+        let pressed = choice.behind(on, pressed_fill(&self.look));
         let control = div()
             .id(id)
+            .debug_selector(move || format!("control-{id}"))
             .flex_1()
             .flex()
             .flex_col()
@@ -283,7 +282,7 @@ impl Calls {
             .gap(px(6.))
             .py(px(6.))
             .rounded(control_radius(&self.look))
-            .when(!active, |control| control.opacity(0.5))
+            .when(!active, |control| control.opacity(self.look.theme.states.disabled))
             .child(
                 div()
                     .size(px(CONTROL))
@@ -292,13 +291,15 @@ impl Calls {
                     .items_center()
                     .justify_center()
                     .bg(tile)
-                    .child(icon(glyph, px(ICON), solid(ink))),
+                    .child(icon(glyph, px(ICON), ink)),
             )
-            .child(div().text_size(px(12.)).child(label));
+            .child(div().text_size(text(&self.look, 12.)).child(label));
         if !active {
             return control;
         }
-        self.press(control, Fill::Clear)
+        control
+            .cursor_pointer()
+            .active(move |control| control.bg(pressed))
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 action(this, window, cx)
@@ -339,9 +340,9 @@ impl Calls {
     ) -> Option<AnyElement> {
         let live = self.live.as_ref().filter(|live| !live.ended())?;
         let active = layer.live();
-        let mut bar = glass_group(&self.look)
+        let mut bar = trusted(&self.look, cx, glass_group(&self.look))
             .id("call-bar")
-            .h(px(GROUP_HEIGHT))
+            .h(px(group_height()))
             .flex()
             .items_center()
             .gap(px(12.))
@@ -363,26 +364,26 @@ impl Calls {
                     .child(
                         div()
                             .truncate()
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
                             .child(self.people.name(&live.number).to_owned()),
                     )
                     .child(
                         div()
                             .truncate()
-                            .text_size(px(12.))
+                            .text_size(text(&self.look, 12.))
                             .child(self.status(live, now)),
                     ),
             )
             .child(
                 self.button(
                     "bar-end",
-                    Face::Icon(Icon::HangUp),
+                    Face::Icon(Icon::BuiltIn(&Icon::HangUp)),
                     Fill::Destructive,
                     active,
                     cx,
                     |this, window, cx| this.hang_up(window, cx),
                 )
-                .size(px(TOUCH))
+                .size(px(touch_size()))
                 .rounded_full(),
             );
         if active {
