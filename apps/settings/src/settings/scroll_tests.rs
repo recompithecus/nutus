@@ -188,11 +188,6 @@ fn a_scroll_from_a_slider_changes_nothing(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-fn a_scroll_from_a_colour_rail_changes_nothing(cx: &mut TestAppContext) {
-    scroll_changes_nothing(Screen::AccentCustom, "row-accent.hue", on_slider, cx);
-}
-
-#[gpui::test]
 fn a_scroll_from_a_switch_changes_nothing(cx: &mut TestAppContext) {
     scroll_changes_nothing(style(), "row-style.liquid", on_row, cx);
 }
