@@ -249,6 +249,35 @@ is Denial's `power.phoneScreenWithMonitor`, on unless set: off, the phone's
 panel turns off while the monitor is connected. It changes at once, with no
 question to keep it, since the monitor stays lit to turn it back on.
 
+AI providers (`src/ai/`, `src/settings/ai/`) is built with the `ai-providers`
+feature only: it links Phonewave's `denial-ai-providers`, a git dependency
+pinned to an integration tag (`Cargo.toml`), so Denial's build of this
+workspace keeps working without it; without the feature the page says it is
+not built in. The page lists the providers (the phone's NPU and CPU, then
+those in `~/.config/denial/ai-providers.toml`), each with where it sends
+data and what is live about it in words, then the tasks, each with who
+answers first, and a link to the keyring. A task's page has its order, one
+grip per route to drag it; a route that cannot run, is not allowed or waits
+for the keyring stays in place, faint, with its reason and one action. Then
+where its data may go (This phone, Your devices, Cloud), its contexts
+(password fields, Markup redact: This phone unless widened; widening asks
+first, Cancel the default), Recent from the runtime history, and Reset to
+suggested order. A provider's page has Test, its connection, its place in
+each task and Skip on mobile data. Add provider tests the address
+(`/models`, no redirects) and saves the key only in the keyring, the file
+keeping its `secret-service:` reference. Settings edits the file through
+the crate's `doc` module, which checks every save against the registry.
+
+The keyring (`src/keyring.rs`, `src/settings/keyring.rs`) is Lock screen and
+security › Keyring, through the Secret Service: Create keyring while there is
+none (the account password, checked by the prompter with PAM, as the first
+saved key does), then Unlocked or Locked with Lock now or Unlock, Ask after a restart (`lockScreen.keyringAfterRestart` in
+Denial's document), the password, and the keys saved. A key goes to the
+daemon sealed in the `dh-ietf1024-sha256-aes128-cbc-pkcs7` session
+(`libraries/denial-keyring`); Settings shows its last four from the item's
+`last4` attribute and never reads a key back. Unlock here clears the
+declined marker, so the keyring may ask again after a Cancel.
+
 Accessibility and Updates are kept in the catalog but not listed.
 
 Hotspot is listed but not on the phone yet: its row shows faint and opens

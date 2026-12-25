@@ -381,6 +381,9 @@ fn a_sideways_fling_on_a_slider_leaves_the_page_still(cx: &mut TestAppContext) {
 /// The files whose controls take a touch as it lands, and why each may:
 /// a control that moves both ways cannot tell a drag from a scroll.
 const CLAIM_TOUCHES: &[&str] = &[
+    // A route's grip: it moves the route up and down the order, along the
+    // page's own scroll, and only from the grip.
+    "ai/drag.rs",
     // The pad: the colour wheels from their pucks, and Hold to compare.
     "controls.rs",
     // The displays' tiles, moved only while arranging.

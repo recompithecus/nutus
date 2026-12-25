@@ -6,6 +6,7 @@
 //! its own screens, in `networks`.
 
 mod accent;
+mod ai;
 mod android;
 mod app_info;
 mod bound;
@@ -18,6 +19,8 @@ mod cursor;
 mod default_apps;
 mod developer;
 mod devices;
+mod dictation;
+mod dictation_screens;
 #[cfg(test)]
 mod dialog_tests;
 #[cfg(test)]
@@ -33,6 +36,7 @@ mod fingers;
 mod home;
 mod idle_power;
 mod input;
+mod keyring;
 mod kit;
 mod layout;
 mod lights;
@@ -235,6 +239,12 @@ pub struct Settings {
     country: Option<&'static str>,
     storage: Storage,
     installed: Installed,
+    /// AI providers' screens: what they show and Add provider's form.
+    #[cfg_attr(not(feature = "ai-providers"), allow(dead_code))]
+    ai: ai::Ai,
+    /// Lock screen and security › Keyring.
+    keyring: keyring::KeyringPage,
+    dictation: dictation::Dictation,
     wallpapers: Wallpapers,
     bluetooth: Bluetooth,
     android: android::Android,
@@ -331,6 +341,7 @@ impl Settings {
         let clock_field = cx.new(|cx| TextInput::new("", &look, 1, cx));
         let wallhaven_field = cx.new(|cx| TextInput::new("Search Wallhaven", &look, 1, cx));
         let input = input::Input::new(&look, cx);
+        let ai = ai::Ai::new(&look, cx);
         let country_field = cx.new(|cx| TextInput::new("Search countries", &look, 1, cx));
         let city_field = cx.new(|cx| TextInput::new("City name", &look, 1, cx));
         let push_server_field = cx.new(|cx| TextInput::new("https://ntfy.sh", &look, 1, cx));
@@ -578,6 +589,9 @@ impl Settings {
             push: None,
             storage: Storage::default(),
             installed: Installed::default(),
+            ai,
+            keyring: keyring::KeyringPage::default(),
+            dictation: dictation::Dictation::default(),
             wallpapers: Wallpapers {
                 current: wallpaper::current(None),
                 ..Wallpapers::default()
@@ -1021,6 +1035,10 @@ impl Settings {
                 catalog::page(if *from_battery { "battery" } else { "power" })
                     .map_or(Screen::Home, Screen::Page)
             }
+            Screen::Ai(ai) => ai.parent(),
+            Screen::Keyring => catalog::page("security").map_or(Screen::Home, Screen::Page),
+            Screen::SpeechModels => catalog::page("language").map_or(Screen::Home, Screen::Page),
+            Screen::SpeechModel { .. } => Screen::SpeechModels,
             Screen::Home | Screen::Page(_) => Screen::Home,
         }
     }
