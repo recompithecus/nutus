@@ -9,17 +9,19 @@ use std::ops::Range;
 use std::time::Duration;
 
 use denial_look::Look;
+use denial_look::theme::Theme;
 use gpui::{
     App, AvailableSpace, Bounds, ClipboardItem, Context, CursorStyle, ElementId,
     ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable,
-    GlobalElementId, Hitbox, HitboxBehavior, KeyBinding, LayoutId, LongPressEvent, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ScrollHandle,
-    SharedString, Style, Task, TextInputConfiguration, TextRun, TouchPhase, UTF16Selection,
-    UnderlineStyle, Window, WrappedLine, actions, div, fill, point, prelude::*, px, relative, size,
+    GlobalElementId, Hitbox, HitboxBehavior, Hsla, KeyBinding, LayoutId, LongPressEvent,
+    MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point,
+    ScrollHandle, SharedString, Style, Task, TextInputConfiguration, TextRun, TouchPhase,
+    UTF16Selection, UnderlineStyle, Window, WrappedLine, actions, div, fill, point, prelude::*, px,
+    relative, size,
 };
 use unicode_segmentation::UnicodeSegmentation;
 
-use crate::{color, solid};
+use crate::{parts, solid};
 
 actions!(
     text_input,
@@ -184,8 +186,13 @@ pub struct TextInput {
     content: SharedString,
     placeholder: SharedString,
     /// Cursor and selection.
-    accent: u32,
+    accent: Hsla,
+    /// Under the text that is selected.
+    selected: Hsla,
+    theme: &'static Theme,
     placeholder_color: u32,
+    /// It stands on the fill of a control, as most fields do.
+    on_control: bool,
     /// Lines shown before the field scrolls. Past one, Enter starts a new
     /// line and pasted line breaks stay.
     lines: usize,
@@ -204,7 +211,13 @@ pub struct TextInput {
     /// The text is a secret, such as a password: shown as one dot per
     /// character, and never copied out.
     secret: bool,
+    /// It is or was a secret: it stays in the trusted font, also while what
+    /// is typed is shown.
+    guarded: bool,
+    trusted: gpui::Font,
     text_size: f32,
+    /// Its size is Denial's, in whose place the theme puts its own.
+    themed: bool,
     /// The field draws its own cursor.
     caret: bool,
     blink: gpui::Entity<Blink>,
@@ -249,6 +262,22 @@ impl Render for Blink {
 
 impl EventEmitter<Submitted> for TextInput {}
 
+/// The cursor and the selection of a field, which reads on a control's fill
+/// where it stands on one.
+fn marks(look: &Look, on_control: bool) -> Hsla {
+    match on_control {
+        true => parts::mark_on(look, &crate::control(look)),
+        false => parts::mark_fill(look),
+    }
+}
+
+fn placeholder_ink(look: &Look, on_control: bool) -> u32 {
+    match on_control {
+        true => crate::control(look).reads(look.palette.secondary),
+        false => look.palette.secondary,
+    }
+}
+
 impl TextInput {
     pub fn new(
         placeholder: impl Into<SharedString>,
@@ -260,8 +289,11 @@ impl TextInput {
             focus_handle: cx.focus_handle(),
             content: SharedString::default(),
             placeholder: placeholder.into(),
-            accent: look.accent,
-            placeholder_color: look.palette.secondary,
+            accent: marks(look, true),
+            selected: crate::ground::selection(look, marks(look, true), true),
+            theme: look.theme,
+            placeholder_color: placeholder_ink(look, true),
+            on_control: true,
             lines: lines.max(1),
             selected_range: 0..0,
             selection_reversed: false,
@@ -273,7 +305,10 @@ impl TextInput {
             scroll: ScrollHandle::new(),
             reveal: false,
             secret: false,
+            guarded: false,
+            trusted: crate::trusted_font(look, cx),
             text_size: TEXT,
+            themed: false,
             caret: true,
             blink: cx.new(|_| Blink {
                 lit: true,
@@ -305,9 +340,11 @@ impl TextInput {
         cx.notify();
     }
 
-    /// Shows the text as dots, or as it is.
+    /// Shows the text as dots, or as it is. A field that was a secret once
+    /// keeps the system's own font ([`crate::trusted_font`]).
     pub fn set_secret(&mut self, secret: bool, cx: &mut Context<Self>) {
         self.secret = secret;
+        self.guarded |= secret;
         cx.notify();
     }
 
@@ -332,14 +369,32 @@ impl TextInput {
         }
     }
 
+    /// Stands on an island or a glass group, not on a control's fill.
+    pub fn on_island(mut self, look: &Look) -> Self {
+        self.on_control = false;
+        self.accent = marks(look, false);
+        self.selected = crate::ground::selection(look, self.accent, false);
+        self.placeholder_color = placeholder_ink(look, false);
+        self
+    }
+
+    /// Takes the theme's text size, for an app drawn from the shared parts.
+    pub fn themed(mut self) -> Self {
+        self.themed = true;
+        self
+    }
+
     pub fn text(&self) -> &str {
         &self.content
     }
 
     /// Takes the colors of a changed look.
     pub fn restyle(&mut self, look: &Look, cx: &mut Context<Self>) {
-        self.accent = look.accent;
-        self.placeholder_color = look.palette.secondary;
+        self.accent = marks(look, self.on_control);
+        self.selected = crate::ground::selection(look, self.accent, self.on_control);
+        self.theme = look.theme;
+        self.trusted = crate::trusted_font(look, cx);
+        self.placeholder_color = placeholder_ink(look, self.on_control);
         cx.notify();
     }
 
@@ -1111,7 +1166,7 @@ impl Element for TextElement {
             Metrics::of(window),
             window,
         );
-        let accent = input.accent;
+        let (accent, selected) = (input.accent, input.selected);
         let selected_range =
             input.shown(input.selected_range.start)..input.shown(input.selected_range.end);
         let cursor_at = if input.content.is_empty() {
@@ -1140,12 +1195,12 @@ impl Element for TextElement {
         let (selection, cursor) = if selected_range.is_empty() {
             let cursor = fill(
                 Bounds::new(cursor_top, size(px(2.), layout.line_height)),
-                color(accent, 1.0),
+                accent,
             );
             (Vec::new(), Some(cursor))
         } else {
             let rows = layout.selection(selected_range, bounds);
-            let rows = rows.into_iter().map(|row| fill(row, color(accent, 0.35)));
+            let rows = rows.into_iter().map(|row| fill(row, selected));
             (rows.collect(), None)
         };
         PrepaintState {
@@ -1275,7 +1330,13 @@ impl Render for TextInput {
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .line_height(px(LINE))
-            .text_size(px(self.text_size))
+            .text_size(px(match self.themed {
+                true => self.theme.text_size(self.text_size),
+                false => self.text_size,
+            }))
+            .when(self.guarded, |field| {
+                crate::fonts::in_font(field, &self.trusted)
+            })
             .child(TextElement { input: cx.entity() })
             .child(self.blink.clone())
     }

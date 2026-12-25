@@ -4,17 +4,27 @@
 //! values come from `denial-look`; this crate only builds elements from
 //! them.
 
+mod fonts;
+mod ground;
 mod icons;
 pub mod input;
 mod list;
 pub mod motion;
+pub mod parts;
+#[doc(hidden)]
+pub mod reach;
 
-use denial_look::theme::Fill;
+use denial_look::theme::{Fill, Surfaces};
 use denial_look::{Look, floating, mobile};
 use gpui::{BoxShadow, Div, Hsla, Pixels, Styled, div, point, prelude::*, px, relative, rgba};
 
-pub use icons::{Assets, Icon, icon};
-pub use list::{Item, OVERDRAW, Segment, grid_row, grid_rows, island_list, keep_count, list_state};
+pub use fonts::{Faces, package_faces, trusted, trusted_font, ui_font};
+pub use ground::{Ground, Grounded, control, quieter, tint};
+pub use icons::{Assets, Icon, built_in_icons, icon};
+pub use list::{
+    Column, Item, OVERDRAW, Segment, grid_row, grid_rows, island_column, island_list, keep_count,
+    list_state, remeasure,
+};
 
 /// Lays the app's windows out at Denial's app size
 /// ([`denial_look::app_zoom`]) for what they are. Call it before the app
@@ -72,12 +82,20 @@ pub fn backing(look: &Look) -> Hsla {
     color(rgb, alpha)
 }
 
+/// Whether the theme tells things in flow apart by their tone alone, on
+/// opaque surfaces: no glass, no edge, no shadow but under what floats.
+pub(crate) fn flat(look: &Look) -> bool {
+    look.surfaces == Some(Surfaces::Opaque) && !look.theme.elevation.island_shadow
+}
+
 /// The floating shadow of groups and lone islands.
 pub fn shadow(look: &Look) -> Vec<BoxShadow> {
+    let shadow = &look.theme.elevation.floating;
+    let input = denial_look::session_input();
     vec![BoxShadow {
         color: color(0x000000, look.palette.shadow_alpha),
-        offset: point(px(0.), px(floating::SHADOW_OFFSET_Y)),
-        blur_radius: px(floating::SHADOW_BLUR),
+        offset: point(px(0.), px(shadow.offset.at(input))),
+        blur_radius: px(shadow.blur.at(input)),
         spread_radius: px(0.),
         inset: false,
     }]
@@ -139,6 +157,9 @@ pub fn island(look: &Look) -> Div {
 /// every touch over it, so a drag on its list never scrolls the screen
 /// under it. Put it on a [`modal_layer`].
 pub fn modal_island(look: &Look) -> Div {
+    if flat(look) {
+        return parts::menu(look);
+    }
     island(look)
         .backdrop_blur(px(floating::BACKDROP_BLUR))
         .occlude()
@@ -150,6 +171,16 @@ pub fn modal_island(look: &Look) -> Div {
 /// shows keeps `mobile::GESTURE_INSET` clear at its bottom. Put it on a
 /// [`modal_layer`] with its content at the bottom.
 pub fn modal_sheet(look: &Look) -> Div {
+    if flat(look) {
+        let palette = &look.palette;
+        return div()
+            .bg(solid(palette.panel))
+            .rounded_t(px(look.group_radius()))
+            .border_t(px(look.theme.elevation.hairline))
+            .border_color(color(palette.separator, palette.separator_alpha))
+            .shadow(shadow(look))
+            .occlude();
+    }
     let sheet = div()
         .bg(island_fill(look))
         .rounded_t(px(look.group_radius()))
@@ -198,6 +229,9 @@ pub fn glass_island(look: &Look) -> Div {
 /// floating edge and shadow. It takes the touches over content scrolling
 /// under it.
 pub fn glass_group(look: &Look) -> Div {
+    if flat(look) {
+        return island_run(look).occlude();
+    }
     div()
         .occlude()
         .backdrop_blur(px(floating::BACKDROP_BLUR))
@@ -212,6 +246,10 @@ pub fn glass_group(look: &Look) -> Div {
 /// glass tint never below the chip floor. Its text is the foreground, or the
 /// error color with an icon; never the secondary color.
 pub fn chip(look: &Look) -> Div {
+    let tint = match flat(look) {
+        true => solid(look.palette.raised),
+        false => color(look.palette.glass, look.chip_alpha()),
+    };
     div()
         .flex_none()
         .flex()
@@ -220,10 +258,10 @@ pub fn chip(look: &Look) -> Div {
         .px(px(11.))
         .py(px(3.))
         .rounded_full()
-        .bg(color(look.palette.glass, look.chip_alpha()))
+        .bg(tint)
         .border(px(floating::EDGE_WIDTH))
         .border_color(color(look.palette.foreground, look.palette.edge_alpha))
-        .text_size(px(mobile::CHIP_TEXT))
+        .text_size(parts::text(look, mobile::CHIP_TEXT))
         .line_height(relative(1.3))
         .text_color(solid(look.palette.foreground))
         .whitespace_nowrap()
@@ -231,9 +269,81 @@ pub fn chip(look: &Look) -> Div {
 
 /// The fill of a control inside an island or group, as the theme draws
 /// it: in Denial's own look the foreground, faint, so it takes the tint of
-/// what it sits on.
+/// what it sits on. Apps take it with the inks that read on it, [`control`].
 pub fn control_fill(look: &Look) -> Hsla {
     fill(look, look.theme.states.control)
+}
+
+/// A control's fill for what holds rows or parts with inks of their own, as
+/// an opened card's panel does: thinned until they read.
+pub fn panel_fill(look: &Look) -> Hsla {
+    ground::under_words(look, look.theme.states.control)
+}
+
+/// `veil` over something filled with `rgb`, `share` of it, with the
+/// foreground written on it.
+pub fn veiled(look: &Look, rgb: u32, share: f32) -> Hsla {
+    let foreground = look.palette.foreground;
+    let (veil, alpha) = look.theme.states.veil.resolve(&look.palette, look.accent);
+    let over = |alpha| denial_look::lerp_rgb(rgb, veil, alpha);
+    let reads = |alpha| denial_look::contrast(foreground, over(alpha)) >= denial_look::READS;
+    solid(over(ground::thinned(alpha * share, 0.0, reads)))
+}
+
+/// The fill of something under the finger, over whatever it is on: never so
+/// strong that a row's words are lost on it.
+pub fn pressed_fill(look: &Look) -> Hsla {
+    ground::under_words(look, look.theme.states.pressed)
+}
+
+/// The fill of something under the pointer.
+pub fn hover_fill(look: &Look) -> Hsla {
+    ground::under_words(look, look.theme.states.hover)
+}
+
+/// The fill of the shown page's row in a list, which always shows.
+pub fn selected_fill(look: &Look) -> Hsla {
+    ground::selected(look)
+}
+
+/// The fill of that row while it is under the finger, which leaves it marked.
+pub fn selected_pressed_fill(look: &Look) -> Hsla {
+    ground::selected_pressed(look, pressed_fill(look))
+}
+
+/// The fill of a pressed option in a floating panel.
+pub fn veil_fill(look: &Look) -> Hsla {
+    ground::under_words(look, look.theme.states.veil)
+}
+
+/// A thing filled with `rgb`, such as an accent button, under the finger.
+pub fn pressed_on(look: &Look, rgb: u32) -> Hsla {
+    solid(on_fill(look, look.theme.states.pressed, rgb))
+}
+
+/// The same under the pointer.
+pub fn hover_on(look: &Look, rgb: u32) -> Hsla {
+    solid(on_fill(look, look.theme.states.hover, rgb))
+}
+
+/// `rgb` in the state `fill` draws: ink goes over it; a tier or none would
+/// take the colour away, so the panel's veil goes over it instead.
+fn on_fill(look: &Look, fill: Fill, rgb: u32) -> u32 {
+    let ink = |fill: Fill| match fill {
+        Fill::Ink(alpha) => Some(alpha),
+        _ => None,
+    };
+    let alpha = ink(fill).or_else(|| ink(look.theme.states.veil));
+    let foreground = look.palette.foreground;
+    let words = parts::ink_on(look, rgb);
+    let over = |alpha| denial_look::lerp_rgb(rgb, foreground, alpha);
+    let reads = |alpha| denial_look::contrast(words, over(alpha)) >= denial_look::READS;
+    // Denial's own is as it is.
+    let least = match look.theme.id == denial_look::theme::DENIAL.id {
+        true => denial_look::FAINT_PRESS,
+        false => 0.0,
+    };
+    over(ground::thinned(alpha.unwrap_or(0.0), least, reads))
 }
 
 /// A state's fill from the theme, in the look's palette.
@@ -245,4 +355,31 @@ pub fn fill(look: &Look, fill: Fill) -> Hsla {
 /// Radius of a control inset by the gutter inside an island or group.
 pub fn control_radius(look: &Look) -> Pixels {
     px(look.nested(look.group_radius(), denial_look::gutter()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use denial_look::{CONTROL_FILL, HOVER_FILL, PRESSED_FILL, lerp_rgb, theme::Tier};
+
+    #[test]
+    fn denial_s_state_fills_are_the_ink_they_were() {
+        let look = Look::from_settings(&Default::default());
+        let ink = look.palette.foreground;
+        assert_eq!(pressed_fill(&look), color(ink, PRESSED_FILL));
+        assert_eq!(hover_fill(&look), color(ink, HOVER_FILL));
+        assert_eq!(control_fill(&look), color(ink, CONTROL_FILL));
+        let pressed = lerp_rgb(look.accent, ink, PRESSED_FILL);
+        assert_eq!(pressed_on(&look, look.accent), solid(pressed));
+        let hover = lerp_rgb(look.accent, ink, HOVER_FILL);
+        assert_eq!(hover_on(&look, look.accent), solid(hover));
+    }
+
+    #[test]
+    fn a_theme_that_presses_with_a_tier_keeps_a_button_s_colour() {
+        let look = Look::from_settings(&Default::default());
+        let ink = look.palette.foreground;
+        let tier = on_fill(&look, Fill::Tier(Tier::Control), 0xAA0000);
+        assert_eq!(tier, lerp_rgb(0xAA0000, ink, PRESSED_FILL));
+    }
 }

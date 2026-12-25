@@ -4,23 +4,41 @@
 //! screenful does. An item is an island on its own, or one row of an island
 //! that the list draws a row at a time, so a long island is virtual too.
 
-use denial_look::mobile::{CONTENT_EDGE, ISLAND_GAP};
-use denial_look::{Look, floating};
+use denial_look::{Look, content_edge, floating, island_gap};
 use gpui::{
-    AnyElement, Context, Div, Hsla, List, ListAlignment, ListState, Pixels, Window, div, list,
+    AnyElement, BoxShadow, Context, Div, Font, Hsla, List, ListAlignment, ListState, Pixels, Window,
+    div, list,
     prelude::*, px,
 };
 
-use crate::{color, island_edge, island_fill};
+use crate::{island_edge, island_fill};
 
 /// How far past the screen's edges a list lays out its items, so rows
 /// don't pop in at the edge while it scrolls.
 pub const OVERDRAW: f32 = 400.0;
 
 /// The state of a list that reads from the top; keep it in the view, and
-/// `reset` it when what the list shows changes.
+/// `reset` it when what the list shows changes. It remembers the height of
+/// every row it has shown: give it to [`remeasure`] when the app takes
+/// another look.
 pub fn list_state(count: usize) -> ListState {
     ListState::new(count, ListAlignment::Top, px(OVERDRAW))
+}
+
+/// Has `lists` measure their rows again, each keeping its place, when `now`,
+/// the look an app takes and its font, draws them in another size than `was`
+/// did. Settings change often and rarely that: a new colour or a saved switch
+/// costs no layout. Says whether it did.
+pub fn remeasure<'a>(
+    was: (&Look, &Font),
+    now: (&Look, &Font),
+    lists: impl IntoIterator<Item = &'a ListState>,
+) -> bool {
+    let same = was.1 == now.1 && was.0.theme.measures_as(now.0.theme);
+    if !same {
+        lists.into_iter().for_each(ListState::remeasure);
+    }
+    !same
 }
 
 /// Resets `state` to `count` items, back at the top, unless it already has
@@ -74,6 +92,9 @@ pub enum Item {
         separator: Option<f32>,
         row: AnyElement,
     },
+    /// What belongs to the island over it, such as a line about it: no
+    /// gutter between.
+    Under(AnyElement),
     /// Nothing: an index the list no longer has.
     None,
 }
@@ -81,6 +102,10 @@ pub enum Item {
 impl Item {
     pub fn apart(element: impl IntoElement) -> Item {
         Item::Apart(element.into_any_element())
+    }
+
+    pub fn under(element: impl IntoElement) -> Item {
+        Item::Under(element.into_any_element())
     }
 
     pub fn row(segment: Segment, separator: Option<f32>, row: impl IntoElement) -> Item {
@@ -99,17 +124,46 @@ struct Smoke {
     fill: Hsla,
     edge: Option<Hsla>,
     radius: Pixels,
-    separator: Hsla,
+    /// None in a theme that tells rows apart by their space.
+    separator: Option<Hsla>,
+    /// The shadow under a whole island, where its column lifts it.
+    lift: bool,
 }
 
 impl Smoke {
-    fn of(look: &Look) -> Self {
+    fn of(look: &Look, lifted: bool) -> Self {
         Smoke {
+            lift: lifted && look.theme.elevation.island_shadow,
             fill: island_fill(look),
             edge: island_edge(look),
             radius: px(look.group_radius()),
-            separator: color(look.palette.separator, look.palette.separator_alpha),
+            separator: crate::parts::divider_ink(look),
         }
+    }
+
+    /// A row's share of the shadow its whole island casts: one that reaches
+    /// past the row where the island goes on, cut off at the row's own edge.
+    fn shadow(self, segment: Segment, shadow: Vec<BoxShadow>) -> Div {
+        let past = px(2.0 * floating::SHADOW_BLUR) + self.radius;
+        let out = |outer: bool| if outer { -past } else { px(0.) };
+        let on = |outer: bool| if outer { past } else { -past };
+        div()
+            .absolute()
+            .left(-past)
+            .right(-past)
+            .top(out(segment.first))
+            .bottom(out(segment.last))
+            .overflow_hidden()
+            .child(
+                div()
+                    .absolute()
+                    .left(past)
+                    .right(past)
+                    .top(on(segment.first))
+                    .bottom(on(segment.last))
+                    .rounded(self.radius)
+                    .shadow(shadow),
+            )
     }
 
     fn around(self, segment: Segment, separator: Option<f32>, row: AnyElement) -> Div {
@@ -129,14 +183,27 @@ impl Smoke {
                 .when(segment.first, |island| island.border_t(width))
                 .when(segment.last, |island| island.border_b(width));
         }
+        let line = separator.filter(|_| !segment.first).zip(self.separator);
         island
-            .children(
-                separator
-                    .filter(|_| !segment.first)
-                    .map(|indent| div().h(px(1.)).ml(px(indent)).bg(self.separator)),
-            )
+            .children(line.map(|(indent, ink)| div().h(px(1.)).ml(px(indent)).bg(ink)))
             .child(row)
     }
+}
+
+/// Where the islands of a list stand in its viewport.
+#[derive(Clone, Copy, Debug)]
+pub struct Column {
+    /// From the viewport's sides to the islands.
+    pub edge: f32,
+    /// The widest the islands get, in the middle of a wider viewport, which
+    /// scrolls from side to side all the same. None for as wide as it is.
+    pub width: Option<f32>,
+    /// Clear over the first item and under the last.
+    pub top: f32,
+    pub bottom: f32,
+    /// The islands have the floating shadow, as one on its own has
+    /// ([`crate::island`]); without it they are a run.
+    pub lifted: bool,
 }
 
 /// The scrolling column of a screen: `item` builds item `ix` of the
@@ -153,8 +220,30 @@ pub fn island_list<V: 'static>(
     cx: &Context<V>,
     item: impl Fn(&mut V, usize, &mut Window, &mut Context<V>) -> Item + 'static,
 ) -> List {
+    let column = Column {
+        edge: content_edge(),
+        width: None,
+        top,
+        bottom,
+        lifted: false,
+    };
+    island_column(state, look, column, cx, item)
+}
+
+/// [`island_list`] in a `column` of its own: for a pane wider than its page,
+/// or an edge that yields to a narrow window. A list the keyboard moves
+/// through takes its `bottom` as padding on the list instead, which
+/// `ListState::scroll_to_reveal_item` keeps clear.
+pub fn island_column<V: 'static>(
+    state: &ListState,
+    look: &Look,
+    column: Column,
+    cx: &Context<V>,
+    item: impl Fn(&mut V, usize, &mut Window, &mut Context<V>) -> Item + 'static,
+) -> List {
     let count = state.item_count();
-    let smoke = Smoke::of(look);
+    let smoke = Smoke::of(look, column.lifted);
+    let shadow = smoke.lift.then(|| crate::shadow(look));
     list(
         state.clone(),
         cx.processor(move |view, ix: usize, window, cx| {
@@ -164,23 +253,40 @@ pub fn island_list<V: 'static>(
                     segment,
                     separator,
                     row,
-                } => (
-                    segment.first,
-                    smoke.around(segment, separator, row).into_any_element(),
-                ),
+                } => {
+                    let island = smoke.around(segment, separator, row);
+                    let island = match &shadow {
+                        Some(shadow) => div()
+                            .relative()
+                            .child(smoke.shadow(segment, shadow.clone()))
+                            .child(island.relative()),
+                        None => island,
+                    };
+                    (segment.first, island.into_any_element())
+                }
+                Item::Under(element) => (false, element),
                 Item::None => return div().into_any_element(),
             };
             let top = if ix == 0 {
-                top
+                column.top
             } else if gap {
-                ISLAND_GAP
+                island_gap()
             } else {
                 0.0
             };
+            let element = match column.width {
+                Some(width) => div()
+                    .w_full()
+                    .max_w(px(width))
+                    .mx_auto()
+                    .child(element)
+                    .into_any_element(),
+                None => element,
+            };
             div()
-                .px(px(CONTENT_EDGE))
+                .px(px(column.edge))
                 .pt(px(top))
-                .when(ix + 1 == count, |item| item.pb(px(bottom)))
+                .when(ix + 1 == count, |item| item.pb(px(column.bottom)))
                 .child(element)
                 .into_any_element()
         }),
@@ -210,7 +316,88 @@ pub fn grid_row(columns: usize, gap: f32, cells: impl IntoIterator<Item = AnyEle
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use denial_look::theme::{DENIAL, Metric, Theme};
+    use gpui::{ListOffset, Render, TestAppContext, TestBackgroundExecutorExt};
+
     use super::*;
+
+    /// 200 rows as high as the theme's gap, each draw of one counted.
+    struct Rows {
+        list: ListState,
+        theme: &'static Theme,
+        drawn: Rc<Cell<usize>>,
+    }
+
+    impl Render for Rows {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let row = cx.processor(|this: &mut Self, _: usize, _, _| {
+                this.drawn.set(this.drawn.get() + 1);
+                let height = px(this.theme.space.group_gap.touch);
+                div().h(height).w_full().into_any_element()
+            });
+            div()
+                .size_full()
+                .child(list(self.list.clone(), row).size_full())
+        }
+    }
+
+    fn theme(gap: f32, accent: u32) -> &'static Theme {
+        let mut theme = DENIAL;
+        theme.space.group_gap = Metric::same(gap);
+        theme.dark.error = accent;
+        Box::leak(Box::new(theme))
+    }
+
+    #[gpui::test]
+    fn a_scrolled_list_measures_again_only_for_another_size(cx: &mut TestAppContext) {
+        let drawn = Rc::new(Cell::new(0));
+        let (view, mut cx) = cx.add_window_view(|_, _| Rows {
+            list: ListState::new(200, ListAlignment::Top, px(0.)),
+            theme: theme(40.0, 0xFF0000),
+            drawn: drawn.clone(),
+        });
+        let list = view.read_with(&cx, |view, _| view.list.clone());
+        cx.run_until_parked_with_frame();
+        list.scroll_to(ListOffset {
+            item_ix: 100,
+            offset_in_item: px(20.),
+        });
+        view.update(&mut cx, |_, cx| cx.notify());
+        cx.run_until_parked_with_frame();
+        let at = list.logical_scroll_top();
+        assert_eq!((at.item_ix, at.offset_in_item), (100, px(20.)));
+        let height = |ix: usize| list.bounds_for_item(ix).map(|bounds| bounds.size.height);
+        assert_eq!(height(100), Some(px(40.)));
+
+        let look = |theme| {
+            let mut look = Look::from_settings(&Default::default());
+            look.theme = theme;
+            look
+        };
+        let (sans, serif) = (gpui::font("Sans"), gpui::font("Serif"));
+        let before = look(theme(40.0, 0xFF0000));
+        // The same theme with another colour: nothing to do.
+        let red = look(theme(40.0, 0x00FF00));
+        assert!(!remeasure((&before, &sans), (&red, &sans), [&list]));
+        assert_eq!(height(100), Some(px(40.)));
+        // Another font may be higher, and another gap is.
+        assert!(remeasure((&before, &sans), (&red, &serif), [&list]));
+        let wide = look(theme(60.0, 0xFF0000));
+        assert!(remeasure((&red, &serif), (&wide, &serif), [&list]));
+        view.update(&mut cx, |view, cx| {
+            view.theme = wide.theme;
+            cx.notify();
+        });
+        cx.run_until_parked_with_frame();
+        // Half way through row 100 still, of its new height.
+        let at = list.logical_scroll_top();
+        assert_eq!((at.item_ix, at.offset_in_item), (100, px(30.)));
+        assert_eq!(height(100), Some(px(60.)));
+        assert!(drawn.get() > 0);
+    }
 
     #[test]
     fn segments_follow_their_key() {
