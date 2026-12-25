@@ -2,7 +2,7 @@
 //! them): the models on this phone, the one tried first, downloads with
 //! their progress, Try this one first, and Remove.
 
-use denial_look_gpui::{Icon, control_fill};
+use denial_look_gpui::{Icon, control};
 use gpui::{Context, Div, SharedString, Stateful, div, prelude::*, px, relative};
 
 use super::dictation::words;
@@ -37,7 +37,7 @@ impl Settings {
                     .flex_1()
                     .h(px(rail))
                     .rounded(px(rail / 2.0))
-                    .bg(control_fill(&self.look))
+                    .bg(control(&self.look).bare())
                     .child(
                         div()
                             .h_full()

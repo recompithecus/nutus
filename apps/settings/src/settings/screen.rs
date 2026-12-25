@@ -8,6 +8,7 @@ use denial_look::{Tween, decelerate, ease_out_cubic, motion, stagger};
 use denial_look_gpui::built_in_icons;
 
 use super::STAGGERED;
+use super::ai::AiScreen;
 use crate::catalog::{self, Content, Page};
 
 #[derive(Clone)]
@@ -191,7 +192,10 @@ impl Screen {
     /// or what an app may do said: no icon on it comes from a theme's files.
     pub(super) fn guards(&self) -> bool {
         const PAGES: [&str; 4] = ["security", "permissions", "remote-control", "location"];
-        let secret = matches!(self, Screen::Fingers);
+        let secret = matches!(
+            self,
+            Screen::Fingers | Screen::Keyring | Screen::Ai(AiScreen::Add | AiScreen::Provider(_))
+        );
         secret || PAGES.iter().any(|page| self.is_page(page))
     }
 
