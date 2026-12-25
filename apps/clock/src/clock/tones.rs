@@ -22,7 +22,7 @@ use gpui::{
     SharedString, Stateful, Task, Window, div, prelude::*, px,
 };
 
-use super::parts::{ButtonTone, Glyph, hoverable, icon_button, secondary};
+use super::parts::{ButtonTone, hoverable, icon_button, secondary};
 use crate::haptics::Haptics;
 
 /// How far in a row's text starts.
@@ -411,7 +411,7 @@ impl TonePicker {
             .child(icon_button(
                 "tones-close",
                 &look,
-                Glyph::Std(Icon::Close),
+                Icon::Close,
                 ButtonTone::Clear,
                 true,
                 self.wide,

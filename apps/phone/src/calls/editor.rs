@@ -9,14 +9,13 @@ use std::time::Instant;
 
 use denial_contacts::sim;
 use denial_contacts::{Contact, Contacts, Email, EmailKind, Kind, Phone, dialable, same_number};
-use denial_look::mobile::{CONTENT_EDGE, ISLAND_GAP, TOUCH};
-use denial_look::words::{fill, tr};
-use denial_look::{INSET, Look, motion, on, palette};
-use denial_look_gpui::input::{Submitted, TextInput, press_anywhere};
 use denial_look_gpui::{
-    Icon, color, control_fill, control_radius, icon, island, modal_layer, modal_sheet, shadow,
-    solid,
+    Icon, color, control, control_radius, icon, island, modal_layer, modal_sheet, shadow, solid,
 };
+use denial_look::{Look, gutter, motion, on, palette};
+use denial_look::mobile::{content_edge, island_gap, touch_size};
+use denial_look::words::{fill, tr};
+use denial_look_gpui::input::{Submitted, TextInput, press_anywhere};
 use gpui::{
     AnyElement, App, Context, Div, Entity, Focusable, FontWeight, ImageSource, ObjectFit,
     PathPromptOptions, SharedString, Stateful, Subscription, Window, div, img, list, prelude::*,
@@ -997,7 +996,7 @@ impl Calls {
             .flex()
             .flex_wrap()
             .justify_center()
-            .gap(px(INSET))
+            .gap(px(gutter()))
             .pb(px(6.))
             .child(self.button(
                 "edit-photo",
@@ -1010,7 +1009,7 @@ impl Calls {
         if editor.photo_bytes.is_some() {
             photo_actions = photo_actions.child(self.button(
                 "remove-photo",
-                Face::Both(Icon::Delete, tr("Remove")),
+                Face::Both(Icon::BuiltIn(&Icon::Delete), tr("Remove")),
                 Fill::Danger,
                 live,
                 cx,
@@ -1232,12 +1231,12 @@ impl Calls {
             .id("edit-contact")
             .size_full()
             .overflow_y_scroll()
-            .px(px(CONTENT_EDGE))
+            .px(px(content_edge()))
             .pt(px(self.screen_top()))
             .pb(px(self.bottom_padding(&Screen::Edit, now)))
             .flex()
             .flex_col()
-            .gap(px(ISLAND_GAP))
+            .gap(px(island_gap()))
             .children(
                 parts
                     .into_iter()
@@ -1313,12 +1312,12 @@ impl Calls {
         let mut box_div = div()
             .id(id)
             .min_w_0()
-            .h(px(TOUCH))
+            .h(px(touch_size()))
             .flex()
             .items_center()
             .px(px(14.))
             .rounded(control_radius(&self.look))
-            .bg(control_fill(&self.look))
+            .bg(control(&self.look).bare())
             .child(div().flex_1().min_w_0().child(input.clone()));
         if live {
             let input = input.clone();
@@ -1344,13 +1343,13 @@ impl Calls {
         let mut box_div = div()
             .id(id)
             .min_w_0()
-            .min_h(px(TOUCH * 1.5))
+            .min_h(px(touch_size() * 1.5))
             .flex()
             .items_start()
             .px(px(14.))
             .py(px(12.))
             .rounded(control_radius(&self.look))
-            .bg(control_fill(&self.look))
+            .bg(control(&self.look).bare())
             .child(div().flex_1().min_w_0().child(input.clone()));
         if live {
             let input = input.clone();
@@ -1377,14 +1376,14 @@ impl Calls {
         let button = div()
             .id(id)
             .flex_none()
-            .h(px(TOUCH))
+            .h(px(touch_size()))
             .min_w(px(76.))
             .px(px(12.))
             .flex()
             .items_center()
             .justify_center()
             .rounded(control_radius(&self.look))
-            .bg(control_fill(&self.look))
+            .bg(control(&self.look).bare())
             .text_size(px(14.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(solid(self.look.palette.foreground))
@@ -1469,7 +1468,7 @@ impl Calls {
                         .relative()
                         .top(px(motion::BOTTOM_TRAVEL * (1.0 - appear)))
                         .opacity(appear)
-                        .px(px(INSET))
+                        .px(px(gutter()))
                         .pb(px(denial_look::mobile::bottom_inset(
                             self.keyboard.height(now),
                         )))
@@ -1534,7 +1533,7 @@ impl Calls {
             });
         let row = div()
             .id(id)
-            .h(px(TOUCH))
+            .h(px(touch_size()))
             .flex()
             .items_center()
             .gap(px(12.))
@@ -1602,13 +1601,13 @@ impl Calls {
             .id("picker-search-field")
             .flex_1()
             .min_w_0()
-            .h(px(TOUCH))
+            .h(px(touch_size()))
             .flex()
             .items_center()
             .gap(px(8.))
             .px(px(11.))
             .rounded(control_radius(&self.look))
-            .bg(control_fill(&self.look))
+            .bg(control(&self.look).bare())
             .child(icon(
                 Icon::Search,
                 px(ICON),
@@ -1660,7 +1659,7 @@ impl Calls {
                 ),
             );
             return div()
-                .px(px(CONTENT_EDGE))
+                .px(px(content_edge()))
                 .pt(px(self.screen_top()))
                 .child(place(island, self.item_motion(layer, 0, false, now)))
                 .into_any_element();
@@ -1703,7 +1702,7 @@ impl Calls {
                 let motion = this.item_motion(layer, ix.saturating_sub(first), false, now);
                 place(
                     div()
-                        .px(px(CONTENT_EDGE))
+                        .px(px(content_edge()))
                         .when(ix == 0, |item| item.pt(px(this.first_item_top())))
                         .when(ix + 1 == count, |item| item.pb(px(bottom)))
                         .child(this.segment(segment, label, None, None, row)),

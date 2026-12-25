@@ -7,9 +7,8 @@
 use denial_look::words::{fill, tr};
 use std::time::Instant;
 
-use denial_look::gutter;
+use denial_look::{gutter, palette};
 use denial_look::mobile::{content_edge, group_height, touch_size};
-use denial_look::palette;
 use denial_look_gpui::parts::{Choice, text, weight};
 use denial_look_gpui::{Icon, control_radius, glass_group, icon, pressed_fill, solid, trusted};
 use gpui::{AnyElement, App, Context, Div, FontWeight, Stateful, Window, div, prelude::*, px};

@@ -4,7 +4,7 @@
 use denial_look::words::{fill, tr};
 use std::time::Instant;
 
-use denial_look::INSET;
+use denial_look::gutter;
 use denial_look::mobile::AVATAR;
 use denial_look_gpui::Icon;
 use gpui::{Context, Div, Stateful, div, prelude::*, px};
@@ -42,7 +42,7 @@ impl Messages {
     pub(super) fn section(&self, label: impl Into<gpui::SharedString>) -> Div {
         div()
             .pt(px(10.))
-            .pl(px(AVATAR) + px(INSET))
+            .pl(px(AVATAR) + px(gutter()))
             .flex()
             .child(denial_look_gpui::chip(&self.look).child(label.into()))
     }
@@ -62,7 +62,7 @@ impl Messages {
                         )
                         .into(),
                     ),
-                    (Icon::Delete, tr("Delete")),
+                    (Icon::BuiltIn(&Icon::Delete), tr("Delete")),
                 )
             }
             Confirm::DeleteConversation(_) => (
@@ -70,7 +70,7 @@ impl Messages {
                     tr("Delete this conversation?").into(),
                     tr("Its messages are removed from this phone.").into(),
                 ),
-                (Icon::Delete, tr("Delete")),
+                (Icon::BuiltIn(&Icon::Delete), tr("Delete")),
             ),
             Confirm::Block(peer) => (
                 (
@@ -78,7 +78,7 @@ impl Messages {
                     tr("Their messages go to Blocked messages in settings, without a notification.")
                         .into(),
                 ),
-                (Icon::Block, tr("Block")),
+                (Icon::BuiltIn(&Icon::Block), tr("Block")),
             ),
         };
         let confirm = confirm.clone();

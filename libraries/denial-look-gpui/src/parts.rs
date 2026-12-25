@@ -742,9 +742,13 @@ pub fn menu(look: &Look) -> Div {
 }
 
 /// The width of the mark on the shown tab.
-pub const PILL_WIDTH: f32 = 56.0;
-const PILL_HEIGHT: f32 = 28.0;
-const PILL_TOP: f32 = 6.0;
+const PILL_WIDTH: f32 = 62.0;
+const PILL_HEIGHT: f32 = 32.0;
+const PILL_TOP: f32 = 20.0;
+/// The size of an icon in a [`tab_bar`].
+pub const TAB_ICON: f32 = 24.0;
+/// What the gesture zone keeps under the tabs' names.
+const GESTURE_PAD: f32 = 16.0;
 
 /// One tab of a [`tab_bar`].
 pub struct Tab {
@@ -759,11 +763,9 @@ pub struct Tab {
 pub struct Shown {
     /// Where the mark of the shown tab is, in tabs, on its way there.
     pub sliding: f32,
-    /// Whether the colours go along with it; else they change half way.
-    pub blend: bool,
-    /// The mark's width in Denial's look, [`PILL_WIDTH`] but for apps that
-    /// drew their own.
-    pub pill: f32,
+    /// The shown tab, whose name is the bold one.
+    pub chosen: Option<usize>,
+
     /// The window's width, for an app that placed its mark in pixels: those
     /// round apart from a share of the width.
     pub window: Option<f32>,
@@ -779,11 +781,7 @@ pub fn tab_bar(
     tabs: Vec<Tab>,
     tab: impl Fn(Div, usize) -> Stateful<Div>,
 ) -> Div {
-    let blend = shown.blend;
-    let width = match look.theme.parts.roles {
-        true => PILL_WIDTH,
-        false => shown.pill,
-    };
+    let chosen = shown.chosen;
     let palette = &look.palette;
     let mark = place(look);
     let on_mark = ink_on(look, mark);
@@ -793,25 +791,23 @@ pub fn tab_bar(
     let pill = match shown.window {
         Some(window) => {
             let cell = (window / count).max(1.0);
-            pill.left(px(sliding * cell + (cell - width) / 2.0))
+            pill.left(px(sliding * cell + (cell - PILL_WIDTH) / 2.0))
         }
         None => pill
             .left(relative((sliding + 0.5) / count))
-            .ml(-px(width / 2.)),
+            .ml(-px(PILL_WIDTH / 2.)),
     };
     let pill = pill
-        .w(px(width))
+        .w(px(PILL_WIDTH))
         .h(px(PILL_HEIGHT))
         .rounded_full()
         .bg(solid(mark));
-    let row = div().relative().h(px(mobile::TAB_BAR)).flex().child(pill);
+    let area = mobile::TAB_BAR + mobile::GESTURE_INSET - GESTURE_PAD;
+    let row = div().relative().h(px(area)).flex().child(pill);
     let row = row.children(tabs.into_iter().enumerate().map(|(ix, it)| {
         let away = (sliding - ix as f32).abs();
-        let selected = away < 0.5;
-        let under = match blend {
-            true => (1.0 - away).clamp(0.0, 1.0),
-            false => f32::from(u8::from(selected)),
-        };
+        let selected = chosen == Some(ix);
+        let under = (1.0 - away).clamp(0.0, 1.0);
         let own = match selected {
             true => FontWeight::BOLD,
             false => FontWeight::MEDIUM,
@@ -823,7 +819,7 @@ pub fn tab_bar(
         let glyph = solid(lerp_rgb(palette.secondary, on_mark, under));
         let face = div()
             .relative()
-            .w(px(width))
+            .w(px(PILL_WIDTH))
             .h(px(PILL_HEIGHT))
             .flex()
             .items_center()
@@ -837,8 +833,9 @@ pub fn tab_bar(
             .flex_col()
             .items_center()
             .pt(px(PILL_TOP))
-            .gap(px(2.))
+            .gap(px(3.))
             .text_size(text(look, 11.))
+            .line_height(px(14.))
             .font_weight(weight)
             .text_color(solid(lerp_rgb(
                 palette.secondary,
@@ -855,6 +852,6 @@ pub fn tab_bar(
         .bg(bar_fill(look))
         .border_t(px(floating::EDGE_WIDTH))
         .border_color(color(palette.foreground, palette.edge_alpha))
-        .pb(px(mobile::GESTURE_INSET))
+        .pb(px(GESTURE_PAD))
         .child(row)
 }
