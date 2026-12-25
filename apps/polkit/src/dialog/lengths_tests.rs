@@ -1,4 +1,4 @@
-//! The password dialog, and the permission dialog at any
+//! The password dialog, the permission dialog and the keyring's card at any
 //! length a theme gives: what is typed into and what answers stays large
 //! enough to hit, apart from the rest and in the window, at 360 by 640 too.
 
@@ -8,7 +8,7 @@ use gpui::{Bounds, Pixels, TestAppContext, TestBackgroundExecutorExt, Window, px
 use serde_json::{Value, json};
 
 use super::link::Link;
-use super::{Frame, Receive, access, prompt};
+use super::{Frame, Receive, access, keyring, prompt};
 
 /// Set in the processes [`at_any_length`] starts.
 const HERE: &str = "POLKIT_LENGTHS";
@@ -116,6 +116,19 @@ fn a_permission_can_be_given(cx: &mut TestAppContext) {
     measure("a permission", access::Access::new, &[asked], &parts, cx);
 }
 
+#[gpui::test]
+fn the_keyring_can_be_opened(cx: &mut TestAppContext) {
+    if std::env::var_os(HERE).is_none() {
+        return;
+    }
+    let unlock = json!({"type": "request", "kind": "unlock", "word": "PIN", "prompt": 1});
+    let parts = ["field-0", "cancel", "go"];
+    measure("the keyring", keyring::Keyring::new, &[unlock], &parts, cx);
+    let create = json!({"type": "request", "kind": "create", "prompt": 1});
+    let parts = ["field-0", "other", "cancel", "go"];
+    measure("a new keyring", keyring::Keyring::new, &[create], &parts, cx);
+}
+
 /// The theme and what a session is used with are a process's own, so the
 /// tests above run in one for each input.
 #[test]
@@ -131,7 +144,7 @@ fn at_any_length() {
             .output()
             .unwrap();
         let said = String::from_utf8_lossy(&tests.stdout);
-        let passed = tests.status.success() && said.contains("3 passed");
+        let passed = tests.status.success() && said.contains("4 passed");
         assert!(passed, "{profile}: {said}");
     }
 }
