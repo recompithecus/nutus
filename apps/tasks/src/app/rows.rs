@@ -208,7 +208,7 @@ impl Tasks {
                 },
                 self.piece(segment, separator, row).into_any_element(),
             ),
-            Item::None => Item::None,
+            other => other,
         }
     }
     /// Results beside the keyboard in a short window: cells a touch high.
