@@ -8,8 +8,8 @@ use std::time::Instant;
 use denial_look::mobile::{GESTURE_INSET, content_edge, island_gap};
 use denial_look::words::{fill, tr};
 use denial_look::{Tween, decelerate, motion};
-use denial_look_gpui::{panel_fill, 
-    Icon, control, control_radius, icon, island, modal_layer, modal_sheet, solid,
+use denial_look_gpui::{
+    Icon, control, control_radius, icon, island, modal_layer, modal_sheet, panel_fill, solid,
 };
 use gpui::{
     ClipboardItem, Context, Div, FontWeight, ObjectFit, RenderImage, SharedString, div, img,
@@ -251,6 +251,16 @@ impl Files {
 
         // Visual preview area: decoded image, UTF-8 text snippet, or icon badge.
         let preview_visual = if let Some((image, w, h)) = &self.preview.image {
+            let box_h = if compact { 188.0 } else { 240.0 };
+            let box_w = if compact {
+                (INSPECTOR_WIDTH - 28.0).max(160.0)
+            } else {
+                (self.viewport_width - 32.0).max(160.0)
+            };
+            let (iw, ih) = ((*w).max(1) as f32, (*h).max(1) as f32);
+            let scale = (box_w / iw).min(box_h / ih).min(1.0);
+            let fit_w = (iw * scale).round().max(1.0);
+            let fit_h = (ih * scale).round().max(1.0);
             div()
                 .w_full()
                 .opacity(media_op)
@@ -260,15 +270,18 @@ impl Files {
                 .child(
                     div()
                         .w_full()
-                        .h(px(if compact { 188.0 } else { 240.0 }))
+                        .h(px(box_h))
                         .rounded(control_radius(&look))
                         .overflow_hidden()
-                        .relative()
                         .bg(control(&look).bare())
+                        .flex()
+                        .items_center()
+                        .justify_center()
                         .child(
                             img(image.clone())
-                                .absolute()
-                                .inset_0()
+                                .w(px(fit_w))
+                                .h(px(fit_h))
+                                .aspect_ratio(fit_w / fit_h)
                                 .object_fit(ObjectFit::Contain),
                         ),
                 )
@@ -401,11 +414,11 @@ impl Files {
                     compact,
                     true,
                     cx,
-                    move |this, _, cx| {
+                    move |this, window, cx| {
                         if !this.wide {
                             this.close_inspector(cx);
                         }
-                        this.open_entry(open_entry.clone(), cx);
+                        this.open_entry(open_entry.clone(), window, cx);
                     },
                 ))
                 .child(button(

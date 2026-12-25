@@ -1,8 +1,8 @@
 //! Picture tiles, only where pictures are the content: square cells that
 //! touch, the picture drawn the highlight's distance in, so two always
 //! leave twice it between them. No text, no frame. A mark over a picture
-//! stands on a ground disc: the check while picked, the play glyph on a
-//! video. Until its picture is decoded a tile shows the type's glyph on
+//! stands on a disc the theme gives (the ground in Denial's own): the
+//! check while picked, the play glyph on a video. Until its picture is decoded a tile shows the type's glyph on
 //! the first tier. Pictures come from `thumbs`, a few at a time, off the
 //! main thread.
 
@@ -103,19 +103,19 @@ impl FileChooser {
         }
     }
 
-    /// A mark on its ground disc, over a picture.
+    /// A mark on its disc, over a picture.
     fn disc(&self, mark: Mark) -> Div {
         let kit = &self.kit;
-        let side = kit.m(kit.theme().sizes.switch_height);
+        let (side, disc, ink) = kit.picture_mark();
         div()
             .absolute()
             .size(px(side))
             .rounded_full()
-            .bg(kit.ground())
+            .bg(disc)
             .flex()
             .items_center()
             .justify_center()
-            .child(mark.draw(px(kit.glyph() * 0.72), kit.ink()))
+            .child(mark.draw(px(kit.glyph() * 0.72), ink))
     }
 
     fn tile(&self, ix: usize, cell: f32, cx: &mut Context<Self>) -> Stateful<Div> {
