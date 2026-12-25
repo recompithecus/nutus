@@ -1094,7 +1094,7 @@ version = "0.1.0"
 dependencies = [
  "denial-look",
  "denial-look-gpui",
- "fontdb 0.23.0",
+ "fontdb",
  "gpui",
  "image",
  "libc",
