@@ -6,6 +6,7 @@ use denial_look_gpui::{
     Icon, chip, color, control, control_radius, glass_group, icon, island, solid,
 };
 use denial_look::{floating, gutter};
+use denial_look::theme::LabelPlace;
 use denial_look::words::{fill, tr};
 use std::ops::Range;
 use std::time::Instant;
@@ -1089,11 +1090,16 @@ impl Calls {
 
     /// A single-value detail island such as Birthday or Notes.
     fn detail_island(&self, label: &'static str, value: impl Into<SharedString>) -> Div {
+        // Under its name in the island, or alone in it.
+        let above = match self.look.theme.parts.label.place {
+            LabelPlace::Inside => 4.,
+            LabelPlace::Above => 14.,
+        };
         self.named(
             label,
             div()
                 .px(px(ROW_PAD))
-                .pt(px(4.))
+                .pt(px(above))
                 .pb(px(14.))
                 .child(value.into()),
         )
