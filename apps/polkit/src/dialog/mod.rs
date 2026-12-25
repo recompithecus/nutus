@@ -1,6 +1,8 @@
 //! The dialogs, drawn with GPUI: the authentication prompt (`prompt`),
-//! denial-portal's Access request (`access`), its app chooser (`chooser`)
-//! and its file chooser (`files`).
+//! denial-portal's Access request (`access`), its app chooser (`chooser`),
+//! its file chooser (`files`) and the Denial Files file chooser
+//! (`file_chooser`), which denial-portal's second backend,
+//! `org.freedesktop.impl.portal.desktop.denial-files`, starts.
 //!
 //! Each is named `dev.denial.Polkit`, `dev.denial.Access`,
 //! `dev.denial.AppChooser` or `dev.denial.FileChooser` and takes the
@@ -21,6 +23,7 @@
 mod access;
 mod choice;
 mod chooser;
+mod file_chooser;
 mod files;
 mod link;
 mod prompt;
@@ -76,6 +79,9 @@ pub enum Kind {
     AppChooser,
     /// Which files an app opens or saves; denial-portal started it.
     FileChooser,
+    /// Which files an app opens or saves, in the Denial Files picker;
+    /// denial-portal's denial-files backend started it.
+    DenialFiles,
 }
 
 pub fn run(kind: Kind) {
@@ -98,7 +104,7 @@ pub fn run(kind: Kind) {
             "dev.denial.AppChooser",
             "Open with",
         ),
-        Kind::FileChooser => (
+        Kind::FileChooser | Kind::DenialFiles => (
             "DENIAL_ACCESS_SOCKET",
             "DENIAL_ACCESS_TOKEN",
             "dev.denial.FileChooser",
@@ -119,10 +125,13 @@ pub fn run(kind: Kind) {
     // scale: it takes the apps scale itself, as large as an app's dialog.
     if phone {
         denial_look_gpui::zoom_app(denial_look::Surface::Layer);
+    } else if matches!(kind, Kind::DenialFiles) {
+        // The picker is laid out from the theme's sizes, which are an app's.
+        denial_look_gpui::zoom_app(denial_look::Surface::Window);
     }
     let material = Material::new(&look, phone);
     application()
-        .with_assets(denial_look_gpui::Assets)
+        .with_assets(file_chooser::Assets)
         .run(move |cx: &mut App| {
             // Drawn at the Flutter dialog's sizes, without the apps' zoom.
             denial_look_gpui::input::bind_keys(cx);
@@ -151,11 +160,14 @@ pub fn run(kind: Kind) {
                 font,
                 mono,
             };
-            let width = match kind {
-                Kind::FileChooser => files::DESKTOP_WIDTH,
-                _ => DESKTOP_SIZE.0,
+            let options = match kind {
+                Kind::DenialFiles => {
+                    file_chooser::bind_keys(cx);
+                    file_chooser::window_options(phone)
+                }
+                Kind::FileChooser => frame.window_options(namespace, title, files::DESKTOP_WIDTH),
+                _ => frame.window_options(namespace, title, DESKTOP_SIZE.0),
             };
-            let options = frame.window_options(namespace, title, width);
             // The window never asks to be activated: it waits to be clicked.
             match kind {
                 Kind::Prompt => open(
@@ -179,6 +191,12 @@ pub fn run(kind: Kind) {
                 Kind::FileChooser => open(
                     options,
                     |window, cx| files::Files::new(frame, link, window, cx),
+                    incoming,
+                    cx,
+                ),
+                Kind::DenialFiles => open(
+                    options,
+                    |window, cx| file_chooser::FileChooser::new(frame, link, window, cx),
                     incoming,
                     cx,
                 ),

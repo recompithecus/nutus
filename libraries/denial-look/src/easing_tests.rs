@@ -29,6 +29,30 @@ fn a_pulse_stays_between_its_floor_and_full_size() {
     }
 }
 
+#[test]
+fn a_sheet_goes_the_way_it_is_flung_else_stays_while_most_shows() {
+    assert!(!motion::sheet_stays(0.9, motion::SHEET_FLICK + 1.0));
+    assert!(motion::sheet_stays(0.1, -motion::SHEET_FLICK - 1.0));
+    assert!(motion::sheet_stays(motion::SHEET_KEEP + 0.01, 0.0));
+    assert!(!motion::sheet_stays(motion::SHEET_KEEP - 0.01, 0.0));
+}
+
+#[test]
+fn a_tween_says_how_long_it_has_left() {
+    let mut look = crate::Look::from_settings(&Default::default());
+    look.duration_scale = 1.0;
+    let tween = look.tween(300);
+    let left = tween.remaining(tween.start + std::time::Duration::from_millis(100));
+    assert!((left.as_secs_f32() - 0.2).abs() < 1e-3);
+    assert_eq!(
+        tween.remaining(tween.start + std::time::Duration::from_millis(400)),
+        std::time::Duration::ZERO
+    );
+    look.duration_scale = 0.0;
+    let still = look.tween(300);
+    assert_eq!(still.remaining(still.start), std::time::Duration::ZERO);
+}
+
 trait AnyAbove {
     fn any_above(self, curve: fn(f32) -> f32, above: f32) -> bool;
 }

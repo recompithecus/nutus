@@ -32,6 +32,7 @@ mod fonts;
 mod installed;
 mod live;
 mod look;
+mod marks;
 pub mod mobile;
 pub mod motion;
 pub mod palette;
@@ -56,6 +57,7 @@ pub use live::{
     touch_size,
 };
 pub use look::Look;
+pub use marks::MarkColours;
 pub use spring::{Spring, SpringParams, springs};
 pub use theme::{Input, Metric, Theme};
 pub use watch::SettingsWatch;
