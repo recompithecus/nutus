@@ -11,7 +11,7 @@ mod gallery;
 mod icons;
 mod instance;
 mod library;
-mod wallpaper;
+mod video;
 mod words;
 
 use std::path::PathBuf;
@@ -25,8 +25,8 @@ use gpui_platform::application;
 use zbus::fdo::RequestNameFlags;
 
 use crate::gallery::{
-    Back, DeleteCurrent, EditCurrent, FocusSearch, Gallery, NextMedia, PrevMedia, ToggleFavorite,
-    ToggleInfo, ZoomIn, ZoomOut, ZoomReset,
+    Back, DeleteCurrent, EditCurrent, FocusSearch, Gallery, MutePlayback, NextMedia, PrevMedia,
+    SeekBack, SeekForward, ToggleFavorite, ToggleInfo, TogglePlayback, ZoomIn, ZoomOut, ZoomReset,
 };
 use crate::instance::{InstanceProxy, Open, Opener};
 
@@ -70,6 +70,10 @@ fn main() {
                 KeyBinding::new("escape", Back, None),
                 KeyBinding::new("left", PrevMedia, Some("GalleryViewer")),
                 KeyBinding::new("right", NextMedia, Some("GalleryViewer")),
+                KeyBinding::new("space", TogglePlayback, Some("GalleryViewer")),
+                KeyBinding::new("m", MutePlayback, Some("GalleryViewer")),
+                KeyBinding::new("shift-left", SeekBack, Some("GalleryViewer")),
+                KeyBinding::new("shift-right", SeekForward, Some("GalleryViewer")),
                 KeyBinding::new("f", ToggleFavorite, Some("GalleryViewer")),
                 KeyBinding::new("i", ToggleInfo, Some("GalleryViewer")),
                 KeyBinding::new("e", EditCurrent, Some("GalleryViewer")),
@@ -99,7 +103,14 @@ fn main() {
                     ..Default::default()
                 },
                 move |window, cx| {
-                    cx.new(|cx| Gallery::new(target_arg, decode_tx, decoded_rx, window, cx))
+                    let gallery =
+                        cx.new(|cx| Gallery::new(target_arg, decode_tx, decoded_rx, window, cx));
+                    let closing = gallery.downgrade();
+                    window.on_window_should_close(cx, move |_, cx| {
+                        let _ = closing.update(cx, |gallery, _| gallery.close_playback());
+                        true
+                    });
+                    gallery
                 },
             );
             cx.spawn(async move |cx| {
@@ -127,7 +138,19 @@ fn main() {
                 }
             })
             .detach();
-            cx.on_window_closed(|cx, _| cx.quit()).detach();
+            // A wallpaper being set is set whole: the program ends after it.
+            cx.on_window_closed(|cx, _| {
+                cx.spawn(async |cx| {
+                    while denial_wallpaper::working() {
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_millis(100))
+                            .await;
+                    }
+                    cx.update(|cx| cx.quit());
+                })
+                .detach();
+            })
+            .detach();
             cx.activate(true);
         });
 }

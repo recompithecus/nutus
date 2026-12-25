@@ -9,6 +9,8 @@ const KEYBOARD = 100;
 /** How long a page takes to stay where it is after its height changed. */
 const SETTLES = 150;
 
+const FIXED_SIZE = ",user-scalable=no";
+
 /** What DenialParent needs done inside a page, and knows from it. */
 export class DenialChild extends JSWindowActorChild {
   #height = 0;
@@ -24,6 +26,25 @@ export class DenialChild extends JSWindowActorChild {
   #away = false;
   /** Until then the page moves because its height changed. */
   #settles = 0;
+
+  /** An app's page that is made for a phone stays at its size, as many ask for
+   * themselves. One that is not is too small to read without two fingers. */
+  #fixSize() {
+    const { browsingContext, document } = this;
+    if (
+      browsingContext.top != browsingContext ||
+      browsingContext.displayMode != "standalone"
+    ) {
+      return;
+    }
+    // The last one counts, and the last of its words.
+    const viewport = [
+      ...document.querySelectorAll("meta[name=viewport i][content]"),
+    ].at(-1);
+    if (viewport && !viewport.content.endsWith(FIXED_SIZE)) {
+      viewport.content += FIXED_SIZE;
+    }
+  }
 
   /** A finger is on the page. */
   #finger() {
@@ -51,7 +72,12 @@ export class DenialChild extends JSWindowActorChild {
     const { contentWindow: page, document } = this;
     const box = target == document ? document.scrollingElement : target;
     // A row of pictures or a field that scrolls is not the page.
-    if (!box || (target != document && box.clientHeight < page.innerHeight / 2)) {
+    if (
+      !box ||
+      (target != document &&
+        box != this.#box &&
+        box.clientHeight < page.innerHeight / 2)
+    ) {
       return;
     }
     const top = box.scrollTop;
@@ -67,15 +93,19 @@ export class DenialChild extends JSWindowActorChild {
       this.#said = false;
     }
     this.#run += by;
+    if (this.#said) {
+      return;
+    }
     const away = this.#run > 0;
+    if (Math.abs(this.#run) <= TURN && (away || top > 0)) {
+      return;
+    }
     // One that would not scroll any more without the bar keeps it.
     if (away && box.scrollHeight - box.clientHeight < KEYBOARD) {
       return;
     }
-    if (!this.#said && (Math.abs(this.#run) > TURN || (!away && top <= 0))) {
-      this.#said = true;
-      this.#say(away);
-    }
+    this.#said = true;
+    this.#say(away);
   }
 
   #say(away) {
@@ -87,6 +117,10 @@ export class DenialChild extends JSWindowActorChild {
     const { type, target } = event;
     const { contentWindow: page, document } = this;
     switch (type) {
+      case "DOMHeadElementParsed":
+      case "DOMContentLoaded":
+        this.#fixSize();
+        break;
       case "scroll":
         this.#scrolled(target);
         break;
@@ -146,6 +180,9 @@ export class DenialChild extends JSWindowActorChild {
 
   receiveMessage({ name }) {
     switch (name) {
+      case "fixSize":
+        this.#fixSize();
+        break;
       // What of the page is on screen, and how much larger than it is.
       case "seen": {
         const { pageLeft, pageTop, width, height, scale } =
