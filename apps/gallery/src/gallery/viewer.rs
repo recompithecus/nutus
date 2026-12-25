@@ -315,11 +315,11 @@ impl Gallery {
         let h = f32::from(bounds.size.height);
         let min_x = if self.wide { SIDEBAR_WIDTH - 4.0 } else { -w };
         let top_cover = if self.wide {
-            INSET + GROUP_HEIGHT
+            gutter() + group_height()
         } else if self.query.is_empty() && !matches!(self.section, Section::Album(_)) {
-            (self.status_top + INSET + GROUP_HEIGHT - self.scroll_away.away()).max(0.0)
+            (self.status_top + gutter() + group_height() - self.scroll_away.away()).max(0.0)
         } else {
-            self.status_top + INSET + GROUP_HEIGHT
+            self.status_top + gutter() + group_height()
         };
         let bottom_cover = if !self.wide && !matches!(self.section, Section::Album(_)) {
             vp_h - (TAB_BAR + GESTURE_INSET)

@@ -25,7 +25,8 @@ use denial_look::mobile::{GESTURE_INSET, TAB_BAR, content_bottom, content_top, g
 use denial_look::words::tr;
 use denial_look::{Look, SettingsWatch, Tween, decelerate, gutter, lerp_rgb, motion};
 use denial_look_gpui::parts::{
-    Choice, Shown, Tab as BarTab, action, edge, ink_on, inset, place, tab_bar, text, unread, weight,
+    Choice, Shown, TAB_ICON, Tab as BarTab, action, edge, ink_on, inset, place, tab_bar, text, unread,
+    weight,
 };
 use denial_look_gpui::motion::{ContentEnter, Indicator, Launch, Overlay, Reveal};
 use denial_look_gpui::{
