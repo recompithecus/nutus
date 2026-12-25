@@ -53,6 +53,9 @@ pub struct Look {
     pub interface_radius: f32,
     /// Denial's animation duration scale; zero means reduced motion.
     pub duration_scale: f32,
+    /// Denial's vibration strength in percent (0..=200); zero when vibration
+    /// is turned off (`sound.vibration` / `sound.vibrationStrength`).
+    pub vibration_strength: u8,
     /// The user's font family, if they chose one.
     pub font: Option<String>,
 }
@@ -148,6 +151,12 @@ impl Look {
             .as_str()
             .filter(|family| !family.is_empty())
             .map(str::to_owned);
+        let sound = &settings["sound"];
+        let vibration_strength = if sound["vibration"].as_bool() == Some(false) {
+            0
+        } else {
+            (number(&sound["vibrationStrength"], 1.0).clamp(0.0, 2.0) * 100.0).round() as u8
+        };
         let chosen_accent = accent;
         let accent = accent::derive(theme.accent, accent, scheme, &palette);
         let base = theme.radii.base;
@@ -168,6 +177,7 @@ impl Look {
             window_radius: base * window_roundness.max(0.0),
             interface_radius: base * interface_roundness.max(0.0),
             duration_scale: number(&settings["animations"]["durationScale"], 1.0).clamp(0.0, 4.0),
+            vibration_strength,
             font,
         }
     }
