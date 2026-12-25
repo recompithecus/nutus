@@ -29,6 +29,7 @@ use denial_look::mobile::{TAB_BAR, content_bottom};
 use denial_look::words::{fill, tr};
 use denial_look::{INSET, Look, SettingsWatch, Tween, decelerate, motion};
 use denial_look_gpui::input::TextInput;
+use denial_look_gpui::motion::{Indicator, Launch};
 use denial_look_gpui::{Icon, Item, backing, island_list, keep_count, list_state, solid};
 use denial_packages::{Boot, Details, Found, Kind, Packages1Proxy, Plan};
 use futures_lite::StreamExt;
@@ -152,6 +153,7 @@ enum DiscoverItem {
     Unavailable,
     Pick,
     Updates,
+    Featured,
     Essentials,
     /// The shelves as a grid of cards.
     Shelves,
@@ -241,6 +243,7 @@ pub struct Packages {
     installed: Vec<Found>,
     updates: Updates,
     refreshing: bool,
+    refresh_since: Option<Instant>,
     search: Entity<TextInput>,
     query: String,
     /// What the query found; None while it is asked.
@@ -270,6 +273,9 @@ pub struct Packages {
 
     // What the screens show, worked out when the data changes.
     shelves: Vec<Shelf>,
+    /// The featured list as installed, and those of it Discover shows.
+    featured_listed: Vec<String>,
+    featured: Vec<String>,
     /// Discover's Essentials, by package.
     essentials: Vec<String>,
     pick: Option<Pick>,
@@ -296,6 +302,10 @@ pub struct Packages {
     screens: Entity<Screens>,
     /// The screen arriving, while it moves.
     moving: Option<Move>,
+    /// Velocity-preserving spring position of the bottom tab pill.
+    tab_indicator: Indicator,
+    /// Staggered Islands launch entrance for Discover and floating chrome.
+    launch: Launch,
     /// Discover's scroll, kept while another tab shows.
     discover_scroll: ScrollHandle,
     /// The status bar's height over the window, where Packages lays itself
@@ -308,6 +318,7 @@ pub struct Packages {
     _search: Task<()>,
     _details: Task<()>,
     _pick: Task<()>,
+    _featured: Task<()>,
     _boot: Task<()>,
     _subscriptions: Vec<gpui::Subscription>,
 }
@@ -329,6 +340,8 @@ impl Packages {
         let (status_top, insets) =
             denial_look_gpui::under_status_bar(window, cx, |this: &mut Self| &mut this.status_top);
         subscriptions.extend(insets);
+        let tab_indicator = Indicator::new(Tab::Discover.index(), &look);
+        let launch = Launch::start(&look, 5);
         let mut packages = Self {
             look: Rc::new(look),
             font,
@@ -339,6 +352,7 @@ impl Packages {
             installed: Vec::new(),
             updates: Updates::Checking,
             refreshing: false,
+            refresh_since: None,
             search,
             query: String::new(),
             hits: None,
@@ -356,6 +370,8 @@ impl Packages {
             wanted: RefCell::new(Vec::new()),
             decoding: false,
             shelves: Vec::new(),
+            featured_listed: Vec::new(),
+            featured: Vec::new(),
             essentials: Vec::new(),
             pick: None,
             discover: Vec::new(),
@@ -375,6 +391,8 @@ impl Packages {
             discover_scroll: ScrollHandle::new(),
             status_top,
             moving: None,
+            tab_indicator,
+            launch,
             screens: {
                 let packages = cx.entity();
                 cx.new(|cx| {
@@ -397,14 +415,18 @@ impl Packages {
             _service: cx.spawn(async move |this, cx| Self::follow(this, cx).await),
             _settings: cx.spawn(async move |this, cx| Self::follow_settings(this, cx).await),
             _catalog: cx.spawn(async move |this, cx| {
-                let catalog = cx.background_spawn(async { Catalog::load() }).await;
+                let (catalog, featured) = cx
+                    .background_spawn(async { (Catalog::load(), store::read_featured()) })
+                    .await;
                 let _ = this.update(cx, |view, cx| {
                     view.catalog = Arc::new(catalog);
+                    view.featured_listed = featured;
                     view.shelves = store::shelves(&view.catalog);
                     view.restock_updates();
                     view.restock_installed();
                     view.restock_discover();
                     view.choose_pick(cx);
+                    view.find_featured(cx);
                     view.find(cx);
                     cx.notify();
                 });
@@ -412,6 +434,7 @@ impl Packages {
             _search: Task::ready(()),
             _details: Task::ready(()),
             _pick: Task::ready(()),
+            _featured: Task::ready(()),
             _boot: Task::ready(()),
             _subscriptions: subscriptions,
         };
@@ -432,8 +455,10 @@ impl Packages {
             }
             let look = cx.background_spawn(async { Look::load() }).await;
             let taken = this.update(cx, |view, cx| {
+                let now = Instant::now();
                 view.font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
                 view.search.update(cx, |input, cx| input.restyle(&look, cx));
+                view.tab_indicator.restyle(&look, now);
                 view.look = Rc::new(look);
                 if let Some(sheet) = &view.sheet {
                     let look = view.look.clone();
@@ -491,6 +516,7 @@ impl Packages {
             // A page opened before the service answered, from `packages NAME`.
             view.reread_details(cx);
             view.choose_pick(cx);
+            view.find_featured(cx);
             view.find(cx);
         });
         if linked.is_err() {
@@ -520,6 +546,7 @@ impl Packages {
         };
         self.reload_boot(refresh, cx);
         self.refreshing = refresh;
+        self.refresh_since = refresh.then(Instant::now);
         if matches!(self.updates, Updates::Failed(_)) {
             self.updates = Updates::Checking;
         }
@@ -540,10 +567,12 @@ impl Packages {
             let second = read(&proxy).await;
             let _ = this.update(cx, |view, cx| {
                 view.refreshing = false;
+                view.refresh_since = None;
                 if let Err(error) = refreshed {
                     eprintln!("packages: refresh: {}", service::said(&error));
                 }
                 view.take_state(second, true, cx);
+                view.find_featured(cx);
             });
         })
         .detach();
@@ -802,6 +831,7 @@ impl Packages {
             let leaving = self.shown();
             let from = self.tab.index();
             self.tab = tab;
+            self.tab_indicator.set(tab.index(), Instant::now());
             self.start(
                 How::Tabs {
                     from,
@@ -899,6 +929,34 @@ impl Packages {
                 });
                 return;
             }
+        });
+    }
+
+    /// The featured apps the repositories have, or that are installed.
+    fn find_featured(&mut self, cx: &mut Context<Self>) {
+        let Some(proxy) = self.proxy() else {
+            return;
+        };
+        if self.featured_listed.is_empty() {
+            return;
+        }
+        let listed = self.featured_listed.clone();
+        self._featured = cx.spawn(async move |this, cx| {
+            let names: Vec<&str> = listed.iter().map(String::as_str).collect();
+            let found = match proxy.lookup(&names).await {
+                Ok(found) => found,
+                Err(error) => {
+                    return eprintln!("packages: featured: {}", service::said(&error));
+                }
+            };
+            let _ = this.update(cx, |view, cx| {
+                let featured = store::featured(&view.catalog, &listed, &found);
+                if featured != view.featured {
+                    view.featured = featured;
+                    view.restock_discover();
+                    cx.notify();
+                }
+            });
         });
     }
 
@@ -1012,6 +1070,9 @@ impl Packages {
             }
             if matches!(&self.updates, Updates::Ready(plan) if !plan.changes.is_empty()) {
                 items.push(DiscoverItem::Updates);
+            }
+            if !self.featured.is_empty() {
+                items.push(DiscoverItem::Featured);
             }
             let installed: HashSet<&str> = self
                 .installed
@@ -1233,6 +1294,8 @@ impl Render for Packages {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = self.look.clone();
         let now = Instant::now();
+        let screens_anim_before = self.moving.is_some() || self.launch.running(now);
+        self.tab_indicator.advance(now);
         if self
             .moving
             .as_ref()
@@ -1240,10 +1303,19 @@ impl Render for Packages {
         {
             self.moving = None;
         }
+        let screens_anim_after = self.moving.is_some() || self.launch.running(now);
+        if screens_anim_before || screens_anim_after {
+            self.screens.update(cx, |_, cx| cx.notify());
+        }
+        let spinning =
+            self.refreshing && self.shown() == Shown::Tab(Tab::Updates) && !look.reduced_motion();
         let width = f32::from(window.viewport_size().width);
         self.decode_wanted(cx);
         let tab_bar = self.tab_bar(width, now, cx);
-        denial_look_gpui::motion::drive(window, self.moving.is_some());
+        denial_look_gpui::motion::drive(
+            window,
+            screens_anim_after || self.tab_indicator.running() || spinning,
+        );
         div()
             .size_full()
             .relative()
@@ -1302,7 +1374,7 @@ impl Packages {
                 .left(px(x * width))
                 .w(px(width))
                 .opacity(opacity)
-                .child(view.screen(shown, cx))
+                .child(view.screen(shown, now, cx))
         };
         let mut screens = Vec::new();
         match self
@@ -1328,13 +1400,13 @@ impl Packages {
 
 impl Packages {
     /// A screen's content, its end clear of the tab bar on the tabs.
-    fn screen(&mut self, shown: &Shown, cx: &mut Context<Self>) -> gpui::AnyElement {
+    fn screen(&mut self, shown: &Shown, now: Instant, cx: &mut Context<Self>) -> gpui::AnyElement {
         match shown {
             Shown::Tab(tab) => {
                 let bottom = content_bottom(0.0, TAB_BAR, 0.0);
                 match tab {
                     Tab::Discover if !self.query.is_empty() => self.search_list(bottom, cx),
-                    Tab::Discover => self.discover_list(bottom, cx),
+                    Tab::Discover => self.discover_list(bottom, now, cx),
                     Tab::Updates => self.updates_list(bottom, cx),
                     Tab::Installed => self.installed_list(bottom, cx),
                 }
