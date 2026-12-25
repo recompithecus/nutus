@@ -156,6 +156,7 @@ fn denial_s_own_lengths_are_as_before() {
     assert_eq!(DENIAL.type_scale.body, Metric::same(14.0));
 }
 
+#[test]
 fn a_set_accent_follows_the_theme() {
     let mut look = Look::from_settings(&json!({}));
     look.set_accent(0x112233);

@@ -11,7 +11,6 @@ use denial_wallpaper::units;
 use gpui::{Context, Div, SharedString, Stateful, div, prelude::*, px};
 use serde_json::{Value, json};
 
-use super::parts::ROW_PAD;
 use super::{Layer, Settings};
 use crate::apps::{self, AlwaysOn};
 use crate::catalog;
@@ -205,7 +204,7 @@ impl Settings {
             parts.push(
                 island(&self.look).child(
                     div()
-                        .px(px(ROW_PAD))
+                        .px(px(self.row_pad()))
                         .py(px(12.))
                         .text_color(solid(self.look.palette.secondary))
                         .child(note),
