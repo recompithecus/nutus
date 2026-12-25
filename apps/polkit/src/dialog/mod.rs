@@ -372,8 +372,6 @@ impl Frame {
     }
 
     /// `width` is the desktop window's.
-    /// `grab`: the window takes the keyboard as it opens, for a card that
-    /// must be answered before anything else.
     fn window_options(&self, namespace: &str, title: &str, width: f32) -> WindowOptions {
         // Both take the card's height once it is laid out.
         let (bounds, kind) = if self.phone {
