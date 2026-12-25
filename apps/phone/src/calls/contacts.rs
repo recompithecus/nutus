@@ -2,9 +2,7 @@
 //! the letter inside it; the search bar at the top of Recents and Contacts;
 //! and the detail of a contact, or of a number no one has.
 
-use denial_look_gpui::{
-    Icon, chip, color, control, control_radius, glass_group, icon, island, solid,
-};
+use denial_look_gpui::{Icon, chip, color, control_radius, glass_group, icon, island, solid};
 use denial_look::{floating, gutter};
 use denial_look::theme::LabelPlace;
 use denial_look::words::{fill, tr};
@@ -17,7 +15,7 @@ use denial_look::mobile::{AVATAR, content_edge, group_height, island_gap, touch_
 use denial_look_gpui::input::press_anywhere;
 use denial_look_gpui::parts::{
     Name, Plate, Row, action, divider_ink, flow_shadow, in_row, ink_on, inset_around, named_group,
-    plate, row, text, weight,
+    plate, row, text, unread, weight,
 };
 use gpui::{
     AnyElement, Context, Div, Focusable, FontWeight, SharedString, Stateful, StyledText, Window,
@@ -986,18 +984,14 @@ impl Calls {
         for (ix, email) in contact.emails.iter().enumerate() {
             let last = ix + 1 == contact.emails.len();
             let (copy_btn, copy_hold) = (email.address.clone(), email.address.clone());
-            let mut row = div()
+            let line = divider_ink(&self.look).filter(|_| ix > 0);
+            let mut row = NUMBER_ROW
+                .content(&self.look)
                 .id(("email", ix))
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .pl(px(ROW_PAD))
-                .pr(px(8.))
-                .py(px(6.))
+                .when(!self.look.theme.parts.roles, |row| row.pr(px(8.)))
                 .when(last, |row| row.rounded_b(radius))
-                .when(ix > 0, |row| {
-                    row.border_t(px(floating::EDGE_WIDTH))
-                        .border_color(color(palette.separator, palette.separator_alpha))
+                .when_some(line, |row, line| {
+                    row.border_t(px(floating::EDGE_WIDTH)).border_color(line)
                 })
                 .child(
                     div()
@@ -1005,22 +999,27 @@ impl Calls {
                         .min_w_0()
                         .flex()
                         .flex_col()
-                        .child(div().truncate().child(email.address.clone()))
                         .child(
                             div()
-                                .text_size(px(12.))
+                                .truncate()
+                                .text_size(text(&self.look, 16.))
+                                .child(email.address.clone()),
+                        )
+                        .child(
+                            div()
+                                .text_size(text(&self.look, 12.))
                                 .text_color(solid(palette.secondary))
                                 .child(tr(email.kind.label())),
                         ),
                 )
-                .child(self.button(
+                .child(in_row(&self.look, self.button(
                     ("copy-email", ix),
                     Face::Icon(Icon::Copy),
                     Fill::Control,
                     live,
                     cx,
                     move |this, _, cx| this.copy(copy_btn.clone(), tr("Email copied"), cx),
-                ));
+                )));
             if live {
                 row = self.long_press(row, cx, move |this, cx| {
                     this.copy(copy_hold.clone(), tr("Email copied"), cx)
@@ -1028,13 +1027,12 @@ impl Calls {
             }
             rows = rows.child(row);
         }
-        self.named(tr("Email"), rows)
+        named_group(&self.look, &NUMBER_ROW, tr("Email"), island(&self.look), rows)
     }
 
     /// The conversations with whom the page is about, each as it stands, in
     /// one island. A tap opens it.
     fn talks(&self, live: bool, cx: &mut Context<Self>) -> Div {
-        let palette = &self.look.palette;
         let count = self.page.talks.len();
         let mut rows = div();
         for (ix, talk) in self.page.talks.iter().enumerate() {
@@ -1045,47 +1043,29 @@ impl Calls {
             } else {
                 when
             };
-            let mut row = div()
-                .id(("talk", ix))
-                .flex()
-                .items_center()
-                .gap(px(11.))
-                .px(px(ROW_PAD))
-                .py(px(9.))
-                .when(ix + 1 == count, |row| {
-                    row.rounded_b(px(self.look.group_radius()))
-                })
-                .child(
-                    div()
-                        .flex_none()
-                        .size(px(33.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(control_radius(&self.look))
-                        .bg(control(&self.look).bare())
-                        .child(icon(Icon::Message, px(18.), solid(palette.foreground))),
-                )
+            let segment = Segment::at(ix, count);
+            let mut row = row(&self.look, &HISTORY_ROW, ("talk", ix), segment)
+                .child(plate(&self.look, self.tile(33.0, 18.0), |size, ink| {
+                    icon(Icon::Message, size, ink)
+                }))
                 .child(self.row_text(talk.preview.clone(), None, div().child(detail)))
                 .children(talk.unread.then(|| {
                     div()
                         .flex_none()
                         .size(px(10.))
                         .rounded_full()
-                        .bg(solid(self.look.accent))
+                        .bg(unread(&self.look))
                 }));
             if live {
                 let peer = talk.peer.clone();
-                row = self.press(row, Fill::Clear).on_click(cx.listener(
-                    move |this, _, window, cx| {
-                        cx.stop_propagation();
-                        this.message(&peer, window, cx)
-                    },
-                ));
+                row = row.on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.message(&peer, window, cx)
+                }));
             }
             rows = rows.child(row);
         }
-        self.named(tr("Messages"), rows)
+        named_group(&self.look, &HISTORY_ROW, tr("Messages"), island(&self.look), rows)
     }
 
     /// A single-value detail island such as Birthday or Notes.
@@ -1097,6 +1077,7 @@ impl Calls {
         };
         self.named(
             label,
+            10.,
             div()
                 .px(px(ROW_PAD))
                 .pt(px(above))
@@ -1193,7 +1174,7 @@ impl Calls {
                     ),
                 );
         }
-        self.named(tr("Contacts"), card.pb(px(6.)))
+        self.named(tr("Contacts"), 6., card.pb(px(6.)))
     }
 }
 
