@@ -15,7 +15,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use denial_look::mobile::GESTURE_INSET;
-use denial_look::{Appearance, INSET, Look, SettingsWatch, Tween, decelerate, floating, motion};
+use denial_look::{Appearance, Look, SettingsWatch, Tween, decelerate, floating, gutter, motion};
 use denial_look_gpui::{Icon, chip, color, icon, island, solid};
 use gpui::{
     App, AsyncApp, AsyncWindowContext, ClickEvent, Context, FocusHandle, Focusable, Font, FontWeight, ListState,
@@ -195,7 +195,7 @@ impl Camera {
         let (status_top, insets) = denial_look_gpui::under_status_bar(window, cx, |this: &mut Self| &mut this.status_top);
         let look = camera_look();
         let mut camera = Self {
-            font: gpui::font(look.font_family(&cx.text_system().all_font_names())),
+            font: denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx),
             look,
             focus_handle: cx.focus_handle(),
             commands,
@@ -291,7 +291,10 @@ impl Camera {
             }
             let look = cx.background_spawn(async { camera_look() }).await;
             let taken = this.update(cx, |view, cx| {
-                view.font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+                let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
+                let was = (&view.look, &view.font);
+                denial_look_gpui::remeasure(was, (&look, &font), [&view.grid_list]);
+                view.font = font;
                 view.look = look;
                 cx.notify();
             });
@@ -566,10 +569,10 @@ impl Camera {
     /// pill above and the controls below.
     fn preview_bounds(&self, width: f32, height: f32) -> (f32, f32, f32, f32) {
         let aspect = self.aspect;
-        let above = self.status_top + 2.0 * INSET + BAR;
+        let above = self.status_top + 2.0 * gutter() + BAR;
         let below = GESTURE_INSET + (SHUTTER + 2.0 * CHIP_ROOM);
         let room = (height - above - below).max(0.0);
-        let mut preview_width = width - 2.0 * INSET;
+        let mut preview_width = width - 2.0 * gutter();
         let mut preview_height = preview_width * aspect;
         if preview_height > room {
             preview_height = room;
@@ -875,8 +878,8 @@ impl Camera {
         let side = |child: Option<Stateful<gpui::Div>>| div().flex_1().flex().justify_center().children(child);
         div()
             .absolute()
-            .left(px(INSET))
-            .right(px(INSET))
+            .left(px(gutter()))
+            .right(px(gutter()))
             .top(px(top))
             .h(px(bottom - top))
             .flex()
@@ -915,7 +918,7 @@ impl Camera {
         Some(
             div()
                 .absolute()
-                .top(px(top + INSET))
+                .top(px(top + gutter()))
                 .left_0()
                 .right_0()
                 .flex()
@@ -929,7 +932,7 @@ impl Camera {
         let height = f32::from(size.height);
         let bounds = self.preview_bounds(f32::from(size.width), height);
         let below = bounds.1 + bounds.3;
-        let bar_top = ((bounds.1 - self.status_top - BAR) / 2.0 + self.status_top).max(self.status_top + INSET);
+        let bar_top = ((bounds.1 - self.status_top - BAR) / 2.0 + self.status_top).max(self.status_top + gutter());
         div()
             .size_full()
             .relative()

@@ -7,9 +7,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
-use denial_look::mobile::{GESTURE_INSET, GROUP_HEIGHT};
+use denial_look::mobile::{GESTURE_INSET, group_height};
 use denial_look::words::tr;
-use denial_look::{INSET, palette};
+use denial_look::{gutter, palette};
 use denial_look_gpui::{Icon, color, motion as gpui_motion, solid};
 use gpui::{
     Bounds, Context, DispatchPhase, Div, FontWeight, HitboxBehavior, MouseButton, MouseDownEvent,
@@ -294,13 +294,13 @@ impl Gallery {
         let vp_w = f32::from(vp.width);
         let vp_h = f32::from(vp.height);
         let top_y = if self.wide {
-            INSET
+            gutter()
         } else {
-            self.status_top + INSET
+            self.status_top + gutter()
         };
         let bottom_y = if self.wide { 16.0 } else { GESTURE_INSET };
         let dock_h = if editor.crop_mode { 114.0 } else { 64.0 };
-        let stage_top = top_y + GROUP_HEIGHT + 16.0;
+        let stage_top = top_y + group_height() + 16.0;
         let stage_bottom = bottom_y + dock_h + 16.0;
         let stage_pad_x = if self.wide { 40.0 } else { 18.0 };
         let avail_w = (vp_w - 2.0 * stage_pad_x).max(120.0);
@@ -579,10 +579,10 @@ impl Gallery {
         let top_bar = dark_smoke(&look)
             .absolute()
             .top(px(top_y - 22.0 * (1.0 - progress)))
-            .left(px(INSET))
-            .right(px(INSET))
+            .left(px(gutter()))
+            .right(px(gutter()))
             .opacity(progress)
-            .h(px(GROUP_HEIGHT))
+            .h(px(group_height()))
             .px(px(6.))
             .flex()
             .items_center()
@@ -809,8 +809,8 @@ impl Gallery {
 
         let bottom_dock = div()
             .absolute()
-            .left(px(INSET))
-            .right(px(INSET))
+            .left(px(gutter()))
+            .right(px(gutter()))
             .bottom(px(bottom_y - 26.0 * (1.0 - progress)))
             .opacity(progress)
             .flex()

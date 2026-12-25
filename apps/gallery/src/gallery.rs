@@ -340,7 +340,7 @@ impl Gallery {
         cx: &mut Context<Self>,
     ) -> Self {
         let look = Look::load();
-        let font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+        let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
         let search = cx.new(|cx| TextInput::new(tr("Search photos and albums"), &look, 1, cx));
 
         let mut subscriptions = vec![cx.observe(&search, |this, _, cx| this.on_search_changed(cx))];
@@ -499,7 +499,15 @@ impl Gallery {
             }
             let look = cx.background_spawn(async { Look::load() }).await;
             let alive = this.update(cx, |view, cx| {
-                view.font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+                let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
+                let lists = [
+                    &view.grid_list,
+                    &view.albums_list,
+                    &view.sidebar_albums_list,
+                ];
+                let was = (view.look.as_ref(), &view.font);
+                denial_look_gpui::remeasure(was, (&look, &font), lists);
+                view.font = font;
                 view.search.update(cx, |input, cx| input.restyle(&look, cx));
                 let now = Instant::now();
                 view.tab_indicator.restyle(&look, now);
@@ -1412,7 +1420,7 @@ impl Gallery {
         if !self.wide && self.query.is_empty() && !matches!(self.section, Section::Album(_)) {
             self.scroll_away.follow(
                 offset,
-                self.status_top + denial_look::INSET + denial_look::mobile::GROUP_HEIGHT,
+                self.status_top + denial_look::gutter() + denial_look::mobile::group_height(),
             );
         } else {
             self.scroll_away = ScrollAway::shown(offset);

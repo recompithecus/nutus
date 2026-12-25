@@ -10,9 +10,9 @@ use std::time::Instant;
 
 use denial_look::mobile::GESTURE_INSET;
 use denial_look::words::{fill, tr};
-use denial_look::{INSET, Look, Tween, decelerate, ease_in, lerp, motion};
+use denial_look::{Look, Tween, decelerate, ease_in, gutter, lerp, motion};
 use denial_look_gpui::{
-    Icon, control_fill, icon, keep_count, list_state, modal_layer, modal_sheet, solid,
+    Icon, control, icon, keep_count, list_state, modal_layer, modal_sheet, solid, trusted,
 };
 use denial_packages::{CHANGED, Kind, Packages1Proxy, Plan};
 use gpui::{
@@ -347,7 +347,7 @@ impl Motion {
         // Below the window's edge: its height and its shadow, or the whole
         // window before it was laid out.
         let away = if height > 0.0 {
-            height + INSET
+            height + gutter()
         } else {
             window_height
         };
@@ -402,7 +402,7 @@ impl Motion {
         }
         denial_look_gpui::motion::drive(window, self.moving(now));
         let laid_out = self.laid_out.clone();
-        let island = modal_sheet(look)
+        let island = trusted(look, cx, modal_sheet(look))
             .on_children_prepainted(move |bounds, _, _| {
                 if let Some(bounds) = bounds.first() {
                     laid_out.set((f32::from(bounds.size.height), ready));
@@ -534,7 +534,7 @@ impl Render for Sheet {
                             .h(px(6.))
                             .w_full()
                             .rounded_full()
-                            .bg(control_fill(&look))
+                            .bg(control(&look).bare())
                             .child(
                                 div()
                                     .h_full()
@@ -629,7 +629,7 @@ impl Render for Sheet {
                     .pt(px(6.))
                     .flex()
                     .justify_end()
-                    .gap(px(INSET))
+                    .gap(px(gutter()))
                     .children(buttons),
             );
         }

@@ -18,12 +18,14 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use denial_look::mobile::{ISLAND_GAP, TAB_BAR, content_bottom};
+use denial_look::mobile::{TAB_BAR, content_bottom, island_gap};
 use denial_look::words::{fill, tr};
 use denial_look::{Look, SettingsWatch, Tween, decelerate, ease_out_cubic, motion};
 use denial_look_gpui::input::{Submitted, TextInput};
 use denial_look_gpui::motion::{ContentEnter, Indicator, Launch, Notice, Overlay, Reveal};
-use denial_look_gpui::{Icon, backing, color, glass_group, grid_rows, icon, keep_count, list_state, solid};
+use denial_look_gpui::{
+    Icon, backing, color, glass_group, grid_rows, icon, keep_count, list_state, solid,
+};
 use gpui::{
     AnyElement, AnyView, App, AsyncApp, Bounds, ClickEvent, ClipboardItem, Context, Entity,
     FocusHandle, Focusable, Font, FontWeight, KeyboardInset, ListState, MouseButton,
@@ -353,17 +355,17 @@ impl Focusable for Files {
 impl Files {
     pub fn new(initial: Option<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let look = Look::load();
-        let font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+        let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
         let prefs = Preferences::load();
         let home = home_dir();
 
         let search_input = cx.new(|cx| {
-            let mut input = TextInput::new(tr("Search files"), &look, 1, cx);
+            let mut input = TextInput::new(tr("Search files"), &look, 1, cx).on_island(&look);
             input.set_text_size(15.0, cx);
             input
         });
         let path_input = cx.new(|cx| {
-            let mut input = TextInput::new(tr("Enter path"), &look, 1, cx);
+            let mut input = TextInput::new(tr("Enter path"), &look, 1, cx).on_island(&look);
             input.set_text_size(14.0, cx);
             input
         });
@@ -555,7 +557,11 @@ impl Files {
             let look = cx.background_spawn(async { Look::load() }).await;
             let ok = this.update(cx, |view, cx| {
                 let now = Instant::now();
-                view.font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+                let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
+                let was = (view.look.as_ref(), &view.font);
+                let lists = [&view.list_state, &view.grid_state];
+                denial_look_gpui::remeasure(was, (&look, &font), lists);
+                view.font = font;
                 view.search_input.update(cx, |i, cx| i.restyle(&look, cx));
                 view.path_input.update(cx, |i, cx| i.restyle(&look, cx));
                 view.sheet_input.update(cx, |i, cx| i.restyle(&look, cx));
@@ -2469,7 +2475,7 @@ impl Files {
                         .flex_1()
                         .min_h_0()
                         .w_full()
-                        .pt(px(ISLAND_GAP))
+                        .pt(px(island_gap()))
                         .flex()
                         .child(self.desktop_sidebar(now, cx))
                         .child(content_pane)
