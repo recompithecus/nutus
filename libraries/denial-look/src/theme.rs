@@ -3,7 +3,8 @@
 //! of controls, the radius base, how states are drawn, elevation, timing,
 //! the accent's rule and the fonts. [`DENIAL`] is Denial's own look and the
 //! default; the user picks another by its id in `appearance.theme`. The
-//! others are the build's: [`crate::contributed`] holds them.
+//! others are files the user installs ([`crate::theme_file`]) and the
+//! build's own ([`crate::contributed`]).
 //!
 //! Lengths are in an app's own units ([`crate::APP_ZOOM`]). A length that a
 //! finger needs larger than a pointer is a [`Metric`]; an app says which
@@ -503,13 +504,26 @@ const DENIAL_ACCENTS: [(&str, u32); 6] = [
 ];
 
 /// Every theme an app knows: Denial's own first, the default, then the
-/// build's contributed ones.
+/// installed ones ([`crate::theme_file`]), then the build's contributed ones
+/// no file replaces. It reads the theme folders: never call it from a render.
 pub fn themes() -> impl Iterator<Item = &'static Theme> {
-    std::iter::once(&DENIAL).chain(crate::contributed::THEMES.iter().copied())
+    let installed = crate::installed::themes();
+    let contributed: Vec<_> = contributed()
+        .filter(|theme| installed.iter().all(|file| file.id != theme.id))
+        .collect();
+    std::iter::once(&DENIAL).chain(installed).chain(contributed)
 }
 
-/// The theme named `id`; `None` for an id no theme has. Denial's own wins
-/// over a contributed theme with its id.
+fn contributed() -> impl Iterator<Item = &'static Theme> {
+    crate::contributed::THEMES.iter().copied()
+}
+
+/// The theme named `id`; `None` for an id no theme has. Denial's own always
+/// wins; a file replaces a contributed theme with its id. It reads the
+/// theme's file: never call it from a render.
 pub fn by_id(id: &str) -> Option<&'static Theme> {
-    themes().find(|theme| theme.id == id)
+    if id == DENIAL.id {
+        return Some(&DENIAL);
+    }
+    crate::installed::by_id(id).or_else(|| contributed().find(|theme| theme.id == id))
 }
