@@ -1,4 +1,6 @@
 mod about;
+#[cfg(feature = "ai-providers")]
+mod ai;
 mod apps;
 mod battery;
 mod bluetooth;
@@ -15,6 +17,8 @@ mod droidloom;
 mod fingerprint;
 mod glibc;
 mod instance;
+mod journal;
+mod keyring;
 mod language;
 mod light_sensor;
 mod lights;

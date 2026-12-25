@@ -6,6 +6,7 @@
 //! its own screens, in `networks`.
 
 mod accent;
+mod ai;
 mod android;
 mod app_info;
 mod bound;
@@ -33,6 +34,8 @@ mod fingers;
 mod home;
 mod idle_power;
 mod input;
+mod keyring;
+mod keyring_pin;
 mod kit;
 mod layout;
 mod lights;
@@ -235,6 +238,11 @@ pub struct Settings {
     country: Option<&'static str>,
     storage: Storage,
     installed: Installed,
+    /// AI providers' screens: what they show and Add provider's form.
+    #[cfg_attr(not(feature = "ai-providers"), allow(dead_code))]
+    ai: ai::Ai,
+    /// Lock screen and security › Keyring.
+    keyring: keyring::KeyringPage,
     wallpapers: Wallpapers,
     bluetooth: Bluetooth,
     android: android::Android,
@@ -331,6 +339,7 @@ impl Settings {
         let clock_field = cx.new(|cx| TextInput::new("", &look, 1, cx));
         let wallhaven_field = cx.new(|cx| TextInput::new("Search Wallhaven", &look, 1, cx));
         let input = input::Input::new(&look, cx);
+        let ai = ai::Ai::new(&look, cx);
         let country_field = cx.new(|cx| TextInput::new("Search countries", &look, 1, cx));
         let city_field = cx.new(|cx| TextInput::new("City name", &look, 1, cx));
         let push_server_field = cx.new(|cx| TextInput::new("https://ntfy.sh", &look, 1, cx));
@@ -578,6 +587,8 @@ impl Settings {
             push: None,
             storage: Storage::default(),
             installed: Installed::default(),
+            ai,
+            keyring: keyring::KeyringPage::default(),
             wallpapers: Wallpapers {
                 current: wallpaper::current(None),
                 ..Wallpapers::default()
@@ -618,6 +629,8 @@ impl Settings {
         }
         settings.settle_theme(cx);
         settings.follow_screen(cx);
+        #[cfg(debug_assertions)]
+        settings.debug_keyring_dialog(window, cx);
         settings
     }
 
@@ -1021,6 +1034,8 @@ impl Settings {
                 catalog::page(if *from_battery { "battery" } else { "power" })
                     .map_or(Screen::Home, Screen::Page)
             }
+            Screen::Ai(ai) => ai.parent(),
+            Screen::Keyring => catalog::page("security").map_or(Screen::Home, Screen::Page),
             Screen::Home | Screen::Page(_) => Screen::Home,
         }
     }
@@ -1108,6 +1123,9 @@ impl Settings {
     /// Closes the dialog, and the keyboard with it. A password or PIN typed
     /// in it goes too.
     fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.dialog_held() {
+            return;
+        }
         // Closing a pairing question answers it: no.
         if matches!(self.dialog.active(), Some(Dialog::Pairing { .. })) {
             return self.answer_pairing(None, window, cx);

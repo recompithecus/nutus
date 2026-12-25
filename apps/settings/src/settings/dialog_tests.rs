@@ -48,7 +48,26 @@ fn shown(
     let (view, mut cx) = super::test_window::open(cx);
     view.update(&mut cx, |this, cx| this.show(dialog, cx));
     super::test_window::frame(&cx);
+    settle(&view, &mut cx);
     (view, cx)
+}
+
+/// Waits, in real time, until the dialog has come in: its sheet rises
+/// BOTTOM_TRAVEL while it fades in, and a press whose down and up land on
+/// different frames of that rise is not a click (under load the test
+/// missed its own answer that way, 1 run in 4). A finger that holds a
+/// press through the first moments of a dialog misses the same way; the
+/// PIN dialogs' answer is off until typed into, so it cannot be one.
+fn settle(view: &gpui::Entity<Settings>, cx: &mut VisualTestContext) {
+    for _ in 0..100 {
+        let moving = view.read_with(cx, |this, _| this.dialog.running(std::time::Instant::now()));
+        if !moving {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        super::test_window::frame(cx);
+    }
+    super::test_window::frame(cx);
 }
 
 /// A finger's tap at `at`: down and up in place, as a touchscreen sends it.
@@ -108,4 +127,56 @@ fn cancel_closes_the_dialog_without_its_action(cx: &mut TestAppContext) {
     tap(cancel.center(), cx);
     assert!(!done.get(), "Cancel confirmed the dialog");
     view.read_with(cx, |this, _| assert!(!this.dialog.is_open()));
+}
+
+/// The keyring's PIN dialog answers only once its fields hold something:
+/// an empty answer neither runs the move nor closes the dialog.
+#[gpui::test]
+fn the_keyring_pin_dialog_waits_for_its_fields(cx: &mut TestAppContext) {
+    use super::keyring_pin::Ask;
+    for ask in [Ask::Move, Ask::MoveOther, Ask::Create, Ask::Follow, Ask::Back] {
+        let (view, ref mut cx) = shown(Dialog::KeyringPin { ask, error: None }, cx);
+        let answer = cx
+            .debug_bounds("button-answer")
+            .expect("the dialog's answer is drawn");
+        tap(answer.center(), cx);
+        view.read_with(cx, |this, _| {
+            assert!(
+                matches!(this.dialog.active(), Some(Dialog::KeyringPin { .. })),
+                "{ask:?}: an empty answer closed the dialog"
+            );
+            assert!(!this.keyring_is_busy(), "{ask:?}: an empty answer ran");
+        });
+    }
+}
+
+/// While the keyring's work runs, nothing closes its dialog: Cancel is
+/// off, and a tap beside it or Back leaves it up.
+#[gpui::test]
+fn a_running_keyring_dialog_stays_until_it_ends(cx: &mut TestAppContext) {
+    use super::keyring_pin::Ask;
+    let (view, ref mut cx) = shown(
+        Dialog::KeyringPin {
+            ask: Ask::Move,
+            error: None,
+        },
+        cx,
+    );
+    view.update(cx, |this, cx| this.keyring_busy(true, cx));
+    super::test_window::frame(cx);
+    let cancel = cx
+        .debug_bounds("button-cancel")
+        .expect("the dialog's Cancel is drawn");
+    tap(cancel.center(), cx);
+    tap(point(px(20.), px(20.)), cx);
+    view.update_in(cx, |this, window, cx| this.dismiss(window, cx));
+    view.read_with(cx, |this, _| {
+        assert!(
+            matches!(this.dialog.active(), Some(Dialog::KeyringPin { .. })),
+            "the running dialog closed"
+        )
+    });
+    view.update(cx, |this, cx| this.keyring_busy(false, cx));
+    view.update_in(cx, |this, window, cx| this.dismiss(window, cx));
+    view.read_with(cx, |this, _| assert!(!this.dialog.is_open(), "it closes once it ends"));
 }
