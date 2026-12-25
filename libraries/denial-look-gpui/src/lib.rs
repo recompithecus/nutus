@@ -14,7 +14,9 @@ use denial_look::{Look, floating, mobile};
 use gpui::{BoxShadow, Div, Hsla, Pixels, Styled, div, point, prelude::*, px, relative, rgba};
 
 pub use icons::{Assets, Icon, icon};
-pub use list::{Item, OVERDRAW, Segment, grid_row, grid_rows, island_list, keep_count, list_state};
+pub use list::{
+    Item, OVERDRAW, Segment, grid_row, grid_rows, grow_count, island_list, keep_count, list_state,
+};
 
 /// Lays the app's windows out at Denial's app size
 /// ([`denial_look::app_zoom`]) for what they are. Call it before the app
