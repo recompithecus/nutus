@@ -118,7 +118,7 @@ pub enum Icon {
     Microphone,
 }
 
-const ALL: [Icon; 107] = [
+const ALL: [Icon; 109] = [
     Icon::Accessibility,
     Icon::Airplane,
     Icon::Alert,
