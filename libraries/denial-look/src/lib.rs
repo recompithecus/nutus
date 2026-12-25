@@ -34,6 +34,7 @@ pub use color::{contrast, lerp, lerp_rgb, on};
 pub use easing::{
     Tween, cubic_bezier, decelerate, ease_in, ease_in_cubic, ease_out_back, ease_out_cubic, stagger,
 };
+pub use files::settings;
 pub use look::Look;
 pub use marks::MarkColours;
 pub use spring::{Spring, SpringParams, springs};

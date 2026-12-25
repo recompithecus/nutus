@@ -91,6 +91,7 @@ pub enum Icon {
     Sun,
     File,
     Folder,
+    FolderFilled,
     Home,
     ArrowUp,
     FolderPlus,
@@ -111,9 +112,11 @@ pub enum Icon {
     MoreVertical,
     ChevronUp,
     ChevronDown,
+    PictureInPicture,
+    Microphone,
 }
 
-const ALL: [Icon; 104] = [
+const ALL: [Icon; 107] = [
     Icon::Accessibility,
     Icon::Airplane,
     Icon::Alert,
@@ -198,6 +201,7 @@ const ALL: [Icon; 104] = [
     Icon::Sun,
     Icon::File,
     Icon::Folder,
+    Icon::FolderFilled,
     Icon::Home,
     Icon::ArrowUp,
     Icon::FolderPlus,
@@ -218,6 +222,8 @@ const ALL: [Icon; 104] = [
     Icon::MoreVertical,
     Icon::ChevronUp,
     Icon::ChevronDown,
+    Icon::PictureInPicture,
+    Icon::Microphone,
 ];
 
 impl Icon {
@@ -307,6 +313,7 @@ impl Icon {
             Icon::Sun => "sun",
             Icon::File => "file",
             Icon::Folder => "folder",
+            Icon::FolderFilled => "folder-filled",
             Icon::Home => "home",
             Icon::ArrowUp => "arrow-up",
             Icon::FolderPlus => "folder-plus",
@@ -327,6 +334,8 @@ impl Icon {
             Icon::MoreVertical => "more-vertical",
             Icon::ChevronUp => "chevron-up",
             Icon::ChevronDown => "chevron-down",
+            Icon::PictureInPicture => "picture-in-picture",
+            Icon::Microphone => "microphone",
         }
     }
 
@@ -517,6 +526,9 @@ impl Icon {
             Icon::Folder => {
                 r#"<path d="M3 6.5A1.5 1.5 0 014.5 5H9l2 2.5h8.5A1.5 1.5 0 0121 9v9.5a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 18.5z"/>"#
             }
+            Icon::FolderFilled => {
+                r#"<path fill="black" d="M3 6.5A1.5 1.5 0 014.5 5H9l2 2.5h8.5A1.5 1.5 0 0121 9v9.5a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 18.5z"/>"#
+            }
             Icon::Private => {
                 r#"<path d="M3 11h18M6 11l1.6-6h8.8L18 11"/><circle cx="7" cy="16.5" r="2.8"/><circle cx="17" cy="16.5" r="2.8"/><path d="M9.8 16c1.4-.8 3-.8 4.4 0"/>"#
             }
@@ -565,6 +577,12 @@ impl Icon {
             }
             Icon::ChevronUp => r#"<path d="M5 15l7-7 7 7"/>"#,
             Icon::ChevronDown => r#"<path d="M5 9l7 7 7-7"/>"#,
+            Icon::PictureInPicture => {
+                r#"<rect x="2.5" y="4.5" width="19" height="15" rx="2"/><rect x="11.5" y="11" width="7.5" height="6" rx="1"/>"#
+            }
+            Icon::Microphone => {
+                r#"<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0013 0M12 18v3"/>"#
+            }
         }
     }
 

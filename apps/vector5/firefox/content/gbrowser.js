@@ -7,10 +7,12 @@
  * with an element for each tab, which is drawn nowhere. Only what that code
  * uses here is there.
  *
- * Out: {event: "front", tab} (it is to be shown)
+ * Out: {event: "front", tab} (it is to be shown), {event: "icon", tab, png}
  */
 
 /* import-globals-from asks.js */
+/* import-globals-from ext-popup.js */
+/* import-globals-from pip.js */
 /* import-globals-from window.js */
 
 "use strict";
@@ -54,6 +56,10 @@ window.gBrowser = new (class extends EventTarget {
     return tab.linkedBrowser;
   }
 
+  shouldActivateDocShell(browser) {
+    return tabOf(browser) === shown && !document.hidden;
+  }
+
   getTabDialogBox(browser) {
     return new DialogBox(browser);
   }
@@ -69,14 +75,8 @@ window.gBrowser = new (class extends EventTarget {
   }
 
   /** The popup of an extension's button, over the tab it is for. */
-  openPopup(url) {
-    const popupOf = this.selectedTab;
-    const browser = openTab(popupOf?.number ?? null, { popupOf });
-    browser.fixupAndLoadURIString(url, {
-      triggeringPrincipal:
-        Services.scriptSecurityManager.getSystemPrincipal(),
-    });
-    this.selectedTab = browser.denialTab;
+  openPopup(url, options = {}) {
+    return openExtensionPopup(options.extension ?? null, url, options);
   }
 
   removeTab({ number }) {
@@ -126,13 +126,51 @@ window.gBrowser = new (class extends EventTarget {
   getSuccessor() {
     return null;
   }
-  setIcon() {}
+  /** A site's icon, which LinkHandlerParent has already loaded. */
+  setIcon({ number }, url) {
+    sendIcon(number, url).catch(console.error);
+  }
   setTabLabelForAuthPrompts() {}
   showTab() {}
   updateBrowserSharing() {}
 })();
 
+/** An icon's side: that of the largest place for it, on a dense screen. */
+const ICON = 64;
+
+/** A site's icon as a PNG in base64, whatever the site has. */
+async function pngOf(url) {
+  return (await pictureOf(url, ICON)).png;
+}
+
+/** That, and whether it is a shape of its own: its corners are empty. */
+async function pictureOf(url, side) {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  // Scaled before it is drawn: an SVG that states no size is drawn at half its
+  // width otherwise.
+  const icon = await createImageBitmap(image, {
+    resizeWidth: side,
+    resizeHeight: side,
+    resizeQuality: "high",
+  });
+  const canvas = new OffscreenCanvas(side, side);
+  const context = canvas.getContext("2d");
+  context.drawImage(icon, 0, 0);
+  const png = (await (await canvas.convertToBlob()).bytes()).toBase64();
+  return { png, inset: context.getImageData(0, 0, 1, 1).data[3] < 250 };
+}
+
+async function sendIcon(tab, url) {
+  control.send({ event: "icon", tab, png: await pngOf(url) });
+}
+
 class DenialTab extends MozXULElement {
+  static get observedAttributes() {
+    return ["pictureinpicture"];
+  }
+
   // Extensions ask for these of every tab.
   attention = false;
   hidden = false;
@@ -143,6 +181,12 @@ class DenialTab extends MozXULElement {
   soundPlaying = false;
   undiscardable = false;
   lastAccessed = Date.now();
+
+  attributeChangedCallback(name) {
+    if (name == "pictureinpicture" && this.linkedBrowser) {
+      onPipAttributeChanged(this.linkedBrowser);
+    }
+  }
 
   get index() {
     return gBrowser.tabs.indexOf(this);
