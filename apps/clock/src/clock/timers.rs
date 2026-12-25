@@ -9,13 +9,13 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use denial_clock::model::{AlarmTone, TimerEntry};
+use denial_clock::model::{AlarmTone, BuiltInTone, TimerEntry};
 use denial_clock::schedule::{format_duration_ms, format_time, now_epoch_ms};
 use denial_clock::tz::local_datetime;
 use denial_look::mobile::{CONTENT_EDGE, ISLAND_GAP, TOUCH};
 use denial_look::words::{fill, tr};
 use denial_look::{Look, Tween, ease_out_cubic, lerp, lerp_rgb, motion as look_motion};
-use denial_look_gpui::input::TextInput;
+use denial_look_gpui::input::{TextInput, press_anywhere};
 use denial_look_gpui::{
     Icon, Item, control_fill, control_radius, island, island_list, keep_count, list_state, motion,
     solid,
@@ -193,7 +193,7 @@ impl TimersView {
         cx.emit(TimerEvent::Start {
             label,
             duration_ms: total_secs * 1000,
-            tone: AlarmTone::Chime,
+            tone: AlarmTone::BuiltIn(BuiltInTone::Chime),
             vibrate: true,
         });
     }
@@ -513,7 +513,7 @@ impl TimersView {
                     )),
             )
             .child(
-                div()
+                press_anywhere(div(), &self.label_input)
                     .h(px(TOUCH))
                     .px(px(14.))
                     .rounded(control_radius(&look))

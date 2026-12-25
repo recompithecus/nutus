@@ -9,11 +9,11 @@ use std::io::{self, BufWriter};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::{Arc, OnceLock};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::Arc;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use async_io::Async;
+use async_io::{Async, Timer};
+use futures_lite::future;
 use gpui::{RenderImage, SharedString};
 use image::codecs::gif::GifDecoder;
 use image::imageops::FilterType;
@@ -22,8 +22,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::exif::ExifInfo;
 
-/// Square thumbnail edge in physical pixels (crisp at 2x scale up to ~180 lp tiles).
+/// Short edge of cached thumbnails in physical pixels (crisp at 2x-3x scale
+/// in grid tiles and album cards while keeping each photo's true aspect ratio).
 const THUMB_SIDE: u32 = 360;
+/// Cap the long edge of thumbnails so tall screenshots and panoramas stay lean.
+const THUMB_MAX_SIDE: u32 = 720;
 const THUMB_QUALITY: u8 = 84;
 /// Longest edge of screen-sized viewer images.
 const SCREEN_SIDE: u32 = 2048;
@@ -129,7 +132,7 @@ fn favorites_file() -> Option<PathBuf> {
 }
 
 fn index_cache_file() -> Option<PathBuf> {
-    cache_dir().map(|d| d.join("index-v1.json"))
+    cache_dir().map(|d| d.join("index-v2.json"))
 }
 
 /// Default media roots: XDG Pictures and Videos (or `~/Pictures` and `~/Videos`).
@@ -337,21 +340,10 @@ pub fn scan(extra_roots: &[PathBuf], favorites: &HashSet<PathBuf>) -> LibrarySna
                 (hit.taken, hit.timestamp, hit.width, hit.height)
             }
             _ => {
-                let (taken, timestamp, orientation) =
+                let (taken, timestamp, _orientation) =
                     ExifInfo::fast_timestamp_and_orientation(&path, mtime);
                 let (width, height) = if kind == MediaKind::Photo {
-                    image::ImageReader::open(&path)
-                        .ok()
-                        .and_then(|r| r.with_guessed_format().ok())
-                        .and_then(|r| r.into_dimensions().ok())
-                        .map(|(w, h)| {
-                            if matches!(orientation, 5..=8) {
-                                (h, w)
-                            } else {
-                                (w, h)
-                            }
-                        })
-                        .unwrap_or((0, 0))
+                    oriented_dimensions(&path)
                 } else {
                     (0, 0)
                 };
@@ -407,6 +399,8 @@ pub fn scan(extra_roots: &[PathBuf], favorites: &HashSet<PathBuf>) -> LibrarySna
 
     // Newest first, breaking ties cleanly by path descending.
     items.sort_by(|a, b| b.timestamp.cmp(&a.timestamp).then_with(|| b.path.cmp(&a.path)));
+    watched_dirs.sort();
+    watched_dirs.dedup();
 
     let albums = build_albums(&items);
     LibrarySnapshot {
@@ -471,8 +465,46 @@ fn thumbnail_cache_path(path: &Path) -> Option<PathBuf> {
     (path, meta.len(), meta.modified().ok()).hash(&mut hasher);
     Some(
         cache_dir()?
-            .join("thumbnails")
+            .join("thumbnails-v2")
             .join(format!("{:016x}.jpg", hasher.finish())),
+    )
+}
+
+/// Oriented pixel dimensions read from image headers, matching `open_oriented`.
+fn oriented_dimensions(path: &Path) -> (u32, u32) {
+    let Some(mut decoder) = image::ImageReader::open(path)
+        .ok()
+        .and_then(|r| r.with_guessed_format().ok())
+        .and_then(|r| r.into_decoder().ok())
+    else {
+        return (0, 0);
+    };
+    let (w, h) = decoder.dimensions();
+    let orientation = decoder
+        .orientation()
+        .unwrap_or(image::metadata::Orientation::NoTransforms);
+    let swapped = matches!(
+        orientation,
+        image::metadata::Orientation::Rotate90
+            | image::metadata::Orientation::Rotate270
+            | image::metadata::Orientation::Rotate90FlipH
+            | image::metadata::Orientation::Rotate270FlipH
+    );
+    if swapped { (h, w) } else { (w, h) }
+}
+
+/// Thumbnail dimensions preserving the media's exact aspect ratio so grid
+/// `ObjectFit::Cover` and hero open/close flights share identical framing.
+fn thumbnail_dimensions(w: u32, h: u32) -> (u32, u32) {
+    let (wf, hf) = (w.max(1) as f32, h.max(1) as f32);
+    let short = wf.min(hf);
+    let long = wf.max(hf);
+    let scale = (THUMB_SIDE as f32 / short)
+        .min(THUMB_MAX_SIDE as f32 / long)
+        .min(1.0);
+    (
+        (wf * scale).round().max(1.0) as u32,
+        (hf * scale).round().max(1.0) as u32,
     )
 }
 
@@ -598,6 +630,10 @@ fn decode_edit_preview(path: &Path) -> Option<(Arc<DynamicImage>, Arc<RenderImag
 }
 
 fn decode_screen(path: &Path) -> Option<Arc<RenderImage>> {
+    if media_kind(path) == Some(MediaKind::Video) {
+        let still = read_still(path, SCREEN_SIDE)?;
+        return Some(Arc::new(RenderImage::new([Frame::new(still)])));
+    }
     // Support animated GIF playback cleanly in the viewer.
     if path
         .extension()
@@ -662,17 +698,18 @@ fn decode_thumbnail(path: &Path, kind: MediaKind) -> Option<Arc<RenderImage>> {
         MediaKind::Photo => {
             let img = open_oriented(path)?;
             let (w, h) = (img.width(), img.height());
-            let side = w.min(h).max(1);
-            let cropped = img.crop_imm((w - side) / 2, (h - side) / 2, side, side);
+            let (tw, th) = thumbnail_dimensions(w, h);
             // Two-stage downscale: rapid shrink for huge camera JPEGs, then crisp Triangle.
-            let pre = if side > THUMB_SIDE * 2 {
-                cropped.thumbnail(THUMB_SIDE * 2, THUMB_SIDE * 2)
+            let pre = if w > tw * 2 && h > th * 2 {
+                img.thumbnail(tw * 2, th * 2)
             } else {
-                cropped
+                img
             };
-            let small = pre
-                .resize_exact(THUMB_SIDE, THUMB_SIDE, FilterType::Triangle)
-                .to_rgb8();
+            let small = if pre.width() == tw && pre.height() == th {
+                pre.to_rgb8()
+            } else {
+                pre.resize_exact(tw, th, FilterType::Triangle).to_rgb8()
+            };
             if let Some(thumb_path) = cached {
                 save_jpeg_atomic(&small, &thumb_path);
             }
@@ -681,88 +718,28 @@ fn decode_thumbnail(path: &Path, kind: MediaKind) -> Option<Arc<RenderImage>> {
     }
 }
 
-#[derive(Clone, Copy)]
-enum VideoThumbTool {
-    FfmpegThumbnailer,
-    Ffmpeg,
-    None,
-}
-
-fn video_thumb_tool() -> VideoThumbTool {
-    static TOOL: OnceLock<VideoThumbTool> = OnceLock::new();
-    *TOOL.get_or_init(|| {
-        let on_path = |bin: &str| {
-            std::env::var_os("PATH").is_some_and(|path| {
-                std::env::split_paths(&path).any(|dir| dir.join(bin).is_file())
-            })
-        };
-        if on_path("ffmpegthumbnailer") {
-            VideoThumbTool::FfmpegThumbnailer
-        } else if on_path("ffmpeg") {
-            VideoThumbTool::Ffmpeg
-        } else {
-            VideoThumbTool::None
-        }
-    })
-}
-
 fn decode_video_thumbnail(path: &Path, cached: Option<&Path>) -> Option<Arc<RenderImage>> {
-    let tool = video_thumb_tool();
-    if matches!(tool, VideoThumbTool::None) {
-        return None;
-    }
-    let out = cached?;
-    if let Some(parent) = out.parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    let tmp = out.with_extension("vtmp.jpg");
-    let ok = match tool {
-        VideoThumbTool::FfmpegThumbnailer => Command::new("ffmpegthumbnailer")
-            .arg("-i")
-            .arg(path)
-            .arg("-o")
-            .arg(&tmp)
-            .args(["-s", "480", "-q", "8"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success()),
-        VideoThumbTool::Ffmpeg => Command::new("ffmpeg")
-            .args(["-y", "-loglevel", "error", "-ss", "00:00:01", "-i"])
-            .arg(path)
-            .args([
-                "-vframes",
-                "1",
-                "-vf",
-                "scale='if(gt(iw,ih),-1,360)':'if(gt(iw,ih),360,-1)',crop=360:360",
-            ])
-            .arg(&tmp)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success()),
-        VideoThumbTool::None => false,
+    let still = read_still(path, THUMB_MAX_SIDE)?;
+    let (tw, th) = thumbnail_dimensions(still.width(), still.height());
+    let mut small = if still.width() == tw && still.height() == th {
+        still
+    } else {
+        image::imageops::resize(&still, tw, th, FilterType::Triangle)
     };
-    if !ok || !tmp.is_file() {
-        let _ = fs::remove_file(&tmp);
-        return None;
+    let render = Arc::new(RenderImage::new([Frame::new(small.clone())]));
+    if let Some(cached) = cached {
+        // Back to RGB, for the file.
+        rgba_to_bgra(&mut small);
+        save_jpeg_atomic(&DynamicImage::ImageRgba8(small).to_rgb8(), cached);
     }
-    let img = image::ImageReader::open(&tmp)
+    Some(render)
+}
+
+/// The still of a video, in GPUI's BGRA.
+fn read_still(path: &Path, longest: u32) -> Option<RgbaImage> {
+    crate::video::still(path, longest)
+        .inspect_err(|error| eprintln!("gallery: {}: {error}", path.display()))
         .ok()
-        .and_then(|r| r.with_guessed_format().ok())
-        .and_then(|r| r.decode().ok());
-    let _ = fs::remove_file(&tmp);
-    let img = img?;
-    let (w, h) = (img.width(), img.height());
-    let side = w.min(h).max(1);
-    let cropped = img.crop_imm((w - side) / 2, (h - side) / 2, side, side);
-    let small = cropped
-        .resize_exact(THUMB_SIDE, THUMB_SIDE, FilterType::Triangle)
-        .to_rgb8();
-    save_jpeg_atomic(&small, out);
-    Some(rgb_to_render_image(&small))
 }
 
 fn save_jpeg_atomic(rgb: &image::RgbImage, target: &Path) {
@@ -816,11 +793,19 @@ pub struct LibraryWatch {
     watched: HashMap<PathBuf, i32>,
 }
 
+/// Coalesces bursts of filesystem writes (such as camera bursts or batch imports).
+const WATCH_SETTLE: Duration = Duration::from_millis(180);
+/// Upper bound on coalescing so continuous saves still refresh the grid.
+const WATCH_MAX_COALESCE: Duration = Duration::from_millis(800);
+
 const WATCH_EVENTS: u32 = libc::IN_CREATE
     | libc::IN_DELETE
     | libc::IN_MOVED_FROM
     | libc::IN_MOVED_TO
-    | libc::IN_CLOSE_WRITE;
+    | libc::IN_CLOSE_WRITE
+    | libc::IN_ATTRIB
+    | libc::IN_DELETE_SELF
+    | libc::IN_MOVE_SELF;
 
 impl LibraryWatch {
     pub fn new(dirs: &[PathBuf]) -> io::Result<Self> {
@@ -872,9 +857,33 @@ impl LibraryWatch {
         }
     }
 
-    /// Waits until any watched folder reports a filesystem event, draining all
-    /// queued events.
+    /// Waits until any watched folder reports a filesystem event and the burst
+    /// settles, draining all queued events.
     pub async fn changed(&self) -> io::Result<()> {
+        self.drain().await?;
+        let now = Instant::now();
+        let deadline = now + WATCH_MAX_COALESCE;
+        let mut settled = (now + WATCH_SETTLE).min(deadline);
+        loop {
+            let next = future::or(async { Some(self.drain().await) }, async {
+                Timer::at(settled).await;
+                None
+            });
+            match next.await {
+                None => return Ok(()),
+                Some(Ok(())) => {
+                    let now = Instant::now();
+                    if now >= deadline {
+                        return Ok(());
+                    }
+                    settled = (now + WATCH_SETTLE).min(deadline);
+                }
+                Some(Err(error)) => return Err(error),
+            }
+        }
+    }
+
+    async fn drain(&self) -> io::Result<()> {
         let mut buf = [0u8; 4096];
         self.inotify
             .read_with(|fd| {
@@ -968,5 +977,22 @@ mod tests {
             albums[0].cover.as_deref(),
             Some(Path::new("/Pictures/Camera/b.jpg"))
         );
+    }
+
+    #[test]
+    fn thumbnail_dimensions_keep_aspect_ratio_and_cap_long_edge() {
+        assert_eq!(thumbnail_dimensions(4000, 3000), (480, 360));
+        assert_eq!(thumbnail_dimensions(3000, 4000), (360, 480));
+        assert_eq!(thumbnail_dimensions(1080, 1080), (360, 360));
+        // Tall phone screenshot caps long edge at THUMB_MAX_SIDE while keeping aspect.
+        let (tw, th) = thumbnail_dimensions(1216, 2688);
+        assert_eq!(th, THUMB_MAX_SIDE);
+        assert!(((tw as f32 / th as f32) - (1216.0 / 2688.0)).abs() < 0.01);
+        // Wide panorama caps long edge too.
+        let (pw, ph) = thumbnail_dimensions(6000, 1000);
+        assert_eq!(pw, THUMB_MAX_SIDE);
+        assert_eq!(ph, 120);
+        // Small images are never upscaled.
+        assert_eq!(thumbnail_dimensions(200, 150), (200, 150));
     }
 }
