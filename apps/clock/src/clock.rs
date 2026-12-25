@@ -19,15 +19,13 @@ use denial_clock::model::{AlarmTone, ClockSnapshot, WorldCity};
 use denial_clock::schedule::{
     now_epoch_ms, now_epoch_secs, read_twenty_four_hour_clock, read_vibration_strength,
 };
-use denial_look::mobile::{GESTURE_INSET, GROUP_HEIGHT, TAB_BAR, content_bottom, content_top};
+use denial_look::mobile::{GESTURE_INSET, TAB_BAR, content_bottom, content_top, group_height};
 use denial_look::words::tr;
-use denial_look::{
-    HOVER_FILL, INSET, Look, PRESSED_FILL, SettingsWatch, Tween, decelerate, floating, lerp_rgb,
-    motion,
-};
+use denial_look::{Look, SettingsWatch, Tween, decelerate, gutter, lerp_rgb, motion};
+use denial_look_gpui::parts::{Choice, Shown, Tab as BarTab, action, edge, ink_on, inset, place, tab_bar, text, unread, weight};
 use denial_look_gpui::motion::{ContentEnter, Indicator, Launch, Overlay, Reveal};
 use denial_look_gpui::{
-    Icon, backing, bar_fill, color, glass_group, island, list_state, shadow, solid,
+    Icon, backing, glass_group, hover_fill, island, list_state, remeasure, shadow, solid,
     under_status_bar,
 };
 use futures_lite::StreamExt;
@@ -37,13 +35,12 @@ use gpui::{
 };
 
 use alarms::{AlarmEditor, AlarmRow};
-use parts::{Glyph, render_glyph};
+use parts::render_glyph;
 use ringing::{RingingEvent, RingingView};
 use stopwatch::StopwatchView;
 use timers::{TimerEvent, TimersView};
 use world::{WorldClockView, WorldEvent};
 
-use crate::assets::ClockIcon;
 use crate::haptics::Haptics;
 use crate::session;
 
@@ -67,8 +64,7 @@ const WIDE_BREAKPOINT: f32 = 780.0;
 const SIDEBAR_WIDTH: f32 = 232.0;
 const CONTENT_MAX_WIDTH: f32 = 760.0;
 const PILL_WIDTH: f32 = 54.0;
-const PILL_HEIGHT: f32 = 28.0;
-const PILL_TOP: f32 = 6.0;
+
 const FAB_CLEARANCE: f32 = 80.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,13 +76,13 @@ pub enum Tab {
 }
 
 impl Tab {
-    const ALL: [(Tab, Glyph, &'static str); 4] = [
-        (Tab::Alarms, Glyph::Clock(ClockIcon::Alarm), "Alarms"),
-        (Tab::World, Glyph::Clock(ClockIcon::Globe), "World"),
-        (Tab::Timers, Glyph::Std(Icon::Timer), "Timers"),
+    const ALL: [(Tab, Icon, &'static str); 4] = [
+        (Tab::Alarms, Icon::Alarm, "Alarms"),
+        (Tab::World, Icon::World, "World"),
+        (Tab::Timers, Icon::Timer, "Timers"),
         (
             Tab::Stopwatch,
-            Glyph::Clock(ClockIcon::Stopwatch),
+            Icon::Stopwatch,
             "Stopwatch",
         ),
     ];
@@ -163,7 +159,7 @@ impl Clock {
     pub fn new(ringing_arg: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let look = Rc::new(Look::load());
         let twenty_four = read_twenty_four_hour_clock();
-        let font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+        let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
         let (haptics, haptics_fut) = Haptics::start(read_vibration_strength());
         cx.background_spawn(haptics_fut).detach();
 
@@ -317,7 +313,10 @@ impl Clock {
                 })
                 .await;
             let ok = this.update(cx, |view, cx| {
-                view.font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+                let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
+                let was = (view.look.as_ref(), &view.font);
+                let resized = remeasure(was, (&look, &font), [&view.alarm_list]);
+                view.font = font;
                 view.haptics.set_strength(vibration_strength);
                 view.twenty_four = twenty_four;
                 let look = Rc::new(look);
@@ -328,11 +327,15 @@ impl Clock {
                         .update(cx, |input, cx| input.restyle(&look, cx));
                 }
                 view.world
-                    .update(cx, |w, cx| w.restyle(look.clone(), twenty_four, cx));
-                view.timers
-                    .update(cx, |t, cx| t.restyle(look.clone(), twenty_four, cx));
+                    .update(cx, |w, cx| w.restyle(look.clone(), twenty_four, resized, cx));
+                view.timers.update(cx, |t, cx| {
+                    t.restyle(look.clone(), twenty_four, resized, cx)
+                });
                 view.stopwatch.update(cx, |s, cx| {
                     s.look = look.clone();
+                    if resized {
+                        s.lap_list.remeasure();
+                    }
                     cx.notify();
                 });
                 view.ringing_view.update(cx, |r, cx| {
@@ -898,15 +901,15 @@ impl Clock {
                 .id(id)
                 .absolute()
                 .inset_0()
-                .px(px(16.))
+                .px(inset(&look, 16.))
                 .left(px(shift_x))
                 .opacity(opacity)
                 .flex()
                 .items_center()
                 .child(
                     div()
-                        .text_size(px(20.))
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_size(text(&look, 20.))
+                        .font_weight(weight(&look, FontWeight::SEMIBOLD))
                         .text_color(solid(look.palette.foreground))
                         .child(tr(title)),
                 )
@@ -939,10 +942,10 @@ impl Clock {
         }
         div()
             .absolute()
-            .top(px(self.status_top + INSET))
-            .left(px(INSET))
-            .right(px(INSET))
-            .h(px(GROUP_HEIGHT))
+            .top(px(self.status_top + gutter()))
+            .left(px(gutter()))
+            .right(px(gutter()))
+            .h(px(group_height()))
             .child(group)
     }
 
@@ -962,11 +965,10 @@ impl Clock {
             Tab::Timers | Tab::Stopwatch => return None,
         };
         let look = self.look.clone();
-        let accent = look.accent;
-        let fg = look.palette.foreground;
-        let hover_bg = solid(lerp_rgb(accent, fg, HOVER_FILL));
-        let pressed_bg = solid(lerp_rgb(accent, fg, PRESSED_FILL));
-        let on_accent = solid(look.on_accent);
+        let ground = action(&look);
+        let hover_bg = denial_look_gpui::hover_on(&look, ground);
+        let pressed_bg = denial_look_gpui::pressed_on(&look, ground);
+        let ink = solid(ink_on(&look, ground));
         let travel = 20.0 * (1.0 - progress);
 
         let btn = div()
@@ -974,7 +976,7 @@ impl Clock {
             .absolute()
             .occlude()
             .rounded_full()
-            .bg(solid(accent))
+            .bg(solid(ground))
             .shadow(shadow(&look))
             .opacity(progress)
             .flex()
@@ -1002,104 +1004,60 @@ impl Clock {
                     .pl(px(18.))
                     .pr(px(22.))
                     .gap(px(10.))
-                    .text_size(px(14.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(on_accent)
-                    .child(render_glyph(Glyph::Std(Icon::Plus), 20.0, on_accent))
+                    .text_size(text(&look, 14.))
+                    .font_weight(weight(&look, FontWeight::SEMIBOLD))
+                    .text_color(ink)
+                    .child(render_glyph(Icon::Plus, 20.0, ink))
                     .child(label),
             )
         } else {
             Some(
-                btn.right(px(16.))
-                    .bottom(px(TAB_BAR + GESTURE_INSET + 16. - travel))
+                btn.right(edge(&look, 16.))
+                    .bottom(edge(&look, 16.) + px(TAB_BAR + GESTURE_INSET - travel))
                     .size(px(56.))
-                    .child(render_glyph(Glyph::Std(Icon::Plus), 24.0, on_accent)),
+                    .child(render_glyph(Icon::Plus, 24.0, ink)),
             )
         }
     }
 
     fn mobile_tab_bar(&self, width: f32, cx: &mut Context<Self>) -> Div {
-        let look = self.look.clone();
-        let palette = &look.palette;
-        let pill_pos = self.tab_indicator.value();
-        let cell = (width / Tab::ALL.len() as f32).max(1.0);
-        let running_timers = self.snapshot.timers.iter().filter(|t| t.running).count();
-
-        let mut tabs = div().relative().h(px(TAB_BAR)).flex().child(
-            div()
-                .absolute()
-                .top(px(PILL_TOP))
-                .left(px(pill_pos * cell + (cell - PILL_WIDTH) / 2.0))
-                .w(px(PILL_WIDTH))
-                .h(px(PILL_HEIGHT))
-                .rounded_full()
-                .bg(solid(look.accent)),
-        );
-
-        for (index, (tab, glyph, label)) in Tab::ALL.into_iter().enumerate() {
-            let selected = self.tab == tab;
-            let under = (1.0 - (pill_pos - index as f32).abs()).clamp(0.0, 1.0);
-            let glyph_ink = lerp_rgb(palette.secondary, look.on_accent, under);
-            let label_ink = lerp_rgb(palette.secondary, palette.foreground, under);
-            let badge = (tab == Tab::Timers && running_timers > 0).then(|| {
+        let look = &self.look;
+        let running_timers = self.snapshot.timers.iter().any(|t| t.running);
+        let tabs = Tab::ALL.into_iter().map(|(tab, glyph, name)| BarTab {
+            name: tr(name).into(),
+            glyph: Box::new(move |ink| render_glyph(glyph, 20.0, ink)),
+            badge: (tab == Tab::Timers && running_timers).then(|| {
                 div()
                     .absolute()
                     .top(px(-2.))
                     .right(px(8.))
                     .size(px(8.))
                     .rounded_full()
-                    .bg(solid(look.accent))
-            });
-            tabs = tabs.child(
-                div()
-                    .id(("tab", index))
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .pt(px(PILL_TOP))
-                    .gap(px(2.))
-                    .text_size(px(11.))
-                    .font_weight(if selected {
-                        FontWeight::BOLD
-                    } else {
-                        FontWeight::MEDIUM
-                    })
-                    .text_color(solid(label_ink))
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        cx.stop_propagation();
-                        this.switch_tab(tab, cx);
-                    }))
-                    .child(
-                        div()
-                            .relative()
-                            .w(px(PILL_WIDTH))
-                            .h(px(PILL_HEIGHT))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(render_glyph(glyph, 20.0, solid(glyph_ink)))
-                            .children(badge),
-                    )
-                    .child(div().max_w_full().truncate().child(tr(label))),
-            );
-        }
-
-        div()
-            .absolute()
-            .left_0()
-            .right_0()
-            .bottom_0()
-            .occlude()
-            .backdrop_blur(px(floating::BACKDROP_BLUR))
-            .bg(bar_fill(&look))
-            .border_t(px(floating::EDGE_WIDTH))
-            .border_color(color(palette.foreground, palette.edge_alpha))
-            .pb(px(GESTURE_INSET))
-            .child(tabs)
+                    .bg(unread(look))
+                    .into_any_element()
+            }),
+        });
+        let shown = Shown {
+            sliding: self.tab_indicator.value(),
+            blend: true,
+            pill: PILL_WIDTH,
+            window: Some(width),
+        };
+        tab_bar(look, shown, tabs.collect(), |cell, index| {
+            let (tab, ..) = Tab::ALL[index];
+            cell.id(("tab", index))
+                .cursor_pointer()
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.switch_tab(tab, cx);
+                }))
+        })
+        .absolute()
+        .left_0()
+        .right_0()
+        .bottom_0()
     }
+
 
     fn desktop_sidebar(&self, now: Instant, cx: &mut Context<Self>) -> Div {
         const ROW_H: f32 = 44.0;
@@ -1109,6 +1067,9 @@ impl Clock {
         let enabled_alarms = self.snapshot.alarms.iter().filter(|a| a.enabled).count();
         let running_timers = self.snapshot.timers.iter().filter(|t| t.running).count();
         let pill_pos = self.tab_indicator.value();
+        let mark = place(&look);
+        let on_mark = ink_on(&look, mark);
+        let places = Choice::places(&look);
         let launch_alpha = self.launch.group(now);
 
         let pill = div()
@@ -1118,7 +1079,7 @@ impl Clock {
             .top(px(PAD + pill_pos * (ROW_H + ROW_GAP)))
             .h(px(ROW_H))
             .rounded(denial_look_gpui::control_radius(&look))
-            .bg(solid(look.accent));
+            .bg(solid(mark));
 
         let mut nav = island(&look)
             .relative()
@@ -1130,10 +1091,16 @@ impl Clock {
         for (idx, (tab, glyph, label)) in Tab::ALL.into_iter().enumerate() {
             let selected = self.tab == tab;
             let under = (1.0 - (pill_pos - idx as f32).abs()).clamp(0.0, 1.0);
-            let hover = color(look.palette.foreground, HOVER_FILL);
-            let glyph_ink = lerp_rgb(look.palette.secondary, look.on_accent, under);
-            let label_ink = lerp_rgb(look.palette.foreground, look.on_accent, under);
-            let badge_ink = lerp_rgb(look.palette.secondary, look.on_accent, under);
+            let hover = places.lit(false, hover_fill(&look));
+            let glyph_ink = lerp_rgb(look.palette.secondary, on_mark, under);
+            let label_ink = lerp_rgb(look.palette.foreground, on_mark, under);
+            let badge_ink = match under > 0.5 {
+                true => lerp_rgb(look.palette.secondary, on_mark, under),
+                false => {
+                    let own = lerp_rgb(look.palette.secondary, on_mark, under);
+                    denial_look_gpui::control(&look).reads(own)
+                }
+            };
             let badge_count = match tab {
                 Tab::Alarms if enabled_alarms > 0 => Some(enabled_alarms),
                 Tab::Timers if running_timers > 0 => Some(running_timers),
@@ -1163,11 +1130,10 @@ impl Clock {
                             .child(render_glyph(glyph, 19.0, solid(glyph_ink)))
                             .child(
                                 div()
-                                    .text_size(px(14.))
-                                    .font_weight(if selected {
-                                        FontWeight::SEMIBOLD
-                                    } else {
-                                        FontWeight::MEDIUM
+                                    .text_size(text(&look, 14.))
+                                    .font_weight(match selected {
+                                        true => weight(&look, FontWeight::SEMIBOLD),
+                                        false => weight(&look, FontWeight::MEDIUM),
                                     })
                                     .text_color(solid(label_ink))
                                     .child(tr(label)),
@@ -1179,12 +1145,12 @@ impl Clock {
                             .py(px(2.))
                             .rounded_full()
                             .bg(if under > 0.5 {
-                                solid(look.on_accent).opacity(0.22)
+                                solid(on_mark).opacity(0.22)
                             } else {
-                                denial_look_gpui::control_fill(&look)
+                                denial_look_gpui::control(&look).bare()
                             })
-                            .text_size(px(11.))
-                            .font_weight(FontWeight::BOLD)
+                            .text_size(text(&look, 11.))
+                            .font_weight(weight(&look, FontWeight::BOLD))
                             .text_color(solid(badge_ink))
                             .child(n.to_string())
                     })),
@@ -1285,7 +1251,7 @@ impl Render for Clock {
         let top_pad = if self.wide {
             16.0
         } else {
-            self.status_top + INSET + content_top()
+            self.status_top + gutter() + content_top()
         };
         let bottom_pad = if self.wide {
             16.0
@@ -1335,6 +1301,7 @@ impl Render for Clock {
             .on_action(cx.listener(|this, _: &Tab4, _, cx| this.switch_tab(Tab::Stopwatch, cx)))
             .bg(backing(&self.look))
             .font(self.font.clone())
+            .text_size(text(&self.look, 16.))
             .text_color(solid(self.look.palette.foreground));
 
         // Active ringing alert takes over the whole window (and over lock screen on mobile).

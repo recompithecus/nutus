@@ -12,12 +12,13 @@ use std::time::{Duration, Instant};
 use denial_clock::model::{AlarmTone, TimerEntry};
 use denial_clock::schedule::{format_duration_ms, format_time, now_epoch_ms};
 use denial_clock::tz::local_datetime;
-use denial_look::mobile::{CONTENT_EDGE, ISLAND_GAP, TOUCH};
+use denial_look::mobile::{content_edge, island_gap, touch_size};
 use denial_look::words::{fill, tr};
-use denial_look::{Look, Tween, ease_out_cubic, lerp, lerp_rgb, motion as look_motion};
+use denial_look::{Look, Tween, ease_out_cubic, motion as look_motion};
 use denial_look_gpui::input::{TextInput, press_anywhere};
+use denial_look_gpui::parts::{Choice, inset, text, weight};
 use denial_look_gpui::{
-    Icon, Item, control_fill, control_radius, island, island_list, keep_count, list_state, motion,
+    Icon, Item, Grounded, control, control_radius, island, island_list, keep_count, list_state, motion,
     solid,
 };
 use gpui::{
@@ -25,8 +26,7 @@ use gpui::{
     prelude::*, px,
 };
 
-use super::parts::{ButtonTone, Glyph, icon_button, ink, secondary, text_button};
-use crate::assets::ClockIcon;
+use super::parts::{ButtonTone, icon_button, ink, secondary, text_button};
 use crate::draw;
 use crate::haptics::Haptics;
 
@@ -79,7 +79,7 @@ impl TimersView {
         haptics: Haptics,
         cx: &mut Context<Self>,
     ) -> Self {
-        let label_input = cx.new(|cx| TextInput::new(tr("Timer label (optional)"), &look, 1, cx));
+        let label_input = cx.new(|cx| TextInput::new(tr("Timer label (optional)"), &look, 1, cx).themed());
         Self {
             look,
             wide: false,
@@ -98,10 +98,20 @@ impl TimersView {
         }
     }
 
-    pub fn restyle(&mut self, look: Rc<Look>, twenty_four: bool, cx: &mut Context<Self>) {
+    /// `resized`: the rows have other heights in this look.
+    pub fn restyle(
+        &mut self,
+        look: Rc<Look>,
+        twenty_four: bool,
+        resized: bool,
+        cx: &mut Context<Self>,
+    ) {
         self.label_input
             .update(cx, |input, cx| input.restyle(&look, cx));
         self.look = look;
+        if resized {
+            self.list.remeasure();
+        }
         self.twenty_four = twenty_four;
         cx.notify();
     }
@@ -248,7 +258,7 @@ impl TimersView {
             .child(
                 div()
                     .text_size(px(if rem_ms >= 3_600_000 { 16. } else { 20. }))
-                    .font_weight(FontWeight::BOLD)
+                    .font_weight(weight(&look, FontWeight::BOLD))
                     .text_color(solid(look.palette.foreground))
                     .child(time_text),
             );
@@ -268,11 +278,11 @@ impl TimersView {
                 SharedString::from(format!("timer-toggle-{}", timer.id)),
                 &look,
                 if running {
-                    Glyph::Std(Icon::Hold)
+                    Icon::Hold
                 } else {
-                    Glyph::Clock(ClockIcon::Play)
+                    Icon::Play
                 },
-                ButtonTone::Accent,
+                ButtonTone::Action,
                 true,
                 self.wide,
                 cx,
@@ -301,7 +311,7 @@ impl TimersView {
             .child(icon_button(
                 SharedString::from(format!("timer-reset-{}", timer.id)),
                 &look,
-                Glyph::Std(Icon::Retry),
+                Icon::BuiltIn(&Icon::Reset),
                 ButtonTone::Control,
                 true,
                 self.wide,
@@ -314,7 +324,7 @@ impl TimersView {
             .child(icon_button(
                 SharedString::from(format!("timer-del-{}", timer.id)),
                 &look,
-                Glyph::Std(Icon::Delete),
+                Icon::BuiltIn(&Icon::Delete),
                 ButtonTone::Clear,
                 true,
                 self.wide,
@@ -345,15 +355,15 @@ impl TimersView {
                             .gap(px(6.))
                             .child(
                                 div()
-                                    .text_size(px(16.))
-                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_size(text(&look, 16.))
+                                    .font_weight(weight(&look, FontWeight::SEMIBOLD))
                                     .truncate()
                                     .text_color(solid(look.palette.foreground))
                                     .child(title),
                             )
                             .children(end_note.map(|note| {
                                 div()
-                                    .text_size(px(13.))
+                                    .text_size(text(&look, 13.))
                                     .text_color(secondary(&look))
                                     .child(note)
                             }))
@@ -379,15 +389,15 @@ impl TimersView {
             .gap(px(6.))
             .child(
                 div()
-                    .text_size(px(11.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(text(&look, 11.))
+                    .font_weight(weight(&look, FontWeight::SEMIBOLD))
                     .text_color(secondary(&look))
                     .child(tr(label)),
             )
             .child(icon_button(
                 (id_prefix, 1u32),
                 &look,
-                Glyph::Std(Icon::Plus),
+                Icon::Plus,
                 ButtonTone::Control,
                 false,
                 self.wide,
@@ -396,15 +406,15 @@ impl TimersView {
             ))
             .child(
                 div()
-                    .text_size(px(32.))
-                    .font_weight(FontWeight::BOLD)
+                    .text_size(text(&look, 32.))
+                    .font_weight(weight(&look, FontWeight::BOLD))
                     .text_color(solid(look.palette.foreground))
                     .child(format!("{value:02}")),
             )
             .child(icon_button(
                 (id_prefix, 2u32),
                 &look,
-                Glyph::Std(Icon::Minus),
+                Icon::Minus,
                 ButtonTone::Control,
                 false,
                 self.wide,
@@ -421,30 +431,16 @@ impl TimersView {
 
         let mut presets = div().flex().flex_wrap().gap(px(8.));
         let pill_h = if self.wide { 34.0 } else { 40.0 };
-        let ctrl = control_fill(&look);
-        let accent = look.accent;
-        let on_accent = look.on_accent;
-        let fg = look.palette.foreground;
+        let choice = Choice::toggles(&look);
         for (label, secs) in PRESETS {
             let selected = current_secs == secs;
             let pill = motion::eased(("preset-fill", secs), &look, selected, move |t| {
-                let a = ctrl.to_rgb();
-                let b = solid(accent).to_rgb();
-                let bg: gpui::Hsla = gpui::Rgba {
-                    r: lerp(a.r, b.r, t),
-                    g: lerp(a.g, b.g, t),
-                    b: lerp(a.b, b.b, t),
-                    a: lerp(a.a, b.a, t),
-                }
-                .into();
                 div()
                     .h(px(pill_h))
                     .px(px(14.))
                     .rounded_full()
-                    .bg(bg)
-                    .text_size(px(13.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(solid(lerp_rgb(fg, on_accent, t)))
+                    .bg(choice.fill(t))
+                    .text_color(choice.ink(t))
                     .flex()
                     .items_center()
                     .child(label)
@@ -452,6 +448,8 @@ impl TimersView {
             presets = presets.child(
                 div()
                     .id(("preset", secs))
+                    .text_size(text(&look, 13.))
+                    .font_weight(weight(&look, FontWeight::SEMIBOLD))
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
@@ -462,14 +460,14 @@ impl TimersView {
         }
 
         island(&look)
-            .p(px(18.))
+            .p(inset(&look, 18.))
             .flex()
             .flex_col()
             .gap(px(14.))
             .child(
                 div()
-                    .text_size(px(15.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(text(&look, 15.))
+                    .font_weight(weight(&look, FontWeight::SEMIBOLD))
                     .text_color(solid(look.palette.foreground))
                     .child(tr("New timer")),
             )
@@ -484,8 +482,8 @@ impl TimersView {
                     .child(
                         div()
                             .pt(px(14.))
-                            .text_size(px(28.))
-                            .font_weight(FontWeight::BOLD)
+                            .text_size(text(&look, 28.))
+                            .font_weight(weight(&look, FontWeight::BOLD))
                             .text_color(secondary(&look))
                             .child(":"),
                     )
@@ -499,8 +497,8 @@ impl TimersView {
                     .child(
                         div()
                             .pt(px(14.))
-                            .text_size(px(28.))
-                            .font_weight(FontWeight::BOLD)
+                            .text_size(text(&look, 28.))
+                            .font_weight(weight(&look, FontWeight::BOLD))
                             .text_color(secondary(&look))
                             .child(":"),
                     )
@@ -514,10 +512,10 @@ impl TimersView {
             )
             .child(
                 press_anywhere(div(), &self.label_input)
-                    .h(px(TOUCH))
+                    .h(px(touch_size()))
                     .px(px(14.))
                     .rounded(control_radius(&look))
-                    .bg(control_fill(&look))
+                    .grounded(control(&look))
                     .flex()
                     .items_center()
                     .child(div().flex_1().min_w_0().child(self.label_input.clone())),
@@ -527,7 +525,7 @@ impl TimersView {
                     "timer-start",
                     &look,
                     tr("Start"),
-                    ButtonTone::Accent,
+                    ButtonTone::Action,
                     can_start,
                     self.wide,
                     cx,
@@ -550,7 +548,7 @@ impl Render for TimersView {
                 .w(px(330.))
                 .flex_none()
                 .pt(px(self.top_pad))
-                .pl(px(CONTENT_EDGE))
+                .pl(px(content_edge()))
                 .child(self.creator_card(cx));
             let right = div().flex_1().min_w_0().h_full().child(island_list(
                 &self.list,
@@ -566,7 +564,7 @@ impl Render for TimersView {
             return div()
                 .size_full()
                 .flex()
-                .gap(px(ISLAND_GAP))
+                .gap(px(island_gap()))
                 .child(left)
                 .child(right);
         }

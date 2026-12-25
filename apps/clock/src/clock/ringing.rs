@@ -10,10 +10,11 @@ use std::time::Instant;
 use denial_clock::model::{AlertKind, RingingAlert};
 use denial_clock::schedule::{format_time, now_epoch_secs};
 use denial_clock::tz::local_datetime;
-use denial_look::mobile::{GESTURE_INSET, TOUCH};
+use denial_look::mobile::{GESTURE_INSET, touch_size};
 use denial_look::words::{fill, tr};
 use denial_look::{Look, Tween, decelerate, motion as look_motion, palette};
-use denial_look_gpui::{Icon, backing, control_fill, icon, island, motion, solid};
+use denial_look_gpui::parts::{action, ink_on, mark_ink, text, weight};
+use denial_look_gpui::{Icon, backing, Grounded, control, icon, island, motion, solid, trusted};
 use gpui::{Context, EventEmitter, FontWeight, Window, canvas, div, prelude::*, px};
 
 use super::parts::ink;
@@ -105,8 +106,8 @@ impl Render for RingingView {
             }
         };
         let glyph = match alert.kind {
-            AlertKind::Alarm => Icon::Bell,
-            AlertKind::Timer => Icon::Timer,
+            AlertKind::Alarm => Icon::BuiltIn(&Icon::Bell),
+            AlertKind::Timer => Icon::BuiltIn(&Icon::Timer),
         };
 
         let draw_ink = ink(&look);
@@ -128,15 +129,22 @@ impl Render for RingingView {
             .max_w(px(340.))
             .h(px(62.))
             .rounded_full()
-            .bg(control_fill(&look))
-            .border_1()
-            .border_color(solid(look.palette.foreground).opacity(0.14))
+            // Over the bare window, a tier under Dismiss; Denial's has an edge.
+            .map(|snooze| match look.theme.parts.roles {
+                true => snooze.bg(solid(look.palette.raised)),
+                false => snooze
+                    .grounded(control(&look))
+                    .border_1()
+                    .border_color(control(&look).ink().opacity(0.14)),
+            })
+            .when(look.theme.parts.roles, |snooze| {
+                snooze.text_color(solid(look.palette.foreground))
+            })
             .flex()
             .items_center()
             .justify_center()
-            .text_size(px(18.))
-            .font_weight(FontWeight::SEMIBOLD)
-            .text_color(solid(look.palette.foreground))
+            .text_size(text(&look, 18.))
+            .font_weight(weight(&look, FontWeight::SEMIBOLD))
             .cursor_pointer()
             .active(|s| s.opacity(0.75))
             .on_click(cx.listener(move |_, _, _, cx| {
@@ -154,13 +162,13 @@ impl Render for RingingView {
             .max_w(px(340.))
             .h(px(66.))
             .rounded_full()
-            .bg(solid(look.accent))
+            .bg(solid(action(&look)))
             .flex()
             .items_center()
             .justify_center()
-            .text_size(px(19.))
-            .font_weight(FontWeight::BOLD)
-            .text_color(solid(look.on_accent))
+            .text_size(text(&look, 19.))
+            .font_weight(weight(&look, FontWeight::BOLD))
+            .text_color(solid(ink_on(&look, action(&look))))
             .cursor_pointer()
             .active(|s| s.opacity(0.8))
             .on_click(cx.listener(move |_, _, _, cx| {
@@ -172,14 +180,14 @@ impl Render for RingingView {
         let dismiss_all = (extra_count > 0).then(|| {
             div()
                 .id("ringing-dismiss-all")
-                .h(px(TOUCH))
+                .h(px(touch_size()))
                 .px(px(20.))
                 .rounded_full()
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_size(px(14.))
-                .font_weight(FontWeight::SEMIBOLD)
+                .text_size(text(&look, 14.))
+                .font_weight(weight(&look, FontWeight::SEMIBOLD))
                 .text_color(solid(palette::DESTRUCTIVE))
                 .cursor_pointer()
                 .on_click(cx.listener(|_, _, _, cx| {
@@ -189,7 +197,8 @@ impl Render for RingingView {
                 .child(format!("{} (+{extra_count})", tr("Dismiss all")))
         });
 
-        div()
+        // Snooze and Dismiss, read half asleep, are never a package's letters.
+        trusted(&look, cx, div())
             .size_full()
             .relative()
             .bg(backing(&look))
@@ -232,11 +241,11 @@ impl Render for RingingView {
                             .flex()
                             .items_center()
                             .gap(px(10.))
-                            .child(icon(glyph, px(20.), solid(look.accent_text)))
+                            .child(icon(glyph, px(20.), mark_ink(&look)))
                             .child(
                                 div()
-                                    .text_size(px(15.))
-                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_size(text(&look, 15.))
+                                    .font_weight(weight(&look, FontWeight::SEMIBOLD))
                                     .text_color(solid(look.palette.foreground))
                                     .child(title),
                             ),
@@ -254,14 +263,14 @@ impl Render for RingingView {
                     .gap(px(8.))
                     .child(
                         div()
-                            .text_size(px(76.))
-                            .font_weight(FontWeight::BOLD)
+                            .text_size(text(&look, 76.))
+                            .font_weight(weight(&look, FontWeight::BOLD))
                             .text_color(solid(look.palette.foreground))
                             .child(big_time),
                     )
                     .child(
                         div()
-                            .text_size(px(16.))
+                            .text_size(text(&look, 16.))
                             .text_color(solid(look.palette.secondary))
                             .child(format!(
                                 "{}, {} {}",

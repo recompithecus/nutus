@@ -8,20 +8,23 @@ use denial_clock::schedule::{
     format_countdown, format_time, next_alarm_fire, now_epoch_secs, to_12h,
 };
 use denial_clock::tz::local_datetime;
-use denial_look::mobile::{GESTURE_INSET, TOUCH};
+use denial_look::mobile::{GESTURE_INSET, touch_size};
 use denial_look::words::{fill, tr};
-use denial_look::{Look, lerp, lerp_rgb, motion};
+use denial_look::{Look, motion};
 use denial_look_gpui::input::{TextInput, press_anywhere};
+use denial_look_gpui::parts::{
+    Choice, Plate, Row, inset, line_gap, mark_ink, plate, switch_in_row, text, tint, toggle_tint,
+    weight,
+};
 use denial_look_gpui::motion as gpui_motion;
 use denial_look_gpui::{
-    Icon, Item, Segment, control_fill, control_radius, icon, island, island_list, modal_island,
-    modal_layer, modal_sheet, solid,
+    Icon, Item, Segment, Grounded, control, control_radius, icon, island, island_list, modal_island,
+    modal_layer, modal_sheet, solid, trusted,
 };
 use gpui::{Context, Div, Entity, FontWeight, SharedString, Stateful, div, prelude::*, px};
 
 use super::Clock;
-use super::parts::{ButtonTone, Glyph, hoverable, icon_button, secondary, text_button, toggle};
-use crate::assets::ClockIcon;
+use super::parts::{ButtonTone, hoverable, icon_button, secondary, switch_width, text_button, toggle};
 
 /// Pre-computed display fields for an alarm row so `render()` never formats.
 pub(super) struct AlarmRow {
@@ -52,7 +55,7 @@ pub(super) struct AlarmEditor {
 impl AlarmEditor {
     pub(super) fn new_blank(look: &Look, cx: &mut Context<Clock>) -> Self {
         let now = local_datetime(now_epoch_secs() + 60);
-        let label_input = cx.new(|cx| TextInput::new(tr("Alarm label"), look, 1, cx));
+        let label_input = cx.new(|cx| TextInput::new(tr("Alarm label"), look, 1, cx).themed());
         Self {
             editing_id: None,
             hour: now.hour,
@@ -70,7 +73,7 @@ impl AlarmEditor {
     pub(super) fn from_alarm(alarm: &Alarm, look: &Look, cx: &mut Context<Clock>) -> Self {
         let label = alarm.label.clone();
         let label_input = cx.new(|cx| {
-            let mut input = TextInput::new(tr("Alarm label"), look, 1, cx);
+            let mut input = TextInput::new(tr("Alarm label"), look, 1, cx).themed();
             if !label.is_empty() {
                 input.set_text(label, cx);
             }
@@ -108,6 +111,14 @@ impl AlarmEditor {
         alarm
     }
 }
+
+/// An alarm's row, as Denial draws it.
+const ALARM: Row = Row {
+    inset: 18.0,
+    inset_y: 14.0,
+    gap: 14.0,
+    divider: 18.0,
+};
 
 impl Clock {
     pub(super) fn restock_alarms(&mut self) {
@@ -226,32 +237,32 @@ impl Clock {
         let look = self.look.clone();
         let has_next = self.snapshot.next_alarm_epoch > 0;
         let wake_badge = {
-            let (dot_color, text) = if self.snapshot.s2idle_wake_available {
-                (solid(look.palette.success), tr("Wakes from sleep"))
+            let (dot_color, note) = if self.snapshot.s2idle_wake_available {
+                (solid(control(&look).reads(look.palette.success)), tr("Wakes from sleep"))
             } else {
-                (secondary(&look), tr("While awake"))
+                (control(&look).mark(secondary(&look)), tr("While awake"))
             };
             div()
                 .flex_none()
                 .px(px(10.))
                 .py(px(5.))
                 .rounded_full()
-                .bg(control_fill(&look))
+                .grounded(control(&look))
                 .flex()
                 .items_center()
                 .gap(px(6.))
                 .child(div().size(px(7.)).rounded_full().bg(dot_color))
                 .child(
                     div()
-                        .text_size(px(12.))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(solid(look.palette.foreground))
-                        .child(text),
+                        .text_size(text(&look, 12.))
+                        .font_weight(weight(&look, FontWeight::MEDIUM))
+                        .text_color(control(&look).ink())
+                        .child(note),
                 )
         };
 
         island(&look)
-            .p(px(18.))
+            .p(inset(&look, 18.))
             .flex()
             .items_center()
             .justify_between()
@@ -265,8 +276,8 @@ impl Clock {
                     .gap(px(4.))
                     .child(
                         div()
-                            .text_size(px(18.))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(text(&look, 18.))
+                            .font_weight(weight(&look, FontWeight::SEMIBOLD))
                             .text_color(if has_next {
                                 solid(look.palette.foreground)
                             } else {
@@ -276,7 +287,7 @@ impl Clock {
                     )
                     .children((!self.next_alarm_detail.is_empty()).then(|| {
                         div()
-                            .text_size(px(13.))
+                            .text_size(text(&look, 13.))
                             .text_color(secondary(&look))
                             .child(self.next_alarm_detail.clone())
                     })),
@@ -294,29 +305,30 @@ impl Clock {
             .items_center()
             .gap(px(12.))
             .child(
-                div()
-                    .size(px(52.))
-                    .rounded_full()
-                    .bg(control_fill(&look))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(super::parts::render_glyph(
-                        Glyph::Clock(ClockIcon::Alarm),
-                        26.0,
-                        solid(look.accent_text),
-                    )),
+                plate(
+                    &look,
+                    Plate {
+                        size: 52.0,
+                        radius: None,
+                        glyph: 26.0,
+                        ink: mark_ink(&look),
+                        telling: false,
+                    },
+                    |size, ink| {
+                        super::parts::render_glyph(Icon::Alarm, size.as_f32(), ink)
+                    },
+                ),
             )
             .child(
                 div()
-                    .text_size(px(17.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(text(&look, 17.))
+                    .font_weight(weight(&look, FontWeight::SEMIBOLD))
                     .text_color(solid(look.palette.foreground))
                     .child(tr("No alarms yet")),
             )
             .child(
                 div()
-                    .text_size(px(14.))
+                    .text_size(text(&look, 14.))
                     .text_color(secondary(&look))
                     .child(tr("Add an alarm to wake up on time.")),
             )
@@ -349,7 +361,7 @@ impl Clock {
         }
         let subtitle = meta.join(" · ");
 
-        let snooze_pill = row.snoozed_text.clone().map(|text| {
+        let snooze_pill = row.snoozed_text.clone().map(|note| {
             div()
                 .pt(px(6.))
                 .flex()
@@ -360,11 +372,11 @@ impl Clock {
                         .px(px(10.))
                         .py(px(3.))
                         .rounded_full()
-                        .bg(solid(look.accent).opacity(0.18))
-                        .text_size(px(12.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(solid(look.accent_text))
-                        .child(text),
+                        .bg(tint(&look, 0.18).0)
+                        .text_size(text(&look, 12.))
+                        .font_weight(weight(&look, FontWeight::SEMIBOLD))
+                        .text_color(tint(&look, 0.18).1)
+                        .child(note),
                 )
                 .child(
                     div()
@@ -372,10 +384,10 @@ impl Clock {
                         .px(px(10.))
                         .py(px(3.))
                         .rounded_full()
-                        .bg(control_fill(&look))
-                        .text_size(px(12.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(solid(look.palette.foreground))
+                        .grounded(control(&look))
+                        .text_size(text(&look, 12.))
+                        .font_weight(weight(&look, FontWeight::SEMIBOLD))
+                        .text_color(control(&look).ink())
                         .cursor_pointer()
                         .on_click(cx.listener(move |this, _, _, cx| {
                             cx.stop_propagation();
@@ -385,21 +397,16 @@ impl Clock {
                 )
         });
 
-        let content = hoverable(
-            div()
-                .id(SharedString::from(format!("alarm-row-{}", row.id)))
-                .px(px(18.))
-                .py(px(14.))
-                .flex()
-                .items_center()
-                .gap(px(14.))
+        let content = ALARM.content(&look)
+            .id(SharedString::from(format!("alarm-row-{}", row.id)));
+        let content = hoverable(content, &look, self.wide)
                 .child(
                     div()
                         .flex_1()
                         .min_w_0()
                         .flex()
                         .flex_col()
-                        .gap(px(2.))
+                        .gap(line_gap(&look, 2.))
                         .child(
                             div()
                                 .flex()
@@ -407,45 +414,42 @@ impl Clock {
                                 .gap(px(6.))
                                 .child(
                                     div()
-                                        .text_size(px(34.))
-                                        .font_weight(FontWeight::BOLD)
+                                        .text_size(text(&look, 34.))
+                                        .font_weight(weight(&look, FontWeight::BOLD))
                                         .text_color(active_ink)
                                         .child(row.time_text.clone()),
                                 )
                                 .children(row.period.map(|p| {
                                     div()
-                                        .text_size(px(15.))
-                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_size(text(&look, 15.))
+                                        .font_weight(weight(&look, FontWeight::SEMIBOLD))
                                         .text_color(secondary(&look))
                                         .child(p)
                                 })),
                         )
                         .child(
                             div()
-                                .text_size(px(13.))
+                                .text_size(text(&look, 13.))
                                 .text_color(secondary(&look))
                                 .truncate()
                                 .child(subtitle),
                         )
                         .children(snooze_pill),
                 )
-                .child(toggle(
+                .child(switch_in_row(&look, switch_width(self.wide), toggle(
                     SharedString::from(format!("alarm-toggle-{}", row.id)),
                     &look,
                     enabled,
                     self.wide,
                     cx,
                     move |this, _, cx| this.toggle_alarm(id_toggle.clone(), !enabled, cx),
-                )),
-            &look,
-            self.wide,
-        )
+                )))
         .on_click(cx.listener(move |this, _, window, cx| {
             cx.stop_propagation();
             this.open_edit_alarm(&id_open, window, cx);
         }));
 
-        Item::row(Segment::at(ix, self.alarm_rows.len()), Some(18.0), content)
+        Item::row(Segment::at(ix, self.alarm_rows.len()), Some(ALARM.divider), content)
     }
 
     pub(super) fn alarm_editor_overlay(
@@ -475,7 +479,7 @@ impl Clock {
             .child(icon_button(
                 "ed-h-up",
                 &look,
-                Glyph::Std(Icon::Plus),
+                Icon::Plus,
                 ButtonTone::Control,
                 false,
                 self.wide,
@@ -487,15 +491,15 @@ impl Clock {
                     .w(px(84.))
                     .flex()
                     .justify_center()
-                    .text_size(px(48.))
-                    .font_weight(FontWeight::BOLD)
+                    .text_size(text(&look, 48.))
+                    .font_weight(weight(&look, FontWeight::BOLD))
                     .text_color(solid(look.palette.foreground))
                     .child(disp_hour),
             )
             .child(icon_button(
                 "ed-h-down",
                 &look,
-                Glyph::Std(Icon::Minus),
+                Icon::Minus,
                 ButtonTone::Control,
                 false,
                 self.wide,
@@ -516,7 +520,7 @@ impl Clock {
                     .child(icon_button(
                         "ed-m-up1",
                         &look,
-                        Glyph::Std(Icon::Plus),
+                        Icon::Plus,
                         ButtonTone::Control,
                         false,
                         self.wide,
@@ -539,8 +543,8 @@ impl Clock {
                     .w(px(84.))
                     .flex()
                     .justify_center()
-                    .text_size(px(48.))
-                    .font_weight(FontWeight::BOLD)
+                    .text_size(text(&look, 48.))
+                    .font_weight(weight(&look, FontWeight::BOLD))
                     .text_color(solid(look.palette.foreground))
                     .child(format!("{:02}", editor.minute)),
             )
@@ -552,7 +556,7 @@ impl Clock {
                     .child(icon_button(
                         "ed-m-dn1",
                         &look,
-                        Glyph::Std(Icon::Minus),
+                        Icon::Minus,
                         ButtonTone::Control,
                         false,
                         self.wide,
@@ -573,12 +577,10 @@ impl Clock {
 
         let ampm_col = am_pm.map(|suffix| {
             let is_pm = suffix != "AM";
-            let btn_h = if self.wide { 38.0 } else { TOUCH };
+            let btn_h = if self.wide { 38.0 } else { touch_size() };
             let gap = 6.0;
-            let accent = solid(look.accent);
-            let track_bg = control_fill(&look);
-            let fg = look.palette.foreground;
-            let on_accent = look.on_accent;
+            let choice = Choice::in_track(&look);
+            let track_bg = choice.fill(0.0);
             let radius = control_radius(&look);
             let pill = gpui_motion::eased("ed-ampm-pill", &look, is_pm, move |t| {
                 div()
@@ -596,7 +598,7 @@ impl Clock {
                             .top(px(3.0 + (btn_h + gap) * t))
                             .h(px(btn_h))
                             .rounded(px(denial_look::nested_radius(radius.as_f32(), 3.0)))
-                            .bg(accent),
+                            .bg(choice.picked),
                     )
                     .child(
                         div()
@@ -610,9 +612,7 @@ impl Clock {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .text_size(px(14.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(solid(lerp_rgb(on_accent, fg, t)))
+                                    .text_color(choice.ink(1.0 - t))
                                     .child("AM"),
                             )
                             .child(
@@ -621,15 +621,15 @@ impl Clock {
                                     .flex()
                                     .items_center()
                                     .justify_center()
-                                    .text_size(px(14.))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(solid(lerp_rgb(fg, on_accent, t)))
+                                    .text_color(choice.ink(t))
                                     .child("PM"),
                             ),
                     )
             });
             div()
                 .pl(px(8.))
+                .text_size(text(&look, 14.))
+                .font_weight(weight(&look, FontWeight::SEMIBOLD))
                 .relative()
                 .child(pill)
                 .child(
@@ -673,8 +673,8 @@ impl Clock {
             .child(hour_col)
             .child(
                 div()
-                    .text_size(px(42.))
-                    .font_weight(FontWeight::BOLD)
+                    .text_size(text(&look, 42.))
+                    .font_weight(weight(&look, FontWeight::BOLD))
                     .text_color(secondary(&look))
                     .child(":"),
             )
@@ -684,21 +684,7 @@ impl Clock {
         // Weekday repeat pills.
         let weekdays = WeekdaySet::new(editor.days);
         let mut day_row = div().flex().items_center().justify_between().gap(px(6.));
-        let ctrl = control_fill(&look);
-        let accent = look.accent;
-        let on_accent = look.on_accent;
-        let fg = look.palette.foreground;
-        let pill_blend = move |t: f32| -> gpui::Hsla {
-            let a = ctrl.to_rgb();
-            let b = solid(accent).to_rgb();
-            gpui::Rgba {
-                r: lerp(a.r, b.r, t),
-                g: lerp(a.g, b.g, t),
-                b: lerp(a.b, b.b, t),
-                a: lerp(a.a, b.a, t),
-            }
-            .into()
-        };
+        let choice = Choice::round(&look);
         for day in 0..7u8 {
             let on = weekdays.contains(day);
             let pill_size = if self.wide { 38.0 } else { 42.0 };
@@ -706,6 +692,8 @@ impl Clock {
             day_row = day_row.child(
                 div()
                     .id(("ed-day", day as u32))
+                    .text_size(text(&look, 13.))
+                    .font_weight(weight(&look, FontWeight::SEMIBOLD))
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
@@ -716,17 +704,7 @@ impl Clock {
                         &look,
                         on,
                         move |t| {
-                            div()
-                                .size(px(pill_size))
-                                .rounded_full()
-                                .bg(pill_blend(t))
-                                .flex()
-                                .items_center()
-                                .justify_center()
-                                .text_size(px(13.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(solid(lerp_rgb(fg, on_accent, t)))
-                                .child(glyph)
+                            choice.circle(pill_size, t).child(glyph)
                         },
                     )),
             );
@@ -743,23 +721,16 @@ impl Clock {
             .into_iter()
             .map(|(label, mask)| {
                 let active = editor.days == mask;
+                let (ground, ink) = toggle_tint(&look, 0.22, active);
                 div()
                     .id(("ed-preset-day", mask as u32))
                     .px(px(10.))
                     .py(px(4.))
                     .rounded_full()
-                    .bg(if active {
-                        solid(look.accent).opacity(0.22)
-                    } else {
-                        control_fill(&look)
-                    })
-                    .text_size(px(12.))
-                    .font_weight(FontWeight::MEDIUM)
-                    .text_color(if active {
-                        solid(look.accent_text)
-                    } else {
-                        secondary(&look)
-                    })
+                    .bg(ground)
+                    .text_size(text(&look, 12.))
+                    .font_weight(weight(&look, FontWeight::MEDIUM))
+                    .text_color(ink)
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
@@ -770,6 +741,7 @@ impl Clock {
         );
 
         // Tone selector with preview.
+        let choice = Choice::of(&look);
         let mut tone_chips = div().flex().flex_wrap().gap(px(8.));
         for (tone_ix, tone) in AlarmTone::ALL.into_iter().enumerate() {
             let selected = editor.tone == tone;
@@ -777,6 +749,8 @@ impl Clock {
             tone_chips = tone_chips.child(
                 div()
                     .id(("ed-tone", tone_ix))
+                    .text_size(text(&look, 13.))
+                    .font_weight(weight(&look, FontWeight::SEMIBOLD))
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
@@ -791,12 +765,10 @@ impl Clock {
                                 .h(px(34.))
                                 .px(px(12.))
                                 .rounded_full()
-                                .bg(pill_blend(t))
+                                .bg(choice.fill(t))
                                 .flex()
                                 .items_center()
-                                .text_size(px(13.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(solid(lerp_rgb(fg, on_accent, t)))
+                                .text_color(choice.ink(t))
                                 .child(label)
                         },
                     )),
@@ -826,6 +798,8 @@ impl Clock {
             snooze_row = snooze_row.child(
                 div()
                     .id(("ed-snooze", mins as u32))
+                    .text_size(text(&look, 13.))
+                    .font_weight(weight(&look, FontWeight::SEMIBOLD))
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
@@ -840,12 +814,10 @@ impl Clock {
                                 .h(px(34.))
                                 .px(px(12.))
                                 .rounded_full()
-                                .bg(pill_blend(t))
+                                .bg(choice.fill(t))
                                 .flex()
                                 .items_center()
-                                .text_size(px(13.))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(solid(lerp_rgb(fg, on_accent, t)))
+                                .text_color(choice.ink(t))
                                 .child(format!("{mins} min"))
                         },
                     )),
@@ -864,8 +836,8 @@ impl Clock {
                     .child(icon(Icon::Vibrate, px(18.), secondary(&look)))
                     .child(
                         div()
-                            .text_size(px(14.))
-                            .font_weight(FontWeight::MEDIUM)
+                            .text_size(text(&look, 14.))
+                            .font_weight(weight(&look, FontWeight::MEDIUM))
                             .text_color(solid(look.palette.foreground))
                             .child(tr("Vibrate")),
                     ),
@@ -891,8 +863,8 @@ impl Clock {
                     .child(icon(Icon::Speaker, px(18.), secondary(&look)))
                     .child(
                         div()
-                            .text_size(px(14.))
-                            .font_weight(FontWeight::MEDIUM)
+                            .text_size(text(&look, 14.))
+                            .font_weight(weight(&look, FontWeight::MEDIUM))
                             .text_color(solid(look.palette.foreground))
                             .child(tr("Gradual volume")),
                     ),
@@ -912,8 +884,8 @@ impl Clock {
             .justify_between()
             .child(
                 div()
-                    .text_size(px(18.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(text(&look, 18.))
+                    .font_weight(weight(&look, FontWeight::SEMIBOLD))
                     .text_color(solid(look.palette.foreground))
                     .child(if is_edit {
                         tr("Edit alarm")
@@ -924,7 +896,7 @@ impl Clock {
             .child(icon_button(
                 "ed-close",
                 &look,
-                Glyph::Std(Icon::Close),
+                Icon::Close,
                 ButtonTone::Clear,
                 true,
                 self.wide,
@@ -932,7 +904,8 @@ impl Clock {
                 |this, _, cx| this.close_editor(cx),
             ));
 
-        let footer = div()
+        // Delete, Cancel and Save.
+        let footer = trusted(&look, cx, div())
             .pt(px(8.))
             .flex()
             .items_center()
@@ -959,7 +932,7 @@ impl Clock {
                         "ed-cancel",
                         &look,
                         tr("Cancel"),
-                        ButtonTone::Control,
+                        ButtonTone::Secondary,
                         true,
                         self.wide,
                         cx,
@@ -969,7 +942,7 @@ impl Clock {
                         "ed-save",
                         &look,
                         tr("Save"),
-                        ButtonTone::Accent,
+                        ButtonTone::Action,
                         true,
                         self.wide,
                         cx,
@@ -993,8 +966,8 @@ impl Clock {
                     .gap(px(8.))
                     .child(
                         div()
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(text(&look, 12.))
+                            .font_weight(weight(&look, FontWeight::SEMIBOLD))
                             .text_color(secondary(&look))
                             .child(tr("Repeat")),
                     )
@@ -1008,17 +981,17 @@ impl Clock {
                     .gap(px(6.))
                     .child(
                         div()
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(text(&look, 12.))
+                            .font_weight(weight(&look, FontWeight::SEMIBOLD))
                             .text_color(secondary(&look))
                             .child(tr("Label")),
                     )
                     .child(
                         press_anywhere(div(), &editor.label_input)
-                            .h(px(TOUCH))
+                            .h(px(touch_size()))
                             .px(px(14.))
                             .rounded(control_radius(&look))
-                            .bg(control_fill(&look))
+                            .grounded(control(&look))
                             .flex()
                             .items_center()
                             .child(div().flex_1().min_w_0().child(editor.label_input.clone())),
@@ -1036,8 +1009,8 @@ impl Clock {
                             .justify_between()
                             .child(
                                 div()
-                                    .text_size(px(12.))
-                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_size(text(&look, 12.))
+                                    .font_weight(weight(&look, FontWeight::SEMIBOLD))
                                     .text_color(secondary(&look))
                                     .child(tr("Sound")),
                             )
@@ -1052,8 +1025,8 @@ impl Clock {
                     .gap(px(8.))
                     .child(
                         div()
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(text(&look, 12.))
+                            .font_weight(weight(&look, FontWeight::SEMIBOLD))
                             .text_color(secondary(&look))
                             .child(tr("Snooze")),
                     )
@@ -1077,7 +1050,7 @@ impl Clock {
                 .on_click(|_, _, cx| cx.stop_propagation())
                 .w(px(480.))
                 .max_h(px(620.))
-                .p(px(20.))
+                .p(inset(&look, 20.))
                 .flex()
                 .flex_col()
                 .gap(px(12.))
@@ -1093,7 +1066,7 @@ impl Clock {
                 .on_click(|_, _, cx| cx.stop_propagation())
                 .w_full()
                 .max_h(px(660.))
-                .px(px(18.))
+                .px(inset(&look, 18.))
                 .pt(px(16.))
                 .pb(px(GESTURE_INSET + 14.))
                 .flex()
