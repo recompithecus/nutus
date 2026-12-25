@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use denial_look::mobile::{content_edge, island_gap, touch_size};
+use denial_look::mobile::{content_edge, group_height, island_gap, touch_size};
 use denial_look::words::tr;
 use denial_look::{gutter, lerp_rgb};
 use denial_look_gpui::{
@@ -32,14 +32,14 @@ impl Files {
         let bm_h = if bm_shown == 0 {
             0.0
         } else {
-            (bm_shown as f32) * 42.0 + (bm_shown.saturating_sub(1) as f32) + 1.0 + ISLAND_GAP
+            (bm_shown as f32) * 42.0 + (bm_shown.saturating_sub(1) as f32) + 1.0 + island_gap()
         };
         let min_drives_h = if self.mounts.is_empty() {
             0.0
         } else {
-            ISLAND_GAP + 112.0
+            island_gap() + 112.0
         };
-        let sidebar_h = self.viewport_height - (10.0 + GROUP_HEIGHT + ISLAND_GAP) - 12.0;
+        let sidebar_h = self.viewport_height - (10.0 + group_height() + island_gap()) - 12.0;
         let outer_scroll = sidebar_h < places_h + bm_h + min_drives_h;
 
         let sections = self.navigation_sections(true, outer_scroll, now, cx);

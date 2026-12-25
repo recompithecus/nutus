@@ -246,10 +246,10 @@ fn picking_the_theme_s_accent_writes_only_its_source(cx: &mut TestAppContext) {
     expected["accentSource"] = json!("theme");
     assert_eq!(page.applied()[0].1["appearance"], expected);
     page.view.update(&mut page.cx, |this, cx| {
-        assert_eq!(this.accent_name(), "Ink's accent");
-        // A theme that suggests none: the user's own colour, by its value.
+        assert_eq!(this.shown(item), "Ink's accent");
+        // A theme that suggests none: the user's own colour.
         this.look.suggested_accent = None;
-        assert_eq!(this.accent_name(), "#99CE98");
+        assert_eq!(this.shown(item), "Custom");
         this.choose(item, cx);
         let Some(super::super::Dialog::PickColour {
             options, picked, ..
@@ -258,7 +258,7 @@ fn picking_the_theme_s_accent_writes_only_its_source(cx: &mut TestAppContext) {
             panic!("the accent's menu is up");
         };
         assert!(options.iter().all(|(name, _)| !name.contains("accent")));
-        assert_eq!(options[*picked].0, "Custom");
+        assert_eq!(*picked, options.len(), "none of them is in use");
     });
 }
 
@@ -451,7 +451,7 @@ fn names_shown(page: &mut Page) -> (String, String, String) {
         let menu = options[1].0.to_string();
         this.close_dialog();
         let row = this.shown(crate::catalog::find(DOOR).unwrap()).to_string();
-        (menu, this.accent_name().to_string(), row)
+        (menu, this.shown(accent).to_string(), row)
     })
 }
 

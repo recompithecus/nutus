@@ -82,7 +82,7 @@ impl Settings {
             .child(self.value(value))
             .child(self.chevron());
         Some(self.live(row, layer.live(), cx, |this, window, cx| {
-            this.open(Screen::PluginOptions { page: PAGE.into() }, window, cx)
+            this.open(Screen::PluginOptions { page: PAGE.into(), part: None }, window, cx)
         }))
     }
 

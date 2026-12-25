@@ -373,7 +373,7 @@ mod tests {
     use std::rc::Rc;
 
     use denial_look::theme::{DENIAL, Metric, Theme};
-    use gpui::{ListOffset, Render, TestAppContext, TestBackgroundExecutorExt};
+    use gpui::{ListOffset, Render, TestAppContext};
 
     use super::*;
 
