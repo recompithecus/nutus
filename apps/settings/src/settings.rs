@@ -11,7 +11,6 @@ mod android;
 mod app_info;
 mod app_slots;
 mod bound;
-mod built_plugins;
 mod call_volume;
 mod cellular;
 mod color;

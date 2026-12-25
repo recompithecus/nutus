@@ -23,8 +23,6 @@ const READ: Duration = Duration::from_secs(2);
 #[derive(Default)]
 pub(super) struct PluginOptions {
     pages: Vec<Page>,
-    /// Their titles, for the home screen.
-    titles: SharedString,
     following: Option<Task<()>>,
 }
 
@@ -143,8 +141,6 @@ impl Settings {
         let pages = pages(answer);
         catalog::set_plugin_pages(!pages.is_empty());
         if self.plugin_options.pages != pages {
-            let titles: Vec<&str> = pages.iter().map(|page| page.title.as_str()).collect();
-            self.plugin_options.titles = titles.join(", ").into();
             self.plugin_options.pages = pages;
             cx.notify();
         }
@@ -199,11 +195,6 @@ impl Settings {
                 })
             })
         })
-    }
-
-    /// The names of the plugins with options.
-    pub(super) fn plugin_page_titles(&self) -> SharedString {
-        self.plugin_options.titles.clone()
     }
 
     pub(super) fn plugin_page_title(&self, id: &str, part: Option<&str>) -> SharedString {
