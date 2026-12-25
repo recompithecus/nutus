@@ -12,7 +12,7 @@ use denial_look::{Look, gutter, motion, on, palette};
 pub use denial_look_gpui::Segment;
 use denial_look_gpui::parts::{
     GroupRow, Name, Plate, Row, action, flow_shadow, glyph_in_row, ink_on, inset, mark_ink, menu,
-    plate, row, secondary, secondary_ground, text, weight,
+    named_group, plate, row, secondary, secondary_ground, text, weight,
 };
 use denial_look_gpui::{
     Grounded, Icon, chip, control, control_radius, glass_group, icon, island, modal_layer,
@@ -324,6 +324,11 @@ pub trait Pieces: Sized + 'static {
             lift,
         };
         group.draw(self.look(), &ROW, row)
+    }
+
+    /// An island around `content`, under its section's name.
+    fn named(&self, name: &'static str, content: impl IntoElement) -> Div {
+        named_group(self.look(), &ROW, name, island(self.look()), content)
     }
 
     /// The press of a row in a segment, its corners matching the island's.
