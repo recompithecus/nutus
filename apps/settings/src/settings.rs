@@ -1020,9 +1020,7 @@ impl Settings {
             } => Screen::SavedNetworks,
             Screen::Network { .. } | Screen::SavedNetworks => wifi,
             Screen::Device { .. } => catalog::page("bluetooth").map_or(Screen::Home, Screen::Page),
-            Screen::Wallpapers | Screen::AccentCustom => {
-                catalog::page("style").map_or(Screen::Home, Screen::Page)
-            }
+            Screen::Wallpapers => catalog::page("style").map_or(Screen::Home, Screen::Page),
             Screen::PlaceWallpaper { .. } => Screen::Wallpapers,
             Screen::MonitorWallpapers => {
                 catalog::page("monitor").map_or(Screen::Home, Screen::Page)

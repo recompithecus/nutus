@@ -244,15 +244,28 @@ impl Settings {
             }
             "language.system" => Some(self.language_picked()),
             "notifications.pushBackend" => Some(crate::push::backend_index(self.push.as_ref())),
-            "style.accent" => Some(self.accent_choice().index(self.accents())),
+            "style.accent" => {
+                if self.kept("appearance.accentSource") != Some(&json!("custom")) {
+                    return Some(0);
+                }
+                let argb = self.kept("appearance.customAccentColor")?.as_u64()?;
+                self.accents()
+                    .iter()
+                    .position(|&(_, accent)| u64::from(accent) == argb)
+                    .map(|ix| ix + 1)
+            }
             _ => None,
         }
     }
 
     /// What a choice, or a row that opens a screen, shows under its title.
     pub(super) fn shown(&self, item: &Item) -> SharedString {
-        if item.key == "style.accent" {
-            return self.accent_name();
+        if item.key == "style.customAccent" {
+            let argb = self
+                .kept("appearance.customAccentColor")
+                .and_then(Value::as_u64)
+                .unwrap_or(0xFF6B3F73);
+            return format!("#{:06X}", argb & 0xFFFFFF).into();
         }
         if let Some(value) = self.idle_power_value(item.key) {
             return value;
@@ -312,6 +325,7 @@ impl Settings {
         match (self.picked(item), item.key) {
             (Some(ix), _) => options[ix].into(),
             (None, "security.lock") => "Reading…".into(),
+            (None, "style.accent") => "Custom".into(),
             (None, _) => "Not set".into(),
         }
     }
@@ -450,6 +464,22 @@ impl Settings {
                 }
                 "language.system" => self.set_language(option, cx),
                 "notifications.pushBackend" => self.set_push_backend(option, cx),
+                "style.accent" => {
+                    let accent = option.checked_sub(1).map(|ix| self.accents()[ix].1);
+                    self.change(
+                        item.title,
+                        move |document| match accent {
+                            Some(argb) => {
+                                denial::put(document, "appearance.accentSource", json!("custom"));
+                                denial::put(document, "appearance.customAccentColor", json!(argb));
+                            }
+                            None => {
+                                denial::put(document, "appearance.accentSource", json!("wallpaper"))
+                            }
+                        },
+                        cx,
+                    );
+                }
                 _ => {}
             },
             _ => {}
@@ -524,6 +554,9 @@ impl Settings {
             Kind::Action(_) if item.key == "style.allowTransparency" => self.ask_transparent_windows(cx),
             Kind::Action(_) if item.key == "language.reset" => self.use_system_language(true, cx),
             Kind::Action(_) if item.key == "style.reapplyTheme" => self.change(item.title, |_| {}, cx),
+            Kind::Action(_) if item.key == "style.resetAccent" => self.change(item.title, |document| {
+                denial::put(document, "appearance.customAccentColor", json!(0xFF6B3F73_u32));
+            }, cx),
             Kind::Action(_) if item.key == "style.resetAppearance" => self.change(item.title, |document| {
                 // Where a video shows is the wallpaper screens' to change.
                 reset(document, "appearance", &["liveWallpaperOn"], json!({
@@ -557,6 +590,24 @@ impl Settings {
                         "tabletClockY": 0.27, "tabletClockScale": 1.25
                     }));
                 }, cx);
+            }
+            Kind::Opens if item.key == "style.customAccent" => {
+                let initial = self.shown(item).to_string();
+                self.output_field.update(cx, |field, cx| field.set_text(initial, cx));
+                self.show(Dialog::TextEdit {
+                    title: "Custom accent colour".into(),
+                    detail: "Enter a six-digit hex colour such as #6B3F73.",
+                    valid: Rc::new(|text| parse_rgb(text).is_some()),
+                    save: Rc::new(|this, text, cx| {
+                        if let Some(rgb) = parse_rgb(&text) {
+                            this.change("Custom accent colour", move |document| {
+                                denial::put(document, "appearance.accentSource", json!("custom"));
+                                denial::put(document, "appearance.customAccentColor", json!(0xFF000000 | rgb));
+                            }, cx);
+                        }
+                    }),
+                }, cx);
+                window.focus(&self.output_field.focus_handle(cx), cx);
             }
             Kind::Action(_) if item.key == "style.cursorImport" => self.import_cursor(cx),
             Kind::Action(said) => self.note(said, cx),
@@ -1179,6 +1230,13 @@ fn reset(document: &mut Value, path: &str, kept: &[&str], mut values: Value) {
         }
     }
     denial::put(document, path, values);
+}
+
+fn parse_rgb(text: &str) -> Option<u32> {
+    let text = text.trim().trim_start_matches('#');
+    (text.len() == 6 && text.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .then(|| u32::from_str_radix(text, 16).ok())
+        .flatten()
 }
 
 /// Where a duration scale lies on a speed slider from `slowest` (0) to

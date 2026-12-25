@@ -144,7 +144,6 @@ impl Settings {
                 self.plugin_options_screen(page, part.as_deref(), layer, cx)
             }
             Screen::Charging { from_battery } => self.charging_screen(*from_battery, layer, cx),
-            Screen::AccentCustom => self.accent_custom_screen(layer, cx),
         }
     }
 
@@ -421,7 +420,6 @@ impl Settings {
             Screen::SuggestionLanguages => "Suggestion languages".into(),
             Screen::KeyboardLayouts => "Keyboard layouts".into(),
             Screen::Charging { .. } => "Battery and charging".into(),
-            Screen::AccentCustom => "Custom accent colour".into(),
             Screen::PluginOptions { page, part } => self.plugin_page_title(page, part.as_deref()),
             Screen::AndroidApp { package } => self
                 .android_app(package)

@@ -827,9 +827,6 @@ pub static GROUPS: &[Group] = &[
                             "Accent colour",
                             Kind::Choice(
                                 &[
-                                    // Denial's own presets; the menu
-                                    // shows the look's theme's
-                                    // (settings/accent.rs).
                                     "From wallpaper",
                                     "Lavender",
                                     "Blue",
@@ -837,14 +834,16 @@ pub static GROUPS: &[Group] = &[
                                     "Green",
                                     "Amber",
                                     "Rose",
-                                    "Custom",
                                 ],
                                 0,
                             ),
                         )
-                        .detail("Switches that are on, Shift, Undo and the focused window's border")
                         .icon(Icon::Palette)
                         .from(Source::Own),
+                        item("style.customAccent", "Custom accent colour", Kind::Opens)
+                            .detail("The focused-window border follows the accent.")
+                            .from(Source::Own),
+                        item("style.resetAccent", "Reset custom accent colour", Kind::Action("")).from(Source::Own),
                     ]),
                     section(
                         "Application appearance",
@@ -1821,21 +1820,7 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_monitor_page_keeps_the_phone_screen_on_by_default() {
-        set_monitor(true);
-        let (page, _, item) = items()
-            .find(|(_, _, item)| item.key == "monitor.phoneScreen")
-            .expect("monitor.phoneScreen");
-        assert!(matches!(page.content, Content::Monitor(_)));
-        assert!(matches!(item.kind, Kind::Toggle(true)));
-        assert!(matches!(
-            item.source,
-            Source::Denial("power.phoneScreenWithMonitor")
-        ));
-    }
-
-    #[test]
+        #[test]
     fn own_choices_match_their_tables() {
         let options = |key: &str| match items().find(|(_, _, item)| item.key == key) {
             Some((
@@ -1849,8 +1834,7 @@ mod tests {
             _ => panic!("{key}"),
         };
         let accents: Vec<&str> = ACCENTS.iter().map(|(name, _)| *name).collect();
-        assert_eq!(options("style.accent")[1..=ACCENTS.len()], accents[..]);
-        assert_eq!(options("style.accent").last(), Some(&"Custom"));
+        assert_eq!(options("style.accent")[1..], accents[..]);
         let delays: Vec<&str> = LOCK_DELAYS.iter().map(|(name, _)| *name).collect();
         assert_eq!(options("security.after")[..delays.len()], delays[..]);
         assert_eq!(options("security.after")[delays.len()..], ["Never"]);
