@@ -103,7 +103,7 @@ impl Settings {
                 match lifted {
                     Some(dy) => row
                         .top(px(dy))
-                        .bg(denial_look_gpui::control_fill(&self.look))
+                        .bg(denial_look_gpui::panel_fill(&self.look))
                         .rounded(px(self.group_corner()))
                         .shadow(shadow(&self.look))
                         .into_any_element(),
