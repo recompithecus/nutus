@@ -235,6 +235,7 @@ mod tests {
                 "apps.sms",
                 "apps.phone",
                 "apps.filePicker",
+                "apps.camera",
                 "apps.clearDefaults"
             ]
         );
