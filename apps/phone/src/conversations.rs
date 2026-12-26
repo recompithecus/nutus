@@ -25,6 +25,16 @@ pub struct Message {
     pub appear: Option<Tween>,
 }
 
+/// How a message that did not go out or arrive is sent again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Again {
+    /// By a tap on it, or from what a long press shows.
+    Tap,
+    /// From what a long press shows.
+    Hold,
+    No,
+}
+
 /// How far a message's state has come: a later state never gives way to an
 /// earlier one.
 fn rank(state: &str) -> u8 {
@@ -70,9 +80,19 @@ impl Message {
         self.outgoing && !known && !self.failed() && !self.undelivered()
     }
 
-    /// Whether to offer to send it again.
-    pub fn retryable(&self) -> bool {
+    /// It did not go out or arrive, or nobody knows.
+    pub fn amiss(&self) -> bool {
         self.failed() || self.undelivered() || self.unclear()
+    }
+
+    /// How it goes again. One with a picture or another file (`attached`) does
+    /// not: Phone sends words alone, and what it came with would be lost.
+    pub fn again(&self, attached: bool) -> Again {
+        match self {
+            _ if attached || !self.amiss() => Again::No,
+            _ if self.failed() => Again::Tap,
+            _ => Again::Hold,
+        }
     }
 
     /// Sent, but the network reported it did not arrive.
@@ -82,11 +102,15 @@ impl Message {
 
     /// The label under the last bubble of a run: what happened to a message
     /// going out, else its time. Errors are marked so they read as errors.
-    pub fn label(&self) -> (String, bool) {
+    /// `again` is how it goes again here.
+    pub fn label(&self, again: Again) -> (String, bool) {
         let time = clock(self.time);
         match self.state.as_str() {
             "sending" if self.outgoing => (tr("Sending…").into(), false),
-            _ if self.failed() => (tr("Not sent. Tap to try again").into(), true),
+            _ if self.failed() && again == Again::Tap => {
+                (tr("Not sent. Tap to try again").into(), true)
+            }
+            _ if self.failed() => (tr("Not sent").into(), true),
             "delivered" if self.outgoing => (fill("{time} · Delivered", &[("time", &time)]), false),
             _ if self.undelivered() => (tr("Not delivered").into(), true),
             _ if self.unclear() => (tr("May not have been sent").into(), true),
@@ -281,7 +305,7 @@ mod tests {
         assert_eq!(message.state, "delivered");
         message.settle("undelivered".into());
         assert!(message.undelivered());
-        assert_eq!(message.label(), ("Not delivered".into(), true));
+        assert_eq!(message.label(Again::Hold), ("Not delivered".into(), true));
     }
 
     fn sent_as(state: &str) -> Message {
@@ -292,9 +316,13 @@ mod tests {
     fn each_state_that_did_not_go_out_is_not_sent_and_goes_again() {
         for state in ["failed", "unsent", "refused"] {
             let message = sent_as(state);
-            assert!(message.failed(), "{state}: a tap tries again");
-            assert!(message.retryable(), "{state}");
-            assert_eq!(message.label(), ("Not sent. Tap to try again".into(), true), "{state}");
+            assert_eq!(message.again(false), Again::Tap, "{state}");
+            let label = message.label(Again::Tap);
+            assert_eq!(
+                label,
+                ("Not sent. Tap to try again".into(), true),
+                "{state}"
+            );
             assert!(message.details(0).ends_with(" · Not sent"), "{state}");
             // It arrives as a change of the message on its way.
             let mut message = sent_as("sending");
@@ -309,21 +337,62 @@ mod tests {
         for (state, label, error, detail) in [
             ("sending", "Sending…".to_owned(), false, "Sending"),
             ("sent", time.clone(), false, "Sent"),
-            ("delivered", format!("{time} · Delivered"), false, "Delivered"),
+            (
+                "delivered",
+                format!("{time} · Delivered"),
+                false,
+                "Delivered",
+            ),
             ("undelivered", "Not delivered".into(), true, "Not delivered"),
             ("expired", "Not delivered".into(), true, "Expired"),
-            ("queued", "May not have been sent".into(), true, "May not have been sent"),
-            ("", "May not have been sent".into(), true, "May not have been sent"),
+            (
+                "queued",
+                "May not have been sent".into(),
+                true,
+                "May not have been sent",
+            ),
+            (
+                "",
+                "May not have been sent".into(),
+                true,
+                "May not have been sent",
+            ),
         ] {
             let message = sent_as(state);
-            assert_eq!(message.label(), (label, error), "{state:?}");
-            assert!(message.details(0).ends_with(&format!(" · {detail}")), "{state:?}");
-            assert_eq!(message.retryable(), error, "{state:?}");
+            assert_eq!(
+                message.label(message.again(false)),
+                (label, error),
+                "{state:?}"
+            );
+            assert!(
+                message.details(0).ends_with(&format!(" · {detail}")),
+                "{state:?}"
+            );
             // Only one that surely did not go out is sent again by a tap.
-            assert!(!message.failed(), "{state:?}");
+            let again = if error { Again::Hold } else { Again::No };
+            assert_eq!(message.again(false), again, "{state:?}");
         }
         let received = Message::from_row((2, false, "hi".into(), 0, "received".into()));
-        assert_eq!(received.label(), (time, false));
-        assert!(!received.retryable());
+        assert_eq!(received.again(false), Again::No);
+        assert_eq!(received.label(Again::No), (time, false));
+    }
+
+    /// Phone sends words alone, so it does not offer to send a picture again.
+    #[test]
+    fn a_message_with_a_picture_does_not_go_again() {
+        for state in [
+            "failed",
+            "unsent",
+            "refused",
+            "undelivered",
+            "expired",
+            "queued",
+        ] {
+            let message = sent_as(state);
+            assert_eq!(message.again(true), Again::No, "{state}");
+            let (label, error) = message.label(Again::No);
+            assert!(error && !label.contains("Tap"), "{state}: {label}");
+        }
+        assert_eq!(sent_as("refused").label(Again::No).0, "Not sent");
     }
 }

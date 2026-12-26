@@ -41,7 +41,7 @@ use gpui::{
     Subscription, Task, WeakEntity, Window, canvas, div, prelude::*, px,
 };
 
-use crate::conversations::{self, Conversation, Message};
+use crate::conversations::{self, Again, Conversation, Message};
 use crate::data::{self, Call};
 use crate::detect::Kind;
 use crate::local::{Drafts, Peers};
@@ -243,6 +243,8 @@ pub(crate) struct Messages {
     recipient: Entity<TextInput>,
     composer: Entity<TextInput>,
     drafts: Drafts,
+    /// The messages dmail was asked to send again.
+    asked: sending::Asked,
     pins: Peers,
     /// Conversations marked unread here; dmail cannot mark them.
     marked: Peers,
@@ -393,6 +395,7 @@ impl Messages {
             recipient,
             composer,
             drafts: Drafts::load(),
+            asked: Default::default(),
             pins: Peers::load("pins"),
             marked: Peers::load("unread"),
             samples,
@@ -1705,8 +1708,8 @@ impl Messages {
         cx.notify();
     }
 
-    /// A tap on a message: on a link, number or code in it, or anywhere on a
-    /// failed one to send it again. Over a long press, it drops the press.
+    /// A tap on a message: on a link, number or code in it, or anywhere on one
+    /// that did not go out to send it again. Over a long press, it drops the press.
     fn tap_message(&mut self, id: u64, at: Option<usize>, cx: &mut Context<Self>) {
         if self.overlay.is_open() {
             return self.dismiss(cx);
@@ -1721,7 +1724,7 @@ impl Messages {
             Some(Kind::Link(url) | Kind::Mail(url)) => cx.open_url(&url),
             Some(Kind::Phone(number)) => cx.emit(Ask::Person(number)),
             Some(Kind::Code(code)) => self.copy(code, tr("Code copied"), cx),
-            None if message.failed() => self.retry(id, cx),
+            None if self.again(message) == Again::Tap => self.retry(id, cx),
             None => {}
         }
     }

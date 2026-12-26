@@ -26,3 +26,7 @@ zbus = "5.19"
 # Built from the local sibling checkout, ../gpui.
 gpui = { path = "../../../gpui/crates/gpui" }
 gpui_platform = { path = "../../../gpui/crates/gpui_platform", features = ["wayland"] }
+
+[dev-dependencies]
+# A dmail made for the tests, on a line of its own.
+zbus = { version = "5.19", features = ["p2p"] }

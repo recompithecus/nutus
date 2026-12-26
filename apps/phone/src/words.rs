@@ -70,6 +70,7 @@ pub static CHINESE: &[(&str, &str)] = &[
     ("Delete", "删除"),
     ("Deleted", "已删除"),
     ("Not deleted", "未删除"),
+    ("Removed by another app", "已被其他应用移除"),
     ("Cancel", "取消"),
     ("Contact copied", "已复制联系人"),
     ("Number copied", "已复制号码"),
