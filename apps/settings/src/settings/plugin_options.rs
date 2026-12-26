@@ -438,7 +438,7 @@ impl Settings {
         window.focus(&self.output_field.focus_handle(cx), cx);
     }
 
-    fn keep_plugin_option(&mut self, id: String, value: Value, cx: &mut Context<Self>) {
+    pub(super) fn keep_plugin_option(&mut self, id: String, value: Value, cx: &mut Context<Self>) {
         self.change(
             "Plugin settings",
             move |document| keep(document, &id, value.clone()),
