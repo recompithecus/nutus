@@ -14,8 +14,8 @@ use denial_contacts::{dialable, same_number};
 use denial_look::mobile::{AVATAR, content_edge, group_height, island_gap, touch_size};
 use denial_look_gpui::input::press_anywhere;
 use denial_look_gpui::parts::{
-    Name, Plate, Row, action, divider_ink, flow_shadow, in_row, ink_on, inset_around, named_group,
-    plate, row, text, unread, weight,
+    Name, Plate, Row, action, divider, divider_ink, flow_shadow, in_row, ink_on, inset_around,
+    named_group, plate, row, text, unread, weight,
 };
 use gpui::{
     AnyElement, Context, Div, Focusable, FontWeight, SharedString, Stateful, StyledText, Window,
@@ -1149,14 +1149,8 @@ impl Calls {
                 ),
             );
         if self.has_saved_contacts() {
-            let palette = &self.look.palette;
             card = card
-                .child(
-                    div()
-                        .h(px(1.))
-                        .mx(px(ROW_PAD))
-                        .bg(color(palette.separator, palette.separator_alpha)),
-                )
+                .children(divider(&self.look, ROW_PAD).map(|line| line.mr(px(ROW_PAD))))
                 .child(
                     div().px(px(6.)).child(
                         self.button(
