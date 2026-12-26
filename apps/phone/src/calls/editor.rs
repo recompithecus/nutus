@@ -9,7 +9,7 @@ use std::time::Instant;
 
 use denial_contacts::sim;
 use denial_contacts::{Contact, Contacts, Email, EmailKind, Kind, Phone, dialable, same_number};
-use denial_look_gpui::parts::Name;
+use denial_look_gpui::parts::{self, Name};
 use denial_look_gpui::{
     Icon, color, control, control_radius, icon, island, modal_layer, modal_sheet, shadow, solid,
 };
@@ -1272,8 +1272,12 @@ impl Calls {
                 .flex()
                 .items_center()
                 .justify_center()
-                .bg(solid(self.look.accent))
-                .child(icon(Icon::Person, px(34.), solid(self.look.on_accent)));
+                .bg(solid(parts::action(&self.look)))
+                .child(icon(
+                    Icon::Person,
+                    px(34.),
+                    solid(parts::ink_on(&self.look, parts::action(&self.look))),
+                ));
         } else {
             let key = dialable(number).unwrap_or_else(|| name.to_owned());
             let fill = palette::avatar(&key);
@@ -1507,7 +1511,7 @@ impl Calls {
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
         let ring = if picked {
-            solid(self.look.accent)
+            parts::mark_fill(&self.look)
         } else {
             color(self.look.palette.foreground, 0.35)
         };
@@ -1525,7 +1529,7 @@ impl Calls {
                     div()
                         .size(px(10.))
                         .rounded_full()
-                        .bg(solid(self.look.accent)),
+                        .bg(parts::mark_fill(&self.look)),
                 )
             });
         let row = div()

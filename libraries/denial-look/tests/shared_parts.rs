@@ -79,10 +79,13 @@ fn the_guard_sees_a_copy() {
 /// Dialogs and sheets that only show something, or pick what can be picked
 /// again. One that asks for a secret, or whether to allow or remove something,
 /// does not belong here.
-const SHOWS_ONLY: [&str; 11] = [
+const SHOWS_ONLY: [&str; 13] = [
     // The alarm's time, tone and days; its Delete and Save are wrapped.
     "apps/clock/src/clock/alarms.rs",
     "apps/clock/src/clock/world.rs",
+    // Which sound plays, and what kind of number one is.
+    "apps/clock/src/clock/tones.rs",
+    "apps/phone/src/calls/editor.rs",
     "apps/files/src/files/preview.rs",
     // The file picker is drawn as the theme has it.
     "apps/polkit/src/dialog/file_chooser/drawer.rs",

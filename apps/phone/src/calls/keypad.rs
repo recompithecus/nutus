@@ -11,7 +11,7 @@ use denial_contacts::{dialable, same_number};
 use denial_look::{Appearance, ease_out_back, ease_out_cubic, gutter, lerp_rgb, palette};
 use denial_look::mobile::content_edge;
 use denial_look::words::tr;
-use denial_look_gpui::parts::Name;
+use denial_look_gpui::parts::{self, Name};
 use denial_look_gpui::{Icon, chip, color, icon, island, island_fill, shadow, solid};
 use gpui::{
     BorderStyle, Bounds, Context, Div, FontWeight, HitboxBehavior, LongPressEvent, MouseButton,
@@ -754,8 +754,7 @@ impl Calls {
             });
         }
 
-        let accent_bg = color(self.look.accent, 0.16);
-        let accent_ink = solid(self.look.accent_text);
+        let (accent_bg, accent_ink) = parts::tint(&self.look, 0.16);
         let sub_pill = match exact {
             Some((index, number)) => {
                 let contact = &self.people.all()[index];
@@ -1111,7 +1110,7 @@ impl Calls {
             .sample(key_id, now, self.look.duration_scale);
         let dark = self.look.appearance == Appearance::Dark;
         let foreground = self.look.palette.foreground;
-        let accent = self.look.accent;
+        let accent = parts::mark_fill(&self.look);
         let edge_alpha = self.look.palette.edge_alpha;
         let light_fill = island_fill(&self.look);
         let view = cx.weak_entity();
@@ -1193,9 +1192,9 @@ impl Calls {
                                 window.paint_quad(quad(
                                     disc_bounds,
                                     radius,
-                                    color(accent, 0.14 * glow),
+                                    accent.opacity(0.14 * glow),
                                     px(0.),
-                                    color(accent, 0.0),
+                                    accent.opacity(0.0),
                                     BorderStyle::Solid,
                                 ));
                             }
@@ -1221,9 +1220,9 @@ impl Calls {
                                 window.paint_quad(quad(
                                     disc_bounds,
                                     radius,
-                                    color(accent, 0.10 * glow),
+                                    accent.opacity(0.10 * glow),
                                     px(0.),
-                                    color(accent, 0.0),
+                                    accent.opacity(0.0),
                                     BorderStyle::Solid,
                                 ));
                             }
