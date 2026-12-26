@@ -42,6 +42,15 @@ pub struct Look {
 }
 
 impl Look {
+    /// The colour of a warning: something runs out soon, or unused. The
+    /// error colour is for what has gone wrong.
+    pub fn warning(&self) -> u32 {
+        match self.appearance {
+            Appearance::Dark => palette::WARNING_DARK,
+            Appearance::Light => palette::WARNING_LIGHT,
+        }
+    }
+
     pub fn load() -> Self {
         let settings = settings();
         words::follow(&settings);

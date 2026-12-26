@@ -47,6 +47,12 @@ fn foregrounds_read_on_surfaces_and_floors() {
             );
         }
     }
+    for (palette, warning) in [
+        (palette::DARK, palette::WARNING_DARK),
+        (palette::LIGHT, palette::WARNING_LIGHT),
+    ] {
+        assert!(contrast(warning, palette.raised) >= 4.5);
+    }
     assert!(contrast(on(palette::DESTRUCTIVE), palette::DESTRUCTIVE) >= 3.0);
     assert!(contrast(on(palette::CALL), palette::CALL) >= 3.0);
 }
