@@ -696,14 +696,14 @@ impl Calls {
         }
     }
 
-    /// Over the lock screen only a call shows, so a call going on comes back
-    /// on screen as the session locks, and nothing stays open over it.
     /// Whether the user reads what the window shows: the session is unlocked
     /// and the window has the keyboard.
     fn reading(&self, window: &Window) -> bool {
         !self.locked && window.is_window_active()
     }
 
+    /// Over the lock screen only a call shows, so a call going on comes back
+    /// on screen as the session locks, and nothing stays open over it.
     fn set_locked(&mut self, locked: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.locked == locked {
             return;
