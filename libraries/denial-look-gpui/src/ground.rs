@@ -154,6 +154,24 @@ impl Ground {
         solid(self.secondary)
     }
 
+    /// `look` for what stands on it: a field, a chip or a group whose glyphs,
+    /// words and buttons take their inks of a look. Each ink is the theme's own
+    /// where it reads here, else what does. By custom it is called `on`, which
+    /// the guard over the controls' inks knows (`denial-look/tests/control_inks.rs`).
+    pub fn look(&self, look: &Look) -> Look {
+        let mut on = look.clone();
+        if self.denial {
+            return on;
+        }
+        on.palette.foreground = self.ink;
+        on.palette.secondary = self.secondary;
+        on.palette.tertiary = self.reads(look.palette.tertiary);
+        on.palette.error = self.reads(look.palette.error);
+        on.palette.success = self.reads(look.palette.success);
+        on.accent_text = self.reads(look.accent_text);
+        on
+    }
+
     /// `ink`, another of the theme's, such as the error's, or what reads.
     pub fn reads(&self, ink: u32) -> u32 {
         reads_on(ink, &self.drawn)
