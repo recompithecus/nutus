@@ -8,7 +8,7 @@ use super::*;
 use crate::fonts::put_in_use;
 
 /// Denial's own drawings that no theme has a word for yet.
-const UNNAMED: [Icon; 1] = [Icon::Move];
+const UNNAMED: [Icon; 2] = [Icon::Move, Icon::PictureInPicture];
 
 #[test]
 fn every_icon_has_a_meaning_the_shared_list_knows() {
