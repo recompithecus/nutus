@@ -109,6 +109,32 @@ restart the radio (`Modem1.RestartRadio`) and start the modem over
 The bus is open to root and the `dmail` group only. dmail has no roaming,
 network type, APN or airplane mode settings yet, so the page has none.
 
+Data usage, under Mobile network (`settings data-usage`; `src/usage.rs`,
+`src/usage/`, `src/settings/data_usage.rs`, `src/settings/data_chart.rs`),
+reads divergence, Phonewave's count per SIM and billing cycle
+(`org.divergence.Usage1` on the system bus), and follows its property
+changes. It leads with the pace in one sentence ("On pace for 4.4 GB by
+Dec 31", or the day this pace reaches the limit) over a chart of the cycle's
+use by day, added up, with the limit and the warning across it and a dashed
+forecast to the cycle's end. The forecast waits for three whole days of
+counting. Past the limit the line turns red and the lead offers Add 1 GB and
+Turn on anyway, or Turn off when the limit was reached and data stayed on.
+Then the limits: the day a cycle starts, Warn me and Turn mobile data off
+(each a switch and a size), Correct usage (the carrier's figure), and the
+earlier cycles. With two SIMs seen, one in each slot, the bar's SIM pill
+shows the other one's cycles; its limits are set while it is the SIM used.
+Setting needs polkit's `org.divergence.configure`, which the active
+session's user has. Data Saver and Unrestricted data are written
+(`src/settings/data_saver.rs`) and hidden until per-app blocking exists.
+
+`data-usage-notifier` (`src/bin/data-usage-notifier.rs`, a user unit in
+`packaging/`) posts the warning and the limit as one notification, replaced
+in place: "Mobile data off" only when divergence's `LimitReached` says the
+link went down, with Add 1 GB and Turn on anyway; "Limit reached" with Turn
+off when it did not; "Mobile data on" after either action. A tap opens Data
+usage. It uses zbus only and shares `src/usage/{pace,notes,bus}.rs` with
+Settings.
+
 Location is real (`src/location.rs`, `src/settings/position.rs`). Its GPS
 part reads dmail's `org.dmail.Location1` and follows its changes: where the
 GPS is (off, looking for satellites and how many it hears, located and how
