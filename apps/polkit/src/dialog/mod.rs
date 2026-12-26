@@ -37,7 +37,7 @@ use std::time::Duration;
 
 use denial_look::{APP_ZOOM, Appearance, Look, floating, mobile, motion};
 use denial_look_gpui::input::TextInput;
-use denial_look_gpui::parts::{self, mark_ink};
+use denial_look_gpui::parts;
 use denial_look_gpui::{
     Ground, Grounded, color, control, control_radius, hover_fill, pressed_fill, selected_fill,
     solid,
