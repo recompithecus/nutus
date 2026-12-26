@@ -19,7 +19,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use denial_look_gpui::{
-    Icon, Item, Segment, color, control, grid_row, grid_rows, icon, island, say, solid,
+    Icon, Item, Segment, color, control, grid_row, grid_rows, icon, say, solid,
 };
 use denial_look::mobile::content_edge;
 use denial_look::words::fill;
