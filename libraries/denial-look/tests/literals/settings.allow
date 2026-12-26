@@ -8,6 +8,8 @@
 1 apps/settings/src/settings/cellular.rs
 22 apps/settings/src/settings/color.rs
 10 apps/settings/src/settings/cursor.rs
+1 apps/settings/src/settings/data_chart.rs
+1 apps/settings/src/settings/data_usage.rs
 1 apps/settings/src/settings/default_apps.rs
 4 apps/settings/src/settings/developer.rs
 8 apps/settings/src/settings/devices.rs
@@ -37,4 +39,5 @@
 2 apps/settings/src/settings/tones.rs
 18 apps/settings/src/settings/wallpapers.rs
 31 apps/settings/src/settings/welcome.rs
+2 apps/settings/src/usage/pace.rs
 3 apps/settings/src/wallhaven.rs
