@@ -67,6 +67,21 @@ impl Message {
         }
     }
 
+    /// Takes the state dmail tells of itself. A text that did not go out goes
+    /// again under its number when another app sends it.
+    pub fn told(&mut self, state: String) {
+        if self.failed() || self.unclear() {
+            self.state = state;
+        } else {
+            self.settle(state);
+        }
+    }
+
+    /// It is in a state that no other one follows by itself.
+    pub fn ended(&self) -> bool {
+        rank(&self.state) == 2
+    }
+
     /// It surely did not go out: nothing left the phone (unsent), or the
     /// network turned it down (refused).
     pub fn failed(&self) -> bool {

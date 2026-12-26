@@ -8,6 +8,7 @@
 
 mod list;
 mod parts;
+mod reread;
 mod sending;
 mod settings;
 mod thread;
@@ -243,6 +244,7 @@ pub(crate) struct Messages {
     recipient: Entity<TextInput>,
     composer: Entity<TextInput>,
     drafts: Drafts,
+    reads: reread::Reads,
     /// The messages dmail was asked to send again.
     asked: sending::Asked,
     pins: Peers,
@@ -395,6 +397,7 @@ impl Messages {
             recipient,
             composer,
             drafts: Drafts::load(),
+            reads: Default::default(),
             asked: Default::default(),
             pins: Peers::load("pins"),
             marked: Peers::load("unread"),
@@ -723,7 +726,11 @@ impl Messages {
             }
             Event::Deleted(peer) => {
                 if let Some(index) = self.conversation(&peer) {
-                    self.conversations[index].messages.clear();
+                    let gone: Vec<u64> = std::mem::take(&mut self.conversations[index].messages)
+                        .iter()
+                        .map(|message| message.id)
+                        .collect();
+                    self.drop_pictures(&gone);
                     self.retime();
                 }
                 self.refresh_lists(cx);
@@ -882,21 +889,27 @@ impl Messages {
         self.refresh(peer, cx);
     }
 
+    /// dmail tells that message `id` is in `state` now.
     fn changed(&mut self, id: u64, state: String, cx: &mut Context<Self>) {
-        let message = self
-            .conversations
-            .iter_mut()
-            .flat_map(|c| c.messages.iter_mut())
-            .find(|m| m.id == id);
-        match message {
-            Some(message) => message.settle(state),
+        self.reads.change();
+        let mut found = None;
+        for conversation in &mut self.conversations {
+            if let Some(message) = conversation.messages.iter_mut().find(|m| m.id == id) {
+                // One that ended is not in another state by itself: the number
+                // can be another message's by now.
+                let anew = message.ended();
+                message.told(state);
+                found = Some((conversation.peer.clone(), anew));
+                break;
+            }
+        }
+        match (found, &self.screen) {
+            (Some((peer, true)), _) => self.refresh(&peer, cx),
+            (Some(_), _) => {}
             // A send whose answer has not come back yet: rereading its thread
             // settles it.
-            None => {
-                if let Screen::Thread(peer) = self.screen.clone() {
-                    self.refresh(&peer, cx);
-                }
-            }
+            (None, Screen::Thread(peer)) => self.refresh(&peer.clone(), cx),
+            (None, _) => {}
         }
     }
 
@@ -991,10 +1004,11 @@ impl Messages {
 
     /// Reads a thread's newest page from dmail, and older pages until it
     /// holds the message `at`.
-    fn load(&self, peer: &str, at: Option<u64>, cx: &mut Context<Self>) {
+    fn load(&mut self, peer: &str, at: Option<u64>, cx: &mut Context<Self>) {
         let Some(dmail) = self.dmail() else {
             return;
         };
+        let start = self.reads.start();
         let peer = peer.to_owned();
         cx.spawn(async move |this, cx| {
             let mut rows: Vec<MessageRow> = Vec::new();
@@ -1031,6 +1045,10 @@ impl Messages {
                 conversation.complete = !full;
                 // dmail lists newest first.
                 conversation.messages = rows.into_iter().rev().map(Message::from_row).collect();
+                // Something came or changed while it was read.
+                if view.reads.take(&peer, start) != Some(true) {
+                    view.refresh(&peer, cx);
+                }
                 if open {
                     view.timeline.clear();
                     view.thread_list.reset(0);
@@ -1125,10 +1143,11 @@ impl Messages {
 
     /// Rereads the conversation lists and the newest messages with `peer`:
     /// after a send, a delete or a received message.
-    fn refresh(&self, peer: &str, cx: &mut Context<Self>) {
+    fn refresh(&mut self, peer: &str, cx: &mut Context<Self>) {
         let Some(dmail) = self.dmail() else {
             return;
         };
+        let start = self.reads.start();
         let peer = peer.to_owned();
         cx.spawn(async move |this, cx| {
             let read = async {
@@ -1142,7 +1161,7 @@ impl Messages {
             let _ = this.update(cx, |view, cx| match read {
                 Ok((rows, newest)) => {
                     view.merge(rows);
-                    view.take_newest(&peer, newest);
+                    view.take_newest(&peer, newest, start, cx);
                     if let Some(index) = view.conversation(&peer) {
                         view.take_attachments(index, parts, cx);
                     }
@@ -1204,37 +1223,45 @@ impl Messages {
         }
     }
 
-    /// Brings dmail's newest messages with `peer` into its thread: states
-    /// settle and new messages animate in. A thread not read yet gets them
-    /// when it opens.
-    fn take_newest(&mut self, peer: &str, rows: Vec<MessageRow>) {
+    /// Brings dmail's newest messages with `peer`, asked for at `start`, into
+    /// its thread. A thread not read yet gets them when it opens.
+    fn take_newest(
+        &mut self,
+        peer: &str,
+        rows: Vec<MessageRow>,
+        start: u64,
+        cx: &mut Context<Self>,
+    ) {
         let Some(index) = self.conversation(peer) else {
             return;
         };
         let open = self.open_thread() == Some(index);
-        let appear = self.look.tween(motion::NEW_MESSAGE);
-        let conversation = &mut self.conversations[index];
-        if conversation.messages.is_empty() && !open {
+        if self.conversations[index].messages.is_empty() && !open {
             return;
         }
-        for row in rows.into_iter().rev() {
-            if let Some(message) = conversation.messages.iter_mut().find(|m| m.id == row.0) {
-                message.settle(row.4);
-                continue;
-            }
-            let mut message = Message::from_row(row);
-            message.appear = Some(appear);
-            // The network's time stamps can be older than messages shown.
-            let at = conversation
-                .messages
-                .partition_point(|m| (m.time, m.id) < (message.time, message.id));
-            conversation.messages.insert(at, message);
+        let Some(now) = self.reads.take(peer, start) else {
+            return;
+        };
+        let whole = rows.len() < TAIL as usize;
+        let appear = Some(self.look.tween(motion::NEW_MESSAGE));
+        let messages = &mut self.conversations[index].messages;
+        let brought = reread::bring(messages, rows, whole, now, appear);
+        self.drop_pictures(&brought.gone);
+        if brought.again {
+            self.refresh(peer, cx);
         }
         self.retime();
     }
 
+    /// Lets go of the pictures of messages that are gone: dmail gives their
+    /// numbers to other ones.
+    fn drop_pictures(&mut self, gone: &[u64]) {
+        self.pictures.retain(|(id, _), _| !gone.contains(id));
+    }
+
     /// Removes a message dmail deleted, from its thread or the blocked folder.
     fn forget(&mut self, id: u64) {
+        self.drop_pictures(&[id]);
         self.blocked_messages.retain(|row| row.0 != id);
         denial_look_gpui::keep_count(&self.blocked_list, self.blocked_messages.len());
         for conversation in &mut self.conversations {
