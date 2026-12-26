@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 const ALLOWED: &[(&str, &str)] = &[
     (
-        "libraries/denial-look/src/mobile.rs",
+        "libraries/denial-look/src/lib.rs",
         "what the shell draws over a window, which follows the live App size, not the spec's",
     ),
     (
