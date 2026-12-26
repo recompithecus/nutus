@@ -108,7 +108,7 @@ pub struct Editor<H: Host> {
     pub fitted: bool,
     /// Fingers on the screen pan or pinch the view: it goes where they put
     /// it, not held inside the canvas, and settles when they lift.
-    pub fingers: bool,
+    pub fingers: Option<super::two_fingers::Fingers>,
     pub tool: Tool,
     pub styles: Styles,
     pub sel: Option<u64>,
@@ -222,7 +222,7 @@ impl<H: Host> Editor<H> {
             view_from: View::default(),
             view_tween: None,
             fitted: true,
-            fingers: false,
+            fingers: None,
             tool: Tool::Pen,
             styles: Styles::default(),
             sel: None,
@@ -481,9 +481,9 @@ impl<H: Host> Editor<H> {
     pub fn set_view(&mut self, v: View, chip: bool) {
         self.stop_view_motion();
         let before = self.view.s;
-        self.view = if self.fingers { v } else { self.clamp(v) };
+        self.view = if self.fingers.is_some() { v } else { self.clamp(v) };
         self.fitted = false;
-        if chip || (before - self.view.s).abs() > 1e-6 {
+        if chip || (self.fingers.is_none() && (before - self.view.s).abs() > 1e-6) {
             self.zoom_chip();
         }
     }
