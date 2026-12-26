@@ -489,7 +489,7 @@ pub const DENIAL: Theme = Theme {
     },
     accent: AccentRule::Readable,
     accents: &DENIAL_ACCENTS,
-    fonts: &crate::look::FALLBACK_FONTS,
+    fonts: &crate::FALLBACK_FONTS,
     app_text_ratio: 1.0,
 };
 
