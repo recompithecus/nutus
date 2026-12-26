@@ -1,0 +1,22 @@
+[package]
+name = "denial-photo-search"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+publish = false
+
+[dependencies]
+denial-ai-providers = {path="../../../phonewave/services/ai/denial-ai-providers"}
+denial-ocr = {path="../../libraries/denial-ocr", default-features=false}
+image = {version="0.25",default-features=false,features=["png","jpeg","webp","gif","bmp"]}
+regex="1"
+serde_json="1"
+zbus="=5.19.0"
+libc="0.2"
+blocking="1.6"
+notify="8"
+denial-privacy={path="../../libraries/denial-privacy",default-features=false}
+rusqlite="=0.37.0"
+
+[dev-dependencies]
+tempfile="3"
