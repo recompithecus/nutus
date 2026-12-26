@@ -1,7 +1,7 @@
 # Clip (GPUI, Rust), the screen recording editor: `denial-clip`. For
 # `pkgs.callPackage`, as Markup is packaged where the phone's system is
 # built: denialAppsSource is this repository, gpuiSource the GPUI it builds
-# against (the fork with two-finger pan and pinch that Markup uses), and
+# against, and
 # phonewaveSource Phonewave, which the root workspace names by path for
 # Camera's braun crate.
 {
