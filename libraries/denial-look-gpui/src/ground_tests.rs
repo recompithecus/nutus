@@ -523,3 +523,20 @@ fn denial_s_states_are_as_they_were() {
         assert_eq!(words, 0x808080);
     }
 }
+
+/// A picked row's words lie still most of the time: a press that takes them a
+/// little under what reads is no reason to draw them in another ink at rest.
+#[test]
+fn a_press_alone_does_not_change_words_that_read_at_rest() {
+    let (accent, white) = (0xF28AA8, 0xF4EFF4);
+    for look in looks(|_| {}) {
+        let ground = Ground::tinted(&look, 0x343A45, 1.0);
+        let (rest, press) = ((accent, 0.18), (white, 0.10));
+        let through = ground.reads_through(accent, &[&[rest], &[rest, press]]);
+        assert_ne!(through, accent, "the press alone takes it under 3:1");
+        assert_eq!(ground.reads_at_rest(accent, &[rest], &[&[rest, press]]), accent);
+        // Lost under the press, or not read at rest: what reads takes its place.
+        assert_ne!(ground.reads_at_rest(accent, &[rest], &[&[(accent, 1.0)]]), accent);
+        assert_ne!(ground.reads_at_rest(0x3A404B, &[rest], &[]), 0x3A404B);
+    }
+}
