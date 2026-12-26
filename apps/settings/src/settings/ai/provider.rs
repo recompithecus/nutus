@@ -10,7 +10,7 @@ use denial_ai_providers::{Reach, SecretRef};
 use denial_look_gpui::Icon;
 use gpui::{AnyElement, Context, Div, SharedString, prelude::*, px};
 
-use super::super::state::Dialog;
+use super::super::Dialog;
 use super::super::{Layer, Screen, Settings};
 use super::AiScreen;
 use super::list::{reach_glyph, task_glyph};
