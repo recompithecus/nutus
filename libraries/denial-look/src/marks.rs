@@ -5,7 +5,7 @@
 //! [`PictureMark`]: crate::theme::PictureMark
 
 use crate::Look;
-use crate::color::lerp_rgb;
+use crate::lerp_rgb;
 use crate::theme::MarkGround;
 
 /// A mark's disc and the colours drawn on it.
