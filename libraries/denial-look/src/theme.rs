@@ -522,7 +522,7 @@ pub const DENIAL: Theme = Theme {
     },
     accent: AccentRule::Readable,
     accents: &DENIAL_ACCENTS,
-    fonts: &crate::look::FALLBACK_FONTS,
+    fonts: &crate::FALLBACK_FONTS,
     // The ground, as wide as a switch is high.
     picture_mark: PictureMark {
         disc: Metric::same(26.0),
