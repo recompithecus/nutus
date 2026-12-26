@@ -9,15 +9,16 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
-use denial_look::mobile::{GESTURE_INSET, TOUCH, bottom_inset};
-use denial_look::words::{fill, tr};
 use denial_look::{
     HOVER_FILL, INSET, Look, PRESSED_FILL, Spring, Tween, decelerate, motion, springs,
 };
-use denial_look_gpui::input::press_anywhere;
+use denial_look::mobile::{GESTURE_INSET, TOUCH, bottom_inset};
 use denial_look_gpui::{
-    Icon, color, control_fill, control_radius, icon, modal_island, modal_layer, modal_sheet, solid,
+    Grounded, Icon, color, control, control_radius, icon, modal_island, modal_layer, modal_sheet,
+    solid, trusted,
 };
+use denial_look::words::{fill, tr};
+use denial_look_gpui::input::press_anywhere;
 use gpui::{
     AnyElement, ClipboardItem, Context, Div, EventEmitter, FontWeight, MouseButton, Pixels, Point,
     SharedString, Stateful, Task, Window, div, prelude::*, px, relative,
@@ -504,7 +505,7 @@ impl Files {
             .min((self.viewport_height - est_h - 8.0).max(8.0))
             .max(8.0);
 
-        let card = modal_island(&look)
+        let card = trusted(&look, cx, modal_island(&look))
             .id("context-menu-card")
             .absolute()
             .left(px(x))
@@ -658,7 +659,7 @@ impl Files {
             });
 
         if self.wide && !is_confirm {
-            let card = modal_island(&look)
+            let card = trusted(&look, cx, modal_island(&look))
                 .id("sheet-card")
                 .w(px(420.))
                 .max_w(relative(0.92))
@@ -678,7 +679,7 @@ impl Files {
                     .child(card),
             )
         } else {
-            let mut card = modal_sheet(&look)
+            let mut card = trusted(&look, cx, modal_sheet(&look))
                 .id("sheet-card")
                 .w_full()
                 .when(self.wide, |c| c.max_w(px(520.)).mx_auto())
@@ -1319,7 +1320,7 @@ impl Files {
                     .px(px(14.))
                     .py(px(10.))
                     .rounded(control_radius(look))
-                    .bg(control_fill(look))
+                    .grounded(control(look))
                     .border(px(1.))
                     .border_color(color(look.accent, 0.55))
                     .flex()
@@ -1635,7 +1636,7 @@ impl gpui::Render for Transfer {
                     .w_full()
                     .rounded_full()
                     .overflow_hidden()
-                    .bg(control_fill(&look))
+                    .bg(control(&look).bare())
                     .child(
                         div()
                             .h_full()
@@ -1673,7 +1674,7 @@ impl gpui::Render for Transfer {
             );
 
         let card = if self.wide {
-            modal_island(&look)
+            trusted(&look, cx, modal_island(&look))
                 .relative()
                 .top(px(motion::IN_RISE * (1.0 - enter_p)))
                 .opacity(enter_p)
@@ -1681,7 +1682,7 @@ impl gpui::Render for Transfer {
                 .max_w(relative(0.92))
                 .child(body)
         } else {
-            modal_sheet(&look)
+            trusted(&look, cx, modal_sheet(&look))
                 .relative()
                 .top(px(motion::BOTTOM_TRAVEL * (1.0 - enter_p)))
                 .opacity(enter_p)
