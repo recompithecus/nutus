@@ -9,11 +9,10 @@ use std::time::Duration;
 
 use std::rc::Rc;
 
-use denial_look_gpui::{Icon, island};
+use denial_look_gpui::Icon;
 use gpui::{Context, Div, ObjectFit, SharedString, Stateful, img, prelude::*, px};
 use serde_json::{Value, json};
 
-use super::parts::{CARD_INSET, ROW_GAP, ROW_PAD, TILE};
 use super::{Dialog, Layer, Screen, Settings};
 use crate::apps::App;
 use crate::battery::{self, Battery, Charge};
@@ -66,7 +65,7 @@ impl Settings {
             Some(doing(battery, state.plugged).into()),
             (true, true),
         );
-        let mut parts = vec![island(&self.look).child(level)];
+        let mut parts = vec![self.group().child(level)];
 
         let mut details: Vec<(&str, String)> = Vec::new();
         if let Some(health) = battery.health {
@@ -150,7 +149,7 @@ impl Settings {
         let row = self.live(row, layer.live(), cx, move |this, window, cx| {
             this.open(Screen::Charging { from_battery }, window, cx)
         });
-        vec![island(&self.look).child(row)]
+        vec![self.group().child(row)]
     }
 
     /// Battery and charging: the level when opened from Power, then a card
@@ -167,7 +166,7 @@ impl Settings {
         };
         let mut parts = Vec::new();
         if !from_battery && let Some(battery) = &state.battery {
-            parts.push(island(&self.look).child(self.row(
+            parts.push(self.group().child(self.row(
                 "level",
                 Some(Icon::Battery),
                 percent(battery.level),
@@ -234,7 +233,7 @@ impl Settings {
             let path = limit.path.clone();
             let enabled = !limit.enabled;
             if ix > 0 {
-                card = card.child(self.separator(ROW_PAD));
+                card = card.child(self.separator(self.row_pad()));
             }
             card = card.child(self.live(
                 row,
@@ -292,7 +291,7 @@ impl Settings {
                 self.explanation("The charger runs the phone, and the battery keeps its charge."),
             )
             .child(now_row)
-            .child(self.separator(ROW_PAD))
+            .child(self.separator(self.row_pad()))
             .child(apps_row);
         if for_apps {
             card.child(self.bypass_apps_panel(live, cx))
@@ -333,11 +332,11 @@ impl Settings {
             .child(self.chevron());
         let add = self.live(add, live, cx, |this, _, cx| this.pick_bypass_app(cx));
 
-        let indent = ROW_PAD + TILE + ROW_GAP;
+        let indent = self.row_pad() + self.tile_size() + self.row_gap();
         let mut panel = self
             .panel()
-            .mx(px(CARD_INSET))
-            .mb(px(CARD_INSET))
+            .mx(px(self.card_inset()))
+            .mb(px(self.card_inset()))
             .child(session);
         for id in self.bypass_apps() {
             let found = self
@@ -390,14 +389,14 @@ impl Settings {
                 "A game can draw more than the charger gives. Then the battery charges a little and holds again.",
             ))
             .child(floor_row)
-            .child(self.separator(ROW_PAD))
+            .child(self.separator(self.row_pad()))
             .child(margin_row)
     }
 
     /// A line under a card's heading that says what the card is for.
     fn explanation(&self, text: &'static str) -> Div {
         gpui::div()
-            .px(px(ROW_PAD))
+            .px(px(self.row_pad()))
             .pb(px(4.))
             .text_size(px(13.))
             .text_color(denial_look_gpui::solid(self.look.palette.secondary))
@@ -448,7 +447,7 @@ impl Settings {
                 .size_full()
                 .object_fit(ObjectFit::Contain)
                 .into_any_element(),
-            None => self.tile(Icon::Apps, TILE).into_any_element(),
+            None => self.tile(Icon::Apps, self.tile_size()).into_any_element(),
         };
         let name: SharedString = found
             .map_or_else(|| id.clone(), |app| app.name.clone())
@@ -458,10 +457,15 @@ impl Settings {
             .id(SharedString::from(format!("bypass-app:{id}")))
             .flex()
             .items_center()
-            .gap(px(ROW_GAP))
-            .px(px(ROW_PAD))
+            .gap(px(self.row_gap()))
+            .px(px(self.row_pad()))
             .py(px(10.))
-            .child(gpui::div().flex_none().size(px(TILE)).child(picture))
+            .child(
+                gpui::div()
+                    .flex_none()
+                    .size(px(self.tile_size()))
+                    .child(picture),
+            )
             .child(gpui::div().flex_1().min_w_0().truncate().child(name))
             .child(self.compact_icon(
                 format!("bypass-remove:{id}"),

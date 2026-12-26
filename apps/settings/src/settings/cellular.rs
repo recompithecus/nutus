@@ -10,10 +10,10 @@ use denial_look_gpui::say;
 use std::rc::Rc;
 use std::time::Duration;
 
-use denial_look_gpui::{Icon, island};
+use denial_look_gpui::Icon;
 use gpui::{Context, Div, SharedString, Window, prelude::*, px};
 
-use super::parts::{Fill, ROW_GAP, ROW_PAD, TILE};
+use super::parts::Fill;
 use super::{Dialog, Layer, Settings};
 use crate::mobile::{self, Data, Link, Modem, Refusal};
 use crate::{about, catalog, clock, wifi};
@@ -58,9 +58,6 @@ const STEPS: [Step; 3] = [
         run: |link| Box::pin(async move { link.restart().await }),
     },
 ];
-
-/// Where a row's separator starts: after its icon tile.
-const SEPARATOR: f32 = ROW_PAD + TILE + ROW_GAP;
 
 /// What dmail's SIM slots are called.
 const SLOTS: [&str; 2] = ["SIM 1", "SIM 2"];
@@ -122,7 +119,9 @@ impl Settings {
                 cx,
                 |this, window, cx| this.ask_pin(None, window, cx),
             );
-            self.buttons([unlock]).px(px(ROW_PAD)).pb(px(ROW_PAD))
+            self.buttons([unlock])
+                .px(px(self.row_pad()))
+                .pb(px(self.row_pad()))
         });
         let status = self.row("network", Some(Icon::Network), title, detail, (true, false));
 
@@ -164,10 +163,10 @@ impl Settings {
             move |this, _, cx| this.set_mobile_data(!enabled, cx),
         );
         let mut parts = vec![
-            island(&self.look)
+            self.group()
                 .child(status)
                 .children(unlock)
-                .child(self.separator(SEPARATOR))
+                .child(self.separator(self.row_indent()))
                 .child(data),
         ];
 
@@ -184,19 +183,20 @@ impl Settings {
             .child(self.value(slot_name(slot)))
             .child(self.chevron());
         parts.push(
-            island(&self.look).child(self.live(row, live, cx, move |this, _, cx| {
-                this.show(
-                    Dialog::Pick {
-                        title: "SIM used".into(),
-                        options: SLOTS.iter().map(|&slot| slot.into()).collect(),
-                        picked: usize::from(slot.clamp(1, 2) - 1),
-                        pick: Rc::new(|this, option, _, cx| {
-                            this.set_sim_slot(option as u8 + 1, cx)
-                        }),
-                    },
-                    cx,
-                )
-            })),
+            self.group()
+                .child(self.live(row, live, cx, move |this, _, cx| {
+                    this.show(
+                        Dialog::Pick {
+                            title: "SIM used".into(),
+                            options: SLOTS.iter().map(|&slot| slot.into()).collect(),
+                            picked: usize::from(slot.clamp(1, 2) - 1),
+                            pick: Rc::new(|this, option, _, cx| {
+                                this.set_sim_slot(option as u8 + 1, cx)
+                            }),
+                        },
+                        cx,
+                    )
+                })),
         );
 
         let mut network: Vec<Info> = Vec::new();

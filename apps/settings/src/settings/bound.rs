@@ -4,7 +4,7 @@
 //! lock, the lock's delay and the accent.
 
 use denial_look::words::{Language, fill, language};
-use denial_look_gpui::{Icon, color as tint, icon, island, say, solid};
+use denial_look_gpui::{Icon, color as tint, icon, say, solid};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 
 use super::app_slots::Slot;
 use super::{Dialog, Layer, Screen, Settings};
-use crate::catalog::{self, ACCENTS, Item, Kind, LOCK_DELAYS, SliderUnit, Source};
+use crate::catalog::{self, Item, Kind, LOCK_DELAYS, SliderUnit, Source};
 use crate::country;
 use crate::denial::{self, Refusal};
 use crate::fingerprint::{self, Opened};
@@ -73,7 +73,11 @@ impl Settings {
             return false;
         };
         match item.source {
-            Source::Denial(path) => self.kept(path).and_then(Value::as_bool).unwrap_or(start),
+            Source::Denial(path) => self
+                .denial
+                .document
+                .as_ref()
+                .map_or(start, |document| denial::flag(document, path, start)),
             Source::Own => self
                 .idle_power_on(item.key)
                 .unwrap_or_else(|| self.own_on(item)),
@@ -178,6 +182,12 @@ impl Settings {
         {
             return false;
         }
+        // The shade's brightness slider is the mobile shell's.
+        if item.key == "display.extraDim"
+            && std::env::var("DENIAL_SHELL_PROFILE").as_deref() != Ok("mobile")
+        {
+            return false;
+        }
         if item.key == "display.autoBrightness" && !crate::light_sensor::present() {
             return false;
         }
@@ -239,7 +249,7 @@ impl Settings {
                     return Some(0);
                 }
                 let argb = self.kept("appearance.customAccentColor")?.as_u64()?;
-                ACCENTS
+                self.accents()
                     .iter()
                     .position(|&(_, accent)| u64::from(accent) == argb)
                     .map(|ix| ix + 1)
@@ -308,6 +318,11 @@ impl Settings {
         }
         if let Some(shown) = self.own_shown(item) {
             return shown;
+        }
+        if item.key == "style.accent"
+            && let Some(name) = self.accent_name(item)
+        {
+            return name;
         }
         let Kind::Choice(options, _) = item.kind else {
             return SharedString::default();
@@ -455,7 +470,7 @@ impl Settings {
                 "language.system" => self.set_language(option, cx),
                 "notifications.pushBackend" => self.set_push_backend(option, cx),
                 "style.accent" => {
-                    let accent = option.checked_sub(1).map(|ix| ACCENTS[ix].1);
+                    let accent = option.checked_sub(1).map(|ix| self.accents()[ix].1);
                     self.change(
                         item.title,
                         move |document| match accent {
@@ -478,6 +493,9 @@ impl Settings {
 
     /// Shows the options of a choice in a dialog.
     pub(super) fn choose(&mut self, item: &'static Item, cx: &mut Context<Self>) {
+        if item.key == "style.accent" {
+            return self.choose_accent(item, cx);
+        }
         let Kind::Choice(options, _) = item.kind else {
             return;
         };
@@ -540,10 +558,10 @@ impl Settings {
             Kind::Action(_) if item.key == "apps.clearDefaults" => self.clear_default_apps(cx),
             Kind::Action(_) if item.key == "style.allowTransparency" => self.ask_transparent_windows(cx),
             Kind::Action(_) if item.key == "language.reset" => self.use_system_language(true, cx),
+            Kind::Action(_) if item.key == "style.reapplyTheme" => self.change(item.title, |_| {}, cx),
             Kind::Action(_) if item.key == "style.resetAccent" => self.change(item.title, |document| {
                 denial::put(document, "appearance.customAccentColor", json!(0xFF6B3F73_u32));
             }, cx),
-            Kind::Action(_) if item.key == "style.reapplyTheme" => self.change(item.title, |_| {}, cx),
             Kind::Action(_) if item.key == "style.resetAppearance" => self.change(item.title, |document| {
                 // Where a video shows is the wallpaper screens' to change.
                 reset(document, "appearance", &["liveWallpaperOn"], json!({
@@ -612,6 +630,7 @@ impl Settings {
             }
             Kind::Opens if item.key == "security.fingerprint" => self.open_fingers(window, cx),
             Kind::Opens if item.key == "security.pin" => self.ask_change_pin(None, window, cx),
+            Kind::Opens if item.key == "security.keyring" => self.open(Screen::Keyring, window, cx),
             Kind::Opens => self.own_open(item, window, cx),
             _ => {}
         }
@@ -679,8 +698,10 @@ impl Settings {
         edit(document);
         cx.notify();
         let link = self.denial.link.clone();
+        // Who wrote it, for the journal: the control, and the screen it is on.
+        let by = format!("\"{what}\" on {}", self.screen.key());
         cx.spawn(async move |this, cx| {
-            if let Err(Refusal(said)) = link.edit(&edit).await {
+            if let Err(Refusal(said)) = link.edit(&by, &edit).await {
                 let _ = this.update(cx, |view, cx| {
                     view.note(
                         fill(
@@ -742,7 +763,7 @@ impl Settings {
     pub(super) fn application_audio(&self, layer: Layer, cx: &mut Context<Self>) -> Div {
         let live = layer.live();
         let streams = self.denial.audio_streams.as_deref().unwrap_or_default();
-        let mut group = denial_look_gpui::island(&self.look);
+        let mut group = self.group();
         if streams.is_empty() {
             let label = if self.denial.audio_streams.is_some() {
                 "No apps playing audio"
@@ -947,7 +968,7 @@ impl Settings {
 
     /// An island in `color`, the error's red or the success's green.
     fn tinted_island(&self, color: u32) -> Div {
-        island(&self.look)
+        self.group()
             .bg(tint(color, 0.16))
             .border_1()
             .border_color(tint(color, 0.45))
@@ -1020,10 +1041,14 @@ impl Settings {
         cx.notify();
         let after = request.after();
         cx.spawn_in(window, async move |this, cx| {
-            let (outcome, opened) = cx.background_spawn(async move { request.send() }).await;
+            let (outcome, opened, keyring) =
+                cx.background_spawn(async move { request.send() }).await;
             let _ = this.update_in(cx, |view, window, cx| {
                 view.lock.busy = false;
                 view.pin_sent(after, outcome, window, cx);
+                if let Some(said) = keyring {
+                    view.note(said, cx);
+                }
                 if let Some(opened) = opened {
                     view.session_opened(opened, window, cx);
                 }
@@ -1149,7 +1174,7 @@ impl Settings {
 }
 
 /// What goes to Denial's PIN helper.
-pub(super) enum PinRequest {
+pub(in crate::settings) enum PinRequest {
     /// A first PIN, or one forgotten, behind the account password.
     Set {
         password: String,
@@ -1189,20 +1214,31 @@ impl PinRequest {
 
     /// The helper's answer and, for a first PIN the fingerprints asked
     /// for, their session, opened with it.
-    fn send(self) -> (Outcome, Option<Opened>) {
+    /// The request, then the keyring's password where it follows the PIN
+    /// (`keyring_follows`): what to say about the keyring, if anything.
+    fn send(self) -> (Outcome, Option<Opened>, Option<&'static str>) {
+        let was = denial_keyring::rule::keyring();
+        let (outcome, opened) = self.send_lock();
+        let keyring = (outcome == Outcome::Saved || outcome == Outcome::Cleared)
+            .then(|| super::keyring_pin::keyring_follows(was, &self))
+            .flatten();
+        (outcome, opened, keyring)
+    }
+
+    fn send_lock(&self) -> (Outcome, Option<Opened>) {
         match self {
             PinRequest::Set {
                 password,
                 pin,
                 fingers,
             } => {
-                let outcome = lock::set_pin(&password, &pin);
-                let opened = (fingers && outcome == Outcome::Saved)
-                    .then(|| fingerprint::Session::open(&pin));
+                let outcome = lock::set_pin(password, pin);
+                let opened = (*fingers && outcome == Outcome::Saved)
+                    .then(|| fingerprint::Session::open(pin));
                 (outcome, opened)
             }
-            PinRequest::Change { current, pin } => (lock::change_pin(&current, &pin), None),
-            PinRequest::Clear { password } => (lock::clear_pin(&password), None),
+            PinRequest::Change { current, pin } => (lock::change_pin(current, pin), None),
+            PinRequest::Clear { password } => (lock::clear_pin(password), None),
         }
     }
 }

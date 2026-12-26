@@ -6,15 +6,13 @@
 //! denial-portal's GeoClue agent writes them.
 
 use denial_look::words::fill;
-use denial_look_gpui::{Icon, island};
+use denial_look_gpui::Icon;
 use gpui::{AsyncApp, Context, Div, SharedString, WeakEntity, prelude::*};
 
 use super::cellular::Info;
-use super::parts::{ROW_GAP, ROW_PAD, TILE};
 use super::{Layer, Settings};
 use crate::location::{self, Fix, Gps};
 
-const SEPARATOR: f32 = ROW_PAD + TILE + ROW_GAP;
 /// Slower than this, the GPS's speed is its noise.
 const STILL: f64 = 0.5;
 
@@ -134,7 +132,7 @@ impl Settings {
         parts.push(self.chip_row("Apps"));
         let description = "Denial asks the first time an app wants your location. Apps that asked are listed here.";
         match self.permission_status() {
-            Some(status) => parts.push(island(&self.look).child(self.row(
+            Some(status) => parts.push(self.group().child(self.row(
                 "location-apps",
                 Some(Icon::Shield),
                 status,
@@ -205,9 +203,9 @@ impl Settings {
             )
             .child(self.toggle(locating));
         let live = layer.live() && !location.asking;
-        island(&self.look)
+        self.group()
             .child(status)
-            .child(self.separator(SEPARATOR))
+            .child(self.separator(self.row_indent()))
             .child(self.live(switch, live, cx, move |this, _, cx| {
                 this.set_locating(!locating, cx)
             }))
@@ -232,9 +230,10 @@ impl Settings {
             .child(self.toggle(on));
         let live = layer.live() && !location.asking_wifi;
         Some(
-            island(&self.look).child(self.live(switch, live, cx, move |this, _, cx| {
-                this.set_wifi_location(!on, cx)
-            })),
+            self.group()
+                .child(self.live(switch, live, cx, move |this, _, cx| {
+                    this.set_wifi_location(!on, cx)
+                })),
         )
     }
 
@@ -269,18 +268,6 @@ impl Settings {
             rows.push(Info::Value("Time of the position", self.when(fix.time)));
         }
         rows
-    }
-
-    pub(super) fn location_summary(&self) -> Option<SharedString> {
-        let location = &self.location;
-        if !location.read || location.link.is_none() {
-            return None;
-        }
-        match location.state.gps {
-            Gps::Fixed => Some("In use · located".into()),
-            Gps::Searching => Some("In use · looking for satellites".into()),
-            Gps::Off | Gps::Unavailable => None,
-        }
     }
 }
 
