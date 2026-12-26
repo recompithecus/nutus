@@ -3,7 +3,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError};
 
-use crate::files::settings;
+use crate::settings;
 use crate::fonts::{self, ThemeFont};
 use crate::icons::{self, IconFamily};
 use crate::installed;
