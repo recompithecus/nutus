@@ -3,7 +3,8 @@
 //! apps it offers and relays the one picked, once or always.
 
 use denial_look_gpui::input::{Submitted, TextInput, press_anywhere};
-use denial_look_gpui::{color, say, solid};
+use denial_look_gpui::parts::mark_ink;
+use denial_look_gpui::{say, solid};
 use gpui::{
     ClickEvent, Context, Div, Entity, FocusHandle, Focusable, FontWeight, ObjectFit, Stateful,
     Window, div, img, prelude::*, px,
@@ -63,7 +64,8 @@ pub struct Chooser {
 impl Chooser {
     pub fn new(frame: Frame, link: Link, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let field = cx.new(|cx| {
-            let mut field = TextInput::new(say("Search apps"), &frame.look, 1, cx);
+            let field = TextInput::new(say("Search apps"), &frame.look, 1, cx);
+            let mut field = frame.field(field);
             field.set_text_size(15.0, cx);
             field
         });
@@ -188,11 +190,11 @@ impl Chooser {
 
     fn list(&self, query: &str, cx: &mut Context<Self>) -> Stateful<Div> {
         let look = &self.frame.look;
-        let foreground = look.palette.foreground;
         let rows = self.shown(query).enumerate().map(|(index, entry)| {
             let selected = self.selected.as_deref() == Some(entry.id.as_str());
             let id = entry.id.clone();
-            div()
+            let (ink, weight) = self.frame.row_name(selected, FontWeight::SEMIBOLD);
+            let row = div()
                 .id(("app", index))
                 .h(px(ROW))
                 .flex_none()
@@ -200,10 +202,9 @@ impl Chooser {
                 .flex()
                 .items_center()
                 .gap(px(12.))
-                .cursor_pointer()
-                .when(selected, |row| row.bg(color(look.accent, 0.18)))
-                .hover(move |style| style.bg(color(foreground, 0.06)))
-                .active(move |style| style.bg(color(foreground, 0.1)))
+                .cursor_pointer();
+            self.frame
+                .row(row, selected)
                 .child(Self::icon(entry))
                 .child(
                     div()
@@ -211,12 +212,8 @@ impl Chooser {
                         .min_w_0()
                         .truncate()
                         .text_size(px(15.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(solid(if selected {
-                            look.accent_text
-                        } else {
-                            foreground
-                        }))
+                        .font_weight(weight)
+                        .text_color(ink)
                         .child(entry.name.clone()),
                 )
                 .when(selected, |row| {
@@ -224,7 +221,7 @@ impl Chooser {
                         div()
                             .flex_none()
                             .text_size(px(16.))
-                            .text_color(solid(look.accent_text))
+                            .text_color(mark_ink(look))
                             .child("✓"),
                     )
                 })
@@ -237,7 +234,7 @@ impl Chooser {
                 }))
         });
         self.frame
-            .toolbar(div().id("apps"))
+            .listed(div().id("apps"))
             .w_full()
             .flex()
             .flex_col()

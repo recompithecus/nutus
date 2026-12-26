@@ -1,27 +1,50 @@
 //! Shared Islands UI primitives used across Clock screens.
 
-use denial_look::mobile::TOUCH;
-use denial_look::{HOVER_FILL, Look, PRESSED_FILL, lerp, lerp_rgb, palette};
-use denial_look_gpui::{Icon, color, control_fill, control_radius, icon, solid};
+use denial_look::mobile::touch_size;
+use denial_look::{Look, lerp, lerp_rgb, palette};
+use denial_look_gpui::parts::{
+    action as action_fill, detail_ink, highlight, ink_on, mark_fill, secondary as secondary_fill, secondary_ground,
+    switch_on, text, weight,
+};
+use denial_look_gpui::{panel_fill, 
+    Icon, color, control, control_radius, hover_fill, icon, pressed_fill, solid,
+};
 use gpui::{
     AnimationExt, AnyElement, ClickEvent, Context, Div, ElementId, FontWeight, Hsla,
     SpringAnimation, SpringConfig, Stateful, Window, div, prelude::*, px,
 };
 
-use crate::assets::{ClockIcon, clock_icon};
 use crate::draw::Ink;
 
 pub fn ink(look: &Look) -> Ink {
     Ink {
         foreground: solid(look.palette.foreground),
         secondary: solid(look.palette.secondary),
-        control: control_fill(look),
-        accent: solid(look.accent),
+        control: panel_fill(look),
+        accent: mark_fill(look),
     }
 }
 
+/// What explains the words over it.
 pub fn secondary(look: &Look) -> Hsla {
-    solid(look.palette.secondary)
+    detail_ink(look)
+}
+
+/// The fill and the ink of a button in `tone`.
+fn tone_colors(look: &Look, tone: ButtonTone) -> (Hsla, Hsla) {
+    match tone {
+        ButtonTone::Control => (control(look).bare(), control(look).ink()),
+        ButtonTone::Action => {
+            let fill = action_fill(look);
+            (solid(fill), solid(ink_on(look, fill)))
+        }
+        ButtonTone::Secondary => {
+            let (fill, ink) = secondary_fill(look);
+            (fill, solid(ink))
+        }
+        ButtonTone::Destructive => (solid(palette::DESTRUCTIVE), solid(0xFFFFFF)),
+        ButtonTone::Clear => (color(0x000000, 0.0), solid(look.palette.foreground)),
+    }
 }
 
 pub fn spring_config(look: &Look) -> Option<SpringConfig> {
@@ -29,14 +52,22 @@ pub fn spring_config(look: &Look) -> Option<SpringConfig> {
 }
 
 /// Applies pointer hover fill only in wide (desktop) mode; touchscreens avoid
-/// sticky hover states.
+/// sticky hover states. `element` gets its children after this.
 pub fn hoverable(element: Stateful<Div>, look: &Look, wide: bool) -> Stateful<Div> {
-    let hover = color(look.palette.foreground, HOVER_FILL);
-    let pressed = color(look.palette.foreground, PRESSED_FILL);
+    if look.theme.parts.roles {
+        return highlight(look, element.cursor_pointer(), wide);
+    }
+    let hover = hover_fill(look);
+    let pressed = pressed_fill(look);
     element
         .cursor_pointer()
         .when(wide, |el| el.hover(move |s| s.bg(hover)))
         .active(move |s| s.bg(pressed))
+}
+
+/// The width of a [`toggle`]'s track.
+pub fn switch_width(wide: bool) -> f32 {
+    if wide { 44.0 } else { 50.0 }
 }
 
 /// Spring-animated toggle switch matching Denial Settings.
@@ -49,25 +80,21 @@ pub fn toggle<V: 'static>(
     action: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static,
 ) -> Stateful<Div> {
     let id = id.into();
-    let (track_w, track_h, pad) = if wide {
-        (44.0f32, 26.0f32, 3.0f32)
-    } else {
-        (50.0f32, 30.0f32, 3.0f32)
-    };
+    let track_w = switch_width(wide);
+    let (track_h, pad) = (if wide { 26.0f32 } else { 30.0f32 }, 3.0f32);
     let knob = track_h - 2.0 * pad;
     let travel = track_w - track_h;
-    let accent = look.accent;
-    let on_accent = look.on_accent;
-    let fg = look.palette.foreground;
-    let control = control_fill(look);
+    let (accent, on_accent) = switch_on(look);
+    let fg = control(look).reads(look.palette.foreground);
+    let track = control(look).bare();
     let target = if on { 1.0 } else { 0.0 };
 
     let draw_switch = move |t: f32| {
         let t = t.clamp(0.0, 1.0);
         let track_bg = if t <= 0.01 {
-            control
+            track
         } else {
-            let a = control.to_rgb();
+            let a = track.to_rgb();
             let b = solid(accent).to_rgb();
             gpui::Rgba {
                 r: lerp(a.r, b.r, t),
@@ -109,8 +136,8 @@ pub fn toggle<V: 'static>(
     div()
         .id(id)
         .flex_none()
-        .min_w(px(TOUCH))
-        .min_h(px(TOUCH))
+        .min_w(px(touch_size()))
+        .min_h(px(touch_size()))
         .flex()
         .items_center()
         .justify_center()
@@ -125,9 +152,28 @@ pub fn toggle<V: 'static>(
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum ButtonTone {
     Control,
-    Accent,
+    /// The button that starts what the screen is for.
+    Action,
+    /// Beside it, the one that leaves things as they are.
+    Secondary,
     Destructive,
     Clear,
+}
+
+impl ButtonTone {
+    /// Its fill while it is lit: `own`, or a shade its ink reads on.
+    fn lit(self, look: &Look, own: Hsla) -> Hsla {
+        match self {
+            Self::Control => control(look).lit(own),
+            Self::Secondary => secondary_ground(look).lit(own),
+            _ => own,
+        }
+    }
+
+    /// Whether the press shows as a fill over it, not as a dimmed button.
+    fn quiet(self) -> bool {
+        matches!(self, Self::Control | Self::Clear | Self::Secondary)
+    }
 }
 
 /// Tactile button with text label.
@@ -142,13 +188,8 @@ pub fn text_button<V: 'static>(
     cx: &mut Context<V>,
     action: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static,
 ) -> Stateful<Div> {
-    let (bg, fg) = match tone {
-        ButtonTone::Control => (control_fill(look), solid(look.palette.foreground)),
-        ButtonTone::Accent => (solid(look.accent), solid(look.on_accent)),
-        ButtonTone::Destructive => (solid(palette::DESTRUCTIVE), solid(0xFFFFFF)),
-        ButtonTone::Clear => (color(0x000000, 0.0), solid(look.palette.foreground)),
-    };
-    let h = if wide { 38.0 } else { TOUCH };
+    let (bg, fg) = tone_colors(look, tone);
+    let h = if wide { 38.0 } else { touch_size() };
     let mut btn = div()
         .id(id)
         .flex_none()
@@ -160,25 +201,25 @@ pub fn text_button<V: 'static>(
         .items_center()
         .justify_center()
         .gap(px(8.))
-        .text_size(px(14.))
-        .font_weight(FontWeight::SEMIBOLD)
+        .text_size(text(look, 14.))
+        .font_weight(weight(look, FontWeight::SEMIBOLD))
         .text_color(fg)
         .when(!enabled, |el| el.opacity(0.4))
         .child(label.into());
 
     if enabled {
-        let pressed = color(look.palette.foreground, PRESSED_FILL);
+        let pressed = tone.lit(look, pressed_fill(look));
         btn = btn
             .cursor_pointer()
             .when(
-                wide && matches!(tone, ButtonTone::Control | ButtonTone::Clear),
+                wide && tone.quiet(),
                 |el| {
-                    let hover = color(look.palette.foreground, HOVER_FILL);
+                    let hover = tone.lit(look, hover_fill(look));
                     el.hover(move |s| s.bg(hover))
                 },
             )
             .active(move |s| {
-                if matches!(tone, ButtonTone::Control | ButtonTone::Clear) {
+                if tone.quiet() {
                     s.bg(pressed)
                 } else {
                     s.opacity(0.84)
@@ -192,17 +233,8 @@ pub fn text_button<V: 'static>(
     btn
 }
 
-#[derive(Clone, Copy)]
-pub enum Glyph {
-    Std(Icon),
-    Clock(ClockIcon),
-}
-
-pub fn render_glyph(glyph: Glyph, size: f32, col: Hsla) -> AnyElement {
-    match glyph {
-        Glyph::Std(i) => icon(i, px(size), col).into_any_element(),
-        Glyph::Clock(i) => clock_icon(i, px(size), col).into_any_element(),
-    }
+pub fn render_glyph(glyph: Icon, size: f32, col: Hsla) -> AnyElement {
+    icon(glyph, px(size), col).into_any_element()
 }
 
 /// Square / round icon button sized for comfortable touch targets.
@@ -210,20 +242,15 @@ pub fn render_glyph(glyph: Glyph, size: f32, col: Hsla) -> AnyElement {
 pub fn icon_button<V: 'static>(
     id: impl Into<ElementId>,
     look: &Look,
-    glyph: Glyph,
+    glyph: Icon,
     tone: ButtonTone,
     round: bool,
     wide: bool,
     cx: &mut Context<V>,
     action: impl Fn(&mut V, &mut Window, &mut Context<V>) + 'static,
 ) -> Stateful<Div> {
-    let size = if wide { 40.0 } else { TOUCH };
-    let (bg, fg) = match tone {
-        ButtonTone::Control => (control_fill(look), solid(look.palette.foreground)),
-        ButtonTone::Accent => (solid(look.accent), solid(look.on_accent)),
-        ButtonTone::Destructive => (solid(palette::DESTRUCTIVE), solid(0xFFFFFF)),
-        ButtonTone::Clear => (color(0x000000, 0.0), solid(look.palette.foreground)),
-    };
+    let size = if wide { 40.0 } else { touch_size() };
+    let (bg, fg) = tone_colors(look, tone);
     let btn = div()
         .id(id)
         .flex_none()
@@ -236,17 +263,17 @@ pub fn icon_button<V: 'static>(
         .justify_center()
         .child(render_glyph(glyph, 20.0, fg));
 
-    let pressed = color(look.palette.foreground, PRESSED_FILL);
+    let pressed = tone.lit(look, pressed_fill(look));
     btn.cursor_pointer()
         .when(
-            wide && matches!(tone, ButtonTone::Control | ButtonTone::Clear),
+            wide && tone.quiet(),
             |el| {
-                let hover = color(look.palette.foreground, HOVER_FILL);
+                let hover = tone.lit(look, hover_fill(look));
                 el.hover(move |s| s.bg(hover))
             },
         )
         .active(move |s| {
-            if matches!(tone, ButtonTone::Control | ButtonTone::Clear) {
+            if tone.quiet() {
                 s.bg(pressed)
             } else {
                 s.opacity(0.84)

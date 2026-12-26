@@ -1412,7 +1412,7 @@ impl Files {
                     .child(button(
                         look,
                         "del-confirm",
-                        Face::Both(Icon::Delete, tr("Delete")),
+                        Face::Both(Icon::BuiltIn(&Icon::Delete), tr("Delete")),
                         Fill::Destructive,
                         self.wide,
                         true,
@@ -1464,7 +1464,7 @@ impl Files {
                     .child(button(
                         look,
                         "empty-confirm",
-                        Face::Both(Icon::Delete, tr("Empty Trash")),
+                        Face::Both(Icon::BuiltIn(&Icon::Delete), tr("Empty Trash")),
                         Fill::Destructive,
                         self.wide,
                         true,

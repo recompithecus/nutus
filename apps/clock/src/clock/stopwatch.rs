@@ -8,16 +8,16 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use denial_clock::schedule::format_stopwatch_ms;
-use denial_look::mobile::{CONTENT_EDGE, ISLAND_GAP, TOUCH};
+use denial_look::mobile::{content_edge, island_gap, touch_size};
 use denial_look::words::{fill, tr};
 use denial_look::{Look, Tween, ease_out_cubic, motion as look_motion};
+use denial_look_gpui::parts::{Row, action, ink_on, inset, text, weight};
 use denial_look_gpui::{
     Icon, Item, Segment, island, island_list, keep_count, list_state, motion, solid,
 };
 use gpui::{Context, FontWeight, ListState, Task, Window, canvas, div, prelude::*, px};
 
-use super::parts::{ButtonTone, Glyph, icon_button, ink, secondary, text_button};
-use crate::assets::ClockIcon;
+use super::parts::{ButtonTone, icon_button, ink, secondary, text_button};
 use crate::draw;
 use crate::haptics::Haptics;
 
@@ -28,6 +28,14 @@ struct LapEntry {
     total_text: String,
     appear: Option<Tween>,
 }
+
+/// A lap's row, as Denial draws it.
+const LAP: Row = Row {
+    inset: 16.0,
+    inset_y: 12.0,
+    gap: 12.0,
+    divider: 16.0,
+};
 
 pub struct StopwatchView {
     pub look: Rc<Look>,
@@ -40,7 +48,7 @@ pub struct StopwatchView {
     laps: Vec<LapEntry>,
     fastest_idx: Option<usize>,
     slowest_idx: Option<usize>,
-    lap_list: ListState,
+    pub(super) lap_list: ListState,
     ticker: Option<Task<()>>,
 }
 
@@ -200,7 +208,7 @@ impl StopwatchView {
             .child(
                 div()
                     .text_size(px(if elapsed >= 3_600_000 { 30. } else { 38. }))
-                    .font_weight(FontWeight::BOLD)
+                    .font_weight(weight(&look, FontWeight::BOLD))
                     .text_color(solid(look.palette.foreground))
                     .child(readout),
             );
@@ -225,7 +233,7 @@ impl StopwatchView {
                 icon_button(
                     "sw-reset",
                     &look,
-                    Glyph::Std(Icon::Retry),
+                    Icon::BuiltIn(&Icon::Reset),
                     ButtonTone::Control,
                     true,
                     self.wide,
@@ -242,17 +250,17 @@ impl StopwatchView {
                 div()
                     .id("sw-toggle")
                     .min_w(px(128.))
-                    .h(px(if self.wide { 46. } else { TOUCH + 4. }))
+                    .h(px(if self.wide { 46. } else { touch_size() + 4. }))
                     .px(px(24.))
                     .rounded_full()
-                    .bg(solid(look.accent))
+                    .bg(solid(action(&look)))
                     .flex()
                     .items_center()
                     .justify_center()
                     .gap(px(8.))
-                    .text_size(px(15.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(solid(look.on_accent))
+                    .text_size(text(&look, 15.))
+                    .font_weight(weight(&look, FontWeight::SEMIBOLD))
+                    .text_color(solid(ink_on(&look, action(&look))))
                     .cursor_pointer()
                     .active(|s| s.opacity(0.84))
                     .on_click(cx.listener(|this, _, _, cx| {
@@ -261,12 +269,12 @@ impl StopwatchView {
                     }))
                     .child(super::parts::render_glyph(
                         if running {
-                            Glyph::Std(Icon::Hold)
+                            Icon::Hold
                         } else {
-                            Glyph::Clock(ClockIcon::Play)
+                            Icon::Play
                         },
                         18.0,
-                        solid(look.on_accent),
+                        solid(ink_on(&look, action(&look))),
                     ))
                     .child(if running {
                         tr("Pause")
@@ -278,7 +286,7 @@ impl StopwatchView {
             );
 
         island(&look)
-            .p(px(22.))
+            .p(inset(&look, 22.))
             .flex()
             .flex_col()
             .items_center()
@@ -302,16 +310,12 @@ impl StopwatchView {
         } else {
             None
         };
-        let row = div()
+        let row = LAP
+            .content(look)
             .relative()
             .top(px(-look_motion::NEW_MESSAGE_RISE * 0.6 * (1.0 - appear)))
             .opacity(appear)
-            .px(px(16.))
-            .py(px(12.))
-            .flex()
-            .items_center()
             .justify_between()
-            .gap(px(12.))
             .child(
                 div()
                     .flex()
@@ -319,17 +323,17 @@ impl StopwatchView {
                     .gap(px(10.))
                     .child(
                         div()
-                            .text_size(px(14.))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(text(look, 14.))
+                            .font_weight(weight(look, FontWeight::SEMIBOLD))
                             .text_color(solid(look.palette.foreground))
                             .child(fill("Lap {n}", &[("n", &lap.number.to_string())])),
                     )
-                    .children(badge.map(|(text, col)| {
+                    .children(badge.map(|(note, col)| {
                         div()
-                            .text_size(px(12.))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(text(look, 12.))
+                            .font_weight(weight(look, FontWeight::SEMIBOLD))
                             .text_color(col)
-                            .child(text)
+                            .child(note)
                     })),
             )
             .child(
@@ -339,19 +343,19 @@ impl StopwatchView {
                     .gap(px(16.))
                     .child(
                         div()
-                            .text_size(px(14.))
+                            .text_size(text(look, 14.))
                             .text_color(secondary(look))
                             .child(format!("+{}", lap.split_text)),
                     )
                     .child(
                         div()
-                            .text_size(px(15.))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_size(text(look, 15.))
+                            .font_weight(weight(look, FontWeight::SEMIBOLD))
                             .text_color(solid(look.palette.foreground))
                             .child(lap.total_text.clone()),
                     ),
             );
-        Item::row(Segment::at(ix, self.laps.len()), Some(16.0), row)
+        Item::row(Segment::at(ix, self.laps.len()), Some(LAP.divider), row)
     }
 }
 
@@ -380,7 +384,7 @@ impl Render for StopwatchView {
                 .flex()
                 .flex_col()
                 .pt(px(self.top_pad))
-                .pl(px(CONTENT_EDGE))
+                .pl(px(content_edge()))
                 .child(self.dial_card(elapsed, cx));
 
             let right = div().flex_1().min_w_0().h_full().child(island_list(
@@ -395,7 +399,7 @@ impl Render for StopwatchView {
             return div()
                 .size_full()
                 .flex()
-                .gap(px(ISLAND_GAP))
+                .gap(px(island_gap()))
                 .child(left)
                 .child(right);
         }
@@ -403,9 +407,9 @@ impl Render for StopwatchView {
         // Mobile layout: dial card at top, virtual lap list below.
         let dial = div()
             .flex_none()
-            .px(px(CONTENT_EDGE))
+            .px(px(content_edge()))
             .pt(px(self.top_pad))
-            .pb(px(ISLAND_GAP))
+            .pb(px(island_gap()))
             .child(self.dial_card(elapsed, cx));
 
         let laps = div().flex_1().min_h_0().child(island_list(

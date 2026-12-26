@@ -6,11 +6,18 @@
 //! screens are drawn in the modules below, all to Denial's mobile materials
 //! (Islands, denial/docs/MOBILE_APP_MATERIALS.md).
 
+#[cfg(test)]
+mod lengths_tests;
 mod list;
 mod parts;
 mod settings;
 mod thread;
 
+use denial_look::{Look, gutter, motion};
+use denial_look::mobile::{
+    GESTURE_INSET, ScrollAway, TAB_BAR, bottom_inset, composer_height, content_bottom, content_top,
+    group_height, island_gap,
+};
 use denial_look::words::{fill, tr};
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -25,11 +32,6 @@ use ::phone::dmail::{
     Modem1Proxy,
 };
 use denial_contacts::{dialable, same_number};
-use denial_look::mobile::{
-    COMPOSER_HEIGHT, GESTURE_INSET, GROUP_HEIGHT, ISLAND_GAP, KEYBOARD_GAP, ScrollAway, TAB_BAR,
-    bottom_inset, content_bottom, content_top,
-};
-use denial_look::{INSET, Look, motion};
 use denial_look_gpui::input::{Submitted, TextInput};
 use denial_look_gpui::motion::{Notice as NoticeMotion, Overlay as OverlayMotion};
 use denial_look_gpui::{Icon, glass_group};
@@ -333,9 +335,14 @@ impl Messages {
             focus_handle,
             samples,
         } = shared;
-        let search = cx.new(|cx| TextInput::new(tr("Search"), &look, 1, cx));
-        let recipient = cx.new(|cx| TextInput::new(tr("Name or phone number"), &look, 1, cx));
-        let composer = cx.new(|cx| TextInput::new(tr("Message"), &look, COMPOSER_LINES, cx));
+        let search = cx.new(|cx| TextInput::new(tr("Search"), &look, 1, cx).themed());
+        let recipient =
+            cx.new(|cx| TextInput::new(tr("Name or phone number"), &look, 1, cx).themed());
+        let composer = cx.new(|cx| {
+            TextInput::new(tr("Message"), &look, COMPOSER_LINES, cx)
+                .on_island(&look)
+                .themed()
+        });
         let subscriptions = vec![
             cx.observe(&search, |this, _, cx| this.find(cx)),
             cx.observe(&recipient, |this, _, cx| {
@@ -409,7 +416,7 @@ impl Messages {
             call_bar: false,
             leaving: None,
             keyboard,
-            composer_height: Rc::new(Cell::new(COMPOSER_HEIGHT)),
+            composer_height: Rc::new(Cell::new(composer_height())),
             rows: ListState::new(0, ListAlignment::Top, px(600.)),
             archive: ListState::new(0, ListAlignment::Top, px(600.)),
             found: ListState::new(0, ListAlignment::Bottom, px(600.)),
@@ -525,7 +532,20 @@ impl Messages {
         }
     }
 
-    pub fn take_look(&mut self, look: Rc<Look>, cx: &mut Context<Self>) {
+    /// Takes the look Phone read. `resized` says that it draws the rows in
+    /// another size.
+    pub fn take_look(&mut self, look: Rc<Look>, resized: bool, cx: &mut Context<Self>) {
+        let lists = [
+            &self.thread_list,
+            &self.rows,
+            &self.archive,
+            &self.found,
+            &self.candidates,
+            &self.blocked_list,
+        ];
+        if resized {
+            lists.into_iter().for_each(ListState::remeasure);
+        }
         for input in [&self.search, &self.recipient, &self.composer] {
             input.update(cx, |input, cx| input.restyle(&look, cx));
         }
@@ -1951,7 +1971,7 @@ impl Messages {
                 .left_0()
                 .right_0()
                 .bottom(gpui::relative(1.))
-                .pb(px((INSET - dy).max(0.0)))
+                .pb(px((gutter() - dy).max(0.0)))
                 .flex()
                 .justify_center()
                 .opacity(p)
@@ -1983,7 +2003,7 @@ impl Messages {
             .left_0()
             .right_0()
             .bottom(px(-motion.offset))
-            .px(px(INSET))
+            .px(px(gutter()))
             .pb(px(self.zone_inset(screen, now)))
             .opacity(motion.opacity)
             .children(notice)
@@ -1994,22 +2014,22 @@ impl Messages {
     /// gap under it. Screens reach the window's top, so what scrolls passes
     /// under the top group and the status bar.
     pub(super) fn screen_top(&self) -> f32 {
-        self.status_top + INSET + content_top()
+        self.status_top + gutter() + content_top()
     }
 
-    /// Over a list's first item, whose island keeps `ISLAND_GAP` over
+    /// Over a list's first item, whose island keeps `island_gap` over
     /// itself: the rest of [`Self::screen_top`].
     pub(super) fn first_item_top(&self) -> f32 {
-        self.screen_top() - ISLAND_GAP
+        self.screen_top() - island_gap()
     }
 
     /// The bars that stay on the gesture zone under `screen`, lp: the tab bar
     /// under the conversations, and the bar of a call going on.
     fn fixed_zone(&self, screen: &Screen) -> f32 {
         match (*screen == Screen::List, self.call_bar) {
-            (true, true) => TAB_BAR + INSET + GROUP_HEIGHT,
+            (true, true) => TAB_BAR + gutter() + group_height(),
             (true, false) => TAB_BAR,
-            (false, true) => GROUP_HEIGHT,
+            (false, true) => group_height(),
             (false, false) => 0.0,
         }
     }
@@ -2018,8 +2038,8 @@ impl Messages {
     /// on its bars, or on the gesture zone or the keyboard.
     fn zone_inset(&self, screen: &Screen, now: Instant) -> f32 {
         let fixed = self.fixed_zone(screen);
-        let bars = if fixed > 0.0 { fixed + INSET } else { 0.0 };
-        (GESTURE_INSET + bars).max(self.keyboard.height(now) + KEYBOARD_GAP)
+        let bars = if fixed > 0.0 { fixed + gutter() } else { 0.0 };
+        (GESTURE_INSET + bars).max(self.keyboard.height(now) + gutter())
     }
 
     /// Padding under the last island of `screen`'s list: clear of its bars,
@@ -2046,7 +2066,7 @@ impl Messages {
     /// rides on the keyboard.
     fn thread_bottom(&self, now: Instant) -> f32 {
         let thread = self.zone_inset(&self.screen, now);
-        thread + self.composer_height.get() + INSET
+        thread + self.composer_height.get() + gutter()
     }
 
     /// How far `screen`'s conversations are scrolled, lp, on the lists.
@@ -2064,7 +2084,7 @@ impl Messages {
         match self.scrolled(&self.screen) {
             Some(offset) if !self.searching => {
                 self.top_away
-                    .follow(offset, self.status_top + INSET + GROUP_HEIGHT);
+                    .follow(offset, self.status_top + gutter() + group_height());
             }
             offset => self.top_away = ScrollAway::shown(offset.unwrap_or(0.0)),
         }
@@ -2107,10 +2127,10 @@ impl Messages {
         };
         div()
             .absolute()
-            .top(px(self.status_top + INSET - self.top_away.away()))
-            .left(px(INSET + shift))
-            .right(px(INSET - shift))
-            .h(px(GROUP_HEIGHT))
+            .top(px(self.status_top + gutter() - self.top_away.away()))
+            .left(px(gutter() + shift))
+            .right(px(gutter() - shift))
+            .h(px(group_height()))
             .opacity(opacity)
             .child(
                 glass_group(&self.look)

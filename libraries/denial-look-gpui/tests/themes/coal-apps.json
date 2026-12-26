@@ -1,0 +1,5 @@
+{
+  "format":1, "id":"coal-apps", "surfaces":"opaque",
+  "suggests":{"accent":"#333333"},
+  "apps":{"accent":{"kind":"floor","ratio":1}}
+}

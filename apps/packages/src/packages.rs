@@ -27,7 +27,7 @@ use std::time::{Duration, Instant};
 
 use denial_look::mobile::{TAB_BAR, content_bottom};
 use denial_look::words::{fill, tr};
-use denial_look::{INSET, Look, SettingsWatch, Tween, decelerate, motion};
+use denial_look::{Look, SettingsWatch, Tween, decelerate, gutter, motion};
 use denial_look_gpui::input::TextInput;
 use denial_look_gpui::motion::{Indicator, Launch};
 use denial_look_gpui::{Icon, Item, backing, island_list, keep_count, list_state, solid};
@@ -232,6 +232,20 @@ struct Lists {
     device: ListState,
 }
 
+impl Lists {
+    fn all(&self) -> [&ListState; 7] {
+        [
+            &self.search,
+            &self.updates,
+            &self.installed,
+            &self.shelf,
+            &self.system,
+            &self.page,
+            &self.device,
+        ]
+    }
+}
+
 pub struct Packages {
     look: Rc<Look>,
     font: Font,
@@ -332,7 +346,7 @@ impl Focusable for Packages {
 impl Packages {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let look = Look::load();
-        let font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+        let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
         let search = cx.new(|cx| TextInput::new(tr("Search apps and packages"), &look, 1, cx));
         let mut subscriptions = vec![cx.observe(&search, |this, _, cx| this.find(cx))];
         // On a phone Packages reaches the top of the screen: what scrolls
@@ -456,7 +470,10 @@ impl Packages {
             let look = cx.background_spawn(async { Look::load() }).await;
             let taken = this.update(cx, |view, cx| {
                 let now = Instant::now();
-                view.font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+                let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
+                let was = (view.look.as_ref(), &view.font);
+                denial_look_gpui::remeasure(was, (&look, &font), view.lists.all());
+                view.font = font;
                 view.search.update(cx, |input, cx| input.restyle(&look, cx));
                 view.tab_indicator.restyle(&look, now);
                 view.look = Rc::new(look);
@@ -1434,7 +1451,7 @@ impl Packages {
     /// gutters around it. Screens reach the window's top, so what scrolls
     /// passes under the top group and the status bar.
     pub(super) fn screen_top(&self) -> f32 {
-        self.status_top + INSET + denial_look::mobile::content_top()
+        self.status_top + gutter() + denial_look::mobile::content_top()
     }
 
     fn screen_list(
