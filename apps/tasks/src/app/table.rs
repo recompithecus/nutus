@@ -40,7 +40,7 @@ impl Tasks {
         let over = if self.p.mouse {
             0.
         } else {
-            (TOUCH - HEADER) / 2.
+            (touch_size() - HEADER) / 2.
         };
         let mut header = div()
             .flex()
