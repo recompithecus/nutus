@@ -107,7 +107,9 @@ impl Tasks {
     pub(super) fn notice_layer(&self, now: Instant, cx: &mut Cx) -> Option<Div> {
         let notice = self.notice.as_ref()?;
         let p = &self.p;
-        let error = solid(self.look.palette.error);
+        // The bar across the footer has the chip's tint.
+        let on = ui::chip_ground(&self.look).look(&self.look);
+        let error = solid(on.palette.error);
         // Chips only fade (MOBILE_APP_MATERIALS.md, Motion).
         let shown = self.fade.as_ref().map_or(1., |fade| fade.opacity(now));
         if p.footer > 0. {
@@ -127,7 +129,7 @@ impl Tasks {
                     .child(if notice.error {
                         icon(Icon::Alert, px(18.), error)
                     } else {
-                        icon(Icon::Info, px(18.), self.dim())
+                        icon(Icon::Info, px(18.), solid(on.palette.secondary))
                     })
                     .child(
                         self.text(notice.text.clone(), 14.)

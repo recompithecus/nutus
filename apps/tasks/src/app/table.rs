@@ -19,7 +19,7 @@ impl Tasks {
             .child(div().flex_1())
             .child(
                 tap(ui::chip(&self.look))
-                    .child(icon(Icon::Tree, px(14.), self.ink()))
+                    .child(icon(Icon::Tree, px(14.), ui::chip_ground(&self.look).ink()))
                     .child(if self.m.tree { "Tree" } else { "Sorted list" })
                     .child(self.hit("tree", 8., 0., cx, |v, _, cx| v.tree(cx))),
             )
@@ -27,7 +27,7 @@ impl Tasks {
                 d.child(
                     tap(ui::chip(&self.look))
                         .child(format!("Sort by {}", self.m.sort.title()))
-                        .child(self.chevron(true, 14., self.ink()))
+                        .child(self.chevron(true, 14., ui::chip_ground(&self.look).ink()))
                         .child(self.hit("sort", 8., 0., cx, |v, _, _| v.menu = Some(Menu::Sort))),
                 )
             })
