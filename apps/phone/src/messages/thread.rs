@@ -217,8 +217,11 @@ impl Messages {
         let details = lift.map(|_| chip(&self.look).child(message.details(data::now())));
         let label = match (lift, last) {
             (Some(_), _) => Some(self.message_actions(message, now, cx)),
-            (None, true) => Some(div().pt(px(4.)).child(self.label_chip(message))),
-            (None, false) => None,
+            // One that did not go out says so inside a run too.
+            (None, last) if last || message.retryable() => {
+                Some(div().pt(px(4.)).child(self.label_chip(message)))
+            }
+            (None, _) => None,
         };
         div()
             .relative()
@@ -474,7 +477,7 @@ impl Messages {
     ) -> Div {
         let id = message.id;
         let mut buttons = Vec::new();
-        if message.failed() || message.undelivered() {
+        if message.retryable() {
             buttons.push(self.button(
                 "retry",
                 Face::Both(Icon::Retry, tr("Retry")),

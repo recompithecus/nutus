@@ -16,7 +16,8 @@ pub struct Message {
     pub outgoing: bool,
     /// Unix time.
     pub time: i64,
-    /// received; or sending, sent, failed, delivered, undelivered or expired.
+    /// received; or sending, sent, failed, unsent, refused, delivered,
+    /// undelivered or expired.
     pub state: String,
     /// What in the text can be tapped.
     pub spans: Vec<Span>,
@@ -56,8 +57,22 @@ impl Message {
         }
     }
 
+    /// It did not go out: the send failed, nothing left the phone (unsent), or
+    /// the network turned it down (refused).
     pub fn failed(&self) -> bool {
-        self.outgoing && self.state == "failed"
+        self.outgoing && matches!(self.state.as_str(), "failed" | "unsent" | "refused")
+    }
+
+    /// Going out, in a state this app does not know, as a newer dmail may
+    /// have: it is never shown as sent.
+    pub fn unclear(&self) -> bool {
+        let known = matches!(self.state.as_str(), "sending" | "sent" | "delivered");
+        self.outgoing && !known && !self.failed() && !self.undelivered()
+    }
+
+    /// Whether to offer to send it again.
+    pub fn retryable(&self) -> bool {
+        self.failed() || self.undelivered() || self.unclear()
     }
 
     /// Sent, but the network reported it did not arrive.
@@ -71,9 +86,10 @@ impl Message {
         let time = clock(self.time);
         match self.state.as_str() {
             "sending" if self.outgoing => (tr("Sending…").into(), false),
-            "failed" if self.outgoing => (tr("Not sent. Tap to try again").into(), true),
+            _ if self.failed() => (tr("Not sent. Tap to try again").into(), true),
             "delivered" if self.outgoing => (fill("{time} · Delivered", &[("time", &time)]), false),
             _ if self.undelivered() => (tr("Not delivered").into(), true),
+            _ if self.unclear() => (tr("May not have been sent").into(), true),
             _ => (time, false),
         }
     }
@@ -83,10 +99,11 @@ impl Message {
         let state = match self.state.as_str() {
             _ if !self.outgoing => tr("Received"),
             "sending" => tr("Sending"),
-            "failed" => tr("Not sent"),
+            _ if self.failed() => tr("Not sent"),
             "delivered" => tr("Delivered"),
             "undelivered" => tr("Not delivered"),
             "expired" => tr("Expired"),
+            _ if self.unclear() => tr("May not have been sent"),
             _ => tr("Sent"),
         };
         format!("{} · {state}", full_time(self.time, now))
@@ -265,5 +282,48 @@ mod tests {
         message.settle("undelivered".into());
         assert!(message.undelivered());
         assert_eq!(message.label(), ("Not delivered".into(), true));
+    }
+
+    fn sent_as(state: &str) -> Message {
+        Message::from_row((1, true, "hi".into(), 0, state.into()))
+    }
+
+    #[test]
+    fn each_state_that_did_not_go_out_is_not_sent_and_goes_again() {
+        for state in ["failed", "unsent", "refused"] {
+            let message = sent_as(state);
+            assert!(message.failed(), "{state}: a tap tries again");
+            assert!(message.retryable(), "{state}");
+            assert_eq!(message.label(), ("Not sent. Tap to try again".into(), true), "{state}");
+            assert!(message.details(0).ends_with(" · Not sent"), "{state}");
+            // It arrives as a change of the message on its way.
+            let mut message = sent_as("sending");
+            message.settle(state.into());
+            assert!(message.failed(), "{state}");
+        }
+    }
+
+    #[test]
+    fn only_a_sent_message_looks_sent() {
+        let time = clock(0);
+        for (state, label, error, detail) in [
+            ("sending", "Sending…".to_owned(), false, "Sending"),
+            ("sent", time.clone(), false, "Sent"),
+            ("delivered", format!("{time} · Delivered"), false, "Delivered"),
+            ("undelivered", "Not delivered".into(), true, "Not delivered"),
+            ("expired", "Not delivered".into(), true, "Expired"),
+            ("queued", "May not have been sent".into(), true, "May not have been sent"),
+            ("", "May not have been sent".into(), true, "May not have been sent"),
+        ] {
+            let message = sent_as(state);
+            assert_eq!(message.label(), (label, error), "{state:?}");
+            assert!(message.details(0).ends_with(&format!(" · {detail}")), "{state:?}");
+            assert_eq!(message.retryable(), error, "{state:?}");
+            // Only one that surely did not go out is sent again by a tap.
+            assert!(!message.failed(), "{state:?}");
+        }
+        let received = Message::from_row((2, false, "hi".into(), 0, "received".into()));
+        assert_eq!(received.label(), (time, false));
+        assert!(!received.retryable());
     }
 }

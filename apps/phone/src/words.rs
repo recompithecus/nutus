@@ -264,6 +264,7 @@ pub static CHINESE: &[(&str, &str)] = &[
     ("Not sent", "未发送"),
     ("Not sent. Tap to try again", "未发送。轻点重试"),
     ("Not delivered", "未送达"),
+    ("May not have been sent", "可能未发送"),
     ("Expired", "已过期"),
     ("Retry", "重试"),
     ("Try again", "重试"),
