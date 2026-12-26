@@ -11,6 +11,9 @@ use gpui::{Context, Div, Focusable, SharedString, Stateful, Task, Window, prelud
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::plugin_act::PluginActs;
+use super::plugin_meters::{Bar, Tone};
+use super::plugin_rows::{Button, Confirm, Glyph, Layout, Part};
 use super::{Dialog, Layer, Screen, Settings};
 
 /// How often the pages are read while they show: a rebuild of the desktop
@@ -23,29 +26,40 @@ pub(super) struct PluginOptions {
     /// The pages were read at least once since Settings started.
     read: bool,
     following: Option<Task<()>>,
+    pub(super) acts: PluginActs,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
-struct Page {
-    id: String,
+pub(super) struct Page {
+    pub(super) id: String,
     title: String,
-    rows: Vec<Row>,
+    pub(super) rows: Vec<Row>,
+    /// Worked out from the rows when the page is read.
+    #[serde(skip)]
+    pub(super) layout: Layout,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
-struct Row {
-    id: String,
-    label: String,
+pub(super) struct Row {
+    pub(super) id: String,
     #[serde(default)]
-    description: String,
+    pub(super) label: String,
+    #[serde(default)]
+    pub(super) description: String,
+    /// Null for a row that keeps nothing.
+    #[serde(default)]
     initial: Value,
     #[serde(flatten)]
-    kind: Kind,
+    pub(super) kind: Kind,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
-#[serde(tag = "kind", rename_all = "lowercase")]
-enum Kind {
+#[serde(
+    tag = "kind",
+    rename_all = "lowercase",
+    rename_all_fields = "camelCase"
+)]
+pub(super) enum Kind {
     Switch,
     Slider {
         min: f64,
@@ -58,22 +72,55 @@ enum Kind {
         choices: Vec<Choice>,
     },
     Text,
+    // What shows and acts, and keeps nothing (`plugin_rows`).
+    Heading {
+        #[serde(default)]
+        trailing: String,
+        #[serde(default, deserialize_with = "Glyph::read")]
+        icon: Option<Glyph>,
+    },
+    Meters {
+        bars: Vec<Bar>,
+    },
+    Actions {
+        buttons: Vec<Button>,
+    },
+    Action {
+        button: Button,
+        #[serde(default)]
+        note: String,
+        #[serde(default)]
+        note_tone: Tone,
+        #[serde(default, deserialize_with = "Glyph::read")]
+        icon: Option<Glyph>,
+        #[serde(default)]
+        confirm: Option<Confirm>,
+    },
+    Notice {
+        text: String,
+        #[serde(default)]
+        tone: Tone,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
-struct Choice {
+pub(super) struct Choice {
     value: String,
     label: String,
 }
 
 /// The pages this Settings understands: one from a newer Denial with
 /// something else in it is left out.
-fn pages(answer: &Value) -> Vec<Page> {
+pub(super) fn pages(answer: &Value) -> Vec<Page> {
     answer["pages"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|page| Page::deserialize(page).ok())
+        .filter_map(|page| {
+            let mut page = Page::deserialize(page).ok()?;
+            page.layout = Layout::of(&page.rows);
+            Some(page)
+        })
         .collect()
 }
 
@@ -134,6 +181,7 @@ impl Settings {
                     }
                     if view.plugin_options.pages != pages {
                         view.plugin_options.pages = pages;
+                        view.follow_plugin_sheets();
                         cx.notify();
                     }
                 });
@@ -143,6 +191,13 @@ impl Settings {
                 cx.background_executor().timer(READ).await;
             }
         }));
+    }
+
+    /// Reads the pages again without waiting for the next turn: something
+    /// was just done on one.
+    pub(super) fn read_plugin_pages_now(&mut self, cx: &mut Context<Self>) {
+        self.plugin_options.following = None;
+        self.follow_plugin_options(cx);
     }
 
     /// A row for each plugin with options, which opens its page.
@@ -196,7 +251,7 @@ impl Settings {
             .map(|choice| choice.label.clone().into())
     }
 
-    fn plugin_page(&self, id: &str) -> Option<&Page> {
+    pub(super) fn plugin_page(&self, id: &str) -> Option<&Page> {
         self.plugin_options.pages.iter().find(|page| page.id == id)
     }
 
@@ -220,9 +275,20 @@ impl Settings {
                 (true, true),
             ))];
         };
-        vec![self.rows_island(page.rows.iter(), 0., |row, ends| {
-            self.plugin_option(row, ends, layer.live(), cx)
-        })]
+        let live = layer.live();
+        let parts = page.layout.parts.iter().enumerate();
+        parts
+            .map(|(ix, part)| match part {
+                Part::Heading(row) => self.plugin_heading(&page.rows[*row], ix == 0),
+                Part::Notice(row) => self.plugin_notice(&page.rows[*row]),
+                Part::Card(rows) => self.plugin_card(page, rows, live, cx),
+                Part::Options(rows) => {
+                    self.rows_island(page.rows[rows.clone()].iter(), 0., |row, ends| {
+                        self.plugin_option(row, ends, live, cx)
+                    })
+                }
+            })
+            .collect()
     }
 
     fn plugin_option(
@@ -329,6 +395,12 @@ impl Settings {
                     },
                 )
             }
+            // Shown by `plugin_rows`, never as an option.
+            Kind::Heading { .. }
+            | Kind::Meters { .. }
+            | Kind::Actions { .. }
+            | Kind::Action { .. }
+            | Kind::Notice { .. } => line(detail),
         }
     }
 
@@ -394,7 +466,14 @@ mod tests {
 
     #[test]
     fn a_plugin_page_is_named_by_its_id() {
-        assert_eq!(page_named("plugin:tailscale.settings").as_deref(), Some("tailscale.settings"));
+        assert_eq!(
+            page_named("plugin:tailscale.settings").as_deref(),
+            Some("tailscale.settings")
+        );
+        assert_eq!(
+            page_named("plugin:denial_quota.settings").as_deref(),
+            Some("denial_quota.settings")
+        );
         assert_eq!(page_named("plugin:a-b_c.d").as_deref(), Some("a-b_c.d"));
         assert_eq!(page_named("plugin:"), None);
         assert_eq!(page_named("plugin:../etc"), None);

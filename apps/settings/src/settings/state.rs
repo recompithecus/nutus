@@ -134,6 +134,11 @@ pub(super) enum Dialog {
     PushServer,
     /// An optional auth token or user:password for a private ntfy server.
     PushAuth,
+    /// What a plugin asks before one of its actions: the row, by its page's
+    /// id and its own (`plugin_act`).
+    PluginAct {
+        place: super::plugin_act::Place,
+    },
 }
 
 /// Wi-Fi as Settings knows it.

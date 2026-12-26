@@ -1962,6 +1962,25 @@ pub static CHINESE: &[(&str, &str)] = &[
     ),
     ("Home button", "主页键"),
     ("Any button", "任意按键"),
+    // A plugin's page: what is left of something, and its actions.
+    ("After", "之后"),
+    ("Close", "关闭"),
+    ("Waiting for an answer", "正在等待答复"),
+    ("It was refused.", "请求被拒绝。"),
+    ("No clear answer. Try again.", "没有明确的答复。请重试。"),
+    (
+        "No clear answer. Try again uses the same request.",
+        "没有明确的答复。重试会使用同一个请求。",
+    ),
+    ("Denial can't do this yet.", "Denial 还不支持此操作。"),
+    ("Could not make the request", "无法创建请求"),
+    ("{action}, {name}", "{action}，{name}"),
+    ("{label}: {share}% left", "{label}：剩余 {share}%"),
+    ("{points} points refilled", "补充 {points} 个百分点"),
+    ("resets in {time}", "{time} 后重置"),
+    ("some may expire unused", "部分可能过期未用"),
+    ("runs out early", "会提前用完"),
+    ("empty", "已用完"),
 ];
 
 #[cfg(test)]
