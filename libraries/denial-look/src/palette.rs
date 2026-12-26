@@ -96,6 +96,10 @@ pub const LIGHT: Palette = Palette {
 /// the end-call button. Nothing else is red.
 pub const DESTRUCTIVE: u32 = 0xD2453B;
 
+/// A warning in each appearance: the shell's own warning colours.
+pub(crate) const WARNING_DARK: u32 = 0xFFCC66;
+pub(crate) const WARNING_LIGHT: u32 = 0x7A5900;
+
 /// Fill of the button that places or answers a call. Nothing else is
 /// green.
 pub const CALL: u32 = 0x3E9B5B;
