@@ -44,7 +44,6 @@ use tile::Tile;
 /// The provider's folder under `denial/widget-providers`.
 pub const PROVIDER_ID: &str = "denial-quota";
 
-const ROUTER: &str = "https://cliproxyapi.hummingbird-lake.ts.net/quota";
 /// The plugin's page, as Settings is asked for it.
 const PAGE: &str = "--page=plugin:denial_quota.settings";
 const EVERY: Duration = Duration::from_secs(120);
@@ -64,13 +63,14 @@ pub struct Options {
 }
 
 impl Options {
-    /// `DENIAL_QUOTA_URL` names another router, and `DENIAL_SETTINGS_BINARY`
+    /// `DENIAL_QUOTA_URL` names the router (no default: without it the widget
+    /// shows that it cannot reach quota), and `DENIAL_SETTINGS_BINARY`
     /// another Settings, as it does for the shell.
     pub fn from_env() -> Self {
         let var = |name| std::env::var(name).ok().filter(|value| !value.is_empty());
         let binary = var("DENIAL_SETTINGS_BINARY").unwrap_or_else(|| "denial-settings".into());
         Self {
-            url: var("DENIAL_QUOTA_URL").unwrap_or_else(|| ROUTER.into()),
+            url: var("DENIAL_QUOTA_URL").unwrap_or_default(),
             settings: vec![binary, PAGE.into()],
             pace: Pace {
                 every: EVERY,
