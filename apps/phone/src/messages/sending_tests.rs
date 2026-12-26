@@ -3,6 +3,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use ::phone::dmail::MessageRow;
 use futures_lite::future::{block_on, zip};
 use zbus::fdo;
 
@@ -19,6 +20,13 @@ struct Store {
     broken: Vec<&'static str>,
     /// What it did, in order.
     did: Vec<String>,
+    /// How long it takes to list messages.
+    slow: Duration,
+    /// The conversation these are in, when it is not the one asked about.
+    of_another: bool,
+    /// Another app deletes the old one just before Send, or a received one
+    /// takes its number just after.
+    overtaken: Option<&'static str>,
 }
 
 struct Dmail(Arc<Mutex<Store>>);
@@ -35,13 +43,18 @@ impl Dmail {
 
 #[zbus::interface(name = "org.dmail.Messages1")]
 impl Dmail {
-    fn list_messages(
+    async fn list_messages(
         &self,
         _peer: String,
         before: i64,
         limit: u32,
     ) -> fdo::Result<Vec<MessageRow>> {
+        let slow = self.0.lock().unwrap().slow;
+        async_io::Timer::after(slow).await;
         let store = self.ask("ListMessages")?;
+        if store.of_another {
+            return Ok(Vec::new());
+        }
         let mut rows = store.rows.clone();
         rows.retain(|row| before == 0 || row.3 < before);
         rows.sort_by_key(|row| std::cmp::Reverse((row.3, row.0)));
@@ -60,6 +73,13 @@ impl Dmail {
 
     fn send(&self, _peer: String, text: String) -> fdo::Result<u64> {
         let mut store = self.ask("Send")?;
+        if store.overtaken.is_some() {
+            store.rows.retain(|row| row.0 != 2);
+        }
+        if store.overtaken == Some("received") {
+            let row = (2, false, "call me".into(), 900, "received".into());
+            store.rows.push(row);
+        }
         let id = store.rows.iter().map(|row| row.0).max().unwrap_or(0) + 1;
         store.did.push(format!("sent {text}"));
         store.rows.push((id, true, text, 900, "sending".into()));
@@ -78,12 +98,15 @@ impl Dmail {
     }
 }
 
-fn old(state: &str) -> Old {
-    Old {
+fn old(state: &str) -> Shown {
+    Shown {
+        peer: PEER.into(),
         id: 2,
+        outgoing: true,
         text: "on my way".into(),
         time: 100,
         state: state.into(),
+        blocked: false,
     }
 }
 
@@ -100,7 +123,7 @@ fn store(state: &str) -> Store {
 }
 
 /// Sends `old` again to a dmail with `store`: what became of it, and the store.
-fn go(store: Store, old: &Old) -> (Went, Store) {
+fn go(store: Store, old: &Shown) -> (Went, Store) {
     let store = Arc::new(Mutex::new(store));
     let (here, there) = std::os::unix::net::UnixStream::pair().unwrap();
     let went = block_on(async {
@@ -122,7 +145,7 @@ fn go(store: Store, old: &Old) -> (Went, Store) {
             .build()
             .await
             .unwrap();
-        again(&dmail, PEER, old).await
+        again(&dmail, old, Duration::from_millis(300)).await
     });
     let store = std::mem::take(&mut *store.lock().unwrap());
     (went, store)
@@ -223,12 +246,51 @@ fn no_answer_is_not_a_no() {
     }
 }
 
+/// It says so, and nothing goes later either.
+#[test]
+fn nothing_goes_when_dmail_does_not_say_in_time_what_it_has() {
+    let mut before = store("unsent");
+    before.slow = Duration::from_millis(600);
+    let (went, after) = go(before, &old("unsent"));
+    assert!(matches!(went, Went::Unasked(_)), "{went:?}");
+    assert_eq!((after.did.len(), after.rows.len()), (0, 2));
+    let mut before = store("unsent");
+    before.broken.push("ListMessages");
+    let (went, after) = go(before, &old("unsent"));
+    assert!(matches!(went, Went::Unasked(_)), "{went:?}");
+    assert_eq!((after.did.len(), after.rows.len()), (0, 2));
+}
+
+/// The same words at the same second under the same number, to somebody else.
+#[test]
+fn one_of_another_conversation_does_not_go() {
+    let mut before = store("unsent");
+    before.of_another = true;
+    let (went, after) = go(before, &old("unsent"));
+    assert!(matches!(went, Went::Gone), "{went:?}");
+    assert_eq!(after.did, [""; 0]);
+}
+
+/// The old one's number is the new one's, or a received one's, by the time the
+/// old one is to be deleted: that one stays.
+#[test]
+fn only_the_old_one_is_deleted() {
+    for overtaken in ["sent", "received"] {
+        let mut before = store("unsent");
+        before.overtaken = Some(overtaken);
+        let (went, after) = go(before, &old("unsent"));
+        assert!(matches!(went, Went::New), "{went:?}");
+        assert_eq!(after.did, ["sent on my way"], "{overtaken}");
+        assert!(after.rows.iter().any(|row| row.0 == 2), "{overtaken}");
+    }
+}
+
 #[test]
 fn a_message_goes_once_until_dmail_answers() {
     let mut asked = Asked::default();
     assert!(asked.start(&old("unsent")));
     assert!(!asked.start(&old("unsent")), "a second tap");
-    let other = Old {
+    let other = Shown {
         id: 3,
         ..old("unsent")
     };

@@ -70,7 +70,11 @@ pub static CHINESE: &[(&str, &str)] = &[
     ("Delete", "删除"),
     ("Deleted", "已删除"),
     ("Not deleted", "未删除"),
-    ("Removed by another app", "已被其他应用移除"),
+    (
+        "Another app is handling this text",
+        "另一个应用正在处理这条信息",
+    ),
+    ("The modem does not answer", "调制解调器没有响应"),
     ("Cancel", "取消"),
     ("Contact copied", "已复制联系人"),
     ("Number copied", "已复制号码"),

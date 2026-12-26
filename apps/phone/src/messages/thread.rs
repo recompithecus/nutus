@@ -218,7 +218,7 @@ impl Messages {
         let label = match (lift, last) {
             (Some(_), _) => Some(self.message_actions(message, now, cx)),
             // One that did not go out says so inside a run too.
-            (None, last) if last || message.amiss() => {
+            (None, last) if last || message.amiss() || message.elsewhere() => {
                 Some(div().pt(px(4.)).child(self.label_chip(message)))
             }
             (None, _) => None,

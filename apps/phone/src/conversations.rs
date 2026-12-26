@@ -25,6 +25,10 @@ pub struct Message {
     pub appear: Option<Tween>,
 }
 
+/// The state of a text that another app took out of dmail before it went, to
+/// send it itself. Phone's own: dmail has no such message.
+const ELSEWHERE: &str = "elsewhere";
+
 /// How a message that did not go out or arrive is sent again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Again {
@@ -91,8 +95,23 @@ impl Message {
     /// Nobody knows whether it arrived: dmail says `failed`, or a state this
     /// app does not know, as a newer dmail may have. It is never shown as sent.
     pub fn unclear(&self) -> bool {
-        let known = matches!(self.state.as_str(), "sending" | "sent" | "delivered");
+        let known = matches!(
+            self.state.as_str(),
+            "sending" | "sent" | "delivered" | ELSEWHERE
+        );
         self.outgoing && !known && !self.failed() && !self.undelivered()
+    }
+
+    /// Another app took it out of dmail, and is to send it.
+    pub fn elsewhere(&self) -> bool {
+        self.state == ELSEWHERE
+    }
+
+    /// Another app took it out of dmail. It gets a number dmail never gives,
+    /// for dmail gives its old one to another message.
+    pub fn take_elsewhere(&mut self) {
+        self.id = crate::sample_messages::next_id();
+        self.state = ELSEWHERE.into();
     }
 
     /// It did not go out or arrive, or nobody knows.
@@ -129,6 +148,7 @@ impl Message {
             "delivered" if self.outgoing => (fill("{time} · Delivered", &[("time", &time)]), false),
             _ if self.undelivered() => (tr("Not delivered").into(), true),
             _ if self.unclear() => (tr("May not have been sent").into(), true),
+            ELSEWHERE => (tr("Another app is handling this text").into(), false),
             _ => (time, false),
         }
     }
@@ -143,6 +163,7 @@ impl Message {
             "undelivered" => tr("Not delivered"),
             "expired" => tr("Expired"),
             _ if self.unclear() => tr("May not have been sent"),
+            ELSEWHERE => tr("Another app is handling this text"),
             _ => tr("Sent"),
         };
         format!("{} · {state}", full_time(self.time, now))

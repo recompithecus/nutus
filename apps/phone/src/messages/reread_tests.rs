@@ -1,4 +1,5 @@
 use super::*;
+use crate::conversations::Again;
 
 fn row(id: u64, out: bool, text: &str, time: i64, state: &str) -> MessageRow {
     (id, out, text.into(), time, state.into())
@@ -32,7 +33,7 @@ fn a_failed_text_sent_again_under_its_number_is_on_its_way() {
             row(2, true, "on my way", 140, state),
             row(1, false, "where are you?", 100, "received"),
         ];
-        assert!(!bring(&mut messages, rows, true, true, None).again);
+        assert!(!bring(&mut messages, rows, true, true, None, |_| false).again);
         assert_eq!(shown(&messages)[1], (2, "on my way", state));
         assert_eq!(messages[1].time, 140, "{state}: the time it went");
     }
@@ -54,7 +55,7 @@ fn what_dmail_tells_of_a_failed_text_counts() {
 }
 
 /// The number of a deleted text is another message's by now, here a received
-/// one: that one is shown, not the old words in a new state.
+/// one: both are shown, and the old words under a number of their own.
 #[test]
 fn a_number_can_be_another_messages() {
     let mut messages = unsent();
@@ -62,15 +63,60 @@ fn a_number_can_be_another_messages() {
         row(2, false, "hello?", 150, "received"),
         row(1, false, "where are you?", 100, "received"),
     ];
-    let brought = bring(&mut messages, rows, true, true, None);
+    let brought = bring(&mut messages, rows, true, true, None, |_| false);
     assert_eq!(brought.gone, [2], "its picture is not the new one's");
-    let expected = [(1, "where are you?", "received"), (2, "hello?", "received")];
-    assert_eq!(shown(&messages), expected);
-    assert!(!messages[1].outgoing);
+    assert!(messages[1].elsewhere() && messages[1].id > 1000);
+    assert_eq!(shown(&messages)[2], (2, "hello?", "received"));
+    assert!(!messages[2].outgoing);
 }
 
-/// Another app deleted the unsent text, or sent it under a new number: dmail
-/// lists it no more, and nobody can tap it.
+/// Another app took the unsent text back, and sends it a little later: the line
+/// says so and offers nothing, until dmail has the new one.
+#[test]
+fn one_that_another_app_took_stays_until_it_goes() {
+    let mut messages = unsent();
+    let one = row(1, false, "where are you?", 100, "received");
+    let ok = row(2, false, "ok?", 120, "received");
+    for rows in [vec![one.clone()], vec![ok.clone(), one.clone()]] {
+        bring(&mut messages, rows, true, true, None, |_| false);
+        let line = messages.iter().find(|m| m.elsewhere()).unwrap();
+        assert_eq!(line.text, "on my way");
+        assert_eq!(line.again(false), Again::No);
+        let label = ("Another app is handling this text".into(), false);
+        assert_eq!(line.label(Again::No), label);
+    }
+    let rows = vec![row(3, true, "on my way", 150, "sending"), ok, one];
+    bring(&mut messages, rows, true, true, None, |_| false);
+    let ids: Vec<u64> = messages.iter().map(|m| m.id).collect();
+    assert_eq!(ids, [1, 2, 3], "the new one is there, the line is gone");
+}
+
+/// The same words that went before are not the text that another app took.
+#[test]
+fn the_same_words_from_before_do_not_count() {
+    let mut messages = unsent();
+    let twin = row(3, true, "on my way", 120, "sent");
+    messages.push(Message::from_row(twin.clone()));
+    let rows = vec![twin, row(1, false, "where are you?", 100, "received")];
+    bring(&mut messages, rows, true, true, None, |_| false);
+    assert!(messages.iter().any(Message::elsewhere));
+}
+
+/// What Phone deletes itself leaves no line, nor does a refused one.
+#[test]
+fn what_is_deleted_goes() {
+    let one = || vec![row(1, false, "where are you?", 100, "received")];
+    let mut messages = unsent();
+    bring(&mut messages, one(), true, true, None, |_| true);
+    assert_eq!(messages.len(), 1);
+    let mut messages = unsent();
+    messages[1].state = "refused".into();
+    bring(&mut messages, one(), true, true, None, |_| false);
+    assert_eq!(messages.len(), 1);
+}
+
+/// Another app sent the text under a new number: dmail lists the old one no
+/// more, and nobody can tap it.
 #[test]
 fn one_that_dmail_has_no_more_goes() {
     let mut messages = unsent();
@@ -78,7 +124,7 @@ fn one_that_dmail_has_no_more_goes() {
         row(3, true, "on my way", 150, "sent"),
         row(1, false, "where are you?", 100, "received"),
     ];
-    assert!(!bring(&mut messages, rows, true, true, None).again);
+    assert!(!bring(&mut messages, rows, true, true, None, |_| false).again);
     let expected = [(1, "where are you?", "received"), (3, "on my way", "sent")];
     assert_eq!(shown(&messages), expected);
 }
@@ -91,7 +137,7 @@ fn older_messages_stay() {
         row(4, false, "ok", 160, "received"),
         row(3, true, "soon", 110, "sent"),
     ];
-    bring(&mut messages, rows, false, true, None);
+    bring(&mut messages, rows, false, true, None, |_| false);
     let ids: Vec<u64> = messages.iter().map(|m| m.id).collect();
     assert_eq!(ids, [1, 2, 3, 4], "2 is of the second the page breaks in");
 }
@@ -101,7 +147,7 @@ fn older_messages_stay() {
 fn an_overtaken_list_takes_nothing_back() {
     let mut messages = unsent();
     let rows = || vec![row(2, true, "on my way", 110, "sending")];
-    assert!(bring(&mut messages, rows(), true, false, None).again);
+    assert!(bring(&mut messages, rows(), true, false, None, |_| false).again);
     assert_eq!(shown(&messages)[1].2, "unsent");
     assert_eq!(messages.len(), 2, "nor does it take a message away");
 

@@ -55,13 +55,18 @@ pub(super) struct Brought {
 
 /// Brings `rows`, dmail's newest messages of a conversation, into those shown,
 /// oldest first; new ones animate in. `whole` says that the conversation has no
-/// others, `now` that the rows say what is there now.
+/// others, `now` that the rows say what is there now; `leaves` names those that
+/// Phone itself had dmail delete.
+///
+/// An unsent text that dmail has no more was taken by another app, which will
+/// send it: its line stays, and goes once dmail has the same words anew.
 pub(super) fn bring(
     messages: &mut Vec<Message>,
     rows: Vec<MessageRow>,
     whole: bool,
     now: bool,
     appear: Option<Tween>,
+    leaves: impl Fn(&Message) -> bool,
 ) -> Brought {
     let mut brought = Brought::default();
     // The list ends somewhere in its oldest second, unless it is whole.
@@ -69,19 +74,41 @@ pub(super) fn bring(
         Some(oldest) if !whole => oldest.3 + 1,
         _ => i64::MIN,
     };
-    messages.retain(|message| {
-        let listed = |row: &MessageRow| {
-            row.0 == message.id
-                && (row.1, row.3) == (message.outgoing, message.time)
-                && row.2 == message.text
-        };
-        let number = |row: &MessageRow| row.0 == message.id;
-        let missing = !rows.iter().any(listed) && (message.time >= from || rows.iter().any(number));
-        if missing && now {
-            brought.gone.push(message.id);
+    let is = |row: &MessageRow, message: &Message| {
+        (row.0, row.1, row.3) == (message.id, message.outgoing, message.time)
+            && row.2 == message.text
+    };
+    // Texts that went out and are not shown yet.
+    let mut anew: Vec<&MessageRow> = rows
+        .iter()
+        .filter(|row| row.1 && !messages.iter().any(|message| is(row, message)))
+        .collect();
+    messages.retain_mut(|message| {
+        let missing = !message.elsewhere()
+            && !rows.iter().any(|row| is(row, message))
+            && (message.time >= from || rows.iter().any(|row| row.0 == message.id));
+        if !missing && !message.elsewhere() {
+            return true;
         }
-        brought.again |= missing && !now;
-        !(missing && now)
+        if !now {
+            brought.again |= missing;
+            return true;
+        }
+        if missing {
+            brought.gone.push(message.id);
+            if message.state != "unsent" || message.text.is_empty() || leaves(message) {
+                return false;
+            }
+            message.take_elsewhere();
+        }
+        let again = |row: &&MessageRow| row.2 == message.text && row.3 >= message.time;
+        match anew.iter().position(again) {
+            Some(at) => {
+                anew.remove(at);
+                false
+            }
+            None => true,
+        }
     });
     for row in rows.into_iter().rev() {
         if let Some(message) = messages.iter_mut().find(|m| m.id == row.0) {
@@ -95,11 +122,16 @@ pub(super) fn bring(
         }
         let mut message = Message::from_row(row);
         message.appear = appear;
-        // The network's time stamps can be older than messages shown.
-        let at = messages.partition_point(|m| (m.time, m.id) < (message.time, message.id));
-        messages.insert(at, message);
+        insert(messages, message);
     }
     brought
+}
+
+/// Puts a message in its place by time: the network's time stamps can be older
+/// than messages shown.
+pub(super) fn insert(messages: &mut Vec<Message>, message: Message) {
+    let at = messages.partition_point(|m| (m.time, m.id) < (message.time, message.id));
+    messages.insert(at, message);
 }
 
 #[cfg(test)]
