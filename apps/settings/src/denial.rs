@@ -818,6 +818,11 @@ impl Link {
         self.call("settings.plugins.get", None).await
     }
 
+    /// Gives the plugin the press `params` names, and waits for what it says.
+    pub async fn act_on_plugin(&self, params: Value) -> Result<Value, Refusal> {
+        self.call("settings.plugins.act", Some(params)).await
+    }
+
     /// Asks the shell to edit the tablet lock screen's layout in place.
 
     pub async fn edit_lock_screen(&self) -> Result<(), Refusal> {
