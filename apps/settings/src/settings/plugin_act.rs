@@ -309,7 +309,7 @@ impl Settings {
             Outcome::Uncertain(_) if asked => Some(tr(UNCLEAR).to_owned()),
             // A button without a sheet, as a pin: its next press is a new request.
             Outcome::Uncertain(said) if said.is_empty() => {
-                Some(tr("No clear answer. Try again.").to_owned())
+                Some(tr("No clear answer. This page will show what happened.").to_owned())
             }
             Outcome::Refused(said) | Outcome::Uncertain(said) => Some(said),
         };

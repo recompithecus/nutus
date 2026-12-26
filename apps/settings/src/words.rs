@@ -1967,7 +1967,10 @@ pub static CHINESE: &[(&str, &str)] = &[
     ("Close", "关闭"),
     ("Waiting for an answer", "正在等待答复"),
     ("It was refused.", "请求被拒绝。"),
-    ("No clear answer. Try again.", "没有明确的答复。请重试。"),
+    (
+        "No clear answer. This page will show what happened.",
+        "没有明确的答复。此页面会显示结果。",
+    ),
     (
         "No clear answer. Trying again won't use a second refill.",
         "没有明确的答复。重试不会再用掉一次补充。",
