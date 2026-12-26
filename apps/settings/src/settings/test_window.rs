@@ -10,3 +10,8 @@ pub(super) fn open(cx: &mut TestAppContext) -> (Entity<Settings>, VisualTestCont
     cx.executor().allow_parking();
     cx.add_window_view(|window, cx| Settings::new(None, false, None, window, cx))
 }
+
+/// Draining tasks alone leaves the scheduled display tick pending in GPUI.
+pub(super) fn frame(cx: &VisualTestContext) {
+    cx.run_until_parked_with_frame();
+}
