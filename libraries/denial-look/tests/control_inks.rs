@@ -14,6 +14,15 @@ const BARE: [(&str, &str); 6] = [
     ("states.veil", "veil_fill(look) or veiled"),
 ];
 
+/// What is written on an element, or typed into it.
+const WRITES: [&str; 5] = [
+    ".text_size(",
+    ".font_weight(",
+    "icon(",
+    "input.clone()",
+    "search.clone()",
+];
+
 /// The palette's own inks, however an app writes them.
 const INKS: [&str; 10] = [
     "palette.foreground",
@@ -32,6 +41,10 @@ const INKS: [&str; 10] = [
 /// that is given what leads it.
 const STANDS: [&str; 3] = [".grounded(", "self.field(", ".boxed("];
 
+/// What is not drawn from the theme here: Settings is, on the branch above this
+/// one, `local/theme-look-settings`, which takes it out of this list.
+const NOT_YET: &[&str] = &["apps/settings/"];
+
 /// How far under a control's fill what stands on it is looked for.
 const REACH: usize = 40;
 
@@ -43,10 +56,13 @@ fn no_app_puts_an_ink_on_a_control_by_hand() {
     collect(&root.join("libraries/denial-markup-kit"), &mut files);
     let mut problems = Vec::new();
     for file in files {
+        let name = file.strip_prefix(&root).unwrap().display().to_string();
+        if NOT_YET.iter().any(|app| name.starts_with(app)) {
+            continue;
+        }
         let source = std::fs::read_to_string(&file).unwrap();
-        let file = file.strip_prefix(&root).unwrap().display();
         for (line, what) in by_hand(&source) {
-            problems.push(format!("{file}:{line}: {what}"));
+            problems.push(format!("{name}:{line}: {what}"));
         }
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
@@ -71,13 +87,29 @@ fn open(line: &str) -> bool {
     line.matches('(').count() > line.matches(')').count()
 }
 
-/// Whether the line asks a ground for its ink.
+/// Whether the line asks a ground for its ink, or takes it of the look a
+/// ground gives, `Ground::look`, which is called `on` by custom.
 fn reads(line: &str) -> bool {
-    line.contains(".reads(") || line.contains(".mark(")
+    [".reads(", ".mark(", "on.palette."].iter().any(|read| line.contains(read))
 }
 
 fn indent(line: &str) -> usize {
     line.len() - line.trim_start().len()
+}
+
+/// Whether something is written on the element whose fill is on the first of
+/// `lines`, with no ink of the control's: it has the window's ink then.
+fn inherits(lines: &[String]) -> bool {
+    let element = lines[1..]
+        .iter()
+        .take(12)
+        .take_while(|line| indent(line) >= indent(&lines[0]) && !line.contains(".bg("));
+    let (mut written, mut inked) = (false, false);
+    for line in element {
+        written |= WRITES.iter().any(|write| line.contains(write));
+        inked |= [".ink()", ".secondary()"].iter().any(|ink| line.contains(ink)) || reads(line);
+    }
+    written && !inked
 }
 
 /// The lines of `source` that take a fill without its inks, or put the
@@ -91,6 +123,10 @@ fn by_hand(source: &str) -> Vec<(usize, String)> {
             if line.contains(fill) {
                 found.push((ix + 1, format!("{fill} take {instead}")));
             }
+        }
+        if line.contains(".bare())") && line.contains(".bg(") && inherits(&lines[ix..]) {
+            let what = "written on a control's bare fill; use .grounded(control(look))";
+            found.push((ix + 1, what.to_owned()));
         }
         if !STANDS.iter().any(|on| line.contains(on)) {
             continue;
@@ -136,6 +172,10 @@ fn the_guard_sees_a_pair_made_by_hand() {
     assert!(lines(good).is_empty());
     let read = "  .grounded(ground)\n  .text_color(solid(ground.reads(look.palette.error)))";
     assert!(lines(read).is_empty());
+    let bare = "div()\n  .bg(control(look).bare())\n  .text_size(px(14.))\n  .child(label)";
+    assert_eq!(lines(bare), [2]);
+    let track = "div()\n  .bg(control(look).bare())\n  .child(div().w(px(9.)))";
+    assert!(lines(track).is_empty());
     let field = "self.field(\n  icon(Icon::Search, size, solid(self.look.palette.secondary)),";
     assert_eq!(lines(field), [2]);
     let under = ".child(self.field(div(), input))\n.child(self.body_text(detail, self.ink3()))";

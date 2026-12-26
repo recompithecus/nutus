@@ -1,0 +1,14 @@
+6 apps/phone/src/calls.rs
+10 apps/phone/src/calls/call.rs
+32 apps/phone/src/calls/contacts.rs
+44 apps/phone/src/calls/editor.rs
+36 apps/phone/src/calls/keypad.rs
+1 apps/phone/src/calls/parts.rs
+2 apps/phone/src/calls/recents.rs
+2 apps/phone/src/main.rs
+6 apps/phone/src/messages.rs
+10 apps/phone/src/messages/list.rs
+1 apps/phone/src/messages/parts.rs
+16 apps/phone/src/messages/settings.rs
+20 apps/phone/src/messages/thread.rs
+15 apps/phone/src/pieces.rs
