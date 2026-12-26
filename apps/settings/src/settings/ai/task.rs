@@ -10,7 +10,7 @@ use denial_ai_providers::{Capability, Context as Ctx, Reach};
 use denial_look_gpui::{Icon, shadow};
 use gpui::{AnyElement, Context, Div, SharedString, div, prelude::*, px};
 
-use super::super::state::Dialog;
+use super::super::Dialog;
 use super::super::{Layer, Screen, Settings};
 use super::AiScreen;
 use super::drag::{Middles, moved};
