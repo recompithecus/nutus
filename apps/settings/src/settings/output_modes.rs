@@ -389,7 +389,7 @@ impl Settings {
         if self.output_modes.draft.is_some() {
             actions.push(self.action(
                 "output-discard",
-                Icon::Close,
+                Icon::BuiltIn(&Icon::Close),
                 "Discard",
                 false,
                 edit,

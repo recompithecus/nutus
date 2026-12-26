@@ -19,11 +19,11 @@ use crate::bluetooth::{self, Ask, Device, Kind, Request};
 fn glyph(kind: Kind) -> Icon {
     match kind {
         Kind::Headphones => Icon::Headphones,
-        Kind::Speaker => Icon::Speaker,
+        Kind::Speaker => Icon::SpeakerDevice,
         Kind::Keyboard => Icon::Keyboard,
         Kind::Mouse => Icon::Mouse,
         Kind::Gamepad => Icon::Gamepad,
-        Kind::Phone => Icon::Phone,
+        Kind::Phone => Icon::PhoneDevice,
         Kind::Computer => Icon::Computer,
         Kind::Other => Icon::Bluetooth,
     }
@@ -82,7 +82,7 @@ impl Settings {
         let name = self
             .row(
                 "phone-name",
-                Some(Icon::Phone),
+                Some(Icon::PhoneDevice),
                 "Phone name",
                 None,
                 (false, true),

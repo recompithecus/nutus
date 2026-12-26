@@ -6,7 +6,7 @@
 use std::path::Path;
 
 /// Functions whose every icon is marked: the file, and how each starts.
-const MARKED: [(&str, &str); 5] = [
+const MARKED: [(&str, &str); 6] = [
     // Answer and refuse a call, and end it; the bar over other screens.
     ("apps/phone/src/calls/call.rs", "if live.ringing_here() {"),
     ("apps/phone/src/calls/call.rs", "let end = self.round("),
@@ -14,6 +14,8 @@ const MARKED: [(&str, &str); 5] = [
     ("apps/phone/src/messages/parts.rs", "fn dialog(&self, confirm: &Confirm"),
     // An alarm that rings, over the lock screen too.
     ("apps/clock/src/clock/ringing.rs", "let glyph = match alert.kind {"),
+    // The password that opens the keyring.
+    ("apps/polkit/src/dialog/keyring.rs", "fn head(&self, words: &Words)"),
 ];
 
 /// Icons that are marked wherever the file draws them.
@@ -21,27 +23,50 @@ const NEVER_BARE: [(&str, &str); 1] = [("apps/phone/src/calls/call.rs", "Icon::H
 
 /// Buttons that remove or reset something at once, with no question after
 /// them, and those that answer that question: the file, and the button's id.
-const REMOVES: [(&str, &str); 8] = [
+const REMOVES: [(&str, &str); 14] = [
     ("apps/phone/src/calls/editor.rs", r#""remove-photo","#),
     ("apps/clock/src/clock/timers.rs", r#"format!("timer-del-{}""#),
     ("apps/clock/src/clock/timers.rs", r#"format!("timer-reset-{}""#),
     ("apps/clock/src/clock/stopwatch.rs", r#""sw-reset","#),
     ("apps/clock/src/clock/world.rs", r#"("rm-city", ix),"#),
+    ("apps/settings/src/settings/environment.rs", r#"format!("environment-remove:{name}")"#),
+    ("apps/settings/src/settings/power.rs", r#"format!("bypass-remove:{id}")"#),
+    ("apps/settings/src/settings/input.rs", r#""keyboard-reset","#),
+    ("apps/settings/src/settings/output_modes.rs", r#""output-discard","#),
     // Block asks, Unblock does not, and both are this button.
     ("apps/phone/src/messages/list.rs", "                \"block\",\n"),
     ("apps/files/src/files/sheet.rs", r#""del-confirm","#),
     ("apps/files/src/files/sheet.rs", r#""empty-confirm","#),
+    ("libraries/denial-markup-kit/src/ui/options.rs", "Opt::Trash => ic("),
+    ("libraries/denial-markup-kit/src/ui/popover.rs", "Row::Delete => (Glyph::Shared("),
 ];
 
 /// The apps where every icon that says remove is known, and in them the
 /// buttons that only lead to a question: the file, and how many it has.
-const APPS: [&str; 3] = ["polkit", "phone", "clock"];
-const ASKS: [(&str, usize); 5] = [
+const APPS: [&str; 4] = ["settings", "polkit", "phone", "clock"];
+const ASKS: [(&str, usize); 7] = [
     ("apps/phone/src/calls/contacts.rs", 2),
     ("apps/phone/src/calls/editor.rs", 1),
     ("apps/phone/src/calls/recents.rs", 1),
     ("apps/phone/src/messages/list.rs", 1),
     ("apps/phone/src/messages/thread.rs", 1),
+    ("apps/settings/src/settings/cursor.rs", 1),
+    ("apps/settings/src/settings/tones.rs", 1),
+];
+
+/// What wraps a whole page or dialog, in Settings: its dialogs, and the
+/// pages of the lock, the fingerprints and the apps' permissions with their
+/// bars and menus.
+const WHOLE: [(&str, &str); 6] = [
+    ("dialogs.rs", "built_in_icons(|| self.dialog_island("),
+    ("layout.rs", "screen.draw(|| self.screen_parts("),
+    ("layout.rs", "screen.draw(|| self.top_contents("),
+    ("menu.rs", "self.screen.draw(|| self.menu_over("),
+    ("screen.rs", r#"["security", "permissions", "remote-control", "location"]"#),
+    (
+        "screen.rs",
+        "Screen::Fingers | Screen::Keyring | Screen::Ai(AiScreen::Add | AiScreen::Provider(_))",
+    ),
 ];
 
 /// Files that draw no shared icon, as they ask for a password or a yes.
@@ -90,6 +115,22 @@ fn what_guards_the_person_is_drawn_with_denial_s_own_icons() {
     }
     for (file, icon) in NEVER_BARE {
         assert!(!bare(&source(file)).contains(&icon), "{file}: {icon}");
+    }
+    for (file, wrap) in WHOLE {
+        let file = format!("apps/settings/src/settings/{file}");
+        assert!(source(&file).contains(wrap), "{file} has no {wrap:?}");
+    }
+    let foot = source("apps/polkit/src/dialog/file_chooser/foot.rs");
+    assert!(foot.contains("true => built_in_icons(glyph)"), "beside Replace");
+    // Each is made in one place, the wrapped one, for every layout.
+    for (file, made) in [
+        ("dialogs.rs", "self.dialog_island("),
+        ("layout.rs", "self.screen_parts("),
+        ("layout.rs", "self.top_contents("),
+        ("menu.rs", "self.menu_over("),
+    ] {
+        let file = format!("apps/settings/src/settings/{file}");
+        assert_eq!(source(&file).matches(made).count(), 1, "{file}: {made}");
     }
     for file in NONE {
         let source = source(&format!("apps/polkit/src/dialog/{file}"));
