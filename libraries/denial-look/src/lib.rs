@@ -168,6 +168,10 @@ pub mod palette {
     /// the end-call button. Nothing else is red.
     pub const DESTRUCTIVE: u32 = 0xD2453B;
 
+    /// The shell's warning colour (`performanceWarning`) in each appearance.
+    pub(crate) const WARNING_DARK: u32 = 0xFFCC66;
+    pub(crate) const WARNING_LIGHT: u32 = 0x7A5900;
+
     /// Fill of the button that places or answers a call. Nothing else is
     /// green.
     pub const CALL: u32 = 0x3E9B5B;
@@ -1038,6 +1042,12 @@ mod tests {
                     "group on {frost:06x}"
                 );
             }
+        }
+        for (palette, warning) in [
+            (palette::DARK, palette::WARNING_DARK),
+            (palette::LIGHT, palette::WARNING_LIGHT),
+        ] {
+            assert!(contrast(warning, palette.raised) >= 4.5);
         }
         assert!(contrast(on(palette::DESTRUCTIVE), palette::DESTRUCTIVE) >= 3.0);
         assert!(contrast(on(palette::CALL), palette::CALL) >= 3.0);
