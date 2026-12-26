@@ -1,7 +1,7 @@
 //! The accent and the two colours that go with it, by the theme's
 //! [`AccentRule`]: the colour drawn on it, and the colour of accent text.
 
-use crate::color::readable_toward;
+use crate::readable_toward;
 use crate::palette::Palette;
 use crate::theme::AccentRule;
 use crate::{Appearance, contrast, on, reads_on};
