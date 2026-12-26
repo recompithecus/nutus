@@ -2064,8 +2064,8 @@ pub static CHINESE: &[(&str, &str)] = &[
     ("It was refused.", "请求被拒绝。"),
     ("No clear answer. Try again.", "没有明确的答复。请重试。"),
     (
-        "No clear answer. Try again uses the same request.",
-        "没有明确的答复。重试会使用同一个请求。",
+        "No clear answer. Trying again won't use a second refill.",
+        "没有明确的答复。重试不会再用掉一次补充。",
     ),
     ("Denial can't do this yet.", "Denial 还不支持此操作。"),
     ("Could not make the request", "无法创建请求"),
