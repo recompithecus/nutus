@@ -31,11 +31,11 @@ pub const LABELS: Labels = Labels::Fit;
 /// The constants `plan` decides with. `Default` holds the approved values.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct K {
-    /// The gutter: `denial_look::INSET`.
+    /// The gutter: `denial_look::gutter`.
     pub gut: f32,
-    /// Every chrome hit target, touch or pointer: `mobile::TOUCH`.
+    /// Every chrome hit target, touch or pointer: `mobile::touch_size`.
     pub btn: f32,
-    /// A bar's height or a rail's width: `mobile::GROUP_HEIGHT`.
+    /// A bar's height or a rail's width: `mobile::group_height`.
     pub bar: f32,
     /// Space between groups in a bar; it yields to 0 first.
     pub sep: f32,
@@ -61,7 +61,7 @@ pub struct K {
     /// Where the tools carry their names: `LABELS`.
     pub labels: Labels,
     /// A name keeps this far from the edge of the pill it sits in: the
-    /// gutter, `denial_look::INSET`.
+    /// gutter, `denial_look::gutter`.
     pub label_inset: f32,
     /// The widest tool name at the label's size ("Marker", "Redact"), as
     /// DejaVu Sans sets it, the widest of Denial's fallback fonts.
