@@ -10,7 +10,7 @@ use gpui::{Context, Div, Entity, Focusable, SharedString, Window, div, prelude::
 
 use super::bound::PinRequest;
 use super::parts::Fill;
-use super::state::Dialog;
+use super::Dialog;
 use super::{Layer, Settings};
 use crate::keyring::to_pin;
 use crate::lock::{self, Checked};
