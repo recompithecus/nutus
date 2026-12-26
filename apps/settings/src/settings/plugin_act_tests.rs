@@ -162,17 +162,56 @@ fn a_request_id_is_a_lowercase_uuid_of_version_4() {
 
 #[test]
 fn only_a_clear_answer_ends_a_request() {
-    let said = |result: &str| Outcome::of(Ok(json!({"result": result, "message": "So."})));
+    let said = |result: &str| Outcome::of(Ok(json!({"result": result, "message": "So."})), true);
     assert_eq!(said("done"), Outcome::Done("So.".into()));
     assert_eq!(said("refused"), Outcome::Refused("So.".into()));
     assert_eq!(said("uncertain"), Outcome::Uncertain("So.".into()));
     assert_eq!(said("later"), Outcome::Uncertain("So.".into()));
     for unclear in ["timeout", "unavailable", "deniald closed the connection"] {
-        let outcome = Outcome::of(Err(Refusal(unclear.into())));
+        let outcome = Outcome::of(Err(Refusal(unclear.into())), false);
         assert_eq!(outcome, Outcome::Uncertain(String::new()), "{unclear}");
     }
-    let old = Outcome::of(Err(Refusal("unknown_method".into())));
-    assert!(matches!(old, Outcome::Refused(_)));
+}
+
+#[test]
+fn a_press_the_plugin_never_got_is_refused_unless_an_earlier_try_was_unclear() {
+    for (code, why) in [
+        ("locked", "Unlock the screen first."),
+        ("not_found", "This plugin is not running."),
+        ("busy", "Denial is busy. Try again later."),
+        ("failed", "The plugin didn't get it."),
+        ("unknown_method", "Denial can't do this yet."),
+    ] {
+        let of = |unclear| Outcome::of(Err(Refusal(code.into())), unclear);
+        assert_eq!(of(false), Outcome::Refused(why.into()), "{code}");
+        assert_eq!(of(true), Outcome::Uncertain(String::new()), "{code}");
+    }
+}
+
+#[gpui::test]
+fn a_retry_the_plugin_never_got_keeps_the_request(cx: &mut TestAppContext) {
+    let denial = Denial::new(
+        AUTO,
+        &[
+            Reply::Error("timeout"),
+            Reply::Error("busy"),
+            Reply::Error("locked"),
+            Reply::Result("done", ""),
+        ],
+    );
+    let (view, ref mut cx) = shown(&denial, cx);
+    open_sheet(&view, cx);
+    for _ in 1..=3 {
+        confirm(&view, cx);
+        until(&view, cx, |this| {
+            matches!(step(this), Some(Step::Uncertain(_)))
+        });
+    }
+    confirm(&view, cx);
+    until(&view, cx, |this| step(this) == Some(Step::Done));
+    let asked = denial.asked();
+    assert_eq!(asked.len(), 4);
+    assert!(asked.iter().all(|ask| *ask == asked[0]));
 }
 
 #[gpui::test]
