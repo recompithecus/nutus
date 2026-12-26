@@ -67,14 +67,14 @@ impl Message {
         }
     }
 
-    /// It did not go out: the send failed, nothing left the phone (unsent), or
-    /// the network turned it down (refused).
+    /// It surely did not go out: nothing left the phone (unsent), or the
+    /// network turned it down (refused).
     pub fn failed(&self) -> bool {
-        self.outgoing && matches!(self.state.as_str(), "failed" | "unsent" | "refused")
+        self.outgoing && matches!(self.state.as_str(), "unsent" | "refused")
     }
 
-    /// Going out, in a state this app does not know, as a newer dmail may
-    /// have: it is never shown as sent.
+    /// Nobody knows whether it arrived: dmail says `failed`, or a state this
+    /// app does not know, as a newer dmail may have. It is never shown as sent.
     pub fn unclear(&self) -> bool {
         let known = matches!(self.state.as_str(), "sending" | "sent" | "delivered");
         self.outgoing && !known && !self.failed() && !self.undelivered()
@@ -314,7 +314,7 @@ mod tests {
 
     #[test]
     fn each_state_that_did_not_go_out_is_not_sent_and_goes_again() {
-        for state in ["failed", "unsent", "refused"] {
+        for state in ["unsent", "refused"] {
             let message = sent_as(state);
             assert_eq!(message.again(false), Again::Tap, "{state}");
             let label = message.label(Again::Tap);
@@ -345,6 +345,13 @@ mod tests {
             ),
             ("undelivered", "Not delivered".into(), true, "Not delivered"),
             ("expired", "Not delivered".into(), true, "Expired"),
+            // dmail says so when nobody knows whether it arrived.
+            (
+                "failed",
+                "May not have been sent".into(),
+                true,
+                "May not have been sent",
+            ),
             (
                 "queued",
                 "May not have been sent".into(),
