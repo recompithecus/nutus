@@ -16,6 +16,9 @@ use super::plugin_rows::Confirm;
 use super::{Dialog, Settings};
 use crate::denial::Refusal;
 
+/// What a sheet says after no clear answer: asking again sends the same id.
+const UNCLEAR: &str = "No clear answer. Trying again won't use a second refill.";
+
 /// A row, by its page's id and its own.
 pub(super) type Place = (String, String);
 
@@ -135,10 +138,7 @@ impl Sheet {
         match (&self.step, &self.confirm.held) {
             (Step::Sending, _) => (tr("Waiting for an answer").into(), false),
             (Step::Refused(said), _) => (or(said, "It was refused."), true),
-            (Step::Uncertain(said), _) => (
-                or(said, "No clear answer. Try again uses the same request."),
-                true,
-            ),
+            (Step::Uncertain(said), _) => (or(said, UNCLEAR), true),
             (Step::Asking, Some(held)) => (held.clone().into(), true),
             _ => (self.confirm.line.clone().into(), false),
         }
@@ -306,7 +306,9 @@ impl Settings {
             }
             Outcome::Refused(_) | Outcome::Uncertain(_) if shown => None,
             Outcome::Refused(said) if said.is_empty() => Some(tr("It was refused.").to_owned()),
-            Outcome::Uncertain(said) if said.is_empty() || asked => {
+            Outcome::Uncertain(_) if asked => Some(tr(UNCLEAR).to_owned()),
+            // A button without a sheet, as a pin: its next press is a new request.
+            Outcome::Uncertain(said) if said.is_empty() => {
                 Some(tr("No clear answer. Try again.").to_owned())
             }
             Outcome::Refused(said) | Outcome::Uncertain(said) => Some(said),

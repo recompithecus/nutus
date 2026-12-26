@@ -219,6 +219,13 @@ fn trying_again_sends_the_same_request(cx: &mut TestAppContext) {
         });
         assert_eq!(denial.asked().len(), sent);
         view.read_with(cx, |this, _| assert!(this.dialog.is_open()));
+        let said = view.read_with(cx, |this, _| {
+            this.plugin_options.acts.sheets[&place()].said().0
+        });
+        assert_eq!(
+            said,
+            "No clear answer. Trying again won't use a second refill."
+        );
     }
     // Closed and opened again, it goes on with that request.
     view.update_in(cx, |this, window, cx| this.dismiss(window, cx));
