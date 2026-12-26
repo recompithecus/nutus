@@ -96,7 +96,10 @@ pub const LIGHT: Palette = Palette {
 /// the end-call button. Nothing else is red.
 pub const DESTRUCTIVE: u32 = 0xD2453B;
 
-/// A warning in each appearance: the shell's own warning colours.
+/// A warning in each appearance: `performanceWarning` of the shell's
+/// ShellColorScheme (denial, packages/denial_flutter_sdk/lib/src/theme/
+/// shell_color_scheme.dart), whose tiles and widgets show it too. It is kept
+/// here by hand, since no file the apps read holds it: change both together.
 pub(crate) const WARNING_DARK: u32 = 0xFFCC66;
 pub(crate) const WARNING_LIGHT: u32 = 0x7A5900;
 
