@@ -72,8 +72,11 @@ enum Outcome {
 
 impl Outcome {
     /// Only an answer that says so means it did not run: anything unclear,
-    /// a timeout and a closed connection among them, is uncertain.
-    fn of(answer: Result<Value, Refusal>) -> Self {
+    /// a timeout and a closed connection among them, is uncertain. `unclear`
+    /// when an earlier try of the same request was: that a later one never
+    /// reached the plugin then settles nothing, and a new request could do
+    /// it twice.
+    fn of(answer: Result<Value, Refusal>, unclear: bool) -> Self {
         match answer {
             Ok(answer) => {
                 let said = answer["message"].as_str().unwrap_or_default().to_owned();
@@ -83,17 +86,28 @@ impl Outcome {
                     _ => Outcome::Uncertain(said),
                 }
             }
-            Err(Refusal(code)) => match code.as_str() {
-                // Denial never gave it to the plugin.
-                "unknown_method"
-                | "unsupported_version"
-                | "invalid_request"
-                | "invalid_params"
-                | "unsupported" => Outcome::Refused(tr("Denial can't do this yet.").to_owned()),
+            Err(Refusal(code)) => match undelivered(&code) {
+                Some(why) if !unclear => Outcome::Refused(tr(why).to_owned()),
                 _ => Outcome::Uncertain(String::new()),
             },
         }
     }
+}
+
+/// Why Denial never gave a press to the plugin; None when it may have.
+fn undelivered(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "locked" => "Unlock the screen first.",
+        "not_found" => "This plugin is not running.",
+        "busy" => "Denial is busy. Try again later.",
+        "failed" => "The plugin didn't get it.",
+        "unknown_method"
+        | "unsupported_version"
+        | "invalid_request"
+        | "invalid_params"
+        | "unsupported" => "Denial can't do this yet.",
+        _ => return None,
+    })
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -113,6 +127,8 @@ struct Sheet {
     confirm: Confirm,
     /// The plugin still offers the action.
     offered: bool,
+    /// One try of the request had no clear answer: it may have run.
+    unclear: bool,
     step: Step,
 }
 
@@ -201,6 +217,7 @@ impl Settings {
                 ask,
                 confirm,
                 offered: true,
+                unclear: false,
                 step: Step::Asking,
             };
             self.plugin_options.acts.sheets.insert(place.clone(), sheet);
@@ -266,9 +283,11 @@ impl Settings {
         if !self.plugin_options.acts.sending.insert(ask.place()) {
             return;
         }
+        let sheet = self.plugin_options.acts.sheets.get(&ask.place());
+        let unclear = sheet.is_some_and(|sheet| sheet.unclear);
         let link = self.denial.link.clone();
         cx.spawn(async move |this, cx| {
-            let outcome = Outcome::of(link.act_on_plugin(ask.params()).await);
+            let outcome = Outcome::of(link.act_on_plugin(ask.params()).await, unclear);
             let _ = this.update(cx, |view, cx| {
                 view.plugin_answered(&ask.place(), outcome, cx)
             });
@@ -289,6 +308,7 @@ impl Settings {
             .filter(|sheet| sheet.step == Step::Sending);
         let asked = sheet.is_some();
         if let Some(sheet) = sheet {
+            sheet.unclear |= matches!(outcome, Outcome::Uncertain(_));
             sheet.step = match &outcome {
                 Outcome::Done(_) => Step::Done,
                 Outcome::Refused(said) => Step::Refused(said.clone()),
