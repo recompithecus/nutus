@@ -9,6 +9,7 @@
 //! or where a fill is under a bar, the page paints the fill as before.
 use super::moves::level;
 use super::*;
+use denial_look_gpui::control;
 use denial_look::{Spring, springs};
 use gpui::{Bounds, ContentMask, Hsla, Pixels, canvas};
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
@@ -171,7 +172,7 @@ impl Tasks {
             .w(px(TRACK))
             .h(px(TRACK_HEIGHT))
             .rounded_full()
-            .bg(control_fill(&self.look));
+            .bg(control(&self.look).bare());
         // The page draws the fill while it stands, and on every frame it
         // draws anyway.
         let (shown, left) = if !moving {

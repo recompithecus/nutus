@@ -50,9 +50,9 @@ impl Tasks {
                     }
                 })
                 .absolute()
-                .top(px(INSET))
-                .bottom(px(INSET))
-                .right(px(INSET))
+                .top(px(gutter()))
+                .bottom(px(gutter()))
+                .right(px(gutter()))
                 .h_auto()
                 .min_w(px(96.))
                 .opacity(shown)
