@@ -11,7 +11,8 @@ use denial_contacts::sim;
 use denial_contacts::{Contact, Contacts, Email, EmailKind, Kind, Phone, dialable, same_number};
 use denial_look_gpui::parts::{self, Name};
 use denial_look_gpui::{
-    Icon, color, control, control_radius, icon, island, modal_layer, modal_sheet, shadow, solid,
+    Grounded, Icon, color, control, control_radius, icon, island, modal_layer, modal_sheet, shadow,
+    solid,
 };
 use denial_look::{Look, gutter, motion, on, palette};
 use denial_look::mobile::{content_edge, island_gap, touch_size};
@@ -1318,7 +1319,7 @@ impl Calls {
             .items_center()
             .px(px(14.))
             .rounded(control_radius(&self.look))
-            .bg(control(&self.look).bare())
+            .grounded(control(&self.look))
             .child(div().flex_1().min_w_0().child(input.clone()));
         if live {
             let input = input.clone();
@@ -1350,7 +1351,7 @@ impl Calls {
             .px(px(14.))
             .py(px(12.))
             .rounded(control_radius(&self.look))
-            .bg(control(&self.look).bare())
+            .grounded(control(&self.look))
             .child(div().flex_1().min_w_0().child(input.clone()));
         if live {
             let input = input.clone();
@@ -1384,10 +1385,9 @@ impl Calls {
             .items_center()
             .justify_center()
             .rounded(control_radius(&self.look))
-            .bg(control(&self.look).bare())
+            .grounded(control(&self.look))
             .text_size(px(14.))
             .font_weight(FontWeight::SEMIBOLD)
-            .text_color(solid(self.look.palette.foreground))
             .child(label);
         if !live {
             return button;
@@ -1608,11 +1608,11 @@ impl Calls {
             .gap(px(8.))
             .px(px(11.))
             .rounded(control_radius(&self.look))
-            .bg(control(&self.look).bare())
+            .grounded(control(&self.look))
             .child(icon(
                 Icon::Search,
                 px(ICON),
-                solid(self.look.palette.secondary),
+                control(&self.look).secondary(),
             ))
             .child(div().flex_1().min_w_0().child(self.picker_search.clone()));
         if live {

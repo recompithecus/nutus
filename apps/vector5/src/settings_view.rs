@@ -1,12 +1,12 @@
 //! The settings. Firefox keeps them: a change is asked of it, and the screen
 //! shows what it answers.
 
-use denial_look::mobile::{CONTENT_EDGE, GESTURE_INSET, ISLAND_GAP, TOUCH};
 use denial_look::{PRESSED_FILL, motion};
 use denial_look_gpui::{
-    Icon, Segment, chip, color, control_fill, control_radius, icon, island_run, modal_island,
-    modal_layer, say, solid,
+    Icon, Segment, chip, color, control, control_radius, icon, island_run, modal_island,
+    modal_layer, say, solid, trusted,
 };
+use denial_look::mobile::{CONTENT_EDGE, GESTURE_INSET, ISLAND_GAP, TOUCH};
 use gpui::{
     AnyElement, ClickEvent, Context, Div, ElementId, FontWeight, Hsla, Pixels, Point, SharedString,
     Stateful, div, prelude::*, px,
@@ -480,7 +480,6 @@ impl Browser {
     }
 
     pub(crate) fn clear_dialog(&self, up: f32, cx: &mut Context<Self>) -> AnyElement {
-        let foreground = solid(self.look.palette.foreground);
         let button = |id: &'static str, label, fill: Hsla, text: Hsla| {
             div()
                 .id(id)
@@ -497,7 +496,8 @@ impl Browser {
                 .map(|button| self.hovers(button))
                 .child(say(label))
         };
-        let cancel = button("cancel", "Cancel", control_fill(&self.look), foreground).on_click(
+        let quiet = control(&self.look);
+        let cancel = button("cancel", "Cancel", quiet.bare(), quiet.ink()).on_click(
             cx.listener(|this, _, _, cx| {
                 // On its way out it is no longer asked.
                 if this.clearing == Clearing::Asked {
@@ -523,7 +523,7 @@ impl Browser {
             .justify_center()
             .p(px(24.))
             .child(
-                modal_island(&self.look)
+                trusted(&self.look, cx, modal_island(&self.look))
                     .map(|face| {
                         if self.wide {
                             self.glass(face, "clear", up)
