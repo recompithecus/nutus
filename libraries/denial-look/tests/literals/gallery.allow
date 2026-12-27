@@ -1,0 +1,10 @@
+5 apps/gallery/src/gallery.rs
+77 apps/gallery/src/gallery/chrome.rs
+53 apps/gallery/src/gallery/editor_ui.rs
+31 apps/gallery/src/gallery/grid.rs
+13 apps/gallery/src/gallery/parts.rs
+12 apps/gallery/src/gallery/playback.rs
+63 apps/gallery/src/gallery/sheets.rs
+43 apps/gallery/src/gallery/viewer.rs
+2 apps/gallery/src/library.rs
+3 apps/gallery/src/main.rs

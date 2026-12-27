@@ -1,0 +1,10 @@
+16 apps/files/src/files.rs
+89 apps/files/src/files/chrome.rs
+51 apps/files/src/files/content.rs
+25 apps/files/src/files/parts.rs
+34 apps/files/src/files/preview.rs
+70 apps/files/src/files/sheet.rs
+35 apps/files/src/files/sidebar.rs
+2 apps/files/src/main.rs
+8 apps/files/src/model.rs
+1 apps/files/src/ops.rs

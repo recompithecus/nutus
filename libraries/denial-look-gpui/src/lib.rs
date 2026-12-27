@@ -242,14 +242,19 @@ pub fn glass_group(look: &Look) -> Div {
         .shadow(shadow(look))
 }
 
+/// What a chip is filled with, and the inks that read on it.
+pub fn chip_ground(look: &Look) -> Ground {
+    match flat(look) {
+        true => Ground::tinted(look, look.palette.raised, 1.0),
+        false => Ground::tinted(look, look.palette.glass, look.chip_alpha()),
+    }
+}
+
 /// A chip: one short line about what is around it, on a fully round pill of
-/// glass tint never below the chip floor. Its text is the foreground, or the
-/// error color with an icon; never the secondary color.
+/// glass tint never below the chip floor. Its text is the foreground; what else
+/// is on it, as a warning in the error's colour, takes its ink of
+/// [`chip_ground`].
 pub fn chip(look: &Look) -> Div {
-    let tint = match flat(look) {
-        true => solid(look.palette.raised),
-        false => color(look.palette.glass, look.chip_alpha()),
-    };
     div()
         .flex_none()
         .flex()
@@ -258,12 +263,11 @@ pub fn chip(look: &Look) -> Div {
         .px(px(11.))
         .py(px(3.))
         .rounded_full()
-        .bg(tint)
+        .grounded(chip_ground(look))
         .border(px(floating::EDGE_WIDTH))
         .border_color(color(look.palette.foreground, look.palette.edge_alpha))
         .text_size(parts::text(look, mobile::CHIP_TEXT))
         .line_height(relative(1.3))
-        .text_color(solid(look.palette.foreground))
         .whitespace_nowrap()
 }
 

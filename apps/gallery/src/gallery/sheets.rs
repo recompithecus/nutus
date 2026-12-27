@@ -5,12 +5,13 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use denial_look::mobile::bottom_inset;
-use denial_look::words::tr;
 use denial_look::{INSET, motion, on, palette};
+use denial_look::mobile::bottom_inset;
 use denial_look_gpui::{
-    Icon, control_fill, control_radius, icon, modal_island, modal_layer, modal_sheet, solid,
+    Grounded, Icon, control, control_radius, icon, modal_island, modal_layer, modal_sheet, solid,
+    trusted,
 };
+use denial_look::words::tr;
 use denial_wallpaper::{Places, Want};
 use gpui::{ClipboardItem, Context, Div, FontWeight, div, prelude::*, px};
 
@@ -46,7 +47,7 @@ impl Gallery {
         let opaque = solid(look.palette.glass);
 
         let container = if self.wide {
-            modal_island(look)
+            trusted(look, cx, modal_island(look))
                 .when(over_video, |sheet| sheet.bg(opaque))
                 .id("modal-card")
                 .relative()
@@ -58,7 +59,7 @@ impl Gallery {
                 .on_click(|_, _, cx| cx.stop_propagation())
                 .child(content)
         } else {
-            modal_sheet(look)
+            trusted(look, cx, modal_sheet(look))
                 .when(over_video, |sheet| sheet.bg(opaque))
                 .id("modal-sheet")
                 .relative()
@@ -381,7 +382,7 @@ impl Gallery {
                             .px(px(12.))
                             .py(px(6.))
                             .rounded_full()
-                            .bg(control_fill(look))
+                            .grounded(control(look))
                             .cursor_pointer()
                             .text_size(px(13.))
                             .font_weight(FontWeight::MEDIUM)

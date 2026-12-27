@@ -5,9 +5,9 @@
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use denial_look::motion::{IN, IN_RISE};
 use denial_look::{Look, Spring, Tween, decelerate, springs};
-use denial_look_gpui::{color, control_fill, motion, solid};
+use denial_look_gpui::{color, control, motion, solid};
+use denial_look::motion::{IN, IN_RISE};
 use gpui::{
     AnyElement, App, Div, FontWeight, IntoElement, RenderOnce, SharedString, Svg,
     TimedTransformation, Transformation, Window, div, prelude::*, px, svg,
@@ -195,7 +195,7 @@ impl RenderOnce for Progress {
             .mt(px(4.))
             .h(px(4.))
             .rounded_full()
-            .bg(control_fill(look))
+            .bg(control(look).bare())
             .child(
                 div()
                     .h_full()
