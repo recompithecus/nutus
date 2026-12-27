@@ -4,9 +4,11 @@
 use std::rc::Rc;
 use std::time::Instant;
 
-use denial_look::mobile::TOUCH;
 use denial_look::{Look, PRESSED_FILL, Tween, ease_out_cubic};
-use denial_look_gpui::{Icon, color, control_radius, icon, modal_island, motion, say, solid};
+use denial_look_gpui::{
+    Icon, color, control_radius, icon, modal_island, motion, say, solid, trusted,
+};
+use denial_look::mobile::TOUCH;
 use gpui::{
     Context, Font, MouseButton, SharedString, Stateful, WeakEntity, Window, div, prelude::*, px,
 };
@@ -359,7 +361,7 @@ impl Render for Menu {
         let top = self.top - DROP * (1.0 - shown);
         let browser = self.browser.clone();
         let other = browser.clone();
-        let face = modal_island(&self.look);
+        let face = trusted(&self.look, cx, modal_island(&self.look));
         let face = match browser.upgrade() {
             Some(browser) => browser.read(cx).glass(face, "menu", shown * (1.0 - left)),
             None => face,
