@@ -13,6 +13,7 @@ default = ["cpu"]
 cpu = ["dep:ort"]
 
 [dependencies]
+denial-ai-providers = { path = "../../../phonewave/services/ai/denial-ai-providers" }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 libc = "0.2"
 regex = "1"
