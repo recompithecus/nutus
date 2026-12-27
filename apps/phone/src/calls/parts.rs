@@ -5,6 +5,7 @@ use denial_look::motion;
 use denial_look::words::{fill, tr};
 use std::time::Instant;
 
+use denial_look_gpui::parts::{detail_ink, line_gap, mark_ink, text, weight};
 use denial_look_gpui::{Icon, solid};
 use gpui::{Context, Div, FontWeight, HighlightStyle, Stateful, div, prelude::*, px};
 
@@ -35,7 +36,7 @@ impl Calls {
     /// What marks the part of a name or number that matched.
     pub(super) fn mark_style(&self) -> HighlightStyle {
         HighlightStyle {
-            color: Some(solid(self.look.accent_text)),
+            color: Some(mark_ink(&self.look)),
             font_weight: Some(FontWeight::BOLD),
             ..Default::default()
         }
@@ -55,11 +56,12 @@ impl Calls {
             .min_w_0()
             .flex()
             .flex_col()
-            .gap(px(2.))
+            .gap(line_gap(&self.look, 2.))
             .child(
                 div()
                     .truncate()
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_size(text(&self.look, 16.))
+                    .font_weight(weight(&self.look, FontWeight::SEMIBOLD))
                     .text_color(solid(title_ink.unwrap_or(palette.foreground)))
                     .child(title),
             )
@@ -69,8 +71,8 @@ impl Calls {
                     .items_center()
                     .gap(px(5.))
                     .min_w_0()
-                    .text_size(px(14.))
-                    .text_color(solid(palette.secondary))
+                    .text_size(text(&self.look, 14.))
+                    .text_color(detail_ink(&self.look))
                     .child(detail),
             )
     }
@@ -92,7 +94,7 @@ impl Calls {
             ),
         };
         let confirm = confirm.clone();
-        let action = (Icon::Delete, tr("Delete"));
+        let action = (Icon::BuiltIn(&Icon::Delete), tr("Delete"));
         self.question(asked, action, cx, move |this, window, cx| {
             this.confirmed(confirm.clone(), window, cx)
         })

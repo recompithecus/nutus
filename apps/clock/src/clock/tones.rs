@@ -15,14 +15,14 @@ use denial_look::{Look, motion as look_motion};
 use denial_look_gpui::motion::{self, Reveal};
 use denial_look_gpui::{
     Icon, Item, Segment, icon, island_list, keep_count, list_state, modal_island, modal_layer,
-    modal_sheet, solid,
+    modal_sheet, parts, solid,
 };
 use gpui::{
     AnyElement, Context, Div, EventEmitter, FontWeight, ListOffset, ListState, PathPromptOptions,
     SharedString, Stateful, Task, Window, div, prelude::*, px,
 };
 
-use super::parts::{ButtonTone, Glyph, hoverable, icon_button, secondary};
+use super::parts::{ButtonTone, hoverable, icon_button, secondary};
 use crate::haptics::Haptics;
 
 /// How far in a row's text starts.
@@ -300,7 +300,7 @@ impl TonePicker {
         let look = &self.look;
         let selected = row.tone == self.selected;
         let playing = (selected && self.previewing.is_some())
-            .then(|| icon(Icon::Speaker, px(18.), solid(look.accent_text)));
+            .then(|| icon(Icon::Speaker, px(18.), parts::mark_ink(look)));
         let content = self
             .row(("tone", ix), self.radio(selected), row.label.clone(), None)
             .children(playing)
@@ -315,7 +315,7 @@ impl TonePicker {
 
     fn add_row(&self, cx: &mut Context<Self>) -> Item {
         let look = &self.look;
-        let plus = icon(Icon::Plus, px(20.), solid(look.accent_text)).into_any_element();
+        let plus = icon(Icon::Plus, px(20.), parts::mark_ink(look)).into_any_element();
         let content = self
             .row(
                 "tone-add",
@@ -374,7 +374,7 @@ impl TonePicker {
     fn radio(&self, on: bool) -> AnyElement {
         let look = &self.look;
         let ring = if on {
-            solid(look.accent)
+            parts::mark_fill(look)
         } else {
             secondary(look)
         };
@@ -411,7 +411,7 @@ impl TonePicker {
             .child(icon_button(
                 "tones-close",
                 &look,
-                Glyph::Std(Icon::Close),
+                Icon::Close,
                 ButtonTone::Clear,
                 true,
                 self.wide,

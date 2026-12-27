@@ -3,7 +3,7 @@
 //! details.
 
 use denial_look::words::{fill, tr};
-use denial_look::{INSET, Look};
+use denial_look::{Look, gutter};
 use denial_look_gpui::{Icon, Item, island, solid};
 use denial_packages::Kind;
 use gpui::{AnyElement, Context, Div, FontWeight, SharedString, div, prelude::*, px, relative};
@@ -51,7 +51,7 @@ impl Packages {
             _ => 0,
         };
         let installed = !found.installed.is_empty();
-        let mut actions = div().w_full().pt(px(12.)).flex().gap(px(INSET));
+        let mut actions = div().w_full().pt(px(12.)).flex().gap(px(gutter()));
         let mut note: Option<String> = None;
         match &self.reading {
             PageDetails::Waiting => {
@@ -203,7 +203,7 @@ impl Packages {
         Some(
             div()
                 .flex()
-                .gap(px(INSET))
+                .gap(px(gutter()))
                 .child(fact(size(bytes), what))
                 .child(fact(license, tr("License")))
                 .child(fact(repo, tr("Repository"))),

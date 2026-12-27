@@ -10,10 +10,12 @@ use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
 use async_channel::Sender;
-use denial_look::mobile::{CONTENT_EDGE, GROUP_HEIGHT, ISLAND_GAP, content_bottom, content_top};
+use denial_look::mobile::{content_bottom, content_edge, content_top, group_height, island_gap};
 use denial_look::words::fill;
-use denial_look::{INSET, Look, SettingsWatch, Tween, decelerate, ease_out_cubic, motion, stagger};
-use denial_look_gpui::{backing, control_fill, glass_group, island, say, solid};
+use denial_look::{
+    Look, SettingsWatch, Tween, decelerate, ease_out_cubic, gutter, motion, stagger,
+};
+use denial_look_gpui::{backing, control, glass_group, island, say, solid};
 use gpui::{
     App, AsyncApp, Context, Div, FocusHandle, Focusable, Font, FontWeight, SharedString,
     Subscription, Task, WeakEntity, Window, actions, canvas, div, prelude::*, px, relative,
@@ -123,7 +125,7 @@ impl Focusable for Sensors {
 impl Sensors {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let look = Look::load();
-        let font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+        let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Packages, cx);
         let (shown, showing) = async_channel::unbounded();
         let (updates, received) = async_channel::unbounded();
         let visible = window.visibility().is_visible();
@@ -188,7 +190,7 @@ impl Sensors {
             }
             let look = cx.background_spawn(async { Look::load() }).await;
             let taken = this.update(cx, |view, cx| {
-                view.font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+                view.font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Packages, cx);
                 view.look = look;
                 cx.notify();
             });
@@ -281,7 +283,7 @@ impl Sensors {
         Ink {
             foreground: solid(self.look.palette.foreground),
             secondary: solid(self.look.palette.secondary),
-            control: control_fill(&self.look),
+            control: control(&self.look).bare(),
             accent: solid(self.look.accent),
         }
     }
@@ -486,7 +488,7 @@ impl Sensors {
                             .relative()
                             .h(px(8.))
                             .rounded_full()
-                            .bg(control_fill(&self.look))
+                            .bg(control(&self.look).bare())
                             .child(
                                 div()
                                     .absolute()
@@ -588,7 +590,7 @@ impl Sensors {
                     .relative()
                     .h(px(8.))
                     .rounded_full()
-                    .bg(control_fill(&self.look))
+                    .bg(control(&self.look).bare())
                     .child(
                         div()
                             .absolute()
@@ -668,10 +670,10 @@ impl Sensors {
         });
         div()
             .absolute()
-            .top(px(self.status_top + INSET))
-            .left(px(INSET))
-            .right(px(INSET))
-            .h(px(GROUP_HEIGHT))
+            .top(px(self.status_top + gutter()))
+            .left(px(gutter()))
+            .right(px(gutter()))
+            .h(px(group_height()))
             .child(
                 glass_group(&self.look)
                     .size_full()
@@ -699,15 +701,15 @@ impl Render for Sensors {
             .id("content")
             .size_full()
             .overflow_y_scroll()
-            .px(px(CONTENT_EDGE))
+            .px(px(content_edge()))
             // The page reaches the window's top, so it scrolls under the
             // top group and the status bar.
-            .pt(px(self.status_top + INSET + content_top()))
+            .pt(px(self.status_top + gutter() + content_top()))
             .pb(px(content_bottom(0.0, 0.0, 0.0)))
             .flex()
             .flex_col()
             .items_center()
-            .gap(px(ISLAND_GAP))
+            .gap(px(island_gap()))
             .children(
                 self.islands(now)
                     .into_iter()

@@ -9,14 +9,14 @@ use std::time::Instant;
 
 use denial_contacts::sim;
 use denial_contacts::{Contact, Contacts, Email, EmailKind, Kind, Phone, dialable, same_number};
-use denial_look::mobile::{CONTENT_EDGE, ISLAND_GAP, TOUCH};
-use denial_look::words::{fill, tr};
-use denial_look::{INSET, Look, motion, on, palette};
-use denial_look_gpui::input::{Submitted, TextInput, press_anywhere};
+use denial_look_gpui::parts::{self, Name};
 use denial_look_gpui::{
-    Icon, color, control_fill, control_radius, icon, island, modal_layer, modal_sheet, shadow,
-    solid,
+    Icon, color, control, control_radius, icon, island, modal_layer, modal_sheet, shadow, solid,
 };
+use denial_look::{Look, gutter, motion, on, palette};
+use denial_look::mobile::{content_edge, island_gap, touch_size};
+use denial_look::words::{fill, tr};
+use denial_look_gpui::input::{Submitted, TextInput, press_anywhere};
 use gpui::{
     AnyElement, App, Context, Div, Entity, Focusable, FontWeight, ImageSource, ObjectFit,
     PathPromptOptions, SharedString, Stateful, Subscription, Window, div, img, list, prelude::*,
@@ -952,10 +952,12 @@ impl Calls {
                 })
             };
             parts.push(
-                island(&self.look)
+                self.named(
+                    tr("Save to"),
+                    0.,
+                    div()
                     .flex()
                     .flex_col()
-                    .child(self.island_label(tr("Save to")))
                     .child(
                         div()
                             .p(px(6.))
@@ -971,6 +973,7 @@ impl Calls {
                                 .child(tr("A SIM contact holds a name and one number.")),
                         )
                     }),
+                ),
             );
         }
 
@@ -997,7 +1000,7 @@ impl Calls {
             .flex()
             .flex_wrap()
             .justify_center()
-            .gap(px(INSET))
+            .gap(px(gutter()))
             .pb(px(6.))
             .child(self.button(
                 "edit-photo",
@@ -1010,7 +1013,7 @@ impl Calls {
         if editor.photo_bytes.is_some() {
             photo_actions = photo_actions.child(self.button(
                 "remove-photo",
-                Face::Both(Icon::Delete, tr("Remove")),
+                Face::Both(Icon::BuiltIn(&Icon::Delete), tr("Remove")),
                 Fill::Danger,
                 live,
                 cx,
@@ -1047,10 +1050,7 @@ impl Calls {
         parts.push(identity);
 
         // 2. Phone numbers island.
-        let mut phones_island = island(&self.look)
-            .flex()
-            .flex_col()
-            .child(self.island_label(tr("Phone")));
+        let mut phones_island = div().flex().flex_col();
         let mut phone_rows = div()
             .flex()
             .flex_col()
@@ -1109,14 +1109,11 @@ impl Calls {
                 .pb(px(6.))
                 .when(!on_sim, |foot| foot.child(add_phone)),
         );
-        parts.push(phones_island);
+        parts.push(self.named(tr("Phone"), 0., phones_island));
 
         if !on_sim {
             // 3. Email addresses island.
-            let mut emails_island = island(&self.look)
-                .flex()
-                .flex_col()
-                .child(self.island_label(tr("Email")));
+            let mut emails_island = div().flex().flex_col();
             if !editor.emails.is_empty() {
                 let mut email_rows = div()
                     .flex()
@@ -1174,13 +1171,12 @@ impl Calls {
                     .justify_start(),
                 ),
             );
-            parts.push(emails_island);
+            parts.push(self.named(tr("Email"), 0., emails_island));
 
             // 4. Details island (Birthday and Notes).
-            let details = island(&self.look)
+            let details = div()
                 .flex()
                 .flex_col()
-                .child(self.island_label(tr("Details")))
                 .child(
                     div()
                         .flex()
@@ -1192,7 +1188,7 @@ impl Calls {
                         .child(self.editor_field("field-birthday", &editor.birthday, live, cx))
                         .child(self.multiline_field("field-note", &editor.note, live, cx)),
                 );
-            parts.push(details);
+            parts.push(self.named(tr("Details"), 10., details));
         }
 
         // 5. Delete contact island when editing an existing contact.
@@ -1232,12 +1228,12 @@ impl Calls {
             .id("edit-contact")
             .size_full()
             .overflow_y_scroll()
-            .px(px(CONTENT_EDGE))
+            .px(px(content_edge()))
             .pt(px(self.screen_top()))
             .pb(px(self.bottom_padding(&Screen::Edit, now)))
             .flex()
             .flex_col()
-            .gap(px(ISLAND_GAP))
+            .gap(px(island_gap()))
             .children(
                 parts
                     .into_iter()
@@ -1276,8 +1272,12 @@ impl Calls {
                 .flex()
                 .items_center()
                 .justify_center()
-                .bg(solid(self.look.accent))
-                .child(icon(Icon::Person, px(34.), solid(self.look.on_accent)));
+                .bg(solid(parts::action(&self.look)))
+                .child(icon(
+                    Icon::Person,
+                    px(34.),
+                    solid(parts::ink_on(&self.look, parts::action(&self.look))),
+                ));
         } else {
             let key = dialable(number).unwrap_or_else(|| name.to_owned());
             let fill = palette::avatar(&key);
@@ -1313,12 +1313,12 @@ impl Calls {
         let mut box_div = div()
             .id(id)
             .min_w_0()
-            .h(px(TOUCH))
+            .h(px(touch_size()))
             .flex()
             .items_center()
             .px(px(14.))
             .rounded(control_radius(&self.look))
-            .bg(control_fill(&self.look))
+            .bg(control(&self.look).bare())
             .child(div().flex_1().min_w_0().child(input.clone()));
         if live {
             let input = input.clone();
@@ -1344,13 +1344,13 @@ impl Calls {
         let mut box_div = div()
             .id(id)
             .min_w_0()
-            .min_h(px(TOUCH * 1.5))
+            .min_h(px(touch_size() * 1.5))
             .flex()
             .items_start()
             .px(px(14.))
             .py(px(12.))
             .rounded(control_radius(&self.look))
-            .bg(control_fill(&self.look))
+            .bg(control(&self.look).bare())
             .child(div().flex_1().min_w_0().child(input.clone()));
         if live {
             let input = input.clone();
@@ -1377,14 +1377,14 @@ impl Calls {
         let button = div()
             .id(id)
             .flex_none()
-            .h(px(TOUCH))
+            .h(px(touch_size()))
             .min_w(px(76.))
             .px(px(12.))
             .flex()
             .items_center()
             .justify_center()
             .rounded(control_radius(&self.look))
-            .bg(control_fill(&self.look))
+            .bg(control(&self.look).bare())
             .text_size(px(14.))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(solid(self.look.palette.foreground))
@@ -1469,7 +1469,7 @@ impl Calls {
                         .relative()
                         .top(px(motion::BOTTOM_TRAVEL * (1.0 - appear)))
                         .opacity(appear)
-                        .px(px(INSET))
+                        .px(px(gutter()))
                         .pb(px(denial_look::mobile::bottom_inset(
                             self.keyboard.height(now),
                         )))
@@ -1511,7 +1511,7 @@ impl Calls {
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
         let ring = if picked {
-            solid(self.look.accent)
+            parts::mark_fill(&self.look)
         } else {
             color(self.look.palette.foreground, 0.35)
         };
@@ -1529,12 +1529,12 @@ impl Calls {
                     div()
                         .size(px(10.))
                         .rounded_full()
-                        .bg(solid(self.look.accent)),
+                        .bg(parts::mark_fill(&self.look)),
                 )
             });
         let row = div()
             .id(id)
-            .h(px(TOUCH))
+            .h(px(touch_size()))
             .flex()
             .items_center()
             .gap(px(12.))
@@ -1602,13 +1602,13 @@ impl Calls {
             .id("picker-search-field")
             .flex_1()
             .min_w_0()
-            .h(px(TOUCH))
+            .h(px(touch_size()))
             .flex()
             .items_center()
             .gap(px(8.))
             .px(px(11.))
             .rounded(control_radius(&self.look))
-            .bg(control_fill(&self.look))
+            .bg(control(&self.look).bare())
             .child(icon(
                 Icon::Search,
                 px(ICON),
@@ -1660,7 +1660,7 @@ impl Calls {
                 ),
             );
             return div()
-                .px(px(CONTENT_EDGE))
+                .px(px(content_edge()))
                 .pt(px(self.screen_top()))
                 .child(place(island, self.item_motion(layer, 0, false, now)))
                 .into_any_element();
@@ -1679,7 +1679,7 @@ impl Calls {
                 let segment = Segment::at(ix, count);
                 let label = segment
                     .first
-                    .then(|| fill("Add {number} to", &[("number", &number)]));
+                    .then(|| Name::at(ix, fill("Add {number} to", &[("number", &number)])));
                 let contact = &this.people.all()[index];
                 let mut row = this
                     .segment_row(("pick-contact", index), segment)
@@ -1703,7 +1703,7 @@ impl Calls {
                 let motion = this.item_motion(layer, ix.saturating_sub(first), false, now);
                 place(
                     div()
-                        .px(px(CONTENT_EDGE))
+                        .px(px(content_edge()))
                         .when(ix == 0, |item| item.pt(px(this.first_item_top())))
                         .when(ix + 1 == count, |item| item.pb(px(bottom)))
                         .child(this.segment(segment, label, None, None, row)),
