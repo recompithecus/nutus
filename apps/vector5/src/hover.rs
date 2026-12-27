@@ -5,7 +5,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use denial_look::{Look, Spring, SpringParams, lerp, lerp_rgb, springs};
-use denial_look_gpui::{Icon, color, control_fill, icon, motion, solid};
+use denial_look_gpui::{Icon, color, control, icon, motion, solid};
 use gpui::{
     AbsoluteLength, App, CornersRefinement, Div, Entity, Hsla, IntoElement, Pixels, RenderOnce,
     Stateful, Svg, TimedTransformation, Transformation, Window, div, prelude::*, px,
@@ -117,7 +117,7 @@ impl RenderOnce for Toggle {
             .w(px(45.))
             .h(px(26.))
             .rounded_full()
-            .bg(control_fill(look))
+            .bg(control(look).bare())
             .child(
                 div()
                     .absolute()

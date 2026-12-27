@@ -15,8 +15,10 @@ const INSTEAD: [(&str, &str); 7] = [
     (").to_uppercase())", "parts::label"),
 ];
 
-/// Apps that still have copies of their own. The list only gets shorter.
-const NOT_YET: [&str; 11] = [
+/// Apps that still have copies of their own. The list only gets shorter. The
+/// quota widget stays: it draws its picture without GPUI, which the parts are of.
+const NOT_YET: [&str; 12] = [
+    "quota-widget",
     "camera", "clip", "files", "gallery", "markup", "packages", "polkit", "sensors", "settings",
     "tasks", "vector5",
 ];
@@ -99,6 +101,9 @@ const SHOWS_ONLY: [&str; 13] = [
     "libraries/denial-markup-kit/src/ui/popover.rs",
 ];
 
+/// Whose dialogs are not in it yet, with the reason: nobody's.
+const NOT_TRUSTED_YET: &[&str] = &[];
+
 /// A dialog's text is never a package's font, whose "Cancel" may be drawn as
 /// "Delete": `denial_look_gpui::trusted` around its surface says so.
 #[test]
@@ -113,7 +118,8 @@ fn a_dialog_is_in_the_trusted_font() {
     let mut problems = Vec::new();
     for file in files {
         let name = file.strip_prefix(&root).unwrap().display().to_string();
-        if SHOWS_ONLY.contains(&name.as_str()) {
+        let not_yet = NOT_TRUSTED_YET.iter().any(|app| name.starts_with(app));
+        if not_yet || SHOWS_ONLY.contains(&name.as_str()) {
             continue;
         }
         let source = std::fs::read_to_string(&file).unwrap();

@@ -507,6 +507,7 @@ const DEFAULT_ACCENT: u32 = 0xD0BCFF;
 /// contrast against canvas.
 const ACCENT_TEXT_CONTRAST: f32 = 4.5;
 
+#[derive(Clone)]
 pub struct Look {
     /// Every value the look is built from; `palette` is its colours in the
     /// appearance the user chose.

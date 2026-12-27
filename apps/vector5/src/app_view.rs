@@ -5,8 +5,8 @@
 use std::time::Instant;
 
 use denial_look::PRESSED_FILL;
+use denial_look_gpui::{Grounded, Icon, color, control, control_radius, say, solid};
 use denial_look::mobile::CONTENT_EDGE;
-use denial_look_gpui::{Icon, color, control_fill, control_radius, say, solid};
 use gpui::{Context, Div, FontWeight, Window, div, prelude::*, px};
 
 use crate::browser::{Browser, View};
@@ -62,7 +62,7 @@ impl Browser {
                 .gap(px(8.))
                 .px(px(11.))
                 .rounded(control_radius(&self.look))
-                .bg(control_fill(&self.look))
+                .grounded(control(&self.look))
                 .child(self.page_icon(tab))
                 .child(div().flex_1().min_w_0().truncate().child(tab.host.clone())),
         )
@@ -107,7 +107,7 @@ impl Browser {
                 .flex()
                 .items_center()
                 .rounded(control_radius(&self.look))
-                .bg(control_fill(&self.look))
+                .grounded(control(&self.look))
                 .cursor_pointer()
                 .active(move |style| style.bg(pressed))
                 .on_click(cx.listener(|this, _, window, cx| {
