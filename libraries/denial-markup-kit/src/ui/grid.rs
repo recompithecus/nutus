@@ -63,6 +63,7 @@ pub struct Shots {
     list: ListState,
     thumbnails: HashMap<PathBuf, (Arc<RenderImage>, Option<String>)>,
     asked: HashSet<PathBuf>,
+    _look: gpui::Task<()>,
 }
 
 impl Shots {
@@ -99,7 +100,14 @@ impl Shots {
             list: list_state(0),
             thumbnails: HashMap::new(),
             asked: HashSet::new(),
+            _look: super::follow::follow_look(cx, Self::take_look),
         }
+    }
+
+    fn take_look(&mut self, look: Look, cx: &mut Context<Self>) {
+        self.font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+        self.look = look;
+        cx.notify();
     }
 
     pub fn focus_handle(&self) -> gpui::FocusHandle {
