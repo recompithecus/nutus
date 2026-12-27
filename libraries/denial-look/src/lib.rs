@@ -12,26 +12,52 @@
 //! Every value comes from a [`Theme`]: Denial's own look ([`theme::DENIAL`])
 //! unless `appearance.theme` names another, a file in the data folders
 //! ([`theme_file`]) or one the build has ([`contributed`]). The constants below are Denial's
-//! own values, kept for apps that do not read the theme yet.
+//! own values; an app takes them from the theme: the shared lengths from
+//! [`gutter`] and its neighbours, which follow the theme while it is open.
 
 mod accent;
 mod apart;
+mod bounds;
+mod chosen;
+mod color;
 pub mod contributed;
+mod alone;
 mod files;
+mod icon_file;
+mod icon_ink;
+pub mod icons;
+mod fonts;
 mod installed;
+mod live;
 mod look;
 mod marks;
 pub mod spring;
+mod stamp;
 pub mod theme;
 pub mod theme_file;
+pub mod themes;
 mod watch;
 pub mod words;
 
 use std::path::PathBuf;
 use std::time::Instant;
 use serde_json::Value;
-use look::{chosen_theme, last_loaded};
+use std::sync::Arc;
+use crate::chosen::{Chosen, last_loaded};
+use crate::icons::IconFamily;
+use crate::theme::Surfaces;
 pub use accent::{Accent, from_hsl, to_hsl};
+pub use alone::{alone, run_alone};
+pub use bounds::{theme_at_every_length, themes_of_every_length};
+pub use color::{
+    APART, FAINT_PRESS, FAINT_READS, HEAVIER, NEWS_TINT, READS, SELECTED, SHADE, TOLD, VEILS,
+    inks_apart, alpha_that_reads, away_from, WARNING, warning_on, on_own_tint, reads_on,
+};
+pub use fonts::{ThemeFont, is_engine_name};
+pub use live::{
+    content_edge, group_height, gutter, island_gap, nested_radius, session_input, set_theme,
+    touch_size,
+};
 pub use marks::MarkColours;
 pub use spring::{Spring, SpringParams, springs};
 pub use theme::{Input, Metric, Theme};
@@ -321,6 +347,9 @@ fn zoom_for(surface: Surface, apps_scale: f32) -> f32 {
 /// Layout of a phone screen, in the app's own units ([`APP_ZOOM`]). What
 /// the shell draws over the window keeps the shell's size on the screen.
 pub mod mobile {
+    use crate::live::gutter;
+    pub use crate::live::{composer_height, content_edge, group_height, island_gap, touch_size};
+
     /// Denial's status strip, above the window: the app is configured below
     /// it, and the strip is painted with the window's pixel at (5, 5).
     pub const STATUS_STRIP: f32 = 34.0 / super::APP_ZOOM;
@@ -372,13 +401,13 @@ pub mod mobile {
     /// fields ride on the keys; everything else stays where it is, under the
     /// keyboard's glass.
     pub fn bottom_inset(keyboard: f32) -> f32 {
-        (keyboard + KEYBOARD_GAP).max(GESTURE_INSET)
+        (keyboard + gutter()).max(GESTURE_INSET)
     }
 
     /// Padding above the first island of a scroll viewport, which starts at
     /// the top group's upper edge: the group and the gap under it.
     pub fn content_top() -> f32 {
-        GROUP_HEIGHT + ISLAND_GAP
+        group_height() + island_gap()
     }
 
     /// Padding under the last island of a scroll viewport, which runs to the
@@ -392,7 +421,7 @@ pub mod mobile {
         } else {
             keyboard
         };
-        (GESTURE_INSET + fixed).max(keys) + super::INSET
+        (GESTURE_INSET + fixed).max(keys) + gutter()
     }
 
     /// The top of a scrolling screen that leaves as its content scrolls on
@@ -403,6 +432,8 @@ pub mod mobile {
         /// The content's scroll offset when last followed.
         last: f32,
         away: f32,
+        /// How far it could go when last followed.
+        range: f32,
     }
 
     impl ScrollAway {
@@ -411,15 +442,23 @@ pub mod mobile {
             Self {
                 last: offset,
                 away: 0.0,
+                range: 0.0,
             }
         }
 
         /// Follows the content to `offset`, lp scrolled from its start, and
         /// says how far up the top is now. It moves with the content, up to
         /// `range` away, and never further than the content has scrolled, so
-        /// at the start it is all there.
+        /// at the start it is all there. With another `range`, in a theme whose
+        /// top is higher, it stays away by the same share: the rows above have
+        /// other heights too, so how far the content moved says nothing.
         pub fn follow(&mut self, offset: f32, range: f32) -> f32 {
             let offset = offset.max(0.0);
+            if self.range > 0.0 && self.range != range {
+                self.away *= range / self.range;
+                self.last = offset;
+            }
+            self.range = range;
             self.away = (self.away + offset - self.last).clamp(0.0, range.min(offset));
             self.last = offset;
             self.away
@@ -468,19 +507,22 @@ const DEFAULT_ACCENT: u32 = 0xD0BCFF;
 /// contrast against canvas.
 const ACCENT_TEXT_CONTRAST: f32 = 4.5;
 
-/// `R_child = max(R_min, R_container - d, 0.55 R_container)`: the corner
-/// follows its container's, and stays round where the gutter would take
-/// the whole radius.
-pub fn nested_radius(container: f32, inset: f32) -> f32 {
-    (container - inset)
-        .max(container * NESTED_SHARE)
-        .max(MIN_RADIUS)
-}
-
+#[derive(Clone)]
 pub struct Look {
     /// Every value the look is built from; `palette` is its colours in the
     /// appearance the user chose.
     pub theme: &'static Theme,
+    /// The fonts the theme's package brings, for the app's text system
+    /// (`denial_look_gpui::ui_font`).
+    pub theme_fonts: Vec<ThemeFont>,
+    /// The icons it brings, which `denial_look_gpui::ui_font` puts in use.
+    pub theme_icons: Option<Arc<IconFamily>>,
+    /// What the theme makes surfaces of, whatever the user's transparency
+    /// setting is; none leaves it to the setting.
+    pub surfaces: Option<Surfaces>,
+    /// The accent the theme suggests, 0xRRGGBB: the accent only while
+    /// `appearance.accentSource` is `theme`.
+    pub suggested_accent: Option<u32>,
     pub appearance: Appearance,
     pub palette: palette::Palette,
     pub accent: u32,
@@ -576,7 +618,14 @@ impl Look {
             .and_then(|path| std::fs::read(path).ok())
             .and_then(|bytes| wallpaper_accent(&bytes));
         let look = Self::from_settings_and_wallpaper(&settings, wallpaper);
-        *last_loaded() = Some(look.theme);
+        live::set_first_theme(look.theme);
+        *last_loaded() = Some(Chosen {
+            theme: look.theme,
+            fonts: look.theme_fonts.clone(),
+            icons: look.theme_icons.clone(),
+            surfaces: look.surfaces,
+            accent: look.suggested_accent,
+        });
         look
     }
 
@@ -595,25 +644,41 @@ impl Look {
                 .filter(|n| n.is_finite())
                 .unwrap_or(default)
         };
-        let theme = chosen_theme(appearance["theme"].as_str());
+        let Chosen {
+            theme,
+            fonts: theme_fonts,
+            icons: theme_icons,
+            surfaces,
+            accent: suggested_accent,
+        } = Chosen::of(appearance["theme"].as_str());
         // noPreference keeps Denial's dark fallback, as the shell does.
         let (scheme, palette) = match appearance["colorSchemePreference"].as_str() {
             Some("preferLight") => (Appearance::Light, theme.light),
             _ => (Appearance::Dark, theme.dark),
         };
-        let accent = match (
-            appearance["accentSource"].as_str(),
-            appearance["customAccentColor"].as_u64(),
-        ) {
-            (Some("custom"), Some(argb)) => (argb & 0xFF_FFFF) as u32,
-            _ => wallpaper.unwrap_or(DEFAULT_ACCENT),
+        let custom = appearance["customAccentColor"].as_u64();
+        let custom = custom.map(|argb| (argb & 0xFF_FFFF) as u32);
+        let kept = match appearance["accentSource"].as_str() {
+            // With nothing suggested, the theme's is the user's own.
+            Some("theme") => suggested_accent.or(custom),
+            Some("custom") => custom,
+            _ => None,
+        };
+        let accent = match kept {
+            Some(accent) => accent,
+            None => wallpaper.unwrap_or(DEFAULT_ACCENT),
         };
         let glass = &appearance["glass"];
         // As the shell reads the glass: a missing control takes the older
         // shared opacity.
         let glass_number =
             |key: &str, default: f32| number(&glass[key], number(&glass["opacity"], default));
-        let (window_alpha, panel_alpha) = match appearance["transparencyMode"].as_str() {
+        let mode = match surfaces {
+            Some(Surfaces::Opaque) => Some("off"),
+            Some(Surfaces::Glass) => Some("glass"),
+            None => appearance["transparencyMode"].as_str(),
+        };
+        let (window_alpha, panel_alpha) = match mode {
             // Match ShellAppearanceSettings, which defaults to glass when omitted.
             Some("glass") | None => (
                 glass_number("windowOpacity", GLASS_OPACITY),
@@ -647,6 +712,10 @@ impl Look {
         let base = theme.radii.base;
         Self {
             theme,
+            theme_fonts,
+            theme_icons,
+            surfaces,
+            suggested_accent,
             appearance: scheme,
             palette,
             accent: accent.fill,
@@ -664,9 +733,9 @@ impl Look {
     }
 
     /// Radius of a floating group or island placed `INSET` from the window
-    /// edge, laid out for the finger.
+    /// edge, laid out for what the session is used with.
     pub fn group_radius(&self) -> f32 {
-        self.group_radius_for(Input::Touch)
+        self.group_radius_for(live::session_input())
     }
 
     /// Radius of message bubbles and of the conversation islands shaped like
@@ -1100,6 +1169,12 @@ mod tests {
         // Down again, then back to the start, where it is all there.
         assert_eq!(top.follow(780.0, 100.0), 80.0);
         assert_eq!(top.follow(20.0, 100.0), 0.0);
+        // A theme with a higher top, whose rows are higher too: all the way up
+        // stays all the way up, and half way half.
+        assert_eq!(top.follow(900.0, 100.0), 100.0);
+        assert_eq!(top.follow(1300.0, 140.0), 140.0);
+        assert_eq!(top.follow(1230.0, 140.0), 70.0);
+        assert_eq!(top.follow(800.0, 100.0), 50.0);
     }
 
     #[test]

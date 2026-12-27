@@ -1,8 +1,20 @@
 //! A guard: sizes, colours and durations come from denial-look's theme, not
-//! from literals in the apps. Each file outside denial-look may hold no
-//! more literals than `literals.allow` lists for it, and the list only
-//! shrinks: a file that holds fewer must have its line lowered, so a
-//! literal once replaced by a token cannot come back unnoticed.
+//! from literals in the apps. Each file outside denial-look that draws, one
+//! that names `gpui` or `denial_look`, may hold no more literals than the lists
+//! in `literals/` allow it, one list for an app, and a file in none may hold none.
+//!
+//! What is listed is allowed because it is upstream's own drawing: a glyph's
+//! size, a gap, a motion that the theme has no word for. It is not ours to
+//! change, and a new one beside it is seen. After an upstream change brings
+//! its own, port what has a word in the theme, and raise the line by the rest.
+//!
+//! `literals.allow` is an older list for all apps together. The branches below
+//! this one still write in it, so it stays, and the higher count counts.
+//!
+//! A list may allow more than a file holds, because the branches hold different
+//! versions of a file and meet in the fork's integration.
+//! `the_lists_have_no_slack` tells what could be lowered:
+//! `cargo test -p denial-look --test literals -- --ignored`.
 //!
 //! Counted, outside comments and test code: a colour (`0x` and six hex
 //! digits), a length (`px(` and a number other than 0), a duration
@@ -12,60 +24,60 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-const ALLOW: &str = include_str!("literals.allow");
 
 #[test]
 fn no_new_literal_sizes_colours_or_durations() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let found = count_tree(&root);
     let allowed = allowed();
     let mut problems = Vec::new();
-    for (file, count) in &found {
-        let limit = allowed.get(file).copied().unwrap_or(0);
-        if *count > limit {
+    for (file, count) in count_tree(&root) {
+        let limit = allowed.get(&file).copied().unwrap_or(0);
+        if count > limit {
             problems.push(format!(
                 "{file}: {count} literals, {limit} allowed; take a token from denial-look's theme"
             ));
-        } else if *count < limit {
-            problems.push(format!(
-                "{file}: {count} literals, {limit} allowed; lower its line in literals.allow"
-            ));
         }
     }
-    for (file, limit) in &allowed {
-        if !found.contains_key(file) {
-            problems.push(format!(
-                "{file}: listed with {limit} but holds none; remove its line"
-            ));
-        }
-    }
-    if !problems.is_empty() {
-        let list: String = found
-            .iter()
-            .map(|(file, count)| format!("{count} {file}\n"))
-            .collect();
-        panic!(
-            "{}\n\nliterals.allow as the tree is now:\n{list}",
-            problems.join("\n")
-        );
-    }
+    assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
 
-/// `literals.allow`: one `COUNT PATH` a line, `#` for a comment.
+/// Not a fault: what the list could be lowered to on this branch.
+#[test]
+#[ignore = "a list to read, not a fault"]
+fn the_lists_have_no_slack() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let found = count_tree(&root);
+    let mut slack = Vec::new();
+    for (file, limit) in allowed() {
+        let count = found.get(&file).copied().unwrap_or(0);
+        if count < limit {
+            slack.push(format!("{count} {file} ({limit} allowed)"));
+        }
+    }
+    assert!(slack.is_empty(), "{}", slack.join("\n"));
+}
+
+/// The lists: one `COUNT PATH` a line, `#` for a comment.
 fn allowed() -> BTreeMap<String, usize> {
-    ALLOW
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .map(|line| {
+    let tests = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+    let lists = std::fs::read_dir(tests.join("literals")).expect("the lists");
+    let lists = lists.flatten().map(|entry| entry.path());
+    let mut allowed = BTreeMap::new();
+    for list in lists.chain([tests.join("literals.allow")]) {
+        let list = std::fs::read_to_string(&list).expect("a list");
+        let lines = list.lines().map(str::trim);
+        for line in lines.filter(|line| !line.is_empty() && !line.starts_with('#')) {
             let (count, file) = line.split_once(' ').expect("COUNT PATH");
-            (file.trim().to_owned(), count.parse().expect("a count"))
-        })
-        .collect()
+            let count: usize = count.parse().expect("a count");
+            let limit = allowed.entry(file.trim().to_owned()).or_insert(0);
+            *limit = count.max(*limit);
+        }
+    }
+    allowed
 }
 
-/// Each Rust file under `apps` and `libraries`, but denial-look's own, with
-/// how many literals it holds; files with none are left out.
+/// Each Rust file under `apps` and `libraries` that draws, but denial-look's
+/// own, with how many literals it holds; files with none are left out.
 fn count_tree(root: &Path) -> BTreeMap<String, usize> {
     let mut files = Vec::new();
     for top in ["apps", "libraries"] {
@@ -78,7 +90,12 @@ fn count_tree(root: &Path) -> BTreeMap<String, usize> {
             if name.starts_with("libraries/denial-look/") {
                 return None;
             }
-            let count = count_source(&std::fs::read_to_string(&path).ok()?);
+            let source = std::fs::read_to_string(&path).ok()?;
+            // A service, a parser or a store has numbers of its own.
+            if !["gpui", "denial_look"].iter().any(|name| source.contains(name)) {
+                return None;
+            }
+            let count = count_source(&source);
             (count > 0).then_some((name, count))
         })
         .collect()
