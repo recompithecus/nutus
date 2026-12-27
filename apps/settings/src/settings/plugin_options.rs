@@ -23,6 +23,8 @@ const READ: Duration = Duration::from_secs(2);
 #[derive(Default)]
 pub(super) struct PluginOptions {
     pages: Vec<Page>,
+    /// The pages were read at least once since Settings started.
+    read: bool,
     following: Option<Task<()>>,
 }
 
@@ -108,6 +110,17 @@ fn pages(answer: &Value) -> Vec<Page> {
         .collect()
 }
 
+/// The plugin page another program names as `plugin:<page id>`. A page id
+/// is package-qualified: letters, digits, `_`, `.` and `-`.
+pub(super) fn page_named(id: &str) -> Option<SharedString> {
+    let page = id.strip_prefix("plugin:")?;
+    let valid = !page.is_empty()
+        && page
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-'));
+    valid.then(|| page.to_owned().into())
+}
+
 /// Keeps the option `id` in Denial's settings document. An id has a dot in
 /// it and is one key.
 fn keep(document: &mut Value, id: &str, value: Value) {
@@ -140,6 +153,10 @@ impl Settings {
     fn take_plugin_pages(&mut self, answer: &Value, cx: &mut Context<Self>) {
         let pages = pages(answer);
         catalog::set_plugin_pages(!pages.is_empty());
+        if !self.plugin_options.read {
+            self.plugin_options.read = true;
+            cx.notify();
+        }
         if self.plugin_options.pages != pages {
             self.plugin_options.pages = pages;
             cx.notify();
@@ -241,6 +258,11 @@ impl Settings {
         layer: Layer,
         cx: &mut Context<Self>,
     ) -> Vec<Div> {
+        // Opened by name, before the first read: nothing yet, rather than
+        // a page that says the plugin is gone.
+        if !self.plugin_options.read {
+            return Vec::new();
+        }
         let live = layer.live();
         let shown = self.plugin_page(id).and_then(|page| match part {
             Some(part) => Some((page, Some(page.part(part)?))),
@@ -490,6 +512,16 @@ mod tests {
         let pages = pages(&answer);
         assert_eq!(pages.len(), 1);
         assert_eq!(pages[0].rows.len(), 4);
+    }
+
+    #[test]
+    fn a_plugin_page_is_named_by_its_id() {
+        assert_eq!(page_named("plugin:tailscale.settings").as_deref(), Some("tailscale.settings"));
+        assert_eq!(page_named("plugin:a-b_c.d").as_deref(), Some("a-b_c.d"));
+        assert_eq!(page_named("plugin:"), None);
+        assert_eq!(page_named("plugin:../etc"), None);
+        assert_eq!(page_named("plugin:a b"), None);
+        assert_eq!(page_named("tailscale.settings"), None);
     }
 
     #[test]
