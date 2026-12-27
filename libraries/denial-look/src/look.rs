@@ -1,11 +1,20 @@
 //! The look an app takes from Denial's settings.
 
-use crate::Look;
+use crate::{Appearance, Look};
 use crate::accent;
 use crate::theme::{Ink, Input};
 use crate::palette;
 
 impl Look {
+    /// The colour of a warning: something runs out soon, or unused. The
+    /// error colour is for what has gone wrong.
+    pub fn warning(&self) -> u32 {
+        match self.appearance {
+            Appearance::Dark => palette::WARNING_DARK,
+            Appearance::Light => palette::WARNING_LIGHT,
+        }
+    }
+
     /// Takes `chosen` as the accent, with its companions as the theme
     /// finds them: for a picker that shows a colour before it is kept.
     pub fn set_accent(&mut self, chosen: u32) {

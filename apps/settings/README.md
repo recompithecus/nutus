@@ -513,7 +513,8 @@ hands the page and its activation token to it through `Open` and exits.
 Two more names open one app, as the shell's App info does:
 `app:<desktop id>` (`settings app:firefox.desktop`) and
 `android-app:<package>`. An Android app's desktop id opens its Android
-screen. An app's screen (`src/settings/app_info.rs`) says who installed it,
+screen. `plugin:<page id>` opens a running plugin's page, as the shell does
+from a plugin's tile. An app's screen (`src/settings/app_info.rs`) says who installed it,
 what it runs, its shortcuts and its desktop entry, without the translations
 and comments, and uninstalls it where its installer can:
 
@@ -541,6 +542,23 @@ Finishing the tour, or leaving it at its first step, writes
 starts `settings --welcome --autostart` with every desktop session; with
 `--autostart` it opens only while that file is missing. Remove the file to
 see the tour on the next start again. The launcher's entry always opens it.
+
+## Plugin pages
+
+The shell describes a running plugin's page (`settings.plugins.get`), and
+Settings reads it every two seconds while it shows. Rows of the kinds
+`switch`, `slider`, `choice` and `text` keep an option in Denial's settings
+(`src/settings/plugin_options.rs`). Five kinds show and act instead
+(`plugin_rows.rs`): `heading` names a section, `meters` starts a card of bars
+(`plugin_meters.rs`), `actions` and `action` join that card, and `notice` says
+how things stand. A page with a kind this Settings does not know is left out;
+the other pages still show.
+
+A press goes to the plugin as `settings.plugins.act` with a `requestId` of its
+own (`plugin_act.rs`). An `action` with a `confirm` asks on a sheet first. A
+request with no clear answer (`uncertain`, a timeout, a closed connection)
+stays on its sheet, also when the sheet is closed and opened again, and Try
+again sends the same id.
 
 ## Older glibc
 

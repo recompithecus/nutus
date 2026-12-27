@@ -2063,6 +2063,31 @@ pub static CHINESE: &[(&str, &str)] = &[
     ("Open over the lock screen", "可在锁屏上打开"),
     ("Ask for the PIN first", "先输入 PIN 码"),
     ("Screen lock, fingerprint, always-on display, shortcuts", "屏幕锁定、指纹、熄屏显示、快捷方式"),
+    // A plugin's page: what is left of something, and its actions.
+    ("After", "之后"),
+    ("Close", "关闭"),
+    ("Waiting for an answer", "正在等待答复"),
+    ("It was refused.", "请求被拒绝。"),
+    (
+        "No clear answer. This page will show what happened.",
+        "没有明确的答复。此页面会显示结果。",
+    ),
+    (
+        "No clear answer. Trying again won't use a second refill.",
+        "没有明确的答复。重试不会再用掉一次补充。",
+    ),
+    ("Denial can't do this yet.", "Denial 还不支持此操作。"),
+    ("Unlock the screen first.", "请先解锁屏幕。"),
+    ("Denial is busy. Try again later.", "Denial 正忙。请稍后重试。"),
+    ("The plugin didn't get it.", "插件没有收到请求。"),
+    ("Could not make the request", "无法创建请求"),
+    ("{action}, {name}", "{action}，{name}"),
+    ("{label}: {share}% left", "{label}：剩余 {share}%"),
+    ("{points} points added", "补充 {points} 个百分点"),
+    ("resets in {time}", "{time} 后重置"),
+    ("some may expire unused", "部分可能过期未用"),
+    ("runs out early", "会提前用完"),
+    ("empty", "已用完"),
 ];
 
 #[cfg(test)]
