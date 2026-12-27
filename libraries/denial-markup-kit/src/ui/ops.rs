@@ -43,6 +43,18 @@ pub struct Values {
     pub selection: bool,
     /// When that mark shows, in an app that has time.
     pub shows: Option<super::host::Shows>,
+    /// Whether the Redact options offer Find, and its state.
+    pub find: FindOpt,
+}
+
+/// Find in the Redact options.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FindOpt {
+    /// Not offered: another tool, a selection, crop, or an app without it.
+    Off,
+    Ready,
+    /// A read is under way.
+    Reading,
 }
 
 pub fn tool_of(mark: &Mark) -> Tool {
@@ -155,6 +167,7 @@ impl<H: Host> Editor<H> {
             strength: s.redact.1,
             selection: false,
             shows: None,
+            find: FindOpt::Off,
         };
         (v.color, v.width) = match v.kind {
             Tool::Pen => s.pen,
@@ -166,6 +179,10 @@ impl<H: Host> Editor<H> {
         };
         let mark = self.text.as_ref().and_then(|t| self.doc.find(t.id)).or_else(|| self.selected()).filter(|_| self.crop.is_none());
         let Some(mark) = mark else {
+            if H::FIND_PRIVATE && v.kind == Tool::Redact {
+                let reading = self.find.as_ref().is_some_and(|f| !f.panel_up());
+                v.find = if reading { FindOpt::Reading } else { FindOpt::Ready };
+            }
             return v;
         };
         v.kind = tool_of(mark);
