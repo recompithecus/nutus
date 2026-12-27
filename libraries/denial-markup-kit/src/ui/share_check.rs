@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use denial_look::mobile::TOUCH;
 use denial_look::{INSET, nested_radius};
-use denial_look_gpui::{control_fill, solid};
+use denial_look_gpui::{Grounded, control, solid};
 use denial_privacy::check::Mode;
 use denial_privacy::report::{Find, Skip, Status};
 use denial_privacy::{pixels, words};
@@ -21,6 +21,7 @@ use super::caution;
 use super::editor::Editor;
 use super::host::Host;
 use super::icons::{Glyph, glyph};
+use super::share_choice;
 use crate::auto::{self, Origin, SheetPlan};
 
 /// What the sheet's check says now.
@@ -169,7 +170,7 @@ impl<H: Host> Editor<H> {
             .overflow_hidden()
             .border_1()
             .border_color(solid(look.palette.separator))
-            .bg(control_fill(look))
+            .bg(control(look).bare())
             .children(self.auto.preview.clone().map(|p| img(p).size_full().object_fit(ObjectFit::Fill)))
             .children(edges)
             .into_any_element()
@@ -184,7 +185,7 @@ impl<H: Host> Editor<H> {
             .flex_none()
             .items_center()
             .rounded_full()
-            .bg(control_fill(&self.look))
+            .grounded(control(&self.look))
             .text_size(px(15.))
             .font_weight(FontWeight::SEMIBOLD)
             .cursor_pointer()
@@ -200,7 +201,7 @@ impl<H: Host> Editor<H> {
             Said::Found(finds) => {
                 let kinds: Vec<_> = finds.iter().map(|f| f.kind).collect();
                 words
-                    .child(div().flex().items_center().gap(px(8.)).text_size(px(17.)).font_weight(FontWeight::SEMIBOLD).text_color(caution::text(look)).child(caution::shield(look, 20.0)).child(words::title(finds.len())))
+                    .child(div().flex().items_center().gap(px(8.)).text_size(px(17.)).font_weight(FontWeight::SEMIBOLD).text_color(caution::text(look)).child(caution::shield(caution::text(look), 20.0)).child(words::title(finds.len())))
                     .child(div().text_size(px(15.)).text_color(secondary).child(words::kinds_text(&kinds)))
                     .child(self.quiet_button("share-review", if plan.compact { "Review" } else { "Review in Markup" }).mt(px(10.)).on_click(cx.listener(|this, _, _, cx| this.review_auto(cx))))
                     .into_any_element()
@@ -219,11 +220,12 @@ impl<H: Host> Editor<H> {
     fn share_segments(&self, plan: &SheetPlan, cx: &mut Context<Self>) -> AnyElement {
         let look = &self.look;
         let hides = !self.auto.state.share_as_is;
+        let faces = share_choice::faces(look, hides);
         let segment = |id: &'static str| {
             div().id(id).flex_1().h(px(TOUCH)).flex().items_center().justify_center().gap(px(8.)).rounded_full().text_size(px(15.)).cursor_pointer()
         };
         let hidden = segment("share-hidden")
-            .child(glyph(Glyph::EyeOff, 20.0, if hides { caution::ink(look) } else { solid(look.palette.secondary) }))
+            .child(glyph(Glyph::EyeOff, 20.0, if hides { faces.on_ink } else { faces.off_ink }))
             .child("Share hidden")
             .on_click(cx.listener(|this, _, _, cx| {
                 this.auto.state.share_as_is = false;
@@ -234,8 +236,8 @@ impl<H: Host> Editor<H> {
             cx.notify();
         }));
         let (on, off) = if hides { (hidden, as_is) } else { (as_is, hidden) };
-        let on = if hides { caution::filled(on, look) } else { on.bg(solid(look.palette.control)).text_color(solid(look.palette.foreground)) }.font_weight(FontWeight::SEMIBOLD);
-        let off = off.text_color(solid(look.palette.secondary));
+        let on = on.bg(faces.on).text_color(faces.on_ink).font_weight(FontWeight::SEMIBOLD);
+        let off = off.text_color(faces.off_ink);
         let (first, second) = if hides { (on, off) } else { (off, on) };
         div()
             .flex()
@@ -243,7 +245,7 @@ impl<H: Host> Editor<H> {
             .gap(px(4.))
             .p(px(4.))
             .rounded(px(TOUCH / 2.0 + 4.0))
-            .bg(control_fill(look))
+            .bg(faces.track)
             .child(first)
             .child(second)
             .into_any_element()

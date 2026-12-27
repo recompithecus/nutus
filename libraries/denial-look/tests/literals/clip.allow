@@ -1,0 +1,5 @@
+2 apps/clip/src/main.rs
+1 apps/clip/src/ui/output.rs
+1 apps/clip/src/ui/playback.rs
+11 apps/clip/src/ui/sheets.rs
+25 apps/clip/src/ui/track.rs

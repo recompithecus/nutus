@@ -4,7 +4,7 @@
 use std::time::Instant;
 
 use denial_look::{Look, motion};
-use denial_look_gpui::{Icon, chip, solid};
+use denial_look_gpui::{Icon, chip, chip_ground, solid};
 use gpui::{AnyElement, IntoElement, div, prelude::*, px};
 
 use super::host::Host;
@@ -36,7 +36,8 @@ fn opacity(chip: &Chip, now: Instant, look: &Look) -> f32 {
 impl<H: Host> Editor<H> {
     fn chip_element(&self, c: &Chip, now: Instant) -> AnyElement {
         let look = &self.look;
-        let ink = if c.error { look.palette.error } else { look.palette.foreground };
+        let on = chip_ground(look).look(look);
+        let ink = if c.error { on.palette.error } else { on.palette.foreground };
         chip(look)
             .opacity(opacity(c, now, look))
             .text_color(solid(ink))

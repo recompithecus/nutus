@@ -21,6 +21,7 @@ pub mod paint;
 pub mod popover;
 pub mod render;
 pub mod share_check;
+pub mod share_choice;
 pub mod sheets;
 pub mod text_edit;
 pub mod tiles;
