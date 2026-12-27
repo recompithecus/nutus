@@ -88,7 +88,7 @@ impl Settings {
     pub(super) fn search_field(&self, layer: Layer, cx: &mut Context<Self>) -> Div {
         let live = layer.live();
         let typed = !self.search.read(cx).text().is_empty();
-        let glyph = icon(Icon::Search, px(self.icon_size() * 0.86), self.ink3());
+        let glyph = icon(Icon::Search, px(self.icon_size() * 0.86), denial_look_gpui::control(&self.look).mark(self.ink3()));
         let field = self.field(glyph, &self.search).children(typed.then(|| {
             self.icon_button("end-search", Icon::Close, live, cx, |this, window, cx| {
                 this.end_search(window, cx)

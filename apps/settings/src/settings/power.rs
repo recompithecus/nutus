@@ -469,7 +469,7 @@ impl Settings {
             .child(gpui::div().flex_1().min_w_0().truncate().child(name))
             .child(self.compact_icon(
                 format!("bypass-remove:{id}"),
-                Icon::Close,
+                Icon::BuiltIn(&Icon::Close),
                 live,
                 cx,
                 move |this, _, cx| this.remove_bypass_app(&removed, cx),
