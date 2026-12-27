@@ -17,12 +17,11 @@
 | Arrows, Shift+arrows | Nudge the selection 1 or 10 px |
 
 Double tap on empty canvas zooms to 2.5× around the tap and back; a touchpad
-pinch zooms too. On a touchscreen, two fingers pan and pinch where the GPUI
-recognises them: the image point under the fingers stays under them, even
-at the fit, and when they lift the view settles, back to the fit when zoomed
-out past it, else back inside the canvas. A second finger that lands just
-after a stroke began takes that stroke back. The GPUI Denial pins has no
-touch pinch, and while the first finger draws (a touch drag the canvas
-claims) it drops every other touch, so there the app never learns of the
-second finger.
+pinch zooms too. On a touchscreen, two fingers carry and zoom the picture: the
+image point between them stays between them, even at the fit, and when one
+lifts the view settles, back to the fit when zoomed out past it, else back
+inside the canvas. The finger left does nothing until a second one lands
+again. A second finger that lands just after a stroke began takes that stroke
+back; one that lands later ends the stroke where it is, and Undo takes it
+back.
 

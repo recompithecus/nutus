@@ -24,6 +24,7 @@ pub mod share_check;
 pub mod sheets;
 pub mod text_edit;
 pub mod tiles;
+pub mod two_fingers;
 
 pub use editor::Editor;
 pub use host::Host;
