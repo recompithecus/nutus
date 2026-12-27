@@ -442,6 +442,8 @@ fn listen(editor: Entity<Editor>, hitbox: Hitbox, window: &mut Window) {
                     TouchPhase::Started => press(editor, x(e.position), cx),
                     TouchPhase::Moved => drag_to(editor, x(e.position), cx),
                     TouchPhase::Ended => release(editor, cx),
+                    // A second finger ends the drag where it is.
+                    TouchPhase::Cancelled if editor.host.drag.as_ref().is_some_and(|drag| drag.moved) => editor.taken_by(release, cancel, cx),
                     TouchPhase::Cancelled => cancel(editor, cx),
                 }
                 true

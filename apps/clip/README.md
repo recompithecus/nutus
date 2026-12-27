@@ -186,8 +186,8 @@ as the other apps' icons are.
 
 - `libraries/denial-look`, `libraries/denial-look-gpui` and
   `libraries/denial-markup-kit`.
-- The local `../gpui` checkout, as in Messages. Two-finger pan and pinch on
-  a touchscreen need the GPUI that has them, as for Markup.
+- The local `../gpui` checkout, as in Messages. Two fingers on
+  a touchscreen need denialwm/gpui from d54590ec on, as for Markup.
 - At run time: `ffmpeg` and `ffprobe` (with libx264 and AAC; the `pulse`
   output for sound while playing), `wl-copy` from wl-clipboard, and a font
   for text marks, as Markup.

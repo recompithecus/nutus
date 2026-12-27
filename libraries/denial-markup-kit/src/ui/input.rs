@@ -6,7 +6,7 @@
 
 use std::time::{Duration, Instant};
 
-use gpui::{Context, Modifiers, MouseButton, ScrollSource, TouchPhase};
+use gpui::{Context, Modifiers, MouseButton};
 
 use super::host::Host;
 use super::editor::{Editor, Source};
@@ -17,7 +17,7 @@ use crate::style::{self, Tool};
 use crate::view::View;
 
 /// A tap: less travel than this, u, in less than `TAP` time.
-const TAP_TRAVEL_TOUCH: f32 = 10.0;
+pub(super) const TAP_TRAVEL_TOUCH: f32 = 10.0;
 const TAP_TRAVEL_POINTER: f32 = 4.0;
 const TAP: Duration = Duration::from_millis(400);
 /// Two taps this close in time and space zoom (Camera's `DOUBLE_TAP`).
@@ -58,33 +58,6 @@ pub enum Kind {
     Pan { v0: View },
 }
 
-/// A scroll step, as the view takes it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Scroll {
-    /// A wheel, a touchpad, or the fling after fingers lift: the view stays
-    /// inside the canvas.
-    Wheel,
-    /// Fingers on the screen pan: the view follows them.
-    Fingers,
-    /// The fingers lifted, or the system took them: the last step, then the
-    /// view settles.
-    Lifted,
-}
-
-impl Scroll {
-    /// A scroll from `source` in `phase`, with fingers already panning or
-    /// not. GPUI starts every touch pan with `Started` and ends it with
-    /// `Ended` or `Cancelled`; a fling's steps follow without a start.
-    pub fn of(source: ScrollSource, phase: TouchPhase, fingers: bool) -> Self {
-        match (source, phase) {
-            (ScrollSource::Touch, TouchPhase::Started) => Scroll::Fingers,
-            (ScrollSource::Touch, TouchPhase::Moved) if fingers => Scroll::Fingers,
-            (ScrollSource::Touch, TouchPhase::Ended | TouchPhase::Cancelled) if fingers => Scroll::Lifted,
-            _ => Scroll::Wheel,
-        }
-    }
-}
-
 /// The one drag in progress.
 pub struct Active {
     pub kind: Kind,
@@ -117,7 +90,7 @@ impl<H: Host> Editor<H> {
             cx.notify();
             return;
         }
-        if std::mem::take(&mut self.fingers) {
+        if self.fingers.take().is_some() {
             // The fingers' end never came: hold the view they left.
             self.view = self.clamp(self.view);
         }
@@ -425,37 +398,14 @@ impl<H: Host> Editor<H> {
             .map(|(handle, _)| handle)
     }
 
-    /// Wheel: pans; Shift pans sideways; Ctrl zooms at the pointer. Two
-    /// fingers on a touchscreen pan through here too, as `scroll` says.
-    pub fn wheel(&mut self, p: Pt, delta: Pt, modifiers: Modifiers, scroll: Scroll, cx: &mut Context<Self>) {
+    /// Wheel: pans; Shift pans sideways; Ctrl zooms at the pointer.
+    pub fn wheel(&mut self, p: Pt, delta: Pt, modifiers: Modifiers, cx: &mut Context<Self>) {
         if !self.ready() || self.sheet.is_some() {
-            self.fingers = false;
             return;
         }
-        self.fingers = scroll != Scroll::Wheel;
         let v = self.view_at(Instant::now());
         let (to, chip) = wheel_step(v, p, delta, modifiers, |s| self.clamp_scale(s));
         self.set_view(to, chip);
-        if scroll == Scroll::Lifted {
-            self.fingers = false;
-            self.settle_view();
-        }
-        cx.notify();
-    }
-
-    /// A pinch, of a touchpad or of two fingers: `delta` is the zoom step,
-    /// 0.1 for 10%. Fingers that pinch also pan, and settle when the last
-    /// one lifts, at the pan's end.
-    pub fn pinch(&mut self, p: Pt, delta: f32, ended: bool, cx: &mut Context<Self>) {
-        if !self.ready() || self.sheet.is_some() {
-            return;
-        }
-        let v = self.view_at(Instant::now());
-        let s = self.clamp_scale(v.s * (1.0 + delta));
-        self.set_view(v.zoom_about(s, p), true);
-        if ended && !self.fingers {
-            self.settle_view();
-        }
         cx.notify();
     }
 
@@ -491,8 +441,7 @@ impl<H: Host> Editor<H> {
 
 /// The view after a wheel step from `v`, and whether it shows the zoom
 /// chip. Ctrl zooms about `p`, to the scale `bound` allows; otherwise the
-/// step pans, sideways with Shift. Only a zoom shows the chip: a pan, as
-/// each step of a two-finger touch pan arrives, moves the image alone.
+/// step pans, sideways with Shift. Only a zoom shows the chip.
 fn wheel_step(v: View, p: Pt, delta: Pt, modifiers: Modifiers, bound: impl Fn(f32) -> f32) -> (View, bool) {
     if modifiers.control {
         // GPUI's wheel down is negative: it zooms out.
@@ -551,22 +500,6 @@ mod tests {
         let (to, chip) = wheel_step(v, [110.0, 70.0], [0.0, 120.0], ctrl, |s: f32| s.min(0.6));
         assert!(chip);
         assert_eq!(to, v.zoom_about(0.6, [110.0, 70.0]));
-    }
-
-    #[test]
-    fn fingers_pan_from_their_start_to_their_lift_and_a_fling_is_held() {
-        use ScrollSource::{Pointer, Touch};
-        use TouchPhase::{Cancelled, Ended, Moved, Started};
-        assert_eq!(Scroll::of(Touch, Started, false), Scroll::Fingers);
-        assert_eq!(Scroll::of(Touch, Moved, true), Scroll::Fingers);
-        assert_eq!(Scroll::of(Touch, Ended, true), Scroll::Lifted);
-        assert_eq!(Scroll::of(Touch, Cancelled, true), Scroll::Lifted);
-        // The fling after the lift, and its end.
-        assert_eq!(Scroll::of(Touch, Moved, false), Scroll::Wheel);
-        assert_eq!(Scroll::of(Touch, Ended, false), Scroll::Wheel);
-        for phase in [Started, Moved, Ended] {
-            assert_eq!(Scroll::of(Pointer, phase, true), Scroll::Wheel, "{phase:?}");
-        }
     }
 
     #[test]
