@@ -45,6 +45,11 @@ pub trait Host: Sized + 'static {
     /// What opening the file brings beside its picture.
     type Opened: Send + 'static;
 
+    /// The Redact tool offers "Find private info" (auto-redact): a still
+    /// picture's app does; a recording's does not, one frame says little
+    /// about the rest.
+    const FIND_PRIVATE: bool = false;
+
     /// The layout for a `w` × `h` u container.
     fn plan(&self, w: f32, h: f32, editing_text: bool, k: &K) -> Plan;
 
@@ -68,7 +73,7 @@ pub trait Host: Sized + 'static {
 
     /// Anything to save or to keep as a draft.
     fn dirty(editor: &Editor<Self>) -> bool {
-        editor.doc.dirty()
+        editor.changed_from_file()
     }
 
     /// The MIME types an app must open to be offered in Share.

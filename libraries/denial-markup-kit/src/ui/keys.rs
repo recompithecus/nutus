@@ -26,6 +26,15 @@ impl<H: Host> Editor<H> {
             }
             return;
         }
+        // Auto-redact's panel: Enter applies it, Back and Esc leave it (the
+        // Back action); other keys wait until it is gone.
+        if self.find_panel_up() {
+            if key.key == "enter" {
+                self.apply_find(cx);
+                cx.stop_propagation();
+            }
+            return;
+        }
         if self.handle_key(key, cx) {
             cx.stop_propagation();
             cx.notify();

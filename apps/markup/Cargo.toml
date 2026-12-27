@@ -13,6 +13,8 @@ path = "src/main.rs"
 denial-look = { path = "../../libraries/denial-look" }
 denial-look-gpui = { path = "../../libraries/denial-look-gpui" }
 denial-markup-kit = { path = "../../libraries/denial-markup-kit" }
+# The private-details check: kept originals and the record of shares.
+denial-privacy = { path = "../../libraries/denial-privacy" }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
 # The local denialwm/gpui checkout, as Messages builds against; see
 # apps/messages/Cargo.toml for what it carries beyond upstream GPUI.
