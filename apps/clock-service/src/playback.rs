@@ -18,6 +18,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+use async_channel::Sender;
 use denial_clock::audio::{Loop, PREVIEW, preview_gain, ringing_gain};
 use denial_clock::model::AlarmTone;
 use denial_sounds::player::Role;
@@ -90,6 +91,10 @@ fn aplay(rate: u32) -> Command {
 pub struct Playback {
     players: &'static [Player],
     playing: Option<Arc<AtomicBool>>,
+    /// Hears once of each ringing that nobody hears.
+    unheard: Option<Sender<()>>,
+    /// Whether the output, which only the first player raises, is silent.
+    silent: fn() -> bool,
 }
 
 impl Default for Playback {
@@ -109,10 +114,19 @@ impl Playback {
         Self::with(&[denial_sounds, pw_play, paplay, aplay])
     }
 
+    /// Tells `unheard` once of each ringing that no player could play, or
+    /// that only one under a silent media volume does.
+    pub fn telling(mut self, unheard: Sender<()>) -> Self {
+        self.unheard = Some(unheard);
+        self
+    }
+
     fn with(players: &'static [Player]) -> Self {
         Self {
             players,
             playing: None,
+            unheard: None,
+            silent: output_is_silent,
         }
     }
 
@@ -125,9 +139,30 @@ impl Playback {
 
     /// Loops `tone` until it is stopped, easing in if `gradual`.
     pub fn ring(&mut self, tone: AlarmTone, gradual: bool) {
+        let (unheard, silent) = (self.unheard.clone(), self.silent);
         self.start("alarm", tone, move |sound, players, stopped| {
             let ramp = gradual.then(|| sound.ramp_secs());
-            ring(sound, players, stopped, |at| ringing_gain(at, ramp));
+            let told = Arc::new(AtomicBool::new(false));
+            // On a thread of its own: the alarm waits for no answer.
+            let tell = |if_: fn() -> bool| {
+                let (unheard, told) = (unheard.clone(), Arc::clone(&told));
+                std::thread::spawn(move || {
+                    if let Some(unheard) = unheard
+                        && if_()
+                        && !told.swap(true, Ordering::AcqRel)
+                    {
+                        let _ = unheard.try_send(());
+                    }
+                });
+            };
+            let gain = |at| ringing_gain(at, ramp);
+            ring(sound, players, stopped, gain, |failed| {
+                if failed == players.len() {
+                    tell(|| true);
+                } else if failed == 1 {
+                    tell(silent);
+                }
+            });
         });
     }
 
@@ -174,16 +209,42 @@ enum Fed {
     Failed(io::Error),
 }
 
-/// Keeps a player going until told to stop.
-fn ring(sound: &mut Loop, players: &[Player], stopped: &AtomicBool, gain: impl Fn(f32) -> f32) {
+/// Whether the output is at zero or muted, as `wpctl` says. False when it
+/// cannot say.
+fn output_is_silent() -> bool {
+    let mut wpctl = Command::new("wpctl");
+    wpctl.args(["get-volume", "@DEFAULT_AUDIO_SINK@"]);
+    let said = wpctl.stdin(Stdio::null()).stderr(Stdio::null()).output();
+    said.is_ok_and(|said| is_silent(&String::from_utf8_lossy(&said.stdout)))
+}
+
+/// "Volume: 0.50", with "[MUTED]" after it when it is muted.
+fn is_silent(said: &str) -> bool {
+    let mut words = said.split_whitespace().skip_while(|word| *word != "Volume:");
+    let volume = words.nth(1).and_then(|volume| volume.parse::<f32>().ok());
+    volume.is_some_and(|volume| volume <= 0.0 || words.any(|word| word == "[MUTED]"))
+}
+
+/// Keeps a player going until told to stop. Tells `failing` how many players
+/// have failed in a row.
+fn ring(
+    sound: &mut Loop,
+    players: &[Player],
+    stopped: &AtomicBool,
+    gain: impl Fn(f32) -> f32,
+    failing: impl Fn(usize),
+) {
     // Goes on where the last player ended, the easing in included.
     let mut fed = 0;
     let mut wait = SHORTEST_WAIT;
+    let mut failed = 0;
     for (turn, player) in players.iter().cycle().enumerate() {
         let began = Instant::now();
         let Fed::Failed(error) = feed(player, sound, stopped, &gain, None, &mut fed) else {
             return;
         };
+        failed = if began.elapsed() >= PLAYED_WELL { 0 } else { failed + 1 };
+        failing(failed);
         // One that is not installed costs the alarm no time.
         if error.kind() == io::ErrorKind::NotFound && turn + 1 < players.len() {
             continue;
@@ -431,6 +492,60 @@ mod tests {
         std::thread::sleep(NOTICE * 10);
         std::fs::remove_file(note("fails")).unwrap();
         std::fs::remove_file(note("works")).unwrap();
+    }
+
+    #[test]
+    fn a_ringing_that_no_player_can_play_is_told_once() {
+        fn fails(_: u32) -> Command {
+            shell("exit 1".into())
+        }
+        fn missing(_: u32) -> Command {
+            Command::new("/nonexistent/player")
+        }
+        fn works(_: u32) -> Command {
+            shell("exec cat > /dev/null".into())
+        }
+        let (tell, unheard) = async_channel::unbounded();
+        let mut playback = Playback::with(&[missing, fails, fails]).telling(tell.clone());
+        playback.silent = || false;
+        playback.ring(AlarmTone::default(), false);
+        assert!(wait_for(|| !unheard.is_empty()));
+        // It goes on failing, and that is no news.
+        std::thread::sleep(Duration::from_millis(1_500));
+        assert_eq!(unheard.len(), 1);
+        playback.stop();
+        assert!(unheard.try_recv().is_ok());
+
+        // Each ringing is told of again.
+        playback.ring(AlarmTone::default(), false);
+        assert!(wait_for(|| !unheard.is_empty()));
+        playback.stop();
+        assert!(unheard.try_recv().is_ok());
+
+        // Under the first player the media volume does not matter, under
+        // another it does.
+        let first: [&'static [Player]; 3] = [&[works], &[missing, works], &[fails, works]];
+        for (ix, players) in first.into_iter().enumerate() {
+            for silent in [|| true, || false] as [fn() -> bool; 2] {
+                playback = Playback::with(players).telling(tell.clone());
+                playback.silent = silent;
+                playback.ring(AlarmTone::default(), false);
+                std::thread::sleep(Duration::from_millis(800));
+                let told = usize::from(ix > 0 && silent());
+                assert_eq!(unheard.len(), told, "players {ix}, silent {}", silent());
+                playback.stop();
+                let _ = unheard.try_recv();
+            }
+        }
+    }
+
+    #[test]
+    fn a_silent_output_is_known_by_what_wpctl_says() {
+        assert!(is_silent("Volume: 0.00\n"));
+        assert!(is_silent("Volume: 0.50 [MUTED]\n"));
+        assert!(!is_silent("Volume: 0.50\n"));
+        assert!(!is_silent(""));
+        assert!(!is_silent("Translate ID error: '@DEFAULT_AUDIO_SINK@'"));
     }
 
     #[test]
