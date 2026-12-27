@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "provider": "denial-quota",
+  "exec": ["/usr/lib/denial-apps/denial-quota-widget"],
+  "launch": { "systemd_user_unit": "denial-quota-widget.service" }
+}

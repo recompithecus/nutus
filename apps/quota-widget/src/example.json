@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "updatedAt": "2026-10-09T04:44:12Z",
+  "providers": [
+    { "id": "antigravity", "name": "Antigravity", "accounts": [
+      { "email": "first@example.com", "available": true, "selected": false, "windows": [
+        { "id": "antigravity_gemini", "name": "Gemini", "usedPercent": 100, "remainingPercent": 0, "resetsAt": "2026-10-09T23:31:55Z" },
+        { "id": "antigravity_claude", "name": "Claude", "usedPercent": 0, "remainingPercent": 100, "resetsAt": "2026-10-16T04:04:13Z" }
+      ] },
+      { "email": "second@example.com", "available": true, "selected": true, "windows": [
+        { "id": "antigravity_gemini", "name": "Gemini", "usedPercent": 0, "remainingPercent": 100, "resetsAt": "2026-10-09T09:44:13Z" }
+      ] }
+    ] },
+    { "id": "claude", "name": "Claude", "accounts": [
+      { "email": "work@example.com", "available": true, "selected": true, "windows": [
+        { "id": "five_hour", "name": "Five-hour", "usedPercent": 27, "remainingPercent": 73, "resetsAt": "2026-10-09T07:39:59Z", "lengthSeconds": 18000 },
+        { "id": "seven_day", "name": "Seven-day", "usedPercent": 83, "remainingPercent": 17, "resetsAt": "2026-10-10T13:59:59Z", "lengthSeconds": 604800 },
+        { "id": "weekly_fable", "name": "Fable", "usedPercent": 45, "remainingPercent": 55, "resetsAt": "2026-10-10T13:59:59Z", "lengthSeconds": 604800 }
+      ], "resets": { "expiresAt": ["2026-10-22T16:00:00Z"] } },
+      { "email": "home@example.com", "available": true, "selected": false, "windows": [
+        { "id": "seven_day", "name": "Seven-day", "usedPercent": 0, "remainingPercent": 100, "resetsAt": "2026-10-16T04:45:00Z", "lengthSeconds": 604800 }
+      ] }
+    ] },
+    { "id": "codex", "name": "Codex", "accounts": [
+      { "email": "team@example.com", "available": true, "selected": true, "windows": [
+        { "id": "seven_day", "name": "Seven-day", "usedPercent": 38, "remainingPercent": 62, "resetsAt": "2026-10-14T03:44:59Z", "lengthSeconds": 604800 }
+      ], "resets": { "expiresAt": ["2026-10-11T02:00:00Z", "2026-10-29T18:51:16Z"] } },
+      { "email": "spare@example.com", "available": true, "selected": false, "windows": [
+        { "id": "seven_day", "name": "Seven-day", "usedPercent": 0, "remainingPercent": 100, "resetsAt": "2026-10-16T04:44:12Z", "lengthSeconds": 604800 }
+      ] },
+      { "email": "old@example.com", "available": false, "selected": false, "windows": [] }
+    ] },
+    { "id": "openrouter", "name": "OpenRouter", "accounts": [
+      { "email": "sk-or-v1-000...000", "available": true, "selected": true, "windows": [
+        { "id": "openrouter_credits", "name": "Credits", "usedPercent": 64, "remainingPercent": 36, "resetsAt": null, "remainingAmount": 7.118 }
+      ] }
+    ] }
+  ]
+}
