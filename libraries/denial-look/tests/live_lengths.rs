@@ -18,9 +18,8 @@ const INSTEAD: [(&str, &str); 9] = [
     ("CONTROL_FILL", "denial_look_gpui::control_fill(look)"),
 ];
 
-/// What is not drawn from the theme here: Settings is, on the branch above this
-/// one, `local/theme-look-settings`, which takes it out of this list.
-const NOT_YET: &[&str] = &["apps/settings/"];
+/// What is not drawn from the theme yet, with the reason: nothing.
+const NOT_YET: &[&str] = &[];
 
 /// Apps that still take some of them as constants, file by file with how many.
 /// They wait for the component library, which is refined first: with the

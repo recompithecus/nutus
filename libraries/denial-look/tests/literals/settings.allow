@@ -33,6 +33,7 @@
 2 apps/settings/src/settings/profile.rs
 1 apps/settings/src/settings/shortcuts.rs
 4 apps/settings/src/settings/system.rs
+1 apps/settings/src/settings/themes.rs
 2 apps/settings/src/settings/tones.rs
 18 apps/settings/src/settings/wallpapers.rs
 31 apps/settings/src/settings/welcome.rs

@@ -555,7 +555,7 @@ pub static GROUPS: &[Group] = &[
                             &["stacking", "dwindle", "scrolling"],
                         )),
                         item("monitor.wallpaper", "Wallpaper", Kind::Opens)
-                            .icon(Icon::Photos)
+                            .icon(Icon::Wallpaper)
                             .from(Source::Own),
                     ],
                 ), section(
@@ -842,8 +842,10 @@ pub static GROUPS: &[Group] = &[
                     )
                     .on(Sub::Wallpapers),
                     lead(&[
+                        // First: it decides how everything else looks.
+                        item("style.theme", "Theme", Kind::Opens).from(Source::Own),
                         item("style.wallpaper", "Wallpaper", Kind::Opens)
-                            .icon(Icon::Photos)
+                            .icon(Icon::Wallpaper)
                             .from(Source::Own),
                         item(
                             "style.accent",

@@ -196,7 +196,7 @@ impl Settings {
         let can_set_up = developer::can_set_up();
         let setup = self.row(
             "developer-setup",
-            Some(Icon::New),
+            Some(Icon::Add),
             tr("Create and start editable UI"),
             Some(
                 tr(if developer.setting_up {
