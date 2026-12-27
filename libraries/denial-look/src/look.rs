@@ -1,7 +1,11 @@
 //! The look an app takes from Denial's settings.
 
+use std::sync::{Mutex, MutexGuard, PoisonError};
+
+
 use crate::Look;
 use crate::accent;
+use crate::settings;
 use crate::theme::{self, Input, Theme};
 use crate::palette;
 
@@ -37,6 +41,21 @@ impl Look {
             .max(container * radii.nested_share)
             .max(radii.min)
     }
+}
+
+/// The theme [`Look::load`] last gave, which a watch made next starts from.
+pub(crate) fn last_loaded() -> MutexGuard<'static, Option<&'static Theme>> {
+    static LOADED: Mutex<Option<&'static Theme>> = Mutex::new(None);
+    LOADED.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The id the settings name a theme by, if any, and the theme it gives now.
+pub(crate) fn chosen_now() -> (Option<String>, &'static Theme) {
+    let id = settings()["appearance"]["theme"]
+        .as_str()
+        .map(str::to_owned);
+    let theme = chosen_theme(id.as_deref());
+    (id, theme)
 }
 
 /// The theme `id` names; Denial's own when there is none, or when no theme
