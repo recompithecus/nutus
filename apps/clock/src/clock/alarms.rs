@@ -742,11 +742,11 @@ impl Clock {
                 .h(px(touch_size()))
                 .px(px(14.))
                 .rounded(control_radius(&look))
-                .bg(control(&look).bare())
+                .grounded(control(&look))
                 .flex()
                 .items_center()
                 .gap(px(10.))
-                .child(icon(Icon::Bell, px(18.), secondary(&look)))
+                .child(icon(Icon::Bell, px(18.), control(&look).mark(secondary(&look))))
                 .child(
                     div()
                         .flex_1()
@@ -754,10 +754,10 @@ impl Clock {
                         .truncate()
                         .text_size(text(&look, 14.))
                         .font_weight(weight(&look, FontWeight::MEDIUM))
-                        .text_color(solid(look.palette.foreground))
+                        .text_color(control(&look).ink())
                         .child(tone_label(&editor.tone)),
                 )
-                .child(icon(Icon::Chevron, px(16.), secondary(&look))),
+                .child(icon(Icon::Chevron, px(16.), control(&look).mark(secondary(&look)))),
             &look,
             self.wide,
         )

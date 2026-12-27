@@ -16,8 +16,8 @@ use denial_look_gpui::parts::{
     named_group, plate, row, secondary, secondary_ground, text, weight,
 };
 use denial_look_gpui::{
-    Grounded, Icon, chip, control, control_radius, glass_group, icon, island, modal_layer,
-    modal_sheet, pressed_fill, pressed_on, solid, trusted,
+    Grounded, Icon, chip, chip_ground, control, control_radius, glass_group, icon, island,
+    modal_layer, modal_sheet, pressed_fill, pressed_on, solid, trusted,
 };
 use gpui::{
     AnyElement, Context, Div, FontWeight, HitboxBehavior, LongPressEvent, MouseButton, ObjectFit,
@@ -461,10 +461,11 @@ pub trait Pieces: Sized + 'static {
     /// A chip that says what blocks something, with its icon; an error reads
     /// in the error colour.
     fn reason_chip(&self, glyph: Icon, text: impl Into<SharedString>, error: bool) -> Div {
+        let on = chip_ground(self.look()).look(self.look());
         let ink = if error {
-            self.look().palette.error
+            on.palette.error
         } else {
-            self.look().palette.foreground
+            on.palette.foreground
         };
         chip(self.look())
             .text_color(solid(ink))

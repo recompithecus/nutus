@@ -3,7 +3,7 @@
 //! nothing, and the app the camera button opens. Each has a picker: a
 //! virtual list of the installed apps with a field to search it.
 
-use denial_look_gpui::{Icon, Item, Segment, icon, say, solid};
+use denial_look_gpui::{Icon, Item, Segment, control, icon, say, solid};
 use gpui::{Context, Focusable, SharedString, div, prelude::*, px};
 use serde_json::{Value, json};
 
@@ -278,7 +278,7 @@ impl Settings {
                     .id("app-field")
                     .flex()
                     .child(self.field(
-                        icon(Icon::Search, px(self.icon_size()), solid(self.look.palette.secondary)),
+                        icon(Icon::Search, px(self.icon_size()), control(&self.look).secondary()),
                         &self.app_field,
                     ))
                     .on_click(cx.listener(|this, _, window, cx| {
