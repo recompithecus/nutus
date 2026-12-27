@@ -1,0 +1,21 @@
+[Unit]
+Description=Local photo search
+PartOf=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=org.denialwm.PhotoSearch1
+ExecStart=/run/current-system/sw/bin/denial-photo-search
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+LimitCORE=0
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+IPAddressDeny=any
+PrivateTmp=yes
+StandardOutput=null
+StandardError=null
+
+[Install]
+WantedBy=graphical-session.target
