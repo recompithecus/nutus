@@ -9,7 +9,7 @@
 
 use denial_look::theme::Fill;
 use denial_look::{
-    APART, Look, READS, SELECTED, SHADE, TOLD, VEILS, alpha_that_reads, away_from, contrast,
+    APART, FAINT_READS, Look, READS, SELECTED, SHADE, TOLD, VEILS, alpha_that_reads, away_from, contrast,
     inks_apart, lerp_rgb, palette, reads_on, warning_on,
 };
 use gpui::{Hsla, Styled};
@@ -154,6 +154,30 @@ impl Ground {
         solid(self.secondary)
     }
 
+    /// `look` for what stands on it: a field, a chip or a group whose glyphs,
+    /// words and buttons take their inks of a look. Each ink is the theme's own
+    /// where it reads here, else what does. By custom it is called `on`, which
+    /// the guard over the controls' inks knows (`denial-look/tests/control_inks.rs`).
+    pub fn look(&self, look: &Look) -> Look {
+        let mut on = look.clone();
+        if self.denial {
+            return on;
+        }
+        on.palette.foreground = self.ink;
+        on.palette.secondary = self.secondary;
+        on.palette.tertiary = self.reads(look.palette.tertiary);
+        on.palette.error = self.reads(look.palette.error);
+        on.palette.success = self.reads(look.palette.success);
+        on.accent_text = self.reads(look.accent_text);
+        on
+    }
+
+    /// Whether `alpha` of `rgb` over it, as on a picked row, can be told from it.
+    pub fn shows(&self, rgb: u32, alpha: f32) -> bool {
+        let told = |&under: &u32| contrast(lerp_rgb(under, rgb, alpha), under) >= TOLD;
+        self.denial || self.drawn.iter().all(told)
+    }
+
     /// `ink`, another of the theme's, such as the error's, or what reads.
     pub fn reads(&self, ink: u32) -> u32 {
         reads_on(ink, &self.drawn)
@@ -280,6 +304,28 @@ impl Ground {
         });
         let painted: Vec<u32> = self.drawn.into_iter().chain(painted).collect();
         reads_on(ink, &painted)
+    }
+
+    /// As [`Ground::reads_through`], for words that lie still most of the time:
+    /// `ink` stays where it reads under `rest` and is not lost under any of
+    /// `lit`, the states that a finger or a pointer brings.
+    pub fn reads_at_rest(
+        &self,
+        ink: u32,
+        rest: &[(u32, f32)],
+        lit: &[&[(u32, f32)]],
+    ) -> u32 {
+        let holds = |layers: &[(u32, f32)], least: f32| {
+            self.drawn.iter().all(|&ground| {
+                let over = |under, &(rgb, alpha): &(u32, f32)| lerp_rgb(under, rgb, alpha);
+                contrast(ink, layers.iter().fold(ground, over)) >= least
+            })
+        };
+        if holds(rest, READS) && lit.iter().all(|layers| holds(layers, FAINT_READS)) {
+            return ink;
+        }
+        let states: Vec<_> = std::iter::once(rest).chain(lit.iter().copied()).collect();
+        self.reads_through(ink, &states)
     }
 }
 
