@@ -5,23 +5,15 @@ use denial_look::words::tr;
 use std::time::Instant;
 
 use denial_contacts::dialable;
-use denial_look::mobile::{CONTENT_EDGE, GESTURE_INSET, GROUP_HEIGHT, TAB_BAR};
-use denial_look::{INSET, floating, lerp_rgb};
-use denial_look_gpui::{Icon, bar_fill, color, glass_group, icon, solid};
-use gpui::{AnyElement, Context, Div, FontWeight, Window, div, list, prelude::*, px, relative};
+use denial_look::gutter;
+use denial_look::mobile::{content_edge, group_height};
+use denial_look_gpui::parts::{self, Name, detail_ink, menu, text};
+use denial_look_gpui::{Icon, icon, solid};
+use gpui::{AnyElement, Context, Div, Window, div, list, prelude::*, px};
 
 use super::parts::{Face, Fill, Pieces, ROW_AVATAR, SMALL_ICON, Segment, direction_icon, place};
 use super::{Calls, Confirm, Held, Layer, Overlay, Screen};
 use crate::data::{self, Direction};
-
-/// The accent pill under the shown tab's icon.
-/// The tab bar's measures, as in Files, Clock and Gallery.
-const PILL_WIDTH: f32 = 62.0;
-const PILL_HEIGHT: f32 = 32.0;
-const PILL_TOP: f32 = 20.0;
-const TAB_ICON_SIZE: f32 = 24.0;
-/// What the tabs leave free of the gesture zone, at the window's edge.
-const TAB_GESTURE_PAD: f32 = 16.0;
 
 /// The tabs, left to right.
 const TABS: [(Screen, Icon, &str); 4] = [
@@ -96,7 +88,7 @@ impl Calls {
                 ),
             );
             return div()
-                .px(px(CONTENT_EDGE))
+                .px(px(content_edge()))
                 .pt(px(self.screen_top()))
                 .child(place(island, self.item_motion(layer, 0, false, now)))
                 .into_any_element();
@@ -113,12 +105,12 @@ impl Calls {
                 let today = data::now();
                 let day = |ix: usize| Day::of(this.log[ix].time, today);
                 let segment = Segment::of(ix, count, day);
-                let label = segment.first.then(|| day(ix).label().to_owned());
+                let label = segment.first.then(|| Name::at(ix, day(ix).label()));
                 let lift = this.lift(&Held::Call(call.id), now);
                 let motion = this.item_motion(layer, ix.saturating_sub(first), lift.is_some(), now);
                 place(
                     div()
-                        .px(px(CONTENT_EDGE))
+                        .px(px(content_edge()))
                         .when(ix == 0, |item| item.pt(px(this.first_item_top())))
                         .when(ix + 1 == count, |item| item.pb(px(bottom)))
                         .child(this.recent_row(ix, segment, label, layer, lift, now, cx)),
@@ -139,7 +131,7 @@ impl Calls {
         &self,
         ix: usize,
         segment: Segment,
-        label: Option<String>,
+        label: Option<Name>,
         layer: Layer,
         lift: Option<f32>,
         now: Instant,
@@ -149,9 +141,9 @@ impl Calls {
         let palette = &self.look.palette;
         let missed = call.direction == Direction::Missed;
         let ink = if missed {
-            palette.error
+            solid(palette.error)
         } else {
-            palette.secondary
+            detail_ink(&self.look)
         };
         let glyph = direction_icon(call.direction);
         let mut detail = vec![call.direction.label().to_owned()];
@@ -180,7 +172,7 @@ impl Calls {
                         .flex()
                         .items_center()
                         .gap(px(5.))
-                        .child(icon(glyph, px(SMALL_ICON), solid(ink)))
+                        .child(icon(glyph, px(SMALL_ICON), ink))
                         .child(
                             div()
                                 .flex_1()
@@ -193,11 +185,11 @@ impl Calls {
             .child(
                 div()
                     .flex_none()
-                    .text_size(px(12.))
-                    .text_color(solid(palette.secondary))
+                    .text_size(text(&self.look, 12.))
+                    .text_color(detail_ink(&self.look))
                     .child(data::list_time(call.time, data::now())),
             )
-            .child(self.button(
+            .child(self.row_button(
                 ("dial", id as usize),
                 Face::Icon(Icon::Phone),
                 Fill::Clear,
@@ -276,81 +268,33 @@ impl Calls {
         self.action_group(now, buttons)
     }
 
-    /// The tab bar, anchored at the bottom: opaque, the window's full width,
-    /// down to its edge, the names of the tabs just into the gesture zone. Each tab is its
-    /// icon over its name; the shown one's icon sits on an accent pill that
-    /// slides along as the tabs do.
+    /// The tab bar, anchored at the bottom, the mark of the shown tab
+    /// sliding along as the tabs do.
     pub(super) fn tab_bar(&self, shown: &Screen, layer: Layer, cx: &mut Context<Self>) -> Div {
         let live = layer.live();
-        let palette = &self.look.palette;
-        let at = self.tab_indicator.value();
-        let count = TABS.len() as f32;
-        let mut tabs = div()
-            .relative()
-            .h(px(TAB_BAR + GESTURE_INSET - TAB_GESTURE_PAD))
-            .flex()
-            .child(
-                div()
-                    .absolute()
-                    .top(px(PILL_TOP))
-                    .left(relative((at + 0.5) / count))
-                    .ml(-px(PILL_WIDTH / 2.))
-                    .w(px(PILL_WIDTH))
-                    .h(px(PILL_HEIGHT))
-                    .rounded_full()
-                    .bg(solid(self.look.accent)),
-            );
-        for (ix, (screen, glyph, label)) in TABS.into_iter().enumerate() {
-            let selected = *shown == screen;
-            let under = (1.0 - (at - ix as f32).abs()).clamp(0.0, 1.0);
-            let glyph_ink = lerp_rgb(palette.secondary, self.look.on_accent, under);
-            let label_ink = lerp_rgb(palette.secondary, palette.foreground, under);
-            let mut tab = div()
-                .id(label)
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .items_center()
-                .pt(px(PILL_TOP))
-                .gap(px(3.))
-                .text_size(px(11.))
-                .line_height(px(14.))
-                .font_weight(if selected {
-                    FontWeight::BOLD
-                } else {
-                    FontWeight::MEDIUM
-                })
-                .text_color(solid(label_ink))
-                .child(
-                    div()
-                        .w(px(PILL_WIDTH))
-                        .h(px(PILL_HEIGHT))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(icon(glyph, px(TAB_ICON_SIZE), solid(glyph_ink))),
-                )
-                .child(div().max_w_full().truncate().child(tr(label)));
-            if live && *shown != screen {
-                tab = tab
-                    .cursor_pointer()
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        cx.stop_propagation();
-                        this.open(screen.clone(), window, cx)
-                    }));
+        let tabs = TABS.into_iter().map(|(_, glyph, name)| parts::Tab {
+            name: tr(name).into(),
+            glyph: Box::new(move |ink| icon(glyph, px(parts::TAB_ICON), ink).into_any_element()),
+            badge: None,
+        });
+        let shown_tab = parts::Shown {
+            sliding: self.tab_indicator.value(),
+            chosen: TABS.iter().position(|(screen, ..)| screen == shown),
+            window: None,
+        };
+        parts::tab_bar(&self.look, shown_tab, tabs.collect(), |tab, ix| {
+            let (screen, _, name) = TABS[ix].clone();
+            let tab = tab.id(name);
+            if !live || *shown == screen {
+                return tab;
             }
-            tabs = tabs.child(tab);
-        }
-        div()
-            .occlude()
-            .w_full()
-            .backdrop_blur(px(floating::BACKDROP_BLUR))
-            .bg(bar_fill(&self.look))
-            .border_t(px(floating::EDGE_WIDTH))
-            .border_color(color(palette.foreground, palette.edge_alpha))
-            .pb(px(TAB_GESTURE_PAD))
-            .child(tabs)
+            tab.cursor_pointer()
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.open(screen.clone(), window, cx)
+                }))
+        })
+        .w_full()
     }
 
     /// The tabs' menu button, round, at the top on the right.
@@ -363,7 +307,7 @@ impl Calls {
             cx,
             |this, _, cx| this.show(Overlay::Menu, cx),
         );
-        self.round_group(button, GROUP_HEIGHT)
+        self.round_group(button, group_height())
     }
 
     /// The menu under the top group: New contact, Import/Export contacts,
@@ -382,7 +326,7 @@ impl Calls {
             self.button(id, face, Fill::Clear, true, cx, action)
                 .justify_start()
         };
-        let mut group = glass_group(&self.look)
+        let mut group = menu(&self.look)
             .flex()
             .flex_col()
             .items_stretch()
@@ -445,8 +389,10 @@ impl Calls {
         Some(
             div()
                 .absolute()
-                .top(px(self.status_top + INSET * 2. - self.top_away.away()) + px(GROUP_HEIGHT))
-                .right(px(INSET))
+                .top(
+                    px(self.status_top + gutter() * 2. - self.top_away.away()) + px(group_height()),
+                )
+                .right(px(gutter()))
                 .opacity(self.dim(now))
                 .child(group),
         )

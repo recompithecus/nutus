@@ -237,8 +237,9 @@ impl Render for Access {
                 answers = answers.child(
                     div()
                         .flex()
+                        .flex_wrap()
                         .gap(px(10.))
-                        .children(row.into_iter().map(|button| button.flex_1().min_w_0())),
+                        .children(row.into_iter().map(|button| button.flex_1())),
                 );
             }
             content = content.child(answers);
