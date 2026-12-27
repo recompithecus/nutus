@@ -1,6 +1,9 @@
 //! The dialogs, drawn with GPUI: the authentication prompt (`prompt`),
-//! denial-portal's Access request (`access`), its app chooser (`chooser`)
-//! and its file chooser (`files`), and the screen-share picker (`share`).
+//! denial-portal's Access request (`access`), its app chooser (`chooser`),
+//! its file chooser (`files`) and the Denial Files file chooser
+//! (`file_chooser`), which denial-portal's second backend,
+//! `org.freedesktop.impl.portal.desktop.denial-files`, starts, and the
+//! screen-share picker (`share`).
 //!
 //! Each is named `dev.denial.Polkit`, `dev.denial.Access`,
 //! `dev.denial.AppChooser`, `dev.denial.FileChooser` or
@@ -21,7 +24,9 @@
 mod access;
 mod choice;
 mod chooser;
+mod file_chooser;
 mod files;
+mod keyring;
 mod link;
 mod prompt;
 pub mod share;
@@ -67,6 +72,11 @@ pub enum Kind {
     AppChooser,
     /// Which files an app opens or saves; denial-portal started it.
     FileChooser,
+    /// Which files an app opens or saves, in the Denial Files picker;
+    /// denial-portal's denial-files backend started it.
+    DenialFiles,
+    /// The keyring's password; the agent's keyring prompter started it.
+    Keyring,
 }
 
 pub fn run(kind: Kind) {
@@ -89,11 +99,19 @@ pub fn run(kind: Kind) {
             "dev.denial.AppChooser",
             "Open with",
         ),
-        Kind::FileChooser => (
+        Kind::FileChooser | Kind::DenialFiles => (
             "DENIAL_ACCESS_SOCKET",
             "DENIAL_ACCESS_TOKEN",
             "dev.denial.FileChooser",
             "Files",
+        ),
+        Kind::Keyring => (
+            "DENIAL_KEYRING_SOCKET",
+            "DENIAL_KEYRING_TOKEN",
+            // The shell knows the password card by this name: it sets it on
+            // the keyboard and a stray tap around it does not dismiss it.
+            "dev.denial.Polkit",
+            "Keyring",
         ),
     };
     let (link, incoming) = match link::Link::connect(socket, token) {
@@ -107,6 +125,10 @@ pub fn run(kind: Kind) {
         Kind::FileChooser => files::DESKTOP_WIDTH,
         _ => DESKTOP_SIZE.0,
     };
+    if matches!(kind, Kind::DenialFiles) && !on_phone() {
+        // The picker is laid out from the theme's sizes, which are an app's.
+        denial_look_gpui::zoom_app(denial_look::Surface::Window);
+    }
     start(namespace, title, width, move |frame, options, cx| {
         // The window never asks to be activated: it waits to be clicked.
         match kind {
@@ -137,8 +159,37 @@ pub fn run(kind: Kind) {
                     cx,
                 )
             }
+            Kind::DenialFiles => {
+                file_chooser::bind_keys(cx);
+                open(
+                    file_chooser::window_options(frame.phone),
+                    |window, cx| file_chooser::FileChooser::new(frame, link, window, cx),
+                    incoming,
+                    cx,
+                )
+            }
+            Kind::Keyring => open(
+                taking_the_keyboard(options),
+                |window, cx| keyring::Keyring::new(frame, link, window, cx),
+                incoming,
+                cx,
+            ),
         }
     });
+}
+
+/// `options` of a window that takes the keyboard as it opens: the keyring
+/// card, so that the on-screen keyboard comes up for its field (denial#482).
+fn taking_the_keyboard(mut options: WindowOptions) -> WindowOptions {
+    options.focus = true;
+    if let WindowKind::LayerShell(layer) = &mut options.kind {
+        layer.keyboard_interactivity = KeyboardInteractivity::Exclusive;
+    }
+    options
+}
+
+fn on_phone() -> bool {
+    std::env::var("DENIAL_SHELL_PROFILE").is_ok_and(|profile| profile == "mobile")
 }
 
 /// Starts GPUI with the dialogs' look, fonts and keys, and has `open` open
@@ -151,7 +202,7 @@ fn start(
 ) {
     denial_look::words::register_chinese(crate::words::CHINESE);
     let look = Look::load();
-    let phone = std::env::var("DENIAL_SHELL_PROFILE").is_ok_and(|profile| profile == "mobile");
+    let phone = on_phone();
     // A phone's card is a layer surface, which Denial leaves at the shell's
     // scale: it takes the apps scale itself, as large as an app's dialog.
     if phone {
@@ -159,7 +210,7 @@ fn start(
     }
     let material = Material::new(&look, phone);
     application()
-        .with_assets(denial_look_gpui::Assets)
+        .with_assets(file_chooser::Assets)
         .run(move |cx: &mut App| {
             // Drawn at the Flutter dialog's sizes, without the apps' zoom.
             denial_look_gpui::input::bind_keys(cx);

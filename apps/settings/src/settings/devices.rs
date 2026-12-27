@@ -9,17 +9,12 @@ use denial_look_gpui::say;
 use std::future::Future;
 use std::rc::Rc;
 
-use denial_look_gpui::{Icon, island, solid};
-use gpui::{
-    Context, Div, Focusable, FontWeight, SharedString, Stateful, Window, div, prelude::*, px,
-};
+use denial_look_gpui::{Icon, solid};
+use gpui::{Context, Div, Focusable, SharedString, Stateful, Window, div, prelude::*, px};
 
-use super::parts::{Fill, ROW_GAP, ROW_PAD, TILE};
+use super::parts::Fill;
 use super::{Dialog, Layer, Screen, Settings};
 use crate::bluetooth::{self, Ask, Device, Kind, Request};
-
-/// Where a row's separator starts: after its icon tile.
-const SEPARATOR: f32 = ROW_PAD + TILE + ROW_GAP;
 
 fn glyph(kind: Kind) -> Icon {
     match kind {
@@ -96,9 +91,9 @@ impl Settings {
             .child(self.chevron());
         let name = self.live(name, live, cx, |this, window, cx| this.ask_name(window, cx));
         let mut parts = vec![
-            island(&self.look)
+            self.group()
                 .child(switch)
-                .child(self.separator(SEPARATOR))
+                .child(self.separator(self.row_indent()))
                 .child(name),
         ];
         if !powered {
@@ -110,7 +105,7 @@ impl Settings {
         if !paired.is_empty() {
             parts.push(self.chip_row("Paired devices"));
             parts.push(
-                self.rows_island(paired.into_iter(), SEPARATOR, |device, ends| {
+                self.rows_island(paired.into_iter(), self.row_indent(), |device, ends| {
                     self.paired_row(device, ends, live, cx)
                 }),
             );
@@ -124,7 +119,7 @@ impl Settings {
         } else {
             parts.push(self.chip_row("Devices nearby"));
             parts.push(
-                self.rows_island(nearby.into_iter(), SEPARATOR, |device, ends| {
+                self.rows_island(nearby.into_iter(), self.row_indent(), |device, ends| {
                     self.nearby_row(device, ends, live, cx)
                 }),
             );
@@ -262,19 +257,20 @@ impl Settings {
                 move |this, _, cx| this.ask_forget_device(device.clone(), cx),
             )
         };
-        let hero = island(&self.look)
+        let hero = self
+            .group()
             .flex()
             .flex_col()
             .items_center()
             .gap(px(6.))
-            .p(px(ROW_PAD))
+            .p(px(self.row_pad()))
             .pt(px(22.))
             .child(self.tile(glyph(device.kind), 56.))
             .child(
                 div()
                     .pt(px(6.))
                     .text_size(px(20.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(self.strong())
                     .child(device.name.clone()),
             )
             .child(
@@ -562,7 +558,7 @@ impl Settings {
             div()
                 .py(px(10.))
                 .text_size(px(32.))
-                .font_weight(FontWeight::SEMIBOLD)
+                .font_weight(self.strong())
                 .child(grouped(&code))
         };
         let typed = self.code_field.read(cx).text().trim().to_owned();
