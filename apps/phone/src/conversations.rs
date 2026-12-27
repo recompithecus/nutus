@@ -16,12 +16,27 @@ pub struct Message {
     pub outgoing: bool,
     /// Unix time.
     pub time: i64,
-    /// received; or sending, sent, failed, delivered, undelivered or expired.
+    /// received; or sending, sent, failed, unsent, refused, delivered,
+    /// undelivered or expired.
     pub state: String,
     /// What in the text can be tapped.
     pub spans: Vec<Span>,
     /// Set for messages added while the app runs, so they animate in.
     pub appear: Option<Tween>,
+}
+
+/// The state of a text that another app took out of dmail before it went, to
+/// send it itself. Phone's own: dmail has no such message.
+const ELSEWHERE: &str = "elsewhere";
+
+/// How a message that did not go out or arrive is sent again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Again {
+    /// By a tap on it, or from what a long press shows.
+    Tap,
+    /// From what a long press shows.
+    Hold,
+    No,
 }
 
 /// How far a message's state has come: a later state never gives way to an
@@ -56,8 +71,62 @@ impl Message {
         }
     }
 
+    /// Takes the state dmail tells of itself. A text that did not go out goes
+    /// again under its number when another app sends it.
+    pub fn told(&mut self, state: String) {
+        if self.failed() || self.unclear() {
+            self.state = state;
+        } else {
+            self.settle(state);
+        }
+    }
+
+    /// It is in a state that no other one follows by itself.
+    pub fn ended(&self) -> bool {
+        rank(&self.state) == 2
+    }
+
+    /// It surely did not go out: nothing left the phone (unsent), or the
+    /// network turned it down (refused).
     pub fn failed(&self) -> bool {
-        self.outgoing && self.state == "failed"
+        self.outgoing && matches!(self.state.as_str(), "unsent" | "refused")
+    }
+
+    /// Nobody knows whether it arrived: dmail says `failed`, or a state this
+    /// app does not know, as a newer dmail may have. It is never shown as sent.
+    pub fn unclear(&self) -> bool {
+        let known = matches!(
+            self.state.as_str(),
+            "sending" | "sent" | "delivered" | ELSEWHERE
+        );
+        self.outgoing && !known && !self.failed() && !self.undelivered()
+    }
+
+    /// Another app took it out of dmail, and is to send it.
+    pub fn elsewhere(&self) -> bool {
+        self.state == ELSEWHERE
+    }
+
+    /// Another app took it out of dmail. It gets a number dmail never gives,
+    /// for dmail gives its old one to another message.
+    pub fn take_elsewhere(&mut self) {
+        self.id = crate::sample_messages::next_id();
+        self.state = ELSEWHERE.into();
+    }
+
+    /// It did not go out or arrive, or nobody knows.
+    pub fn amiss(&self) -> bool {
+        self.failed() || self.undelivered() || self.unclear()
+    }
+
+    /// How it goes again. One with a picture or another file (`attached`) does
+    /// not: Phone sends words alone, and what it came with would be lost.
+    pub fn again(&self, attached: bool) -> Again {
+        match self {
+            _ if attached || !self.amiss() => Again::No,
+            _ if self.failed() => Again::Tap,
+            _ => Again::Hold,
+        }
     }
 
     /// Sent, but the network reported it did not arrive.
@@ -67,13 +136,19 @@ impl Message {
 
     /// The label under the last bubble of a run: what happened to a message
     /// going out, else its time. Errors are marked so they read as errors.
-    pub fn label(&self) -> (String, bool) {
+    /// `again` is how it goes again here.
+    pub fn label(&self, again: Again) -> (String, bool) {
         let time = clock(self.time);
         match self.state.as_str() {
             "sending" if self.outgoing => (tr("Sending…").into(), false),
-            "failed" if self.outgoing => (tr("Not sent. Tap to try again").into(), true),
+            _ if self.failed() && again == Again::Tap => {
+                (tr("Not sent. Tap to try again").into(), true)
+            }
+            _ if self.failed() => (tr("Not sent").into(), true),
             "delivered" if self.outgoing => (fill("{time} · Delivered", &[("time", &time)]), false),
             _ if self.undelivered() => (tr("Not delivered").into(), true),
+            _ if self.unclear() => (tr("May not have been sent").into(), true),
+            ELSEWHERE => (tr("Another app is handling this text").into(), false),
             _ => (time, false),
         }
     }
@@ -83,10 +158,12 @@ impl Message {
         let state = match self.state.as_str() {
             _ if !self.outgoing => tr("Received"),
             "sending" => tr("Sending"),
-            "failed" => tr("Not sent"),
+            _ if self.failed() => tr("Not sent"),
             "delivered" => tr("Delivered"),
             "undelivered" => tr("Not delivered"),
             "expired" => tr("Expired"),
+            _ if self.unclear() => tr("May not have been sent"),
+            ELSEWHERE => tr("Another app is handling this text"),
             _ => tr("Sent"),
         };
         format!("{} · {state}", full_time(self.time, now))
@@ -264,6 +341,101 @@ mod tests {
         assert_eq!(message.state, "delivered");
         message.settle("undelivered".into());
         assert!(message.undelivered());
-        assert_eq!(message.label(), ("Not delivered".into(), true));
+        assert_eq!(message.label(Again::Hold), ("Not delivered".into(), true));
+    }
+
+    fn sent_as(state: &str) -> Message {
+        Message::from_row((1, true, "hi".into(), 0, state.into()))
+    }
+
+    #[test]
+    fn each_state_that_did_not_go_out_is_not_sent_and_goes_again() {
+        for state in ["unsent", "refused"] {
+            let message = sent_as(state);
+            assert_eq!(message.again(false), Again::Tap, "{state}");
+            let label = message.label(Again::Tap);
+            assert_eq!(
+                label,
+                ("Not sent. Tap to try again".into(), true),
+                "{state}"
+            );
+            assert!(message.details(0).ends_with(" · Not sent"), "{state}");
+            // It arrives as a change of the message on its way.
+            let mut message = sent_as("sending");
+            message.settle(state.into());
+            assert!(message.failed(), "{state}");
+        }
+    }
+
+    #[test]
+    fn only_a_sent_message_looks_sent() {
+        let time = clock(0);
+        for (state, label, error, detail) in [
+            ("sending", "Sending…".to_owned(), false, "Sending"),
+            ("sent", time.clone(), false, "Sent"),
+            (
+                "delivered",
+                format!("{time} · Delivered"),
+                false,
+                "Delivered",
+            ),
+            ("undelivered", "Not delivered".into(), true, "Not delivered"),
+            ("expired", "Not delivered".into(), true, "Expired"),
+            // dmail says so when nobody knows whether it arrived.
+            (
+                "failed",
+                "May not have been sent".into(),
+                true,
+                "May not have been sent",
+            ),
+            (
+                "queued",
+                "May not have been sent".into(),
+                true,
+                "May not have been sent",
+            ),
+            (
+                "",
+                "May not have been sent".into(),
+                true,
+                "May not have been sent",
+            ),
+        ] {
+            let message = sent_as(state);
+            assert_eq!(
+                message.label(message.again(false)),
+                (label, error),
+                "{state:?}"
+            );
+            assert!(
+                message.details(0).ends_with(&format!(" · {detail}")),
+                "{state:?}"
+            );
+            // Only one that surely did not go out is sent again by a tap.
+            let again = if error { Again::Hold } else { Again::No };
+            assert_eq!(message.again(false), again, "{state:?}");
+        }
+        let received = Message::from_row((2, false, "hi".into(), 0, "received".into()));
+        assert_eq!(received.again(false), Again::No);
+        assert_eq!(received.label(Again::No), (time, false));
+    }
+
+    /// Phone sends words alone, so it does not offer to send a picture again.
+    #[test]
+    fn a_message_with_a_picture_does_not_go_again() {
+        for state in [
+            "failed",
+            "unsent",
+            "refused",
+            "undelivered",
+            "expired",
+            "queued",
+        ] {
+            let message = sent_as(state);
+            assert_eq!(message.again(true), Again::No, "{state}");
+            let (label, error) = message.label(Again::No);
+            assert!(error && !label.contains("Tap"), "{state}: {label}");
+        }
+        assert_eq!(sent_as("refused").label(Again::No).0, "Not sent");
     }
 }
