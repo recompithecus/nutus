@@ -38,10 +38,13 @@ enum Then {
 
 /// The image as it will be saved: the crop, redactions in its pixels,
 /// the marks, at the image's own size.
-fn flatten_job(editor: &Editor) -> Option<impl FnOnce() -> RgbaImage + Send + 'static> {
+fn flatten_job(editor: &mut Editor) -> Option<impl FnOnce() -> RgbaImage + Send + 'static> {
+    // From the Share sheet with Share hidden: the finds go hidden too.
+    let hidden = editor.take_egress_marks();
     let layer = editor.layer.as_ref()?;
     let canvas = layer.canvas().clone();
-    let marks = editor.doc.marks.clone();
+    let mut marks = editor.doc.marks.clone();
+    marks.extend(hidden);
     let out = editor.doc.out_rect().pixels(editor.doc.width, editor.doc.height)?;
     Some(move || raster::to_rgba(&raster::render(&canvas, &marks, out)))
 }
@@ -124,10 +127,25 @@ impl Host for Markup {
     const NAME: &'static str = "Markup";
     const STATE: &'static str = "denial-markup";
     const DESKTOP_ID: &'static str = "org.denialwm.Markup.desktop";
-    type Opened = ();
+    const FIND_PRIVATE: bool = true;
+    /// A file whose details were hidden within 24 h: what was hidden.
+    type Opened = Option<denial_privacy::originals::Kept>;
 
-    fn decode(path: &std::path::Path) -> Result<(RgbaImage, ()), String> {
-        denial_markup_kit::ui::host::decode_image(path).map(|image| (image, ()))
+    /// A file hidden earlier opens as its kept original; the hidden boxes
+    /// come back as Redact marks over it (`opened`).
+    fn decode(path: &std::path::Path) -> Result<(RgbaImage, Self::Opened), String> {
+        if let Some((original, kept)) = denial_privacy::files::kept_for(path, denial_privacy::originals::Store::user().as_ref())
+            && let Ok(image) = denial_markup_kit::ui::host::decode_image(&original)
+        {
+            return Ok((image, Some(kept)));
+        }
+        denial_markup_kit::ui::host::decode_image(path).map(|image| (image, None))
+    }
+
+    fn opened(editor: &mut Editor, opened: Self::Opened, cx: &mut Context<Editor>) {
+        if let Some(kept) = opened {
+            editor.open_hidden(&kept, cx);
+        }
     }
 
     fn plan(&self, w: f32, h: f32, editing_text: bool, k: &K) -> Plan {
@@ -159,7 +177,7 @@ impl Host for Markup {
         if editor.crop.is_some() {
             editor.exit_crop(true, cx);
         }
-        if !editor.ready() || !editor.doc.dirty() {
+        if !editor.ready() || !Markup::dirty(editor) {
             if let Some(dir) = crate::drafts::dir() {
                 crate::drafts::forget(&dir, &editor.path);
             }
@@ -172,14 +190,18 @@ impl Host for Markup {
     /// Share's app row: saves, starts the app on the file, and stays.
     fn share_to(editor: &mut Editor, app: App, cx: &mut Context<Editor>) {
         editor.close_sheet(cx);
+        let hidden = editor.egress_finds();
         let Some(flatten) = flatten_job(editor).filter(|_| !editor.busy) else {
             return;
         };
         let path = target(editor);
+        // Share hidden over the file itself (a fresh capture): its original is
+        // kept 24 h, as the screenshot card's Hide keeps it.
+        let keep = !hidden.is_empty() && path == editor.path;
         editor.busy = true;
         let job = cx.background_spawn(async move {
             let image = flatten();
-            save::write_png(&path, &image).map_err(|error| save::reason(&error))?;
+            super::private::write_shared(&path, &image, &hidden, keep)?;
             crate::apps::launch(&app, &path).map_err(|error| format!("{error}."))?;
             Ok::<App, String>(app)
         });

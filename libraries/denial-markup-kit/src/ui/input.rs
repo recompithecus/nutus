@@ -106,6 +106,13 @@ impl<H: Host> Editor<H> {
             cx.notify();
             return;
         }
+        // Auto-redact's review: a tap keeps or hides a find; nothing draws.
+        if self.find_panel_up() {
+            if button == MouseButton::Left {
+                self.toggle_find_at(p, source, cx);
+            }
+            return;
+        }
         if button == MouseButton::Left && !self.space && H::press(self, cx) {
             cx.notify();
             return;
