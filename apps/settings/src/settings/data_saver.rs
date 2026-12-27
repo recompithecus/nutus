@@ -20,7 +20,7 @@ impl Settings {
         let saver = self
             .row(
                 "data-saver",
-                Some(Icon::Shield),
+                Some(Icon::DataSaver),
                 "Data Saver",
                 Some(tr_line(
                     "Apps in the background can't use mobile data. Wi-Fi isn't affected.",
