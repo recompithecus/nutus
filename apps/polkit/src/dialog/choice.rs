@@ -10,6 +10,7 @@ use super::Frame;
 
 /// One of the caller's choices. Without options it is a boolean, "true" or
 /// "false".
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Choice {
     pub id: String,
     pub label: String,

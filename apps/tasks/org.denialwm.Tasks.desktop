@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Tasks
+Comment=Monitor and manage apps and processes
+Exec=denial-tasks
+Icon=org.denialwm.Tasks
+Terminal=false
+Categories=System;Monitor;
+Keywords=CPU;memory;task manager;processes;

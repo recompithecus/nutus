@@ -10,13 +10,10 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use denial_look::words::tr;
-use denial_look_gpui::{Icon, color as tint, control_fill, island, say, solid};
-use gpui::{
-    AnyElement, Context, DispatchPhase, Div, ElementId, FontWeight, HitboxBehavior, MouseButton,
-    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString, Stateful, Task,
-    TouchDragEvent, TouchPhase, canvas, div, hsla, prelude::*, px,
-};
+use denial_look_gpui::{Icon, color as tint, control_fill, say, solid};
+use gpui::{AnyElement, Context, Div, SharedString, Stateful, Task, div, hsla, prelude::*, px};
 
+use super::controls::{Handle, Pad};
 use super::parts::Fill;
 use super::power::app_id;
 use super::{Dialog, Layer, Settings};
@@ -41,23 +38,12 @@ const PUCK: f32 = 20.;
 /// Hue dots around a wheel.
 const HUES: usize = 24;
 
-/// What a finger or the mouse does on a pad.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Pad {
-    Down,
-    Move,
-    Up,
-}
-
-/// What a pad does with where the finger is, as fractions of its size.
-type OnPad = Rc<dyn Fn(&mut Settings, (f32, f32), Pad, &mut Context<Settings>)>;
-
 #[derive(Default)]
 pub(super) struct ColorPage {
     /// The app graded instead of the desktop: its app ID and name.
     app: Option<(String, SharedString)>,
     /// What is graded, and how; None until Denial answers.
-    target: Option<color::Target>,
+    pub(super) target: Option<color::Target>,
     outputs: Vec<color::Output>,
     /// Denial did not answer.
     failed: bool,
@@ -194,7 +180,7 @@ impl Settings {
             .rounded_full()
             .bg(fill)
             .text_size(px(12.))
-            .font_weight(FontWeight::SEMIBOLD)
+            .font_weight(self.strong())
             .text_color(ink)
             .child(say(text))
             .into_any_element()
@@ -243,7 +229,7 @@ impl Settings {
                     .flex()
                     .items_center()
                     .rounded_full()
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(self.strong())
                     .when(picked, |chip| {
                         chip.bg(solid(self.look.accent))
                             .text_color(solid(self.look.on_accent))
@@ -278,6 +264,7 @@ impl Settings {
             .when(can_compare, |button| {
                 button.child(self.pad(
                     "color-compare-pad".into(),
+                    Handle::Whole,
                     cx,
                     Rc::new(|this, _, pad, cx| match pad {
                         Pad::Down => this.compare(true, cx),
@@ -294,7 +281,7 @@ impl Settings {
             cx,
             |this, _, cx| this.set_color_grade(Grade::default(), true, cx),
         );
-        island(&self.look)
+        self.group()
             .child(target)
             .child(self.separator(0.))
             .child(status)
@@ -461,7 +448,7 @@ impl Settings {
                         .child(say(Control::Tone(tone).title())),
                 )
         });
-        island(&self.look)
+        self.group()
             .child(self.color_slider(Control::Contrast, grade, live, (true, false), cx))
             .child(self.separator(0.))
             .child(div().flex().px(px(8.)).py(px(14.)).children(wheels))
@@ -513,6 +500,8 @@ impl Settings {
             .rounded_full()
             .bg(tint(self.look.palette.foreground, 0.4));
         div()
+            // Found by tests as `wheel-<tone>`; nothing in a release build.
+            .debug_selector(move || format!("wheel-{tone:?}"))
             .relative()
             .flex_none()
             .size(px(WHEEL))
@@ -524,6 +513,7 @@ impl Settings {
             .when(live, |wheel| {
                 wheel.child(self.pad(
                     SharedString::from(format!("color-wheel:{tone:?}")).into(),
+                    Handle::At((half + x * reach) / WHEEL, (half + y * reach) / WHEEL),
                     cx,
                     Rc::new(move |this, (fx, fy), pad, cx| {
                         let Some(target) = this.color.target.as_ref() else {
@@ -589,94 +579,10 @@ impl Settings {
                 cx,
             );
         });
-        island(&self.look)
+        self.group()
             .child(base)
             .child(self.separator(0.))
             .child(self.color_slider(Control::Vibrance, &target.grade, live, (false, true), cx))
-    }
-
-    /// A surface over `key`'s element that follows one finger or the mouse
-    /// from press to release, claiming the touch so the page does not
-    /// scroll under it.
-    fn pad(&self, key: ElementId, cx: &mut Context<Self>, on: OnPad) -> impl IntoElement {
-        let view = cx.weak_entity();
-        canvas(
-            |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
-            move |bounds, hitbox, window, _| {
-                let at = move |point: Point<Pixels>| {
-                    (
-                        (point.x - bounds.left()) / bounds.size.width,
-                        (point.y - bounds.top()) / bounds.size.height,
-                    )
-                };
-                let (touch_view, touch_hitbox, touch_key, touch_on) =
-                    (view.clone(), hitbox.clone(), key.clone(), on.clone());
-                window.on_mouse_event(move |event: &TouchDragEvent, phase, window, cx| {
-                    if phase != DispatchPhase::Bubble {
-                        return;
-                    }
-                    let started = event.phase == TouchPhase::Started;
-                    if started && !touch_hitbox.is_hovered(window) {
-                        return;
-                    }
-                    let pad = match event.phase {
-                        TouchPhase::Started => Pad::Down,
-                        TouchPhase::Ended | TouchPhase::Cancelled => Pad::Up,
-                        _ => Pad::Move,
-                    };
-                    let taken = touch_view.update(cx, |this, cx| {
-                        if started {
-                            this.sliding = Some(touch_key.clone());
-                        } else if this.sliding.as_ref() != Some(&touch_key) {
-                            return false;
-                        }
-                        if pad == Pad::Up {
-                            this.sliding = None;
-                        }
-                        touch_on(this, at(event.position), pad, cx);
-                        true
-                    });
-                    if started && taken.unwrap_or(false) {
-                        window.prevent_default();
-                        cx.stop_propagation();
-                    }
-                });
-                let (down_view, down_key, down_on) = (view.clone(), key.clone(), on.clone());
-                window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
-                    if phase.bubble()
-                        && event.button == MouseButton::Left
-                        && hitbox.is_hovered(window)
-                    {
-                        let _ = down_view.update(cx, |this, cx| {
-                            this.sliding = Some(down_key.clone());
-                            down_on(this, at(event.position), Pad::Down, cx);
-                        });
-                    }
-                });
-                let (move_view, move_key, move_on) = (view.clone(), key.clone(), on.clone());
-                window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
-                    if phase.bubble() && event.pressed_button == Some(MouseButton::Left) {
-                        let _ = move_view.update(cx, |this, cx| {
-                            if this.sliding.as_ref() == Some(&move_key) {
-                                move_on(this, at(event.position), Pad::Move, cx);
-                            }
-                        });
-                    }
-                });
-                window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
-                    if phase.bubble() && event.button == MouseButton::Left {
-                        let _ = view.update(cx, |this, cx| {
-                            if this.sliding.as_ref() == Some(&key) {
-                                this.sliding = None;
-                                on(this, at(event.position), Pad::Up, cx);
-                            }
-                        });
-                    }
-                });
-            },
-        )
-        .absolute()
-        .inset_0()
     }
 
     /// Shows `grade` at once; saved once `save`, when the finger lets go.
