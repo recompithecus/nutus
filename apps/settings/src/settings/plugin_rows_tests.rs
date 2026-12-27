@@ -45,7 +45,7 @@ fn meters_are_read() {
         "meters",
         json!({"bars": [
             {"label": "5h", "remaining": 73, "pace": 58.3, "value": "73", "reset": "3h", "tone": "warning"},
-            {"label": "7d", "remaining": 100, "refilled": 38, "value": "100", "reset": "7d", "tone": "bad"},
+            {"label": "7d", "remaining": 100, "added": 38, "value": "100", "reset": "7d", "tone": "bad"},
             {"label": "x", "remaining": 1.5, "value": "2", "reset": "", "tone": "none"},
         ]}),
     );
@@ -53,7 +53,7 @@ fn meters_are_read() {
         panic!("not meters");
     };
     assert_eq!((bars[0].remaining, bars[0].pace), (73.0, Some(58.3)));
-    assert_eq!(bars[1].refilled, Some(38.0));
+    assert_eq!(bars[1].added, Some(38.0));
     assert_eq!(
         bars.iter().map(|bar| bar.tone).collect::<Vec<_>>(),
         [Tone::Warning, Tone::Bad, Tone::None]

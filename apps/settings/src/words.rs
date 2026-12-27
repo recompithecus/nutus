@@ -2015,7 +2015,7 @@ pub static CHINESE: &[(&str, &str)] = &[
     ("Could not make the request", "无法创建请求"),
     ("{action}, {name}", "{action}，{name}"),
     ("{label}: {share}% left", "{label}：剩余 {share}%"),
-    ("{points} points refilled", "补充 {points} 个百分点"),
+    ("{points} points added", "补充 {points} 个百分点"),
     ("resets in {time}", "{time} 后重置"),
     ("some may expire unused", "部分可能过期未用"),
     ("runs out early", "会提前用完"),

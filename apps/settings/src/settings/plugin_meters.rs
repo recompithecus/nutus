@@ -35,7 +35,7 @@ pub(super) struct Bar {
     pub(super) pace: Option<f32>,
     /// The percent points a refill adds, on a bar after one.
     #[serde(default)]
-    pub(super) refilled: Option<f32>,
+    pub(super) added: Option<f32>,
     pub(super) value: String,
     #[serde(default)]
     pub(super) reset: String,
@@ -126,9 +126,9 @@ fn spoken(bar: &Bar) -> String {
         said.push_str(", ");
         said.push_str(&more);
     };
-    if let Some(points) = bar.refilled.filter(|points| *points > 0.0) {
+    if let Some(points) = bar.added.filter(|points| *points > 0.0) {
         let points = format!("{}", points.round());
-        add(fill("{points} points refilled", &[("points", &points)]));
+        add(fill("{points} points added", &[("points", &points)]));
     }
     if !bar.reset.is_empty() {
         add(fill("resets in {time}", &[("time", &bar.reset)]));
@@ -328,7 +328,7 @@ mod tests {
             label: "7d".into(),
             remaining,
             pace,
-            refilled: None,
+            added: None,
             value: remaining.to_string(),
             reset: "3h".into(),
             tone,
@@ -412,10 +412,10 @@ mod tests {
             "7d: 73% left, resets in 3h, some may expire unused"
         );
         let mut after = bar(100.0, None, Tone::None);
-        after.refilled = Some(38.0);
+        after.added = Some(38.0);
         assert_eq!(
             spoken(&after),
-            "7d: 100% left, 38 points refilled, resets in 3h"
+            "7d: 100% left, 38 points added, resets in 3h"
         );
     }
 }
