@@ -18,6 +18,35 @@ const INSTEAD: [(&str, &str); 9] = [
     ("CONTROL_FILL", "denial_look_gpui::control_fill(look)"),
 ];
 
+/// What is not drawn from the theme yet, with the reason: nothing.
+const NOT_YET: &[&str] = &[];
+
+/// Apps that still take some of them as constants, file by file with how many.
+/// They wait for the component library, which is refined first: with the
+/// theme's lengths their bars and rows move, and that is a decision of its own.
+/// A new constant in one of these files, or in any other, fails.
+const WAITS: &[(&str, usize)] = &[
+    ("apps/files/src/files/chrome.rs", 28),
+    ("apps/files/src/files/sheet.rs", 12),
+    ("apps/gallery/src/gallery/chrome.rs", 15),
+    ("apps/gallery/src/gallery/sheets.rs", 2),
+    ("apps/packages/src/packages/chrome.rs", 9),
+    ("apps/vector5/src/app_view.rs", 4),
+    ("apps/vector5/src/browser.rs", 28),
+    ("apps/vector5/src/home.rs", 4),
+    ("apps/vector5/src/menu.rs", 5),
+    ("apps/vector5/src/picker.rs", 4),
+    ("apps/vector5/src/settings_view.rs", 11),
+    ("apps/vector5/src/sheet.rs", 10),
+    ("apps/vector5/src/tabs_view.rs", 19),
+    ("apps/vector5/src/wide.rs", 7),
+    // Markup's share check, for the same reason.
+    ("libraries/denial-markup-kit/src/ui/share_check.rs", 13),
+    // The sides of a listed page, off by the difference in a theme with another
+    // edge: to be moved with the others.
+    ("apps/settings/src/settings.rs", 3),
+];
+
 #[test]
 fn no_app_takes_a_shared_length_or_fill_as_a_constant() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -28,9 +57,17 @@ fn no_app_takes_a_shared_length_or_fill_as_a_constant() {
     let own = root.join("libraries/denial-look");
     let mut problems = Vec::new();
     for file in files.iter().filter(|file| !file.starts_with(&own)) {
+        let name = file.strip_prefix(&root).unwrap().display().to_string();
+        if NOT_YET.iter().any(|app| name.starts_with(app)) {
+            continue;
+        }
         let source = std::fs::read_to_string(file).unwrap();
-        let name = file.strip_prefix(&root).unwrap().display();
-        for (line, constant, instead) in uses(&source) {
+        let found = uses(&source);
+        let waits = WAITS.iter().find(|(file, _)| *file == name);
+        if found.len() <= waits.map_or(0, |(_, count)| *count) {
+            continue;
+        }
+        for (line, constant, instead) in found {
             problems.push(format!("{name}:{line}: {constant}; take {instead}"));
         }
     }

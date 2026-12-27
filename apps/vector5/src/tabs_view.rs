@@ -4,10 +4,8 @@
 use std::sync::Arc;
 
 use denial_look::PRESSED_FILL;
+use denial_look_gpui::{Icon, Item, color, control, grid_row, icon, island, island_list, solid};
 use denial_look::mobile::{CONTENT_EDGE, GESTURE_INSET, ISLAND_GAP};
-use denial_look_gpui::{
-    Icon, Item, color, control_fill, grid_row, icon, island, island_list, solid,
-};
 use gpui::{
     AnyElement, Context, FontWeight, ListOffset, RenderImage, Window, canvas, div, prelude::*, px,
 };
@@ -157,7 +155,7 @@ impl Browser {
 
     /// What an empty tab's card is filled with.
     pub(crate) fn pane(&self) -> gpui::Hsla {
-        control_fill(&self.look)
+        control(&self.look).bare()
     }
 
     fn card(&self, tab: &Tab, height: f32, window: &Window, cx: &mut Context<Self>) -> AnyElement {

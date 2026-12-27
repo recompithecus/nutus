@@ -1142,7 +1142,7 @@ impl Settings {
             .px(px(PAD))
             .pt(px(PAD))
             .child(self.field(
-                icon(Icon::Search, px(self.icon_size()), solid(self.look.palette.secondary)),
+                icon(Icon::Search, px(self.icon_size()), control(&self.look).secondary()),
                 &self.wallhaven_field,
             ))
             .on_click(cx.listener(|this, _, window, cx| {
