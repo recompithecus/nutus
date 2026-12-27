@@ -11,7 +11,7 @@ use std::io::{Read, Write};
 use denial_look_gpui::input::{Submitted, TextInput, press_anywhere};
 use denial_look_gpui::{Icon, color, icon, say, solid};
 use gpui::{
-    App, AsyncApp, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, FontWeight,
+    App, AsyncApp, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, FontWeight, Hsla,
     KeyBinding, ScrollStrategy, Stateful, UniformListScrollHandle, Window, actions, div,
     prelude::*, px, uniform_list,
 };
@@ -21,6 +21,8 @@ use super::{Cancel, Confirm, DESKTOP_SIZE, Frame};
 actions!(screen_share, [Previous, Next]);
 
 const ROW: f32 = 52.0;
+/// How much of the accent is under the picked row.
+const PICKED: f32 = 0.18;
 /// Rows shown before the list scrolls.
 const ROWS_SHOWN: usize = 6;
 const FIELD_HEIGHT: f32 = 44.0;
@@ -224,23 +226,60 @@ impl Share {
         std::process::exit(0);
     }
 
+    /// Whether the rows are the file list's, on a group: only in a theme where
+    /// the picked one could not be told from the others on the toolbar
+    /// material, which decides what an app will see.
+    fn shared_rows(&self) -> bool {
+        let look = &self.frame.look;
+        let picked = self.reads_on_material(look.accent_text, true);
+        let other = self.reads_on_material(look.palette.foreground, false);
+        !self.frame.ground().shows(look.accent, PICKED) && !denial_look::inks_apart(picked, other)
+    }
+
+    /// `ink` as it reads on a row of the toolbar material, `picked` or not. It
+    /// is judged as the row lies still; a pointer over it changes it only where
+    /// the words would be lost.
+    fn reads_on_material(&self, ink: u32, picked: bool) -> u32 {
+        let look = &self.frame.look;
+        let tint = (look.accent, if picked { PICKED } else { 0.0 });
+        let over = |alpha| (look.palette.foreground, alpha);
+        self.frame.ground().reads_at_rest(
+            ink,
+            &[tint],
+            &[
+                &[tint, over(Frame::HOVERED)],
+                &[tint, over(Frame::PRESSED)],
+            ],
+        )
+    }
+
+    /// The inks of a row's name, and of its glyph and detail.
+    fn inks(&self, picked: bool) -> (Hsla, Hsla) {
+        let look = &self.frame.look;
+        if self.shared_rows() {
+            let (name, _) = self.frame.row_name(picked, FontWeight::SEMIBOLD);
+            return (name, solid(look.palette.secondary));
+        }
+        let name = match picked {
+            true => look.accent_text,
+            false => look.palette.foreground,
+        };
+        let [name, quiet] =
+            [name, look.palette.secondary].map(|ink| solid(self.reads_on_material(ink, picked)));
+        (name, quiet)
+    }
+
     fn row(&self, place: usize, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let look = &self.frame.look;
-        let foreground = look.palette.foreground;
         let index = *self.shown.get(place)?;
         let source = self.sources.get(index)?;
         let selected = self.selected == Some(index);
-        let text = if selected {
-            look.accent_text
-        } else {
-            foreground
-        };
+        let (text, quiet) = self.inks(selected);
         let glyph = match source.kind {
             Kind::Screen => Icon::Display,
             Kind::Window => Icon::Apps,
         };
-        Some(
-            div()
+        let row = div()
                 .id(("source", place))
                 .h(px(ROW))
                 .w_full()
@@ -248,18 +287,22 @@ impl Share {
                 .flex()
                 .items_center()
                 .gap(px(12.))
-                .cursor_pointer()
-                .when(selected, |row| row.bg(color(look.accent, 0.18)))
-                .hover(move |style| style.bg(color(foreground, Frame::HOVERED)))
-                .active(move |style| style.bg(color(foreground, Frame::PRESSED)))
+                .cursor_pointer();
+        let row = match self.shared_rows() {
+            true => self.frame.row(row, selected),
+            false => {
+                let foreground = look.palette.foreground;
+                row.when(selected, |row| row.bg(color(look.accent, PICKED)))
+                    .hover(move |style| style.bg(color(foreground, Frame::HOVERED)))
+                    .active(move |style| style.bg(color(foreground, Frame::PRESSED)))
+            }
+        };
+        Some(
+            row
                 .child(icon(
                     glyph,
                     px(20.),
-                    solid(if selected {
-                        look.accent_text
-                    } else {
-                        look.palette.secondary
-                    }),
+                    if selected { text } else { quiet },
                 ))
                 .child(
                     div()
@@ -268,7 +311,7 @@ impl Share {
                         .truncate()
                         .text_size(px(15.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(solid(text))
+                        .text_color(text)
                         .child(source.name.clone()),
                 )
                 .when(!source.detail.is_empty(), |row| {
@@ -276,7 +319,7 @@ impl Share {
                         div()
                             .flex_none()
                             .text_size(px(13.))
-                            .text_color(solid(look.palette.secondary))
+                            .text_color(quiet)
                             .child(source.detail.clone()),
                     )
                 })
@@ -293,8 +336,11 @@ impl Share {
     fn list(&self, cx: &mut Context<Self>) -> Div {
         // The search does not change the card's height.
         let rows = self.sources.len().min(ROWS_SHOWN) as f32;
-        self.frame
-            .toolbar(div())
+        let list = match self.shared_rows() {
+            true => self.frame.listed(div()),
+            false => self.frame.toolbar(div()),
+        };
+        list
             .w_full()
             .h(px(ROW * rows))
             .overflow_hidden()
@@ -382,6 +428,10 @@ impl Focusable for Share {
         self.focus.clone()
     }
 }
+
+#[cfg(test)]
+#[path = "share_tests.rs"]
+mod reads;
 
 #[cfg(test)]
 mod tests {

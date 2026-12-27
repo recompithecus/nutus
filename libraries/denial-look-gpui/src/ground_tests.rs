@@ -3,7 +3,7 @@ use denial_look::{Appearance, PRESSED_FILL, TOLD, inks_apart};
 
 use super::*;
 use crate::parts::{self, Choice};
-use crate::{hover_fill, pressed_fill, pressed_on, selected_fill, veil_fill};
+use crate::{chip_ground, hover_fill, pressed_fill, pressed_on, selected_fill, veil_fill};
 
 /// Every kind of fill a theme can set: its text colour at once, half and
 /// hardly there, a mid grey (the secondary ink below), a tier, the accent.
@@ -75,6 +75,57 @@ fn what_stands_on_any_control_reads() {
             assert_reads(&look, &format!("{fill:?}"), ground.bare(), &inks);
             let lit = ground.lit(pressed_fill(&look));
             assert_reads(&look, &format!("{fill:?} pressed"), lit, &inks[..2]);
+        }
+    }
+}
+
+/// Every ink a look has for what stands on one of its grounds.
+fn inks_of(on: &Look) -> [Hsla; 6] {
+    let palette = &on.palette;
+    [
+        palette.foreground,
+        palette.secondary,
+        palette.tertiary,
+        palette.error,
+        palette.success,
+        on.accent_text,
+    ]
+    .map(solid)
+}
+
+#[test]
+fn a_ground_s_own_look_reads_on_it() {
+    for fill in FILLS {
+        for look in looks(|theme| theme.states.control = fill) {
+            let ground = control(&look);
+            let on = ground.look(&look);
+            assert_reads(&look, &format!("a control of {fill:?}"), ground.bare(), &inks_of(&on));
+        }
+    }
+    let mut denial = Look::from_settings(&Default::default());
+    denial.theme = &DENIAL;
+    let on = control(&denial).look(&denial);
+    assert_eq!(on.palette, denial.palette, "Denial's own look is as it is drawn");
+}
+
+/// A chip may be tinted with the colour of the warning that is on it.
+#[test]
+fn a_chip_s_words_and_its_warning_read_whatever_tints_it() {
+    let tints: [fn(&palette::Palette) -> u32; 4] =
+        [|p| p.error, |p| p.foreground, |p| p.canvas, |_| 0x808080];
+    for tint in tints {
+        let set = |theme: &mut Theme| {
+            theme.dark.glass = tint(&theme.dark);
+            theme.light.glass = tint(&theme.light);
+            theme.dark.chip_floor = 1.0;
+            theme.light.chip_floor = 1.0;
+        };
+        for look in looks(set) {
+            let ground = chip_ground(&look);
+            let warning = solid(ground.reads(look.palette.error));
+            let what = format!("a chip of {:06X}", look.palette.glass);
+            assert_reads(&look, &what, ground.bare(), &[ground.ink(), warning]);
+            assert_reads(&look, &what, ground.bare(), &inks_of(&ground.look(&look)));
         }
     }
 }
@@ -470,5 +521,22 @@ fn denial_s_states_are_as_they_were() {
         assert_eq!(parts::toggle_tint(&look, 0.22, true), parts::tint(&look, 0.22));
         let words = control(&look).reads_through(0x808080, &[&[(0x808080, 1.0)]]);
         assert_eq!(words, 0x808080);
+    }
+}
+
+/// A picked row's words lie still most of the time: a press that takes them a
+/// little under what reads is no reason to draw them in another ink at rest.
+#[test]
+fn a_press_alone_does_not_change_words_that_read_at_rest() {
+    let (accent, white) = (0xF28AA8, 0xF4EFF4);
+    for look in looks(|_| {}) {
+        let ground = Ground::tinted(&look, 0x343A45, 1.0);
+        let (rest, press) = ((accent, 0.18), (white, 0.10));
+        let through = ground.reads_through(accent, &[&[rest], &[rest, press]]);
+        assert_ne!(through, accent, "the press alone takes it under 3:1");
+        assert_eq!(ground.reads_at_rest(accent, &[rest], &[&[rest, press]]), accent);
+        // Lost under the press, or not read at rest: what reads takes its place.
+        assert_ne!(ground.reads_at_rest(accent, &[rest], &[&[(accent, 1.0)]]), accent);
+        assert_ne!(ground.reads_at_rest(0x3A404B, &[rest], &[]), 0x3A404B);
     }
 }

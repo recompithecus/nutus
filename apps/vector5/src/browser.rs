@@ -18,19 +18,17 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use denial_look::floating;
-use denial_look::mobile::{CONTENT_EDGE, GROUP_HEIGHT, ISLAND_GAP, TOUCH};
-use denial_look::motion as look_motion;
 use denial_look::{
     Appearance, HOVER_FILL, INSET, Look, PRESSED_FILL, SettingsWatch, Spring, Tween, decelerate,
-    lerp, springs,
+    floating, lerp, springs,
 };
-use denial_look_gpui::input::{self, Submitted, TextInput, press_anywhere};
 use denial_look_gpui::{
-    Icon, backing, color, control_fill, control_radius, glass_group, icon, island, modal_island,
-    say, solid,
+    Grounded, Icon, backing, color, control, control_radius, glass_group, grid_rows, icon, island,
+    list_state, modal_island, motion, say, solid, trusted,
 };
-use denial_look_gpui::{grid_rows, list_state, motion};
+use denial_look::mobile::{CONTENT_EDGE, GROUP_HEIGHT, ISLAND_GAP, TOUCH};
+use denial_look::motion as look_motion;
+use denial_look_gpui::input::{self, Submitted, TextInput, press_anywhere};
 use gpui::{
     AnyElement, AnyView, App, AsyncApp, Bounds, ClickEvent, ClipboardItem, Context, Div,
     DragMoveEvent, Entity, FocusHandle, Focusable, Font, FontWeight, HitboxBehavior, ListState,
@@ -2281,12 +2279,14 @@ impl Browser {
 
     /// What says whether the page loads, or whose it is.
     pub(crate) fn page_icon(&self, tab: &Tab) -> Swap {
-        let secondary = solid(self.look.palette.secondary);
+        // It is on the address, a control.
+        let on = control(&self.look).look(&self.look);
+        let secondary = solid(on.palette.secondary);
         let (kind, glyph) = if tab.loading {
-            let turns = hover::spinner(px(18.), solid(self.look.accent_text));
+            let turns = hover::spinner(px(18.), solid(on.accent_text));
             return Swap::new(self.look.clone(), 0, turns);
         } else if let Some(sharing) = tab.sharing {
-            let glyph = icon(sharing.face().1, px(18.), solid(self.look.accent_text));
+            let glyph = icon(sharing.face().1, px(18.), solid(on.accent_text));
             return Swap::new(self.look.clone(), 4 + sharing as usize, glyph);
         } else if tab.private {
             (1, Icon::Private)
@@ -2513,8 +2513,8 @@ impl Browser {
 
     /// What the suggestions of a wide window are on: frosted glass over the
     /// page or the home.
-    fn suggested_face(&self) -> Div {
-        let face = modal_island(&self.look);
+    fn suggested_face(&self, cx: &gpui::App) -> Div {
+        let face = trusted(&self.look, cx, modal_island(&self.look));
         if self.look.window_alpha >= 1.0 || self.under.is_some() {
             return self.glass(face, "suggested", self.typed.value().clamp(0.0, 1.0));
         }
@@ -3519,7 +3519,7 @@ impl Browser {
     /// The bar: the search field on the home, the address on a page, the
     /// title of any other screen.
     fn bar(&self, tabs: f32, cx: &mut Context<Self>) -> Div {
-        let secondary = solid(self.look.palette.secondary);
+        let secondary = control(&self.look).secondary();
         let field = div()
             .flex_1()
             .min_w_0()
@@ -3529,7 +3529,7 @@ impl Browser {
             .gap(px(8.))
             .px(px(11.))
             .rounded(control_radius(&self.look))
-            .bg(control_fill(&self.look));
+            .grounded(control(&self.look));
         let row = div()
             .size_full()
             .flex()
@@ -3875,7 +3875,7 @@ impl Browser {
     fn under_typed(&self, cx: &mut Context<Self>) -> Div {
         let suggested = self
             .suggesting()
-            .then(|| self.suggested(self.suggested_face(), cx));
+            .then(|| self.suggested(self.suggested_face(cx), cx));
         let typed = self.typed.value().clamp(0.0, 1.0);
         div()
             .size_full()

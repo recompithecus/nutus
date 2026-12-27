@@ -7,10 +7,10 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use denial_look_gpui::{
-    color, control_radius, island, modal_island, motion, pressed_fill, say, shadow, solid,
-};
 use denial_look::{Look, Spring, SpringParams, floating, gutter};
+use denial_look_gpui::{
+    color, control_radius, island, modal_island, motion, pressed_fill, say, shadow, solid, trusted,
+};
 use denial_look::mobile::{GESTURE_INSET, group_height, touch_size};
 use gpui::{
     AnyWindowHandle, Bounds, Context, Div, Entity, Font, FontWeight, MouseButton, Pixels,
@@ -550,7 +550,7 @@ impl Render for Notice {
         )
         .absolute()
         .inset_0();
-        let mut face = modal_island(&look);
+        let mut face = trusted(&look, cx, modal_island(&look));
         face.style().backdrop_blur = None;
         if frosted {
             face = face

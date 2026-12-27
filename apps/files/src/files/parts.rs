@@ -7,7 +7,9 @@ use std::time::Instant;
 use denial_look::mobile::touch_size;
 use denial_look::words::tr;
 use denial_look::{Look, gutter, on, palette};
-use denial_look_gpui::{Icon, chip, color, Grounded, control, control_radius, icon, island, solid};
+use denial_look_gpui::{
+    Grounded, Icon, chip, chip_ground, color, control, control_radius, icon, island, solid,
+};
 use gpui::{
     Context, Div, ElementId, FontWeight, HitboxBehavior, Hsla, LongPressEvent, MouseButton,
     ObjectFit, SharedString, Stateful, TouchPhase, Window, canvas, div, img, prelude::*, px,
@@ -327,10 +329,11 @@ impl Files {
         let p = self.notice.progress(now);
         let dy = self.notice.offset(now);
         let look = &self.look;
+        let on = chip_ground(look).look(look);
         let ink = if *is_error {
-            look.palette.error
+            on.palette.error
         } else {
-            look.palette.foreground
+            on.palette.foreground
         };
         let glyph = if *is_error {
             Icon::Alert

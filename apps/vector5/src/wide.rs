@@ -4,10 +4,10 @@
 
 use std::time::{Duration, Instant};
 
-use denial_look::mobile::{GROUP_HEIGHT, TOUCH};
 use denial_look::{Appearance, INSET, Tween, ease_out_cubic, floating, lerp, lerp_rgb};
+use denial_look_gpui::{Icon, color, control, icon, motion, say, solid};
+use denial_look::mobile::{GROUP_HEIGHT, TOUCH};
 use denial_look_gpui::input::press_anywhere;
-use denial_look_gpui::{Icon, color, icon, motion, say, solid};
 use gpui::{
     Action, AnyElement, App, Bounds, BoxShadow, Context, Div, FileDropEvent, FontWeight, Hsla,
     IntoElement, KeyBinding, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Path,
@@ -898,7 +898,7 @@ impl Browser {
         let search = self.listed.as_ref().filter(|_| view == View::List);
         let middle = match search.map(|listed| listed.search.clone()) {
             Some(search) => {
-                let secondary = solid(self.look.palette.secondary);
+                let secondary = control(&self.look).secondary();
                 let field = press_anywhere(field, &search).id("list-search");
                 field
                     .when(self.desk(), |field| {
