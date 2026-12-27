@@ -571,7 +571,7 @@ impl Tasks {
             Row::Task(..) | Row::Gone(..) => self.p.row,
             Row::Label(..) | Row::Found(..) => 34.,
             Row::More(..) if self.p.mouse => 30.,
-            Row::More(..) => TOUCH,
+            Row::More(..) => touch_size(),
             _ => 0.,
         }
     }
@@ -671,10 +671,10 @@ impl Tasks {
                 let height = self.row_height();
                 Some(gpui::Bounds::new(
                     gpui::point(
-                        item.left() + px(CONTENT_EDGE),
+                        item.left() + px(content_edge()),
                         item.bottom() - px(under + height),
                     ),
-                    gpui::size(item.size.width - px(2. * CONTENT_EDGE), px(height)),
+                    gpui::size(item.size.width - px(2. * content_edge()), px(height)),
                 ))
             });
         self.moves.lift = bounds.map(|bounds| Lift {

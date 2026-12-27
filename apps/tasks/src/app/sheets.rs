@@ -131,7 +131,7 @@ impl Tasks {
             motion.place(moves::SIDE_TRAVEL, motion::IN, now)
         } else {
             // Its height and its shadow.
-            motion.place(p.h * SHEET + INSET, motion::SLIDE, now)
+            motion.place(p.h * SHEET + gutter(), motion::SLIDE, now)
         };
         let parts = self.parts(k);
         let count = parts.count();
@@ -170,11 +170,11 @@ impl Tasks {
             // above the bars, the content's edge from the window's side.
             island(&self.look)
                 .absolute()
-                .right(px(if p.wide { INSET } else { CONTENT_EDGE } - down))
+                .right(px(if p.wide { gutter() } else { content_edge() } - down))
                 .opacity(1. - down / moves::SIDE_TRAVEL)
-                .top(px(if p.wide { INSET } else { p.content_top }))
-                .bottom(px(p.h - p.bars + INSET))
-                .w(px(SIDE.min(p.w - 2. * CONTENT_EDGE)))
+                .top(px(if p.wide { gutter() } else { p.content_top }))
+                .bottom(px(p.h - p.bars + gutter()))
+                .w(px(SIDE.min(p.w - 2. * content_edge())))
                 .pt(px(CARD_INSET))
         } else {
             ui::modal_sheet(&self.look)
@@ -580,7 +580,7 @@ impl Tasks {
             self.button(("process", at), cx, move |v, _, cx| {
                 v.open(Key::Process(pid), cx)
             })
-            .h(px(if self.p.mouse { 40. } else { TOUCH }))
+            .h(px(if self.p.mouse { 40. } else { touch_size() }))
             .w_full()
             .px(px(PAD))
             .gap(px(GAP))

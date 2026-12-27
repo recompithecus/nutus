@@ -98,7 +98,7 @@ impl Tasks {
             .h(px(8.))
             .rounded_full()
             .overflow_hidden()
-            .bg(control_fill(&self.look))
+            .bg(control(&self.look).bare())
             .child(div().w(relative(a.clamp(0., 1.))).bg(color(fg, 0.9)))
             .child(
                 div()
@@ -162,7 +162,7 @@ impl Tasks {
                         .overflow_hidden()
                         .w(px(8.))
                         .h(px(20.))
-                        .bg(control_fill(&self.look))
+                        .bg(control(&self.look).bare())
                         .child(
                             div()
                                 .absolute()
@@ -223,7 +223,7 @@ impl Tasks {
                 .h(px(2.))
                 .rounded_full()
                 .overflow_hidden()
-                .bg(control_fill(&self.look))
+                .bg(control(&self.look).bare())
                 .child(
                     div()
                         .h_full()
@@ -272,7 +272,7 @@ impl Tasks {
             return div();
         };
         let p = &self.p;
-        let edge = if p.wide { INSET } else { CONTENT_EDGE };
+        let edge = if p.wide { gutter() } else { content_edge() };
         let column = if inline { p.main_x } else { p.main_w };
         let inner = (column - 2. * edge).min(COLUMN) - 2. * GRAPH_PAD;
         let gpu = self
@@ -305,7 +305,7 @@ impl Tasks {
                 .flex()
                 .flex_col()
                 .items_center()
-                .gap(px(ISLAND_GAP))
+                .gap(px(island_gap()))
                 .px(px(edge))
                 .pt(px(p.content_top - p.top))
                 .pb(px(p.pad_bottom))

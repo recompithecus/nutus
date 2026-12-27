@@ -25,7 +25,7 @@ impl Tasks {
             return 0.;
         }
         let offset = -f32::from(self.list.scroll_px_offset_for_scrollbar().y);
-        self.away.follow(offset, GROUP_HEIGHT + ISLAND_GAP)
+        self.away.follow(offset, group_height() + island_gap())
     }
     pub(super) fn top_bar(&mut self, cx: &mut Cx) -> Div {
         let away = self.top_away();
@@ -50,13 +50,13 @@ impl Tasks {
         let search = if desk {
             div()
                 .rounded(control_radius(&self.look))
-                .bg(control_fill(&self.look))
+                .bg(panel_fill(&self.look))
                 .h(px(40.))
                 .gap(px(8.))
                 .px(px(11.))
         } else {
             ui::glass_group(&self.look)
-                .h(px(GROUP_HEIGHT))
+                .h(px(group_height()))
                 .gap(px(10.))
                 .pl(px(16.))
                 .pr(px(if using { 4. } else { 16. }))
@@ -96,19 +96,20 @@ impl Tasks {
                     .px(px(9.))
                     .py(px(3.))
                     .rounded_full()
-                    .bg(control_fill(&self.look)),
+                    .bg(control(&self.look).bare())
+                    .text_color(control(&self.look).secondary()),
             );
         }
         div()
             .absolute()
             .top(px(p.top - away))
-            .left(px(INSET))
-            .w(px((if desk { SIDEBAR } else { p.w }) - 2. * INSET))
-            .h(px(GROUP_HEIGHT))
+            .left(px(gutter()))
+            .w(px((if desk { SIDEBAR } else { p.w }) - 2. * gutter()))
+            .h(px(group_height()))
             .flex()
             .items_center()
             .justify_end()
-            .gap(px(if desk { 8. } else { INSET }))
+            .gap(px(if desk { 8. } else { gutter() }))
             // At launch the top fades in as glass groups do.
             .opacity(self.moves.group(now))
             .when(field > 0., |d| d.child(search.opacity(field)))
@@ -126,12 +127,12 @@ impl Tasks {
         }
         ui::glass_group(&self.look)
             .flex_none()
-            .size(px(GROUP_HEIGHT))
+            .size(px(group_height()))
             .rounded_full()
             .flex()
             .items_center()
             .justify_center()
-            .child(button.size(px(GROUP_HEIGHT - 8.)).rounded_full())
+            .child(button.size(px(group_height() - 8.)).rounded_full())
     }
     /// Packages' `tab_bar`: anchored, the window's full width from the
     /// bottom edge up, the gesture zone under its tabs, the shown tab's
@@ -260,7 +261,7 @@ impl Tasks {
                     .justify_start()
                     .rounded(px(0.))
                     .when(selected, |d| {
-                        d.bg(control_fill(&self.look)).child(
+                        d.bg(panel_fill(&self.look)).child(
                             div()
                                 .absolute()
                                 .left(px(4.))
@@ -279,8 +280,8 @@ impl Tasks {
                             .items_center()
                             .justify_center()
                             .rounded(control_radius(&self.look))
-                            .bg(control_fill(&self.look))
-                            .child(icon(glyph, px(19.), self.ink())),
+                            .grounded(control(&self.look))
+                            .child(icon(glyph, px(19.), control(&self.look).ink())),
                     )
                     .child(
                         div()
@@ -296,10 +297,10 @@ impl Tasks {
         }
         div()
             .absolute()
-            .top(px(GROUP_HEIGHT + INSET))
+            .top(px(group_height() + gutter()))
             .bottom(px(self.p.footer))
             .w(px(SIDEBAR))
-            .px(px(INSET))
+            .px(px(gutter()))
             .child(views)
     }
     /// The Phone island: the meters, and under them the measure the list is
@@ -324,9 +325,9 @@ impl Tasks {
         };
         card.child(
             div()
-                .px(px(INSET))
-                .pb(px(INSET))
-                .when(!self.p.meters, |d| d.pt(px(INSET)))
+                .px(px(gutter()))
+                .pb(px(gutter()))
+                .when(!self.p.meters, |d| d.pt(px(gutter())))
                 .child(control),
         )
     }
@@ -378,7 +379,7 @@ impl Tasks {
             .rounded(control_radius(&self.look))
             .p(px(SEGMENT_GAP))
             .gap(px(SEGMENT_GAP))
-            .bg(control_fill(&self.look))
+            .bg(panel_fill(&self.look))
             .child(marker);
         for (i, col) in measures.iter().copied().enumerate() {
             let picked = col == self.m.sort;
@@ -418,8 +419,8 @@ impl Tasks {
             .px(px(12.))
             .gap(px(8.))
             .justify_start()
-            .bg(control_fill(&self.look))
-            .child(self.text("Sort by", 16.).text_color(self.dim()))
+            .grounded(control(&self.look))
+            .child(self.text("Sort by", 16.).text_color(control(&self.look).secondary()))
             .child(
                 self.text(self.measure_name(), 16.)
                     .flex_1()
@@ -427,7 +428,7 @@ impl Tasks {
                     .truncate()
                     .font_weight(FontWeight::BOLD),
             )
-            .child(self.chevron(true, 16., self.dim()))
+            .child(self.chevron(true, 16., control(&self.look).secondary()))
     }
     pub(super) fn measure_name(&self) -> &'static str {
         if self.m.sort == Col::Battery {
@@ -495,10 +496,10 @@ impl Tasks {
     pub(super) fn small(&self, cx: &mut Cx) -> Div {
         let mut row = div()
             .size_full()
-            .px(px(INSET))
+            .px(px(gutter()))
             .flex()
             .items_center()
-            .gap(px(INSET));
+            .gap(px(gutter()));
         let mut count = 1;
         if let Some((m, n)) = self.p.strip {
             row = row.child(div().w(px(m)).child(self.meters(m)));
