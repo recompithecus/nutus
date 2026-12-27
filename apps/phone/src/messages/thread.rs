@@ -15,7 +15,7 @@ use gpui::{
 
 use super::parts::{Face, Fill, ICON, Pieces, direction_icon, place};
 use super::{Ask, Confirm, Held, Layer, Link, Messages, Overlay, Picture};
-use crate::conversations::{self, Attachment, Message};
+use crate::conversations::{self, Again, Attachment, Message};
 use crate::data::{self, Call, Direction};
 use crate::segments;
 use crate::stage::STILL;
@@ -217,8 +217,11 @@ impl Messages {
         let details = lift.map(|_| chip(&self.look).child(message.details(data::now())));
         let label = match (lift, last) {
             (Some(_), _) => Some(self.message_actions(message, now, cx)),
-            (None, true) => Some(div().pt(px(4.)).child(self.label_chip(message))),
-            (None, false) => None,
+            // One that did not go out says so inside a run too.
+            (None, last) if last || message.amiss() || message.elsewhere() => {
+                Some(div().pt(px(4.)).child(self.label_chip(message)))
+            }
+            (None, _) => None,
         };
         div()
             .relative()
@@ -262,7 +265,10 @@ impl Messages {
 
     /// What happened to a message, or its time, on the chip under its run.
     fn label_chip(&self, message: &Message) -> Div {
-        let (label, error) = message.label();
+        if self.asked.waits(message) {
+            return chip(&self.look).child(tr("Sending…"));
+        }
+        let (label, error) = message.label(self.again(message));
         if error {
             self.reason_chip(Icon::Alert, label, true)
         } else {
@@ -465,7 +471,7 @@ impl Messages {
     }
 
     /// The actions under a held message: Copy, Delete, and Retry when it did
-    /// not go out or arrive.
+    /// not go out or arrive and can go again.
     pub(super) fn message_actions(
         &self,
         message: &Message,
@@ -474,7 +480,7 @@ impl Messages {
     ) -> Div {
         let id = message.id;
         let mut buttons = Vec::new();
-        if message.failed() || message.undelivered() {
+        if self.again(message) != Again::No {
             buttons.push(self.button(
                 "retry",
                 Face::Both(Icon::Retry, tr("Retry")),
