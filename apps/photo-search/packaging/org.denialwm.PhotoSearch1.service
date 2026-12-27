@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=org.denialwm.PhotoSearch1
+Exec=/run/current-system/sw/bin/denial-photo-search
+SystemdService=denial-photo-search.service
