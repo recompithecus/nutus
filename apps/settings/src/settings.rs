@@ -17,9 +17,14 @@ mod cellular;
 mod color;
 mod controls;
 mod cursor;
+mod data_chart;
+mod data_saver;
+mod data_usage;
 mod default_apps;
 mod developer;
 mod devices;
+mod dictation;
+mod dictation_screens;
 #[cfg(test)]
 mod dialog_tests;
 mod dialogs;
@@ -174,6 +179,14 @@ enum Screen {
     Ai(ai::AiScreen),
     /// Lock screen and security › Keyring.
     Keyring,
+    /// Mobile network › Data usage: the cycle, its pace and its limits.
+    DataUsage,
+    /// Language and keyboard › Speech models.
+    SpeechModels,
+    /// One speech model, by the provider's id.
+    SpeechModel {
+        id: SharedString,
+    },
 }
 
 impl PartialEq for Screen {
@@ -191,6 +204,8 @@ impl PartialEq for Screen {
             | (Screen::SuggestionLanguages, Screen::SuggestionLanguages)
             | (Screen::KeyboardLayouts, Screen::KeyboardLayouts)
             | (Screen::Keyring, Screen::Keyring)
+            | (Screen::DataUsage, Screen::DataUsage)
+            | (Screen::SpeechModels, Screen::SpeechModels)
             | (Screen::AlwaysOn { .. }, Screen::AlwaysOn { .. })
             | (Screen::Charging { .. }, Screen::Charging { .. }) => true,
             (Screen::Ai(a), Screen::Ai(b)) => a == b,
@@ -206,6 +221,7 @@ impl PartialEq for Screen {
                 Screen::PluginOptions { page: a, part: c },
                 Screen::PluginOptions { page: b, part: d },
             ) => a == b && c == d,
+            (Screen::SpeechModel { id: a }, Screen::SpeechModel { id: b }) => a == b,
             _ => false,
         }
     }
@@ -241,6 +257,9 @@ impl Screen {
             Screen::Charging { .. } => "charging",
             Screen::Ai(ai) => ai.key(),
             Screen::Keyring => "keyring",
+            Screen::DataUsage => "data-usage",
+            Screen::SpeechModels => "speech-models",
+            Screen::SpeechModel { .. } => "speech-model",
         }
     }
 
@@ -275,6 +294,8 @@ impl Screen {
                 from_battery: false,
             }),
             "keyring" => Some(Screen::Keyring),
+            "data-usage" => Some(Screen::DataUsage),
+            "speech-models" => Some(Screen::SpeechModels),
             _ => ai::AiScreen::named(id)
                 .map(Screen::Ai)
                 .or_else(|| catalog::page(id).map(Screen::Page)),
@@ -912,6 +933,7 @@ pub struct Settings {
     keyboard: Keyboard,
     wifi: Wifi,
     mobile: Mobile,
+    data_usage: data_usage::DataUsage,
     location: Location,
     power: Power,
     /// The device's own lights, read once: they are part of it.
@@ -942,6 +964,7 @@ pub struct Settings {
     ai: ai::Ai,
     /// Lock screen and security › Keyring.
     keyring: keyring::KeyringPage,
+    dictation: dictation::Dictation,
     wallpapers: Wallpapers,
     tones: tones::Tones,
     always_on: always_on::State,
@@ -973,6 +996,7 @@ pub struct Settings {
     /// Joining a network, until it is joined or fails.
     _joining: Task<()>,
     _mobile: Task<()>,
+    _usage: Task<()>,
     _location: Task<()>,
     _power: Task<()>,
     _display: Task<()>,
@@ -1303,6 +1327,8 @@ impl Settings {
             _joining: Task::ready(()),
             mobile: Mobile::default(),
             _mobile: cx.spawn(async move |this, cx| Self::follow_mobile(this, cx).await),
+            data_usage: Default::default(),
+            _usage: cx.spawn(async move |this, cx| Self::follow_usage(this, cx).await),
             location: Location::default(),
             _location: cx.spawn(async move |this, cx| Self::follow_location(this, cx).await),
             power: Power::default(),
@@ -1346,6 +1372,7 @@ impl Settings {
             installed: Installed::default(),
             ai,
             keyring: keyring::KeyringPage::default(),
+            dictation: dictation::Dictation::default(),
             wallpapers: Wallpapers::default(),
             tones: tones::Tones::default(),
             always_on: always_on::State::default(),
@@ -1836,6 +1863,9 @@ impl Settings {
             }
             Screen::Ai(ai) => ai.parent(),
             Screen::Keyring => catalog::page("security").map_or(Screen::Home, Screen::Page),
+            Screen::DataUsage => catalog::page("mobile").map_or(Screen::Home, Screen::Page),
+            Screen::SpeechModels => catalog::page("language").map_or(Screen::Home, Screen::Page),
+            Screen::SpeechModel { .. } => Screen::SpeechModels,
             Screen::Home | Screen::Page(_) => Screen::Home,
         }
     }
@@ -2150,6 +2180,9 @@ impl Settings {
             Screen::Charging { from_battery } => self.charging_screen(*from_battery, layer, cx),
             Screen::Ai(ai) => self.ai_screen(ai, layer, cx),
             Screen::Keyring => self.keyring_screen(layer, cx),
+            Screen::DataUsage => self.data_usage_screen(layer, width, cx),
+            Screen::SpeechModels => self.speech_models_screen(layer, cx),
+            Screen::SpeechModel { id } => self.speech_model_screen(id, layer, cx),
         }
     }
 
@@ -2424,9 +2457,13 @@ impl Settings {
             Screen::App { id } => self.app_title(id),
             Screen::Ai(ai) => self.ai_title(ai),
             Screen::Keyring => "Keyring".into(),
+            Screen::DataUsage => "Data usage".into(),
+            Screen::SpeechModels => "Speech models".into(),
+            Screen::SpeechModel { id } => self.speech_model_title(id),
         };
         let action = match screen {
             Screen::Ai(ai) => self.ai_top_action(ai, layer, cx),
+            Screen::DataUsage => self.usage_top_action(layer, cx),
             _ => None,
         };
         self.top_row()

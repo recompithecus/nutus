@@ -80,6 +80,7 @@
 1 apps/settings/src/settings/default_apps.rs
 4 apps/settings/src/settings/developer.rs
 8 apps/settings/src/settings/devices.rs
+2 apps/settings/src/settings/dictation.rs
 26 apps/settings/src/settings/dialogs.rs
 1 apps/settings/src/settings/display_controls.rs
 49 apps/settings/src/settings/environment.rs
