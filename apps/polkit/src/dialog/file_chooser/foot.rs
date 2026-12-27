@@ -5,7 +5,7 @@
 
 use denial_look::mobile;
 use denial_look::palette::DESTRUCTIVE;
-use denial_look_gpui::solid;
+use denial_look_gpui::{Grounded, built_in_icons, solid, trusted};
 use gpui::{ClickEvent, Context, Div, SharedString, Stateful, div, prelude::*, px};
 
 use super::FileChooser;
@@ -139,19 +139,29 @@ impl FileChooser {
     fn button(&self, act: &Act, cx: &mut Context<Self>) -> Stateful<Div> {
         let kit = &self.kit;
         let height = kit.m(kit.theme().sizes.segment);
+        let ground = kit.tier2();
         let (fill, ink) = if act.armed {
             (solid(DESTRUCTIVE), solid(denial_look::on(DESTRUCTIVE)))
         } else {
-            (kit.tier2(), kit.ink())
+            (ground.bare(), ground.ink())
         };
-        let (hover, veil) = (kit.hover(), kit.veil());
+        let (hover, veil) = match act.armed {
+            true => (
+                denial_look_gpui::hover_on(&kit.look, DESTRUCTIVE),
+                denial_look_gpui::pressed_on(&kit.look, DESTRUCTIVE),
+            ),
+            false => (ground.lit(kit.hover()), ground.lit(kit.veil())),
+        };
         let pointer = !kit.touch();
         let button = div()
             .id("accept")
             .relative()
             .group(BUTTON)
             .flex_none()
-            .h(px(height))
+            .debug_selector(|| "accept".into())
+            .min_h(px(height))
+            .min_w(px(height))
+            .justify_center()
             .px(px(kit.inset()))
             .flex()
             .items_center()
@@ -193,23 +203,29 @@ impl FileChooser {
         let kit = &self.kit;
         let height = kit.m(kit.theme().sizes.field);
         let name = self.name.read(cx).text().to_owned();
-        let glyph = super::rows::mark(Kind::File(file_type(&name)));
+        let mark = super::rows::mark(Kind::File(file_type(&name)));
+        let glyph = || mark.draw(px(kit.glyph()), kit.tier2().mark(kit.ink3()));
+        // Beside Replace, which writes over a file, it is no theme's drawing.
+        let glyph = match self.armed {
+            true => built_in_icons(glyph),
+            false => glyph(),
+        };
         div()
+            .debug_selector(|| "name-field".into())
             .flex_1()
             .min_w_0()
-            .h(px(height))
+            .min_h(px(height))
             .flex()
             .items_center()
             .gap(px(kit.half()))
             .px(px(kit.gap_glyph()))
             .rounded(px(height / 2.0))
-            .bg(kit.tier2())
-            .child(glyph.draw(px(kit.glyph()), kit.ink3()))
+            .grounded(kit.tier2())
+            .child(glyph)
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_color(kit.ink())
                     .child(self.name.clone()),
             )
     }
@@ -296,6 +312,15 @@ impl FileChooser {
                 .text_size(px(kit.body()))
                 .children(lines)
         });
-        Some(div().py(px(kit.inset_y())).child(row).children(note))
+        let row = div().py(px(kit.inset_y())).child(row).children(note);
+        // Replace writes over a file: read in no package's letters.
+        Some(match act.armed {
+            true => trusted(&kit.look, cx, row),
+            false => row,
+        })
     }
 }
+
+#[cfg(test)]
+#[path = "foot_tests.rs"]
+mod tests;

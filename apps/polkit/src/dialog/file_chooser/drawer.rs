@@ -13,7 +13,7 @@
 
 use std::time::Instant;
 
-use denial_look::{INSET, mobile};
+use denial_look::{gutter, mobile};
 use denial_look_gpui::sheet::{Release, grab_handle, grip};
 use denial_look_gpui::{modal_layer, modal_sheet};
 use gpui::{
@@ -78,7 +78,7 @@ impl FileChooser {
     /// How far the sheet travels between its place and under the edge: its
     /// height and its shadow.
     fn travel(sheet: f32) -> f32 {
-        sheet + INSET
+        sheet + gutter()
     }
 
     /// The layer around the sheet: a tap on it cancels the pick, whatever
