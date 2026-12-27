@@ -2,8 +2,8 @@
 //! every size, space, colour and weight the picker's parts take.
 
 use denial_look::Look;
-use denial_look::theme::{Fill, Input, Metric, Theme};
-use denial_look_gpui::{fill, solid};
+use denial_look::theme::{Input, Metric, Theme};
+use denial_look_gpui::{Ground, pressed_fill, hover_fill, selected_fill, selected_pressed_fill, veil_fill, control, solid};
 use gpui::{Div, ElementId, FontWeight, Hsla, Stateful, div, prelude::*, px};
 
 /// The group name rows take, so their highlight follows their press and
@@ -61,8 +61,9 @@ impl Kit {
     }
 
     /// The second tier: what you type into, the one button, a pressed row.
-    pub fn tier2(&self) -> Hsla {
-        self.state(self.theme().states.control)
+    /// With what reads on it.
+    pub fn tier2(&self) -> Ground {
+        control(&self.look)
     }
 
     /// What a mark over a picture stands on, as the theme draws it: the
@@ -82,24 +83,21 @@ impl Kit {
         self.radius() * self.theme().radii.nested_share
     }
 
-    pub fn state(&self, state: Fill) -> Hsla {
-        fill(&self.look, state)
-    }
 
     pub fn pressed(&self) -> Hsla {
-        self.state(self.theme().states.pressed)
+        pressed_fill(&self.look)
     }
 
     pub fn hover(&self) -> Hsla {
-        self.state(self.theme().states.hover)
+        hover_fill(&self.look)
     }
 
     pub fn veil(&self) -> Hsla {
-        self.state(self.theme().states.veil)
+        veil_fill(&self.look)
     }
 
     pub fn selected(&self) -> Hsla {
-        self.state(self.theme().states.selected)
+        selected_fill(&self.look)
     }
 
     /// What cannot be used is drawn at this opacity.
@@ -207,7 +205,11 @@ impl Kit {
     /// highlight's distance in from the row: its first child, under the
     /// rest. The row takes the group [`ROW`].
     pub fn highlight(&self, id: impl Into<ElementId>, selected: bool) -> Stateful<Div> {
-        self.pill(id, self.pressed())
+        let pressed = match selected {
+            true => selected_pressed_fill(&self.look),
+            false => self.pressed(),
+        };
+        self.pill(id, pressed)
             .when(selected, |pill| pill.bg(self.selected()))
     }
 
