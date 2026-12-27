@@ -1,0 +1,14 @@
+# The apps' themes as JSON for denial's UI sheet. A workspace of its own, so
+# it builds with denial-look alone, without gpui or phonewave beside it.
+[package]
+name = "ui-sheet-tokens"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+denial-look = { path = "../../libraries/denial-look" }
+serde_json = "1"
+
+[workspace]
