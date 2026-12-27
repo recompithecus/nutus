@@ -6,9 +6,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use denial_look::mobile::{CONTENT_EDGE, GESTURE_INSET, GROUP_HEIGHT};
-use denial_look::{INSET, Look, MIN_RADIUS, PRESSED_FILL};
-use denial_look_gpui::{Icon, backing, color, glass_group, icon, island, keep_count, list_state, solid};
+use denial_look::mobile::{GESTURE_INSET, content_edge, group_height};
+use denial_look::{Look, MIN_RADIUS, gutter};
+use denial_look_gpui::{
+    Icon, backing, glass_group, icon, island, keep_count, list_state, pressed_fill, solid,
+};
 use gpui::{
     AnyElement, AppContext, Context, EventEmitter, FontWeight, IntoElement, ListState, ObjectFit, Render, RenderImage, Window, div, img, list,
     prelude::*, px, relative,
@@ -69,7 +71,7 @@ pub struct Shots {
 impl Shots {
     pub fn new(source: Source, cx: &mut Context<Self>) -> Self {
         let look = Look::load();
-        let font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+        let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
         let scan = cx.background_spawn(async move {
             let found = (source.dir)().map(|dir| shots::scan_for(&dir, source.wanted)).unwrap_or_default();
             let now = SystemTime::now();
@@ -105,7 +107,9 @@ impl Shots {
     }
 
     fn take_look(&mut self, look: Look, cx: &mut Context<Self>) {
-        self.font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+        let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
+        denial_look_gpui::remeasure((&self.look, &self.font), (&look, &font), [&self.list]);
+        self.font = font;
         self.look = look;
         cx.notify();
     }
@@ -145,8 +149,8 @@ impl Shots {
             return div().into_any_element();
         };
         let last = ix + 1 == self.rows.len();
-        let top = if ix == 0 { self.status_top + INSET + GROUP_HEIGHT } else { 0.0 };
-        let item = div().px(px(CONTENT_EDGE)).pt(px(top)).when(last, |item| item.pb(px(GESTURE_INSET + INSET)));
+        let top = if ix == 0 { self.status_top + gutter() + group_height() } else { 0.0 };
+        let item = div().px(px(content_edge())).pt(px(top)).when(last, |item| item.pb(px(GESTURE_INSET + gutter())));
         let tiles = match row {
             Row::Day(label) => {
                 return item
@@ -160,7 +164,7 @@ impl Shots {
         for index in tiles.clone() {
             self.ask_thumbnail(self.shots[index].clone(), cx);
         }
-        let width = f32::from(window.viewport_size().width) - 2.0 * CONTENT_EDGE;
+        let width = f32::from(window.viewport_size().width) - 2.0 * content_edge();
         let tile = (width - TILE_GAP * (TILES_A_ROW - 1) as f32) / TILES_A_ROW as f32;
         let radius = px(MIN_RADIUS);
         let raised = solid(self.look.palette.raised);
@@ -195,13 +199,13 @@ impl Shots {
             1 => Some(self.source.one.to_owned()),
             n => Some(format!("{n} {}", self.source.many)),
         };
-        let pressed = color(look.palette.foreground, PRESSED_FILL);
+        let pressed = pressed_fill(look);
         glass_group(look)
             .absolute()
-            .top(px(self.status_top + INSET))
-            .left(px(INSET))
-            .right(px(INSET))
-            .h(px(GROUP_HEIGHT))
+            .top(px(self.status_top + gutter()))
+            .left(px(gutter()))
+            .right(px(gutter()))
+            .h(px(group_height()))
             .px(px(4.))
             .flex()
             .items_center()
@@ -238,8 +242,8 @@ impl Render for Shots {
             div()
                 .absolute()
                 .inset_0()
-                .px(px(CONTENT_EDGE))
-                .pt(px(self.status_top + INSET + GROUP_HEIGHT + 16.))
+                .px(px(content_edge()))
+                .pt(px(self.status_top + gutter() + group_height() + 16.))
                 .child(island(look).p(px(16.)).text_size(px(15.)).child(self.source.empty))
                 .into_any_element()
         } else {
