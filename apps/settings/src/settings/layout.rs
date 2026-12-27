@@ -29,6 +29,16 @@ impl Settings {
         )
     }
 
+    pub(super) fn drawn_parts(
+        &self,
+        screen: &Screen,
+        layer: Layer,
+        width: f32,
+        cx: &mut Context<Self>,
+    ) -> Vec<Div> {
+        screen.draw(|| self.screen_parts(screen, layer, width, cx))
+    }
+
     /// From a screen's top to its first part: under its bar, or at Home,
     /// the page's edge.
     pub(super) fn content_top(&self, screen: &Screen) -> f32 {
@@ -37,5 +47,54 @@ impl Settings {
         } else {
             self.m(self.theme().sizes.bar) + self.m(self.theme().space.page_top)
         }
+    }
+
+    /// What the bar holds on `screen`.
+    pub(super) fn drawn_top(
+        &self,
+        screen: &Screen,
+        layer: Layer,
+        show_back: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        screen.draw(|| self.top_contents(screen, layer, show_back, cx))
+    }
+
+    /// [`Self::marked`] for a `pane` that says itself how high it is, how far
+    /// it scrolls and where it is, upwards.
+    pub(super) fn marked_at(
+        &self,
+        group: &'static str,
+        (view, over, at): (gpui::Pixels, gpui::Pixels, gpui::Pixels),
+        pane: impl IntoElement,
+    ) -> Div {
+        const WIDTH: f32 = 3.0;
+        const EDGE: f32 = 2.0;
+        const SHORTEST: f32 = 32.0;
+        // As the pane was last laid out: a frame behind at most.
+        let view = f32::from(view) - 2.0 * EDGE;
+        let over = f32::from(over);
+        let mark = (view > SHORTEST && over > 0.0).then(|| {
+            let length = (view * view / (view + over)).max(SHORTEST);
+            let through = (-f32::from(at) / over).clamp(0.0, 1.0);
+            let shade = color(self.look.palette.foreground, 0.35);
+            div()
+                .absolute()
+                .right(px(EDGE))
+                .top(px(EDGE + through * (view - length)))
+                .w(px(WIDTH))
+                .h(px(length))
+                .rounded_full()
+                .group_hover(group, move |mark| mark.bg(shade))
+        });
+        div()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .group(group)
+            .child(pane)
+            .children(mark)
     }
 }

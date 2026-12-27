@@ -9,9 +9,9 @@
 use std::time::Instant;
 
 use denial_look::words::{Language, language};
-use denial_look::{INSET, Look, lerp_rgb};
+use denial_look::{Look, gutter, lerp_rgb};
 use denial_look_gpui::motion::{ContentEnter, Launch};
-use denial_look_gpui::{Icon, color, control_fill, control_radius, icon, say, solid};
+use denial_look_gpui::{Icon, color, Grounded, control, control_radius, icon, say, solid};
 use gpui::{Context, Div, FontWeight, SharedString, Stateful, div, prelude::*, px};
 use serde_json::{Value, json};
 
@@ -24,6 +24,8 @@ use crate::denial::{self, Appearance};
 /// The steps, as the strip at the top names them.
 const STEPS: [&str; 5] = ["Welcome", "Shortcuts", "Layout", "Appearance", "Support"];
 
+/// The step with the choices of the desktop's look.
+const LOOK: usize = 3;
 /// Each step's scroll position, by its own key.
 const SCROLLS: [&str; 5] = [
     "welcome-start",
@@ -98,7 +100,7 @@ const TILING: [&str; 12] = [
 
 /// Where the tour is.
 pub(super) struct Welcome {
-    step: usize,
+    pub(super) step: usize,
     /// Leaving at the first step asks once before it does.
     leaving: bool,
     /// Why finishing did not close the tour.
@@ -120,15 +122,18 @@ impl Welcome {
         }
     }
 
+    /// The step with the look's choices, which a theme may take over.
+    pub(super) fn shows_look(&self) -> bool {
+        self.step == LOOK
+    }
+
     pub(super) fn tick(&mut self, now: Instant) {
         self.step_enter.tick(now);
         self.commands_enter.tick(now);
     }
 
     pub(super) fn animating(&self, now: Instant) -> bool {
-        self.launch.running(now)
-            || self.step_enter.running(now)
-            || self.commands_enter.running(now)
+        self.launch.running(now) || self.step_enter.running(now) || self.commands_enter.running(now)
     }
 }
 
@@ -167,12 +172,12 @@ impl Settings {
                 None => (0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, None),
             };
         let scroll = self.scrolls.entry(SCROLLS[step]).or_default().clone();
-        let column = (width - 2.0 * INSET).min(COLUMN);
+        let column = (width - 2.0 * gutter()).min(COLUMN);
         let parts = match step {
             0 => self.welcome_start(),
             1 => self.welcome_shortcuts(),
             2 => self.welcome_windows(cx),
-            3 => self.welcome_look(cx),
+            LOOK => self.welcome_look(cx),
             _ => self.welcome_support(cx),
         };
         let page = div()
@@ -185,7 +190,7 @@ impl Settings {
             .opacity(step_op)
             .flex()
             .flex_col()
-            .gap(px(INSET))
+            .gap(px(gutter()))
             .children(parts.into_iter().enumerate().map(|(ix, part)| {
                 let (op, dy) = launch_items.map_or((1.0, 0.0), |l| l.item(ix, now));
                 part.relative().top(px(dy)).opacity(op)
@@ -198,8 +203,8 @@ impl Settings {
             .child(
                 div()
                     .flex_none()
-                    .px(px(INSET))
-                    .pt(px(INSET))
+                    .px(px(gutter()))
+                    .pt(px(gutter()))
                     .opacity(strip_op)
                     .child(self.welcome_steps(step)),
             )
@@ -207,15 +212,15 @@ impl Settings {
                 self.marked(
                     "welcome-pane",
                     &scroll,
-                    self.wide_scroll(SCROLLS[step], &scroll, (INSET, INSET, INSET))
+                    self.wide_scroll(SCROLLS[step], &scroll, (gutter(), gutter(), gutter()))
                         .child(page),
                 ),
             )
             .child(
                 div()
                     .flex_none()
-                    .px(px(INSET))
-                    .pb(px(INSET))
+                    .px(px(gutter()))
+                    .pb(px(gutter()))
                     .relative()
                     .top(px(cmd_dy + cmd_launch_dy))
                     .opacity(cmd_op * cmd_launch_op)
@@ -232,7 +237,10 @@ impl Settings {
         let accent_text = self.look.accent_text;
         let fg = self.look.palette.foreground;
         let sec = self.look.palette.secondary;
-        let fill = control_fill(&self.look);
+        let ground = control(&self.look);
+        let fill = ground.bare();
+        let number = ground.reads(sec);
+        let accent_text = ground.mark(solid(accent_text));
         STEPS.iter().enumerate().fold(
             self.group().px(px(self.row_pad())).py(px(12.)).flex(),
             |strip, (ix, name)| {
@@ -245,7 +253,7 @@ impl Settings {
                     } else {
                         fill
                     };
-                    let ink = lerp_rgb(sec, on_accent, t);
+                    let ink = lerp_rgb(number, on_accent, t);
                     let label_ink = lerp_rgb(sec, fg, t);
                     let circle = div()
                         .size(px(30.))
@@ -257,7 +265,7 @@ impl Settings {
                         .text_size(px(14.))
                         .font_weight(strong);
                     let circle = if done && !active {
-                        circle.child(icon(Icon::Read, px(16.), solid(accent_text)))
+                        circle.child(icon(Icon::Read, px(16.), accent_text))
                     } else {
                         circle.text_color(solid(ink)).child((ix + 1).to_string())
                     };
@@ -273,11 +281,7 @@ impl Settings {
                                 .max_w_full()
                                 .truncate()
                                 .text_size(px(13.))
-                                .font_weight(if active {
-                                    strong
-                                } else {
-                                    FontWeight::NORMAL
-                                })
+                                .font_weight(if active { strong } else { FontWeight::NORMAL })
                                 .text_color(solid(label_ink))
                                 .child(say(label)),
                         )
@@ -371,7 +375,7 @@ impl Settings {
                             .px(px(10.))
                             .py(px(5.))
                             .rounded(control_radius(&self.look))
-                            .bg(control_fill(&self.look))
+                            .grounded(control(&self.look))
                             .text_size(px(13.))
                             .font_weight(FontWeight::MEDIUM)
                             .child(keys.clone())
@@ -476,6 +480,7 @@ impl Settings {
         ends: (bool, bool),
         cx: &mut Context<Self>,
         choose: impl Fn(&mut Self, &mut Context<Self>) + 'static,
+        live: bool,
     ) -> Stateful<Div> {
         let accent = self.look.accent;
         let on_accent = self.look.on_accent;
@@ -492,18 +497,18 @@ impl Settings {
                 .border_color(color(ring, 0.25 * (1.0 - t)).blend(color(accent, t)))
                 .bg(color(accent, t));
             if t > 0.05 {
-                circle = circle.child(
-                    div()
-                        .opacity(t)
-                        .child(icon(Icon::Read, px(14.), solid(on_accent))),
-                );
+                circle = circle.child(div().opacity(t).child(icon(
+                    Icon::Read,
+                    px(14.),
+                    solid(on_accent),
+                )));
             }
             circle
         });
         let row = self
             .row(id, glyph, title, detail.map(say), ends)
             .child(mark);
-        self.live(row, true, cx, move |this, _, cx| choose(this, cx))
+        self.live(row, live, cx, move |this, _, cx| choose(this, cx))
     }
 
     fn welcome_windows(&self, cx: &mut Context<Self>) -> Vec<Div> {
@@ -533,6 +538,7 @@ impl Settings {
                             cx,
                         );
                     },
+                    true,
                 )
             },
         );
@@ -546,11 +552,17 @@ impl Settings {
     }
 
     fn welcome_look(&self, cx: &mut Context<Self>) -> Vec<Div> {
-        let material = self
-            .kept("appearance.transparencyMode")
-            .and_then(Value::as_str)
-            .unwrap_or("glass")
-            .to_owned();
+        // A theme that picks its surfaces takes this over, as it does the
+        // Surfaces row of Wallpaper and style.
+        let taken = self.theme_sets_surfaces();
+        let material = match self.theme_material() {
+            Some(picked) => MATERIALS[picked].0,
+            None => self
+                .kept("appearance.transparencyMode")
+                .and_then(Value::as_str)
+                .unwrap_or("glass"),
+        }
+        .to_owned();
         // On glass the tint is the theme; elsewhere the colour scheme is.
         let light = if material == "glass" {
             self.kept("appearance.glass.appearance") == Some(&json!("light"))
@@ -558,7 +570,7 @@ impl Settings {
             self.kept("appearance.colorSchemePreference") == Some(&json!("preferLight"))
         };
         let materials = self.rows_island(MATERIALS.iter(), 0., |&(value, title), ends| {
-            self.welcome_choice(
+            let choice = self.welcome_choice(
                 value,
                 None,
                 title,
@@ -575,10 +587,31 @@ impl Settings {
                         cx,
                     );
                 },
-            )
+                taken.is_none(),
+            );
+            match &taken {
+                Some(why) => choice
+                    .opacity(self.theme().states.disabled)
+                    .role(gpui::Role::RadioButton)
+                    .aria_label(say(title))
+                    .aria_toggled(if material == value {
+                        gpui::Toggled::True
+                    } else {
+                        gpui::Toggled::False
+                    })
+                    .aria_description(why.clone())
+                    .aria_disabled(true),
+                None => choice,
+            }
         });
+        let materials = div()
+            .flex()
+            .flex_col()
+            .gap(px(self.m(self.theme().space.label_below)))
+            .child(materials)
+            .children(taken.map(|why| self.caption(why).px(px(self.row_pad()))));
         let themes = [
-            ("welcome-light", Icon::Display, "Light", Appearance::Light),
+            ("welcome-light", Icon::LightMode, "Light", Appearance::Light),
             ("welcome-dark", Icon::Moon, "Dark", Appearance::Dark),
         ];
         let themes = self.rows_island(themes.into_iter(), 0., |(id, glyph, title, theme), ends| {
@@ -597,6 +630,7 @@ impl Settings {
                         cx,
                     );
                 },
+                true,
             )
         });
         vec![
@@ -769,7 +803,7 @@ impl Settings {
         div()
             .flex()
             .flex_col()
-            .gap(px(INSET))
+            .gap(px(gutter()))
             .children(error)
             .child(
                 div()
@@ -781,7 +815,7 @@ impl Settings {
             )
     }
 
-    fn welcome_to(&mut self, step: usize, cx: &mut Context<Self>) {
+    pub(super) fn welcome_to(&mut self, step: usize, cx: &mut Context<Self>) {
         let next = step.min(STEPS.len() - 1);
         if let Some(welcome) = &mut self.welcome {
             let prev = welcome.step;
@@ -795,6 +829,7 @@ impl Settings {
                 welcome.commands_enter.rise(&self.look);
             }
             welcome.error = None;
+            self.follow_themes(cx);
             cx.notify();
         }
     }
