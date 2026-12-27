@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "provider": "denial-quota",
+  "generation": 1,
+  "widgets": [
+    {
+      "kind": "quota.lanes.4x2",
+      "app_id": "org.denialwm.Settings",
+      "app_name": "Quota",
+      "label": "AI quota",
+      "description": "Every limit and when it resets",
+      "icon_path": "icons/quota.png",
+      "icon_name": null,
+      "in_picker": true,
+      "default_width": 496,
+      "default_height": 298,
+      "min_width": 360,
+      "min_height": 220,
+      "max_width": 0,
+      "max_height": 0,
+      "target_cols": 4,
+      "target_rows": 2,
+      "resize_axes": 0,
+      "needs_setup": false,
+      "reconfigurable": false,
+      "preview_key": "lanes-4x2-1"
+    },
+    {
+      "kind": "quota.lanes.2x2",
+      "app_id": "org.denialwm.Settings",
+      "app_name": "Quota",
+      "label": "AI quota, small",
+      "description": "What is left of each week",
+      "icon_path": "icons/quota.png",
+      "icon_name": null,
+      "in_picker": true,
+      "default_width": 237,
+      "default_height": 298,
+      "min_width": 160,
+      "min_height": 200,
+      "max_width": 0,
+      "max_height": 0,
+      "target_cols": 2,
+      "target_rows": 2,
+      "resize_axes": 0,
+      "needs_setup": false,
+      "reconfigurable": false,
+      "preview_key": "lanes-2x2-1"
+    }
+  ]
+}
