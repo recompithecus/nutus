@@ -4,6 +4,7 @@
 //! runs the conversation, and only it reports success.
 
 mod bus;
+mod keyring;
 mod session;
 mod ui;
 
@@ -247,7 +248,7 @@ impl Controller {
                             }
                         }
                     }
-                    ui::Input::Hello { .. } => {}
+                    ui::Input::Hello { .. } | ui::Input::Chosen { .. } => {}
                 }
             }
             Event::Conversation(id, attempt, conversation) => {
@@ -330,6 +331,14 @@ pub fn run() -> Result<(), String> {
             "denial-polkit-agent: disabled (deniald --no-polkit-agent or DENIAL_POLKIT_AGENT=0)"
         );
         return Ok(());
+    }
+    if std::env::var("DENIAL_KEYRING_PROMPTER").as_deref() != Ok("0") {
+        let config = config.clone();
+        std::thread::spawn(move || {
+            if let Err(error) = keyring::run(config) {
+                eprintln!("denial-polkit-agent: keyring prompter: {error}");
+            }
+        });
     }
     let (events, receiver) = mpsc::channel();
     let locked = Arc::new(AtomicBool::new(true));

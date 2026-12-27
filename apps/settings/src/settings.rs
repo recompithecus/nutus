@@ -5,6 +5,8 @@
 //! group islands; a page holds its settings in section islands; Wi-Fi has
 //! its own screens, in `networks`.
 
+mod accent;
+mod ai;
 mod always_on;
 mod android;
 mod app_info;
@@ -13,19 +15,30 @@ mod bound;
 mod call_volume;
 mod cellular;
 mod color;
+mod controls;
 mod cursor;
 mod default_apps;
 mod developer;
 mod devices;
+#[cfg(test)]
+mod dialog_tests;
 mod dialogs;
 mod display_controls;
 mod environment;
+mod extra_dim;
+#[cfg(test)]
+mod fake_denial;
 mod fingers;
 mod home;
 mod idle_power;
 mod input;
+mod keyring;
+mod keyring_pin;
+mod kit;
+mod layout;
 mod lights;
 mod lock_preview;
+mod menu;
 mod monitor;
 mod networks;
 mod output_modes;
@@ -34,64 +47,60 @@ mod panel;
 mod parts;
 mod permissions;
 mod phone;
+mod plan;
 mod plugin_options;
 mod plugins;
 mod position;
 mod power;
 mod profile;
+mod schedule;
+#[cfg(test)]
+mod scroll_tests;
 mod shortcuts;
 mod system;
+#[cfg(test)]
+mod test_window;
 mod tones;
 mod wallpapers;
 mod welcome;
 
-use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 use futures_lite::FutureExt;
 
-use denial_look::mobile::{
-    CONTENT_EDGE, GROUP_HEIGHT, ISLAND_GAP, ScrollAway, bottom_inset, content_bottom,
-};
-use denial_look::{INSET, Look, SettingsWatch, Tween, decelerate, ease_out_cubic, motion, stagger};
+use denial_look::mobile::{GROUP_HEIGHT, ScrollAway, bottom_inset, content_bottom, CONTENT_EDGE};
+use denial_look::{INSET, Look, SettingsWatch, motion, Tween, decelerate, ease_out_cubic, stagger};
 use denial_look_gpui::input::{Submitted, TextInput};
-use denial_look_gpui::motion::{ContentEnter, Notice, Overlay};
+use denial_look_gpui::motion::{Notice, Overlay, ContentEnter};
 use denial_look_gpui::{
-    Icon, Item, backing, chip, color, control_radius, glass_group, grow_count, icon, island_list,
-    list_state, modal_layer, say, shadow, solid,
+    Icon, Item, backing, chip, color, control_fill, grow_count, icon, island_list, list_state,
+    modal_layer, say, shadow, solid,
 };
 use gpui::{
     AnyElement, App, AsyncApp, Context, Div, ElementId, Entity, FocusHandle, Focusable, Font,
-    KeyboardInset, ListState, ScrollHandle, SharedString, Stateful, Subscription, Task, WeakEntity, Window,
-    actions, div, prelude::*, px,
+    KeyboardInset, ListState, ScrollHandle, SharedString, Stateful, Subscription, Task, WeakEntity,
+    Window, actions, div, prelude::*, px,
 };
 
-use crate::about;
-use crate::apps;
+use crate::{about, apps, fingerprint, location};
 use crate::battery;
 use crate::bluetooth;
 use crate::catalog::{self, Content, Page};
 use crate::clock;
 use crate::country;
 use crate::denial;
-use crate::fingerprint;
-use crate::location;
 use crate::mobile;
 use crate::values::Values;
 use crate::wallpaper;
 use crate::wifi;
 
+
 actions!(settings, [Back]);
 
 /// Items past this many arrive together: further ones are off screen.
 const STAGGERED: usize = 12;
-/// Logical pixels needed for the existing rows and controls in two panes.
-const SIDEBAR_WIDTH: f32 = 320.0;
-const DETAIL_MIN_WIDTH: f32 = 480.0;
-/// A page beside the list is no wider than this: a row's value stays near
-/// its name.
-const DETAIL_MAX_WIDTH: f32 = 960.0;
 
 #[derive(Clone)]
 enum Screen {
@@ -161,6 +170,10 @@ enum Screen {
     Charging {
         from_battery: bool,
     },
+    /// AI providers' screens: a task, a context, a provider, Add provider.
+    Ai(ai::AiScreen),
+    /// Lock screen and security › Keyring.
+    Keyring,
 }
 
 impl PartialEq for Screen {
@@ -177,8 +190,10 @@ impl PartialEq for Screen {
             | (Screen::PushApps, Screen::PushApps)
             | (Screen::SuggestionLanguages, Screen::SuggestionLanguages)
             | (Screen::KeyboardLayouts, Screen::KeyboardLayouts)
+            | (Screen::Keyring, Screen::Keyring)
             | (Screen::AlwaysOn { .. }, Screen::AlwaysOn { .. })
             | (Screen::Charging { .. }, Screen::Charging { .. }) => true,
+            (Screen::Ai(a), Screen::Ai(b)) => a == b,
             (Screen::Page(a), Screen::Page(b)) => std::ptr::eq(*a, *b),
             (Screen::PlaceWallpaper { lock: a }, Screen::PlaceWallpaper { lock: b }) => a == b,
             (Screen::Tones(a), Screen::Tones(b)) => a == b,
@@ -224,6 +239,8 @@ impl Screen {
             Screen::PluginOptions { part: None, .. } => "plugin-options",
             Screen::PluginOptions { .. } => "plugin-options-part",
             Screen::Charging { .. } => "charging",
+            Screen::Ai(ai) => ai.key(),
+            Screen::Keyring => "keyring",
         }
     }
 
@@ -244,7 +261,7 @@ impl Screen {
             if !app.ends_with(".desktop") || app.contains('/') {
                 return None;
             }
-            return Some(match apps::find(app).and_then(|found| found.android) {
+            return Some(match crate::apps::find(app).and_then(|found| found.android) {
                 Some(android) => Screen::AndroidApp {
                     package: android.package.into(),
                 },
@@ -257,7 +274,10 @@ impl Screen {
             "charging" => Some(Screen::Charging {
                 from_battery: false,
             }),
-            _ => catalog::page(id).map(Screen::Page),
+            "keyring" => Some(Screen::Keyring),
+            _ => ai::AiScreen::named(id)
+                .map(Screen::Ai)
+                .or_else(|| catalog::page(id).map(Screen::Page)),
         }
     }
 
@@ -313,8 +333,8 @@ impl Layer {
 /// down by `offset` lp.
 #[derive(Clone, Copy)]
 struct Motion {
-    opacity: f32,
-    offset: f32,
+    pub(super) opacity: f32,
+    pub(super) offset: f32,
 }
 
 /// How far the screen pushed aside moves left, in screen widths, as the
@@ -326,10 +346,10 @@ const PARALLAX: f32 = 0.3;
 /// as it moves left and fades; or back from one, which slides away to the
 /// right.
 struct Arrival {
-    clock: Tween,
-    launch: bool,
-    back: bool,
-    leaving: Option<Screen>,
+    pub(super) clock: Tween,
+    pub(super) launch: bool,
+    pub(super) back: bool,
+    pub(super) leaving: Option<Screen>,
 }
 
 impl Arrival {
@@ -419,9 +439,9 @@ impl Arrival {
 /// How much of the window the on-screen keyboard covers, in lp, as the shell
 /// moves it from `from` to `to` over `motion`.
 struct Keyboard {
-    from: f32,
-    to: f32,
-    motion: Tween,
+    pub(super) from: f32,
+    pub(super) to: f32,
+    pub(super) motion: Tween,
 }
 
 impl Keyboard {
@@ -472,6 +492,13 @@ enum Dialog {
         picked: usize,
         pick: OnPick,
     },
+    /// One of a few colours, each with its dot: the accent.
+    PickColour {
+        title: SharedString,
+        options: Vec<(SharedString, u32)>,
+        picked: usize,
+        pick: OnPick,
+    },
     /// One of the installed apps, each with its icon.
     PickApp {
         title: SharedString,
@@ -480,6 +507,16 @@ enum Dialog {
     },
     /// Something that cannot be undone.
     Confirm {
+        title: SharedString,
+        consequence: SharedString,
+        action: &'static str,
+        confirm: OnConfirm,
+    },
+    /// Sending something off the phone that stayed on it: says what and
+    /// where, its go-ahead in the control tier, and only a tap on it goes
+    /// ahead; Cancel is the default.
+    #[cfg_attr(not(feature = "ai-providers"), allow(dead_code))]
+    Widen {
         title: SharedString,
         consequence: SharedString,
         action: &'static str,
@@ -525,6 +562,12 @@ enum Dialog {
     ChangePin {
         error: Option<&'static str>,
     },
+    /// The keyring and the PIN: the move, Create keyring with the PIN, and
+    /// the keyring following a changed or removed PIN (`keyring_pin`).
+    KeyringPin {
+        ask: keyring_pin::Ask,
+        error: Option<&'static str>,
+    },
     /// The lock PIN, before the fingerprints open.
     CheckPin {
         error: Option<&'static str>,
@@ -555,41 +598,41 @@ enum Dialog {
 /// Wi-Fi as Settings knows it.
 #[derive(Default)]
 struct Wifi {
-    state: wifi::State,
-    link: Option<wifi::Link>,
+    pub(super) state: wifi::State,
+    pub(super) link: Option<wifi::Link>,
     /// Read once at least; until then the page shows nothing.
-    read: bool,
+    pub(super) read: bool,
     /// The network being joined from here, by SSID, until it is or fails.
-    joining: Option<Vec<u8>>,
+    pub(super) joining: Option<Vec<u8>>,
     /// Why joining a network failed last, by SSID, until it is tried again.
-    failed: HashMap<Vec<u8>, &'static str>,
+    pub(super) failed: HashMap<Vec<u8>, &'static str>,
 }
 
 /// Denial as Settings knows it: its settings document, the panel and the
 /// volume.
 struct Denial {
-    link: denial::Link,
+    pub(super) link: denial::Link,
     /// None while deniald does not answer.
-    document: Option<serde_json::Value>,
+    pub(super) document: Option<serde_json::Value>,
     /// Whether Denial's settings have been read, or found missing, once.
-    read: bool,
+    pub(super) read: bool,
     /// The panel and its brightness, read while the Display page shows.
-    output: Option<denial::Output>,
-    brightness: Option<f32>,
+    pub(super) output: Option<denial::Output>,
+    pub(super) brightness: Option<f32>,
     /// The brightness the slider last asked for, and whether a request for
     /// it is on its way.
-    wanted: Option<u8>,
-    sending: bool,
+    pub(super) wanted: Option<u8>,
+    pub(super) sending: bool,
     /// The media volume, read while the Sound page shows; as for the
     /// brightness, the level last asked for and whether it is on its way,
     /// and the last request's serial.
-    volume: Option<f32>,
-    volume_wanted: Option<u8>,
-    volume_sending: bool,
-    volume_serial: u32,
-    audio_streams: Option<Vec<denial::AudioStream>>,
-    audio_stream_revision: u64,
-    audio_stream_writes: usize,
+    pub(super) volume: Option<f32>,
+    pub(super) volume_wanted: Option<u8>,
+    pub(super) volume_sending: bool,
+    pub(super) volume_serial: u32,
+    pub(super) audio_streams: Option<Vec<denial::AudioStream>>,
+    pub(super) audio_stream_revision: u64,
+    pub(super) audio_stream_writes: usize,
 }
 
 impl Denial {
@@ -603,43 +646,43 @@ impl Denial {
 struct Lock {
     /// The lock PIN's length, 0 for the password; None until read, or when
     /// Denial's helper does not answer.
-    pin_length: Option<u32>,
+    pub(super) pin_length: Option<u32>,
     /// What the phone's encryption says; None until read, or where the
     /// phone does not encrypt.
-    encryption: Option<crate::lock::Encryption>,
+    pub(super) encryption: Option<crate::lock::Encryption>,
     /// A change is on its way to the helper.
-    busy: bool,
+    pub(super) busy: bool,
 }
 
 /// The fingers as Settings knows them.
 #[derive(Default)]
 struct Fingers {
     /// fprintd's names for them; None without a reader, or until read.
-    enrolled: Option<Vec<String>>,
+    pub(super) enrolled: Option<Vec<String>>,
     /// Whether the reader has been asked once.
-    read: bool,
+    pub(super) read: bool,
     /// The names given to fingerprints, by fprintd's slot.
-    names: HashMap<String, String>,
+    pub(super) names: HashMap<String, String>,
     /// The finger being added, while it is.
-    adding: Option<Adding>,
+    pub(super) adding: Option<Adding>,
     /// A finger being removed.
-    removing: Option<String>,
+    pub(super) removing: Option<String>,
     /// Denial's fingerprint session, which adds and removes them, and the
     /// task following what it says; open after the PIN, while the
     /// fingerprints show.
-    session: Option<(fingerprint::Session, Task<()>)>,
+    pub(super) session: Option<(fingerprint::Session, Task<()>)>,
 }
 
 /// A finger being added and how far it is.
 struct Adding {
     /// fprintd's slot, and the name it gets once added.
-    finger: &'static str,
-    name: String,
-    progress: fingerprint::Progress,
+    pub(super) finger: &'static str,
+    pub(super) name: String,
+    pub(super) progress: fingerprint::Progress,
     /// What the last touch was told, until the next one counts.
-    again: Option<&'static str>,
+    pub(super) again: Option<&'static str>,
     /// Where the sensor is, as `fingerprint::sensor` says.
-    sensor: Option<[f32; 4]>,
+    pub(super) sensor: Option<[f32; 4]>,
 }
 
 /// The wallpapers as Settings knows them.
@@ -651,14 +694,14 @@ struct Wallpapers {
     monitor: Option<denial_wallpaper::Picture>,
     /// The pictures that show, small and whole, by their resource.
     previews: HashMap<String, wallpapers::Small>,
-    choices: Vec<wallpaper::Choice>,
+    pub(super) choices: Vec<wallpaper::Choice>,
     /// The videos, and whether they have been listed.
     videos: Vec<std::path::PathBuf>,
     videos_read: bool,
     /// Each picture's thumbnail, by its resource, and each video's.
-    thumbs: HashMap<String, std::path::PathBuf>,
+    pub(super) thumbs: HashMap<String, std::path::PathBuf>,
     /// Reading the pictures and making their thumbnails.
-    reading: Option<Task<()>>,
+    pub(super) reading: Option<Task<()>>,
     /// Listing the videos while their tab shows.
     reading_videos: Option<Task<()>>,
     /// A video can be the wallpaper here, as the screen found when it
@@ -671,101 +714,101 @@ struct Wallpapers {
     /// Wallpapers on their way to the files.
     setting: usize,
     /// The tab the pictures come from.
-    tab: wallpapers::Tab,
-    lock_screen: bool,
-    target_enter: ContentEnter,
-    tab_enter: ContentEnter,
-    status: Option<Vec<String>>,
-    status_task: Option<Task<()>>,
+    pub(super) tab: wallpapers::Tab,
+    pub(super) target_enter: ContentEnter,
+    pub(super) tab_enter: ContentEnter,
+    pub(super) lock_screen: bool,
+    pub(super) status: Option<Vec<String>>,
+    pub(super) status_task: Option<Task<()>>,
     /// What Wallhaven offers.
-    online: wallpapers::Online,
+    pub(super) online: wallpapers::Online,
     /// The screen they are for: the monitor by its connector, or None for
     /// the phone.
-    output: Option<String>,
+    pub(super) output: Option<String>,
 }
 
 /// What the phone is, read each time About opens.
 #[derive(Default)]
 struct About {
-    facts: Option<about::Facts>,
+    pub(super) facts: Option<about::Facts>,
     /// Denial's version, once deniald has said it.
-    denial: Option<String>,
+    pub(super) denial: Option<String>,
 }
 
 /// The storage, read when its page opens.
 #[derive(Default)]
 struct Storage {
     /// Bytes used and in all where the home folder is.
-    used: Option<(u64, u64)>,
+    pub(super) used: Option<(u64, u64)>,
     /// Bytes in the home folder, once counted.
-    home: Option<u64>,
+    pub(super) home: Option<u64>,
     /// Counting them.
-    counting: Option<Task<()>>,
+    pub(super) counting: Option<Task<()>>,
 }
 
 /// What the Apps page shows, read when it opens.
 #[derive(Default)]
 struct Installed {
-    apps: Vec<apps::App>,
+    pub(super) apps: Vec<apps::App>,
     /// Droidloom starts with the session.
-    droidloom: bool,
+    pub(super) droidloom: bool,
 }
 
 /// The battery as Settings knows it.
 #[derive(Default)]
 struct Power {
     /// None while UPower does not run.
-    state: Option<battery::State>,
-    changing_limits: HashSet<zbus::zvariant::OwnedObjectPath>,
+    pub(super) state: Option<battery::State>,
+    pub(super) changing_limits: HashSet<zbus::zvariant::OwnedObjectPath>,
     /// Whether UPower has been read, or found missing, once.
-    read: bool,
+    pub(super) read: bool,
 }
 
 /// The mobile network as Settings knows it.
 #[derive(Default)]
 struct Mobile {
-    state: mobile::State,
+    pub(super) state: mobile::State,
     /// None while dmail does not run.
-    link: Option<mobile::Link>,
+    pub(super) link: Option<mobile::Link>,
     /// Heard from dmail once at least; until then the page shows nothing.
-    read: bool,
+    pub(super) read: bool,
     /// The recovery step running, as its row says it meanwhile.
-    busy: Option<&'static str>,
+    pub(super) busy: Option<&'static str>,
     /// Bytes received and sent on the data link, read while the page shows.
-    traffic: Option<(u64, u64)>,
+    pub(super) traffic: Option<(u64, u64)>,
 }
 
 /// The GPS as Settings knows it.
 #[derive(Default)]
 struct Location {
-    state: location::State,
+    pub(super) state: location::State,
     /// None while dmail does not run, or has no location.
-    link: Option<location::Link>,
+    pub(super) link: Option<location::Link>,
     /// Heard from dmail once at least; until then the page shows no GPS.
-    read: bool,
+    pub(super) read: bool,
     /// The user has the page locate the phone: Settings asks dmail for
     /// location until the switch goes off or the page closes.
-    locating: bool,
+    pub(super) locating: bool,
     /// A Start or Stop on its way to dmail.
-    asking: bool,
+    pub(super) asking: bool,
     /// A Wi-Fi location change on its way to dmail.
-    asking_wifi: bool,
+    pub(super) asking_wifi: bool,
 }
 
 /// Bluetooth as Settings knows it.
 #[derive(Default)]
 struct Bluetooth {
-    state: bluetooth::State,
+    pub(super) state: bluetooth::State,
     /// None while BlueZ does not run.
-    link: Option<bluetooth::Link>,
+    pub(super) link: Option<bluetooth::Link>,
     /// Heard from BlueZ once at least; until then the page shows nothing.
-    read: bool,
+    pub(super) read: bool,
     /// The device being paired, connected or disconnected from here, and
     /// what its row says meanwhile.
-    busy: Option<(String, &'static str)>,
+    pub(super) busy: Option<(String, &'static str)>,
     /// Why the last action on a device failed, by its object, until the
     /// next one.
-    failed: HashMap<String, &'static str>,
+    pub(super) failed: HashMap<String, &'static str>,
 }
 
 pub struct Settings {
@@ -781,6 +824,8 @@ pub struct Settings {
     plugins: plugins::Plugins,
     plugin_options: plugin_options::PluginOptions,
     _plugin_pages: Task<()>,
+    /// The Dark mode plugin's schedule, read while Display shows.
+    schedule: schedule::Schedule,
     developer: developer::Developer,
     profile: profile::Profile,
     environment_scope: Option<String>,
@@ -852,6 +897,11 @@ pub struct Settings {
     /// The slider under a finger or the mouse.
     /// The key of the slider the finger holds.
     sliding: Option<ElementId>,
+    /// Where a finger sliding sideways is across the window: GPUI gives
+    /// its pan as steps from where it started.
+    slid_to: gpui::Pixels,
+    /// GPUI sends a second stream of scroll steps after a sideways release.
+    slider_momentum: std::rc::Rc<std::cell::Cell<bool>>,
     /// A short note above the gesture zone, until its task hides it.
     notice: Notice<SharedString>,
     notice_seq: u64,
@@ -887,6 +937,11 @@ pub struct Settings {
     country: Option<&'static str>,
     storage: Storage,
     installed: Installed,
+    /// AI providers' screens: what they show and Add provider's form.
+    #[cfg_attr(not(feature = "ai-providers"), allow(dead_code))]
+    ai: ai::Ai,
+    /// Lock screen and security › Keyring.
+    keyring: keyring::KeyringPage,
     wallpapers: Wallpapers,
     tones: tones::Tones,
     always_on: always_on::State,
@@ -905,6 +960,12 @@ pub struct Settings {
     scale: f32,
     /// The window is wide enough for the list beside a page.
     wide: bool,
+    /// How the window is laid out, from its size: `plan::plan`.
+    plan: plan::Plan,
+    /// The input the window is laid out for: a finger or a pointer.
+    device_input: denial_look::Input,
+    /// Where the last tap was, in the window: a menu opens there.
+    last_tap: gpui::Point<gpui::Pixels>,
     /// The window in device pixels, wide by high: the phone's screen.
     window_pixels: (u32, u32),
     _settings: Task<()>,
@@ -947,6 +1008,57 @@ impl Focusable for Settings {
 }
 
 impl Settings {
+    fn render_root(
+        &mut self,
+        window: &mut Window,
+        now: Instant,
+        cx: &mut Context<Self>,
+    ) -> gpui::Div {
+        let viewport = window.viewport_size();
+        let width = f32::from(viewport.width);
+        self.plan = plan::plan(
+            width,
+            f32::from(viewport.height),
+            self.device_input,
+            self.theme(),
+        );
+        self.wide = self.plan.two_panes;
+        let root = div()
+            .size_full()
+            .relative()
+            .key_context("Settings")
+            .track_focus(&self.focus_handle)
+            .on_action(cx.listener(Self::back))
+            .bg(backing(&self.look))
+            .font(self.font.clone())
+            .text_color(solid(self.look.palette.foreground));
+        if self.welcome.is_some() {
+            return root.child(self.welcome_layout(width, now, cx));
+        }
+        if self.wide {
+            return root
+                .child(self.wide_layout(width, now, cx))
+                .children(self.menu_layer(now, cx))
+                .children(self.sensor_ring(viewport));
+        }
+        self.follow_scroll();
+        let leaving = self
+            .arrival
+            .leaving
+            .clone()
+            .filter(|_| self.arrival.gone(now).is_some())
+            .map(|screen| self.layer(&screen, Layer::Leaving, width, now, cx));
+        let screen = self.screen.clone();
+        let shown = self.layer(&screen, Layer::Shown, width, now, cx);
+        root.children(leaving)
+            .child(shown)
+            .child(self.top_group(width, now, cx))
+            .children(self.menu_layer(now, cx))
+            .children(self.sensor_ring(viewport))
+    }
+}
+
+impl Settings {
     /// Opens on the home screen, or on the page with id `page`.
     pub fn new(
         page: Option<String>,
@@ -956,7 +1068,12 @@ impl Settings {
         cx: &mut Context<Self>,
     ) -> Self {
         let look = Look::load();
-        let search = cx.new(|cx| TextInput::new("Search settings", &look, 1, cx));
+        let search = cx.new(|cx| {
+            let mut field = TextInput::new("Search settings", &look, 1, cx);
+            // Search text is a row title's size, as the theme gives it.
+            field.set_text_size(look.theme.type_scale.title.at(kit::device_input()), cx);
+            field
+        });
         let password = cx.new(|cx| {
             let mut input = TextInput::new("Password", &look, 1, cx);
             input.set_secret(true, cx);
@@ -973,6 +1090,7 @@ impl Settings {
         let clock_field = cx.new(|cx| TextInput::new("", &look, 1, cx));
         let wallhaven_field = cx.new(|cx| TextInput::new("Search Wallhaven", &look, 1, cx));
         let input = input::Input::new(&look, cx);
+        let ai = ai::Ai::new(&look, cx);
         let country_field = cx.new(|cx| TextInput::new("Search countries", &look, 1, cx));
         let city_field = cx.new(|cx| TextInput::new("City name", &look, 1, cx));
         let push_server_field = cx.new(|cx| TextInput::new("https://ntfy.sh", &look, 1, cx));
@@ -1132,6 +1250,7 @@ impl Settings {
             plugins: plugins::Plugins::default(),
             plugin_options: plugin_options::PluginOptions::default(),
             _plugin_pages: cx.spawn(async move |this, cx| Self::find_plugin_pages(this, cx).await),
+            schedule: schedule::Schedule::default(),
             developer,
             profile: profile::Profile::default(),
             environment_scope: None,
@@ -1170,6 +1289,8 @@ impl Settings {
             layout_field,
             app_field,
             sliding: None,
+            slid_to: gpui::Pixels::ZERO,
+            slider_momentum: Default::default(),
             notice: Notice::default(),
             notice_seq: 0,
             _notice_timer: Task::ready(()),
@@ -1223,6 +1344,8 @@ impl Settings {
             push: None,
             storage: Storage::default(),
             installed: Installed::default(),
+            ai,
+            keyring: keyring::KeyringPage::default(),
             wallpapers: Wallpapers::default(),
             tones: tones::Tones::default(),
             always_on: always_on::State::default(),
@@ -1246,6 +1369,9 @@ impl Settings {
             }),
             scale: 1.0,
             wide: false,
+            plan: plan::Plan::default(),
+            device_input: kit::device_input(),
+            last_tap: Default::default(),
             window_pixels: (0, 0),
             _bluetooth: cx.spawn_in(window, async move |this, cx| {
                 Self::follow_bluetooth(this, cx).await
@@ -1259,6 +1385,8 @@ impl Settings {
             settings.read_call_volume(cx);
         }
         settings.follow_screen(cx);
+        #[cfg(debug_assertions)]
+        settings.debug_keyring_dialog(window, cx);
         settings
     }
 
@@ -1307,6 +1435,9 @@ impl Settings {
         ] {
             input.update(cx, |input, cx| input.restyle(&look, cx));
         }
+        let size = self.m(look.theme.type_scale.title);
+        self.search
+            .update(cx, |search, cx| search.set_text_size(size, cx));
         self.look = look;
         cx.notify();
     }
@@ -1454,6 +1585,7 @@ impl Settings {
         }
         self.dialog.dismiss_now();
         self.sliding = None;
+        self.slider_momentum.set(false);
         let leaving = std::mem::replace(&mut self.screen, screen);
         if !back {
             self.scrolls.insert(self.screen.key(), ScrollHandle::new());
@@ -1485,6 +1617,7 @@ impl Settings {
         self.follow_locating(cx);
         self.follow_plugins(cx);
         self.follow_plugin_options(cx);
+        self.follow_schedule(cx);
         self.follow_developer(cx);
         self.follow_profile(cx);
         self.follow_shortcuts(cx);
@@ -1679,9 +1812,7 @@ impl Settings {
             Screen::Zones | Screen::Countries | Screen::WeatherCountries => {
                 catalog::page("time").map_or(Screen::Home, Screen::Page)
             }
-            Screen::PushApps => {
-                catalog::page("notifications").map_or(Screen::Home, Screen::Page)
-            }
+            Screen::PushApps => catalog::page("notifications").map_or(Screen::Home, Screen::Page),
             Screen::SuggestionLanguages | Screen::KeyboardLayouts => {
                 catalog::page("language").map_or(Screen::Home, Screen::Page)
             }
@@ -1703,6 +1834,8 @@ impl Settings {
                 catalog::page(if *from_battery { "battery" } else { "power" })
                     .map_or(Screen::Home, Screen::Page)
             }
+            Screen::Ai(ai) => ai.parent(),
+            Screen::Keyring => catalog::page("security").map_or(Screen::Home, Screen::Page),
             Screen::Home | Screen::Page(_) => Screen::Home,
         }
     }
@@ -1824,7 +1957,11 @@ impl Settings {
         if let Some(Dialog::RecordShortcut { _recording, .. }) = self.dialog.shown_mut() {
             *_recording = None;
         }
-        self.dialog.open_with(dialog, motion::DIM, &self.look);
+        let duration = match dialog {
+            Dialog::Pick { .. } | Dialog::PickColour { .. } => self.theme().timing.quick,
+            _ => self.theme().timing.dim,
+        };
+        self.dialog.open_with(dialog, duration, &self.look);
         cx.notify();
     }
 
@@ -1832,12 +1969,15 @@ impl Settings {
         if let Some(Dialog::RecordShortcut { _recording, .. }) = self.dialog.shown_mut() {
             *_recording = None;
         }
-        self.dialog.close_with(motion::OUT, &self.look);
+        self.dialog.close_with(self.theme().timing.out, &self.look);
     }
 
     /// Closes the dialog, and the keyboard with it. A password or PIN typed
     /// in it goes too.
     fn dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.dialog_held() {
+            return;
+        }
         // Closing a pairing question answers it: no.
         if matches!(self.dialog.active(), Some(Dialog::Pairing { .. })) {
             return self.answer_pairing(None, window, cx);
@@ -1892,8 +2032,7 @@ impl Settings {
         };
         cx.notify();
     }
-
-    fn animating(&self, now: Instant) -> bool {
+    pub(super) fn animating(&self, now: Instant) -> bool {
         self.arrival.running(now)
             || self.dialog.running(now)
             || self.notice.running(now)
@@ -1903,33 +2042,23 @@ impl Settings {
             || self.welcome.as_ref().is_some_and(|w| w.animating(now))
     }
 
-    /// How far the screen is dimmed behind a dialog, 0 to 1.
-    fn dim(&self, now: Instant) -> f32 {
+    /// How far the screen is dimmed behind a dialog or a menu, 0 to 1.
+    pub(super) fn dim(&self, now: Instant) -> f32 {
         self.dialog.progress(now)
     }
 
-    /// Island `index` of a screen: where it is while the window launches,
-    /// and dimmed behind a dialog.
-    fn item_motion(&self, layer: Layer, index: usize, now: Instant) -> Motion {
-        let motion = self.arrival.item(index, now);
-        let dim = if layer.live() {
-            denial_look::lerp(1.0, motion::DIM_ALPHA, self.dim(now))
-        } else {
-            1.0
-        };
-        Motion {
-            opacity: motion.opacity * dim,
-            ..motion
-        }
+    /// Part `index` of a screen: where it is while the window launches.
+    pub(super) fn item_motion(&self, _layer: Layer, index: usize, now: Instant) -> Motion {
+        self.arrival.item(index, now)
     }
 
     /// Padding under a screen's last island: clear of the gesture zone, or
     /// of the keyboard while it is up.
-    fn list_bottom(&self, now: Instant) -> f32 {
+    pub(super) fn list_bottom(&self, now: Instant) -> f32 {
         content_bottom(self.keyboard.height(now), 0.0, 0.0)
     }
 
-    fn screen_parts(
+    pub(super) fn screen_parts(
         &self,
         screen: &Screen,
         layer: Layer,
@@ -1983,6 +2112,7 @@ impl Settings {
                 Content::Input => self.input_page(layer, cx),
                 Content::Permissions => self.permissions_page(layer, cx),
                 Content::Plugins => self.plugins_page(layer, cx),
+                Content::AiProviders => self.ai_page(layer, cx),
                 Content::Developer => self.developer_page(layer, cx),
                 Content::Profile => self.profile_page(layer, cx),
                 Content::Environment => self.environment_page(width, layer, cx),
@@ -2018,13 +2148,15 @@ impl Settings {
                 self.plugin_options_screen(page, part.as_deref(), layer, cx)
             }
             Screen::Charging { from_battery } => self.charging_screen(*from_battery, layer, cx),
+            Screen::Ai(ai) => self.ai_screen(ai, layer, cx),
+            Screen::Keyring => self.keyring_screen(layer, cx),
         }
     }
 
     /// One screen: its islands, scrolling from the top group's upper edge to
     /// the window's lower one, under the group, the gesture zone and the
     /// keyboard, and its bottom zone; `width` wide, moved as a push has it.
-    fn layer(
+    pub(super) fn layer(
         &mut self,
         screen: &Screen,
         layer: Layer,
@@ -2035,7 +2167,7 @@ impl Settings {
         let (shift, opacity) = self.arrival.shift(layer, now);
         let content = match self.listed(screen) {
             Some(count) => {
-                let ends = (denial_look::mobile::content_top(), self.list_bottom(now));
+                let ends = (self.content_top(screen), self.list_bottom(now));
                 div()
                     .id(screen.key())
                     .size_full()
@@ -2055,27 +2187,11 @@ impl Settings {
             .left(px(shift * width))
             .w(px(width))
             .opacity(opacity)
-            // Above the top group the gutter stays on the backing, which
-            // Denial paints the status strip with.
-            .child(
-                div()
-                    .absolute()
-                    .top(px(INSET))
-                    .left_0()
-                    .right_0()
-                    .bottom_0()
-                    .child(content),
-            );
+            .bg(backing(&self.look))
+            .child(div().absolute().inset_0().child(content));
         if layer.live() {
             layer_div = layer_div
-                // Under a dialog the screen only dims; this takes the touches
-                // over it, so a tap that closes the dialog never also moves
-                // the slider or presses the row under the finger.
-                .when(self.dialog.is_open(), |layer_div| {
-                    layer_div.child(modal_layer(0.0).id("dialog-dim").on_click(
-                        cx.listener(|this, _, window, cx| this.dismiss(window, cx)),
-                    ))
-                })
+                .children(self.scrim(now, cx).filter(|_| !self.dialog_is_menu()))
                 .child(self.bottom_zone(bottom_inset(self.keyboard.height(now)), now, cx))
                 .on_click(cx.listener(|this, _, window, cx| this.dismiss(window, cx)));
         }
@@ -2114,35 +2230,38 @@ impl Settings {
             .size_full()
             .overflow_y_scroll()
             .track_scroll(&scroll)
-            .px(px(CONTENT_EDGE))
-            .pt(px(denial_look::mobile::content_top()))
+            .px(px(self.plan.edge))
+            .pt(px(self.content_top(screen)))
             .pb(px(self.list_bottom(now)))
-            .flex()
-            .flex_col()
-            .gap(px(ISLAND_GAP))
-            .children(
-                parts
-                    .into_iter()
-                    .enumerate()
-                    .map(|(ix, part)| parts::place(part, self.item_motion(layer, ix, now))),
+            .child(
+                // In a window wider than the page, the page sits in its
+                // middle.
+                div()
+                    .w_full()
+                    .max_w(px(self.plan.content))
+                    .mx_auto()
+                    .flex()
+                    .flex_col()
+                    .gap(px(self.gap()))
+                    .children(parts.into_iter().enumerate().map(|(ix, part)| {
+                        parts::place(part, self.item_motion(layer, ix, now))
+                    })),
             )
     }
 
     /// What sits on the gesture zone, or rides on the keyboard while it is
     /// up: a dialog, and a notice chip above it.
-    fn bottom_zone(&self, inset: f32, now: Instant, cx: &mut Context<Self>) -> Div {
+    pub(super) fn bottom_zone(&self, inset: f32, now: Instant, cx: &mut Context<Self>) -> Div {
         let notice = self.notice.value().map(|note| {
-            let p = self.notice.progress(now);
-            let dy = self.notice.offset(now);
             div()
                 .absolute()
                 .left_0()
                 .right_0()
                 .bottom(gpui::relative(1.))
-                .pb(px((INSET - dy).max(0.0)))
+                .pb(px((self.gap() - self.notice.offset(now)).max(0.0)))
                 .flex()
                 .justify_center()
-                .opacity(p)
+                .opacity(self.notice.progress(now))
                 .child(chip(&self.look).child(note.clone()))
         });
         let zone = div()
@@ -2152,15 +2271,12 @@ impl Settings {
             .bottom_0()
             .children(notice);
         match self.dialog.shown() {
+            // A menu opens at its row, over the whole window.
+            Some(_) if self.dialog_is_menu() => zone,
             // On the window's edge, the whole width.
-            Some(dialog) => zone.child(self.dialog_sheet(
-                dialog,
-                self.dialog.progress(now),
-                inset,
-                cx,
-            )),
+            Some(dialog) => zone.child(self.dialog_sheet(dialog, self.dialog.progress(now), inset, cx)),
             None => zone
-                .px(px(INSET))
+                .px(px(self.plan.edge))
                 .pb(px(inset))
                 .children(self.apply_button(cx)),
         }
@@ -2170,7 +2286,7 @@ impl Settings {
     /// changes that are not carried out yet: it is there only then, so it
     /// is seen arriving. Faint while they cannot be carried out; away
     /// under a dialog.
-    fn apply_button(&self, cx: &mut Context<Self>) -> Option<Div> {
+    pub(super) fn apply_button(&self, cx: &mut Context<Self>) -> Option<Div> {
         if self.dialog.is_visible() {
             return None;
         }
@@ -2181,25 +2297,23 @@ impl Settings {
         } else {
             return None;
         };
+        // Carrying changes out is an action, not a state that is on: the
+        // control tier and the ink, lifted as what floats is.
+        let height = self.m(self.theme().sizes.target);
         let button = div()
             .id("apply-changes")
             .flex_none()
-            .h(px(denial_look::mobile::TOUCH))
-            .pl(px(16.))
-            .pr(px(20.))
+            .h(px(height))
+            .px(px(self.row_pad()))
             .flex()
             .items_center()
-            .gap(px(8.))
-            .rounded(control_radius(&self.look))
-            .bg(solid(self.look.accent))
+            .gap(px(self.m(self.theme().space.gap_control)))
+            .rounded(px(height / 2.0))
+            .bg(control_fill(&self.look))
             .shadow(shadow(&self.look))
-            .text_color(solid(self.look.on_accent))
-            .font_weight(gpui::FontWeight::SEMIBOLD)
-            .child(icon(
-                Icon::Read,
-                px(parts::ICON),
-                solid(self.look.on_accent),
-            ))
+            .text_size(px(self.title_size()))
+            .font_weight(self.medium())
+            .child(icon(Icon::Read, px(self.icon_size()), self.ink()))
             .child(say("Apply"));
         let button = if live {
             self.tappable(button, cx, move |this, window, cx| {
@@ -2211,68 +2325,60 @@ impl Settings {
                 }
             })
         } else {
-            button.opacity(0.5)
+            button.opacity(self.theme().states.disabled)
         };
         Some(
             div()
                 .absolute()
-                .right(px(INSET + 10.))
+                .right(px(self.plan.edge))
                 .bottom(gpui::relative(1.))
-                .pb(px(10.))
+                .pb(px(self.gap()))
                 .child(self.appearing("apply-changes-shown", div().child(button))),
         )
     }
 
-    /// The top group: the shown screen's contents, and the leaving one's
-    /// during a push, each moving with its screen.
-    fn top_group(&self, width: f32, now: Instant, cx: &mut Context<Self>) -> Div {
+    /// The bar over a screen: Back and its name, on the window's ground,
+    /// the leaving screen's moving with it during a push. Home has none:
+    /// its title and search scroll with its list.
+    pub(super) fn top_group(&self, width: f32, now: Instant, cx: &mut Context<Self>) -> Div {
         let contents = |screen: &Screen, layer: Layer, cx: &mut Context<Self>| {
             let (shift, opacity) = self.arrival.shift(layer, now);
-            div()
-                .id(match layer {
-                    Layer::Shown => "shown-top",
-                    Layer::Leaving => "leaving-top",
-                })
-                .absolute()
-                .top_0()
-                .bottom_0()
-                .left(px(shift * width))
-                .w_full()
-                .opacity(opacity * self.arrival.group(now))
-                .child(self.top_contents(screen, layer, true, cx))
+            (*screen != Screen::Home).then(|| {
+                div()
+                    .id(match layer {
+                        Layer::Shown => "shown-top",
+                        Layer::Leaving => "leaving-top",
+                    })
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .left(px(shift * width))
+                    .w(px(width))
+                    .opacity(opacity * self.arrival.group(now))
+                    .bg(backing(&self.look))
+                    .child(self.top_contents(screen, layer, true, cx))
+            })
         };
         let leaving = self
             .arrival
             .leaving
             .as_ref()
             .filter(|_| self.arrival.gone(now).is_some())
-            .map(|screen| contents(screen, Layer::Leaving, cx));
+            .and_then(|screen| contents(screen, Layer::Leaving, cx));
         let shown = contents(&self.screen, Layer::Shown, cx);
-        let replay_top =
-            self.screen == Screen::Home && !self.searching && self.arrival.gone(now).is_none();
         div()
             .absolute()
-            .top(px(if replay_top {
-                INSET
-            } else {
-                INSET - self.top_away.away()
-            }))
-            .left(px(INSET))
-            .right(px(INSET))
-            .h(px(GROUP_HEIGHT))
-            .when(replay_top, |div| div.replay_offset(&self.top_bar_offset))
-            .child(
-                glass_group(&self.look)
-                    .size_full()
-                    .relative()
-                    .overflow_hidden()
-                    .children(leaving)
-                    .child(shown),
-            )
+            .top_0()
+            .left_0()
+            .right_0()
+            .h(px(self.m(self.theme().sizes.bar)))
+            .overflow_hidden()
+            .children(leaving)
+            .children(shown)
     }
 
-    /// What the top group holds on `screen`.
-    fn top_contents(
+    /// What the bar holds on `screen`.
+    pub(super) fn top_contents(
         &self,
         screen: &Screen,
         layer: Layer,
@@ -2316,14 +2422,21 @@ impl Settings {
                 .map(|app| app.name.clone().into())
                 .unwrap_or_default(),
             Screen::App { id } => self.app_title(id),
+            Screen::Ai(ai) => self.ai_title(ai),
+            Screen::Keyring => "Keyring".into(),
+        };
+        let action = match screen {
+            Screen::Ai(ai) => self.ai_top_action(ai, layer, cx),
+            _ => None,
         };
         self.top_row()
             .when(show_back, |row| row.child(self.back_button(layer, cx)))
             .child(self.title(title))
+            .children(action)
     }
 
     /// The sidebar selection stays on the parent page while a subpage is open.
-    fn selected_page(&self) -> Option<&'static str> {
+    pub(super) fn selected_page(&self) -> Option<&'static str> {
         let mut screen = self.screen.clone();
         loop {
             match screen {
@@ -2334,7 +2447,14 @@ impl Settings {
         }
     }
 
-    fn wide_scroll(id: &'static str, scroll: &ScrollHandle, bottom: f32) -> Stateful<Div> {
+    /// A pane's scrolling column: `side` from its sides, `top` from its
+    /// top, its parts a group's gap apart.
+    pub(super) fn wide_scroll(
+        &self,
+        id: &'static str,
+        scroll: &ScrollHandle,
+        (side, top, bottom): (f32, f32, f32),
+    ) -> Stateful<Div> {
         div()
             .cull_offscreen()
             .id(id)
@@ -2344,16 +2464,21 @@ impl Settings {
             .track_scroll(scroll)
             .flex()
             .flex_col()
-            .gap(px(INSET))
-            .px(px(INSET))
-            .pt(px(INSET))
+            .gap(px(self.gap()))
+            .px(px(side))
+            .pt(px(top))
             .pb(px(bottom))
     }
 
     /// `pane`, a column that scrolls, and at its right a thin bar that says
     /// how far, shown while the pointer is over the pane. No bar when all
     /// of the column fits.
-    fn marked(&self, group: &'static str, scroll: &ScrollHandle, pane: Stateful<Div>) -> Div {
+    pub(super) fn marked(
+        &self,
+        group: &'static str,
+        scroll: &ScrollHandle,
+        pane: Stateful<Div>,
+    ) -> Div {
         const WIDTH: f32 = 3.0;
         const EDGE: f32 = 2.0;
         const SHORTEST: f32 = 32.0;
@@ -2384,7 +2509,7 @@ impl Settings {
             .children(mark)
     }
 
-    fn wide_layout(&mut self, width: f32, now: Instant, cx: &mut Context<Self>) -> Div {
+    pub(super) fn wide_layout(&mut self, width: f32, now: Instant, cx: &mut Context<Self>) -> Div {
         // The page that leaves shows a moment longer, fading; then the one
         // that arrives rises in.
         let (screen, layer, fade) = match (self.arrival.fading(now), &self.arrival.leaving) {
@@ -2393,36 +2518,40 @@ impl Settings {
         };
         let home_scroll = self.scroll(&Screen::Home);
         let selected = self.selected_page();
-        let bottom = INSET + self.keyboard.height(now);
-        let dim = denial_look::lerp(1.0, motion::DIM_ALPHA, self.dim(now));
-        let page_width = (width - SIDEBAR_WIDTH).min(DETAIL_MAX_WIDTH);
+        let plan = self.plan;
+        let edge = plan.edge;
+        let bottom = self.gap() + self.keyboard.height(now);
+        let page_width = plan.content;
+        // Under a pointer the list's rows stand on the ground, half the
+        // edge in, so their highlights line up with the search field.
+        let list_side = if self.touch() { edge } else { edge / 2.0 };
 
         let sidebar = div()
-            .w(px(SIDEBAR_WIDTH))
+            .w(px(plan.list))
             .flex_none()
             .h_full()
             .flex()
             .flex_col()
             .overflow_hidden()
-            .opacity(dim)
             .child(
                 div()
                     .flex_none()
-                    .h(px(GROUP_HEIGHT))
-                    .px(px(INSET))
+                    .px(px(list_side))
+                    .pt(px(edge))
                     .child(self.home_top(Layer::Shown, cx)),
             )
             .child(
                 self.marked(
                     "list-pane",
                     &home_scroll,
-                    Self::wide_scroll("sidebar-pages", &home_scroll, bottom).children(
-                        self.home(selected, Layer::Shown, cx)
-                            .into_iter()
-                            .enumerate()
-                            // Only launch moves the list's islands.
-                            .map(|(ix, part)| parts::place(part, self.arrival.item(ix, now))),
-                    ),
+                    self.wide_scroll("sidebar-pages", &home_scroll, (list_side, 0.0, bottom))
+                        .children(
+                            self.home(selected, Layer::Shown, cx)
+                                .into_iter()
+                                .enumerate()
+                                // Only launch moves the list's islands.
+                                .map(|(ix, part)| parts::place(part, self.arrival.item(ix, now))),
+                        ),
                 ),
             );
 
@@ -2434,11 +2563,7 @@ impl Settings {
             .relative()
             .overflow_hidden();
         let detail = if screen == Screen::Home {
-            detail.child(
-                div()
-                    .p(px(INSET))
-                    .child(self.notice_row("Select a setting")),
-            )
+            detail.child(div().p(px(edge)).child(self.notice_row("Select a setting")))
         } else {
             // A page is named by its row of the list, so it starts at the
             // top. What a page opens has no row: it keeps its name, and
@@ -2447,7 +2572,8 @@ impl Settings {
             let header = opened.then(|| {
                 div()
                     .flex_none()
-                    .h(px(GROUP_HEIGHT))
+                    .h(px(self.m(self.theme().sizes.bar)))
+                    .mx(px(-edge))
                     .child(self.top_contents(&screen, layer, true, cx))
             });
             let rising = |view: &Self, index| {
@@ -2463,12 +2589,12 @@ impl Settings {
             let pane = if let Some(count) = self.listed(&screen) {
                 // The list pads its items by the screen edge, which the
                 // column has already: it reaches past it by as much.
-                let inside = page_width.min(width - SIDEBAR_WIDTH - 2.0 * INSET);
+                let inside = page_width.min(width - plan.list - 2.0 * edge);
                 let full = inside + 2.0 * CONTENT_EDGE;
-                let list = self.list(&screen, count, layer, full, (INSET, bottom), cx);
+                let list = self.list(&screen, count, layer, full, (edge, bottom), cx);
                 div()
                     .size_full()
-                    .px(px(INSET))
+                    .px(px(edge))
                     .flex()
                     .flex_col()
                     .children(header.map(|header| {
@@ -2491,25 +2617,29 @@ impl Settings {
                 self.marked(
                     "page-pane",
                     &scroll,
-                    Self::wide_scroll(screen.key(), &scroll, bottom)
-                        .when(opened, |pane| pane.pt_0())
-                        .child(
-                            div()
-                                .w_full()
-                                .max_w(px(page_width))
-                                // In a pane wider than the page, the page
-                                // sits in its middle.
-                                .mx_auto()
-                                .flex()
-                                .flex_col()
-                                .gap(px(INSET))
-                                .children(
-                                    header.map(|header| parts::place(header, rising(self, 0))),
-                                )
-                                .children(parts.into_iter().enumerate().map(|(ix, part)| {
-                                    parts::place(part, rising(self, ix + 1))
-                                })),
-                        ),
+                    self.wide_scroll(
+                        screen.key(),
+                        &scroll,
+                        (edge, if opened { 0.0 } else { edge }, bottom),
+                    )
+                    .child(
+                        div()
+                            .w_full()
+                            .max_w(px(page_width))
+                            // In a pane wider than the page, the page sits
+                            // in its middle.
+                            .mx_auto()
+                            .flex()
+                            .flex_col()
+                            .gap(px(self.gap()))
+                            .children(header.map(|header| parts::place(header, rising(self, 0))))
+                            .children(
+                                parts
+                                    .into_iter()
+                                    .enumerate()
+                                    .map(|(ix, part)| parts::place(part, rising(self, ix + 1))),
+                            ),
+                    ),
                 )
             };
             detail.child(
@@ -2517,15 +2647,27 @@ impl Settings {
                     .size_full()
                     .flex()
                     .flex_col()
-                    .opacity(dim * fade)
+                    .opacity(fade)
                     .child(pane),
             )
         };
-        div().size_full().flex().child(sidebar).child(
-            detail
-                .child(self.bottom_zone(bottom, now, cx))
-                .on_click(cx.listener(|this, _, window, cx| this.dismiss(window, cx))),
-        )
+        let scrim = self.scrim(now, cx).filter(|_| !self.dialog_is_menu());
+        div()
+            .size_full()
+            .relative()
+            .flex()
+            .child(sidebar)
+            .child(detail.on_click(cx.listener(|this, _, window, cx| this.dismiss(window, cx))))
+            .children(scrim)
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .right_0()
+                    .left(px(plan.list))
+                    .child(self.bottom_zone(bottom, now, cx)),
+            )
     }
 }
 
@@ -2538,6 +2680,7 @@ impl Render for Settings {
             (f32::from(viewport.width) * self.scale).round() as u32,
             (f32::from(viewport.height) * self.scale).round() as u32,
         );
+        self.follow_turn(cx);
         self.dialog.tick(now);
         self.notice.tick(now);
         self.wallpapers.target_enter.tick(now);
@@ -2545,7 +2688,6 @@ impl Render for Settings {
         if let Some(welcome) = &mut self.welcome {
             welcome.tick(now);
         }
-        self.follow_turn(cx);
         if self.animating(now) {
             window.request_animation_frame();
         }
@@ -2560,9 +2702,9 @@ impl Render for Settings {
 /// Ids `appearing` built in this render and in the ones before it.
 #[derive(Default)]
 struct Appeared {
-    since: HashMap<gpui::ElementId, Instant>,
-    built: HashSet<gpui::ElementId>,
-    fading: bool,
+    pub(super) since: HashMap<gpui::ElementId, Instant>,
+    pub(super) built: HashSet<gpui::ElementId>,
+    pub(super) fading: bool,
 }
 
 impl Appeared {
@@ -2578,48 +2720,5 @@ impl Appeared {
         let built = std::mem::take(&mut self.built);
         self.since.retain(|id, _| built.contains(id));
         std::mem::take(&mut self.fading)
-    }
-}
-
-impl Settings {
-    fn render_root(
-        &mut self,
-        window: &mut Window,
-        now: Instant,
-        cx: &mut Context<Self>,
-    ) -> gpui::Div {
-        let viewport = window.viewport_size();
-        let width = f32::from(viewport.width);
-        self.wide = width >= SIDEBAR_WIDTH + DETAIL_MIN_WIDTH;
-        let root = div()
-            .size_full()
-            .relative()
-            .key_context("Settings")
-            .track_focus(&self.focus_handle)
-            .on_action(cx.listener(Self::back))
-            .bg(backing(&self.look))
-            .font(self.font.clone())
-            .text_color(solid(self.look.palette.foreground));
-        if self.welcome.is_some() {
-            return root.child(self.welcome_layout(width, now, cx));
-        }
-        if self.wide {
-            return root
-                .child(self.wide_layout(width, now, cx))
-                .children(self.sensor_ring(viewport));
-        }
-        self.follow_scroll();
-        let leaving = self
-            .arrival
-            .leaving
-            .clone()
-            .filter(|_| self.arrival.gone(now).is_some())
-            .map(|screen| self.layer(&screen, Layer::Leaving, width, now, cx));
-        let screen = self.screen.clone();
-        let shown = self.layer(&screen, Layer::Shown, width, now, cx);
-        root.children(leaving)
-            .child(shown)
-            .child(self.top_group(width, now, cx))
-            .children(self.sensor_ring(viewport))
     }
 }

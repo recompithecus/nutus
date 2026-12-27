@@ -5,7 +5,7 @@
 use denial_look::words::tr;
 use serde_json::{Value, json};
 
-use denial_look_gpui::{Icon, island, solid};
+use denial_look_gpui::{Icon, solid};
 use gpui::{Context, Div, SharedString, div, prelude::*, px};
 
 use super::{Layer, Settings};
@@ -95,7 +95,7 @@ impl Settings {
         let row = self.live(row, live, cx, move |this, _, cx| {
             this.set_lights_off_with_screen(!off_with_screen, cx)
         });
-        vec![lights, island(&self.look).child(row)]
+        vec![lights, self.group().child(row)]
     }
 
     /// Whether `name` is on, and its colour: off, in purple, until chosen.
@@ -142,8 +142,9 @@ impl Settings {
         }
         cx.notify();
         let link = self.denial.link.clone();
+        let by = format!("Lights on {}", self.screen.key());
         cx.spawn(async move |this, cx| {
-            if let Err(error) = link.edit(&edit).await {
+            if let Err(error) = link.edit(&by, &edit).await {
                 let _ = this.update(cx, |view, cx| view.note(error.0, cx));
             }
         })

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Clip
+Comment=Trim, mark up and redact screen recordings
+Exec=denial-clip %f
+Icon=org.denialwm.Clip
+Terminal=false
+Categories=AudioVideo;Video;
+MimeType=video/mp4;
+Keywords=screen recording;video;trim;annotate;redact;crop;gif;

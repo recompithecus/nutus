@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Markup
+Comment=Mark up and redact screenshots
+Exec=denial-markup %f
+Icon=org.denialwm.Markup
+Terminal=false
+Categories=Graphics;Viewer;
+MimeType=image/png;image/jpeg;
+Keywords=screenshot;annotate;redact;crop;draw;

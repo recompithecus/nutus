@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use denial_look_gpui::{Icon, island, say};
+use denial_look_gpui::{Icon, say};
 use gpui::{
     Context, Div, Focusable, Image, ImageFormat, PathPromptOptions, Task, img, prelude::*, px,
 };
@@ -234,7 +234,7 @@ impl Settings {
             })
             .child(self.chevron());
         let photo = self.live(photo, live, cx, |this, _, cx| this.choose_profile_photo(cx));
-        let mut photos = island(&self.look).child(photo);
+        let mut photos = self.group().child(photo);
         if custom {
             let reset = self.row(
                 "profile-clear",
@@ -249,7 +249,7 @@ impl Settings {
             photos = photos.child(self.separator(0.)).child(reset);
         }
         vec![
-            island(&self.look)
+            self.group()
                 .child(account)
                 .child(self.separator(0.))
                 .child(display_name),

@@ -8,18 +8,30 @@
 //! the wallpaper from Denial's ~/.local/state/denial/accent-color-v1, and
 //! `SettingsWatch` follows both.
 //! The language the apps' words are in comes from there too (`words`).
+//!
+//! Every value comes from a [`Theme`]: Denial's own look ([`theme::DENIAL`])
+//! unless `appearance.theme` names another. The constants below are Denial's
+//! own values, kept for apps that do not read the theme yet.
 
+mod accent;
+pub mod contributed;
+mod look;
+mod marks;
 pub mod spring;
+pub mod theme;
 mod watch;
 pub mod words;
 
 use std::path::PathBuf;
 use std::time::Instant;
-
 use serde_json::Value;
-
+use look::chosen_theme;
+pub use accent::{Accent, from_hsl, to_hsl};
+pub use marks::MarkColours;
 pub use spring::{Spring, SpringParams, springs};
+pub use theme::{Input, Metric, Theme};
 pub use watch::SettingsWatch;
+
 
 /// The two application appearances, from `appearance.colorSchemePreference`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -40,6 +52,10 @@ pub mod palette {
         pub glass: u32,
         pub foreground: u32,
         pub secondary: u32,
+        /// The quietest text: details, section names, placeholders, chevrons.
+        pub tertiary: u32,
+        /// The fill of what floats over content: a menu, a dialog.
+        pub panel: u32,
         pub separator: u32,
         pub separator_alpha: f32,
         /// Error text, as in a chip that says a message was not sent.
@@ -78,6 +94,8 @@ pub mod palette {
         glass: 0x000000,
         foreground: 0xF2F1EF,
         secondary: 0xBBB9B5,
+        tertiary: 0xBBB9B5,
+        panel: 0x2C2B29,
         separator: 0xB5B2AB,
         separator_alpha: 0x24 as f32 / 255.0,
         error: 0xFF8A80,
@@ -99,6 +117,8 @@ pub mod palette {
         glass: 0xFFFFFF,
         foreground: 0x292825,
         secondary: 0x625F59,
+        tertiary: 0x625F59,
+        panel: 0xFFFFFF,
         separator: 0x625F59,
         separator_alpha: 0.16,
         error: 0xB3261E,
@@ -177,6 +197,19 @@ pub mod motion {
     /// Between tabs the screens slide side by side, the way the tabs are
     /// ordered, on the decelerate curve; nothing fades.
     pub const SLIDE: u64 = 300;
+    /// A sheet from the window's bottom edge (`modal_sheet`) rises over `SLIDE`
+    /// on the decelerate curve and leaves over `IN` on ease-in, as Packages'
+    /// sheet does. Dragged by its grab handle it follows the finger; let go
+    /// faster than `SHEET_FLICK` logical pixels a second, it goes the way it
+    /// was flung, slower, it stays while more than `SHEET_KEEP` of it shows:
+    /// the rule of the shell's app drawer (denial `home_surface.dart`).
+    pub const SHEET_FLICK: f32 = 600.0;
+    pub const SHEET_KEEP: f32 = 0.4;
+    /// A finger still this long before it lifts flings nothing.
+    pub const SHEET_STILL: u64 = 60;
+    /// A finger's speed takes this share of each new sample, the rest from
+    /// before (LIQUID_MOTION.md: 0.6 old, 0.4 new).
+    pub const FINGER_BLEND: f32 = 0.4;
     /// Glass group contents cross-fade: out over `GROUP_OUT`, in over
     /// `GROUP_IN` from `GROUP_IN_DELAY`.
     pub const GROUP_OUT: u64 = 100;
@@ -220,6 +253,18 @@ pub mod motion {
     pub const PULSE_RATE: f32 = 1.7;
     pub const PULSE_LAG: f32 = 0.55;
 
+    /// Whether a sheet let go with `shown` of it showing (0 to 1), moving down
+    /// at `down_velocity` logical pixels a second (up is negative), stays.
+    pub fn sheet_stays(shown: f32, down_velocity: f32) -> bool {
+        if down_velocity > SHEET_FLICK {
+            false
+        } else if down_velocity < -SHEET_FLICK {
+            true
+        } else {
+            shown > SHEET_KEEP
+        }
+    }
+
     /// Where a shake is at progress `t`, from -1 to 1: three swings that
     /// die away.
     pub fn shake(t: f32) -> f32 {
@@ -230,8 +275,8 @@ pub mod motion {
     /// The size of item `index` of a waiting wave `seconds` after it began,
     /// from `PULSE_FLOOR` to 1.
     pub fn pulse(seconds: f32, index: usize) -> f32 {
-        let wave = 0.5
-            + 0.5 * (seconds * std::f32::consts::PI * PULSE_RATE - index as f32 * PULSE_LAG).sin();
+        let wave =
+            0.5 + 0.5 * (seconds * std::f32::consts::PI * PULSE_RATE - index as f32 * PULSE_LAG).sin();
         PULSE_FLOOR + (1.0 - PULSE_FLOOR) * wave
     }
 }
@@ -308,6 +353,13 @@ pub mod mobile {
     pub const AVATAR_SMALL: f32 = 36.0;
     /// Text on a chip.
     pub const CHIP_TEXT: f32 = 12.0;
+    /// A sheet's grab handle: a strip this tall along its top edge, the whole
+    /// width, with a pill `GRAB_WIDTH` by `GRAB_THICKNESS` in its middle, at the
+    /// size the keyboard's handle has on the screen (denial
+    /// `edge_panel_layer.dart`).
+    pub const GRAB_STRIP: f32 = 24.0 / super::APP_ZOOM;
+    pub const GRAB_WIDTH: f32 = 44.0 / super::APP_ZOOM;
+    pub const GRAB_THICKNESS: f32 = 5.0 / super::APP_ZOOM;
 
     /// Where what rides on the on-screen keyboard sits, lp above the
     /// window's bottom edge while the keyboard is `keyboard` lp tall, 0 when
@@ -421,9 +473,14 @@ pub fn nested_radius(container: f32, inset: f32) -> f32 {
 }
 
 pub struct Look {
+    /// Every value the look is built from; `palette` is its colours in the
+    /// appearance the user chose.
+    pub theme: &'static Theme,
     pub appearance: Appearance,
     pub palette: palette::Palette,
     pub accent: u32,
+    /// The colour the user chose, before the theme moved it to read.
+    pub chosen_accent: u32,
     /// Text and icons on an accent fill.
     pub on_accent: u32,
     /// The accent for text on opaque surfaces: readable against canvas.
@@ -531,10 +588,11 @@ impl Look {
                 .filter(|n| n.is_finite())
                 .unwrap_or(default)
         };
+        let theme = chosen_theme(appearance["theme"].as_str());
         // noPreference keeps Denial's dark fallback, as the shell does.
         let (scheme, palette) = match appearance["colorSchemePreference"].as_str() {
-            Some("preferLight") => (Appearance::Light, palette::LIGHT),
-            _ => (Appearance::Dark, palette::DARK),
+            Some("preferLight") => (Appearance::Light, theme.light),
+            _ => (Appearance::Dark, theme.dark),
         };
         let accent = match (
             appearance["accentSource"].as_str(),
@@ -577,16 +635,21 @@ impl Look {
         } else {
             (number(&sound["vibrationStrength"], 1.0).clamp(0.0, 2.0) * 100.0).round() as u8
         };
+        let chosen_accent = accent;
+        let accent = accent::derive(theme.accent, accent, scheme, &palette);
+        let base = theme.radii.base;
         Self {
+            theme,
             appearance: scheme,
             palette,
-            accent,
-            on_accent: on(accent),
-            accent_text: readable_toward(accent, palette.foreground, palette.canvas),
+            accent: accent.fill,
+            chosen_accent,
+            on_accent: accent.on_fill,
+            accent_text: accent.text,
             window_alpha: window_alpha.clamp(MIN_WINDOW_ALPHA, 1.0),
             panel_alpha: panel_alpha.clamp(0.0, 1.0),
-            window_radius: BASE_RADIUS * window_roundness.max(0.0),
-            interface_radius: BASE_RADIUS * interface_roundness.max(0.0),
+            window_radius: base * window_roundness.max(0.0),
+            interface_radius: base * interface_roundness.max(0.0),
             duration_scale: number(&settings["animations"]["durationScale"], 1.0).clamp(0.0, 4.0),
             vibration_strength,
             font,
@@ -594,16 +657,16 @@ impl Look {
     }
 
     /// Radius of a floating group or island placed `INSET` from the window
-    /// edge.
+    /// edge, laid out for the finger.
     pub fn group_radius(&self) -> f32 {
-        nested_radius(self.interface_radius, INSET).max(self.interface_radius * GROUP_SHARE)
+        self.group_radius_for(Input::Touch)
     }
 
     /// Radius of message bubbles and of the conversation islands shaped like
     /// them. The last bubble of a run turns its corner toward the sender down
     /// to `MIN_RADIUS`.
     pub fn bubble_radius(&self) -> f32 {
-        self.interface_radius.max(MIN_RADIUS)
+        self.interface_radius.max(self.theme.radii.min)
     }
 
     /// The window backing: the glass tint at window opacity, never below
@@ -677,7 +740,7 @@ impl Look {
         self.font
             .iter()
             .map(String::as_str)
-            .chain(FALLBACK_FONTS)
+            .chain(self.theme.fonts.iter().copied())
             .find(|family| installed.iter().any(|name| name == family))
             .unwrap_or("DejaVu Sans")
             .to_owned()
@@ -730,6 +793,15 @@ impl Tween {
             millis: millis as f32,
             ..*self
         }
+    }
+}
+
+impl Tween {
+    /// How long until it ends, its delay included: zero once it has.
+    pub fn remaining(&self, now: Instant) -> std::time::Duration {
+        let end = (self.delay + self.millis) * self.scale;
+        let elapsed = now.saturating_duration_since(self.start).as_secs_f32() * 1000.0;
+        std::time::Duration::from_secs_f32((end - elapsed).max(0.0) / 1000.0)
     }
 }
 
@@ -844,7 +916,10 @@ fn luminance(rgb: u32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
+    use crate::wallpaper_accent;
+    use std::time::{Duration, Instant};
+
+    use serde_json::Value;
 
     /// A layer surface comes out as large as a window of the same app at
     /// any App size: Denial scales the window, the app scales the layer.
@@ -1124,15 +1199,40 @@ mod curve_tests {
         }
     }
 
+    #[test]
+    fn a_sheet_goes_the_way_it_is_flung_else_stays_while_most_shows() {
+        assert!(!motion::sheet_stays(0.9, motion::SHEET_FLICK + 1.0));
+        assert!(motion::sheet_stays(0.1, -motion::SHEET_FLICK - 1.0));
+        assert!(motion::sheet_stays(motion::SHEET_KEEP + 0.01, 0.0));
+        assert!(!motion::sheet_stays(motion::SHEET_KEEP - 0.01, 0.0));
+    }
+
+    #[test]
+    fn a_tween_says_how_long_it_has_left() {
+        let mut look = crate::Look::from_settings(&Default::default());
+        look.duration_scale = 1.0;
+        let tween = look.tween(300);
+        let left = tween.remaining(tween.start + std::time::Duration::from_millis(100));
+        assert!((left.as_secs_f32() - 0.2).abs() < 1e-3);
+        assert_eq!(
+            tween.remaining(tween.start + std::time::Duration::from_millis(400)),
+            std::time::Duration::ZERO
+        );
+        look.duration_scale = 0.0;
+        let still = look.tween(300);
+        assert_eq!(still.remaining(still.start), std::time::Duration::ZERO);
+    }
+
     trait AnyAbove {
         fn any_above(self, curve: fn(f32) -> f32, above: f32) -> bool;
     }
 
     impl AnyAbove for std::ops::Range<f32> {
         fn any_above(self, curve: fn(f32) -> f32, above: f32) -> bool {
-            (0..=50).any(|step| {
-                curve(self.start + (self.end - self.start) * step as f32 / 50.0) > above
-            })
+            (0..=50)
+                .any(|step| curve(self.start + (self.end - self.start) * step as f32 / 50.0) > above)
         }
     }
 }
+#[cfg(test)]
+mod theme_tests;
