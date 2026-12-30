@@ -20,6 +20,7 @@ mod devices;
 mod dialogs;
 mod display_controls;
 mod environment;
+mod extra_dim;
 mod fingers;
 mod home;
 mod idle_power;
