@@ -140,7 +140,9 @@ actions under it; deleting and blocking ask first.
 Drafts, pinned conversations and those
 marked unread are kept on the phone, in `$XDG_STATE_HOME/denial/messages/`
 (`src/local.rs`); dmail has no pins and cannot mark a conversation unread.
-A conversation is read once its thread is on screen and the phone unlocked.
+A conversation is read once its thread is on screen, the phone unlocked and the
+window in front; what comes meanwhile stays unread in dmail, which other apps
+show too.
 
 The composer grows to six lines, then scrolls; Enter starts a
 new line, as on phones, and Ctrl+Enter sends from a hardware keyboard. Colour

@@ -443,6 +443,8 @@ impl Calls {
                 cx.notify()
             }),
         ];
+        // What came while the window was in the background is read now.
+        subscriptions.push(cx.observe_window_activation(window, Self::follow_reading));
         // Denial stops lifting the window for the keyboard and reports it
         // instead; elsewhere the window stays as it is.
         if window.handle_keyboard_inset() {
@@ -491,7 +493,7 @@ impl Calls {
                     let peer = messages.peer_of(peer);
                     messages.open_peer(peer, window, cx);
                 }
-                messages.set_reading(!locked, cx);
+                messages.set_reading(!locked && window.is_window_active(), cx);
             });
         }
         let font = Self::font(&look, cx);
@@ -755,6 +757,12 @@ impl Calls {
         }
     }
 
+    /// Whether the user reads what the window shows: the session is unlocked
+    /// and the window has the keyboard.
+    fn reading(&self, window: &Window) -> bool {
+        !self.locked && window.is_window_active()
+    }
+
     /// Over the lock screen only a call shows, so a call going on comes back
     /// on screen as the session locks, and nothing stays open over it.
     fn set_locked(&mut self, locked: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -770,10 +778,16 @@ impl Calls {
         } else {
             self.for_call = false;
         }
-        let reading = !locked && self.screen.messages();
+        self.follow_reading(window, cx);
+        cx.notify();
+    }
+
+    /// Messages marks the open conversation read only while it is read here:
+    /// dmail's store is one that other apps show too.
+    fn follow_reading(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let reading = self.reading(window) && self.screen.messages();
         self.messages
             .update(cx, |messages, cx| messages.set_reading(reading, cx));
-        cx.notify();
     }
 
     /// Does what Messages asked for.
@@ -1442,7 +1456,7 @@ impl Calls {
         // Leaving search closes the on-screen keyboard.
         window.focus(&self.focus_handle, cx);
         let (enters, leaves) = (self.screen.messages(), leaving.messages());
-        let reading = !self.locked;
+        let reading = self.reading(window);
         self.messages.update(cx, |messages, cx| {
             if enters {
                 let arrival = Arrival {
