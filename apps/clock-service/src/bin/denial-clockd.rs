@@ -264,6 +264,8 @@ enum LoopEvent {
     NotifAction(u32, String),
     NotifToken(u32, String),
     HapticsRenew,
+    /// No player could play the ringing alert.
+    Unheard,
 }
 
 struct Daemon {
@@ -669,6 +671,8 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let jump_watch = create_clock_jump_watch().ok();
 
     let mut daemon = Daemon::new();
+    let (unheard_tx, unheard_rx) = async_channel::unbounded();
+    daemon.playback = Playback::new().telling(unheard_tx);
     let iface_ref = session
         .object_server()
         .interface::<_, ClockInterface>(CLOCK_PATH)
@@ -680,7 +684,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     loop {
         let cmd_fut = async { cmd_rx.recv().await.ok().map(LoopEvent::Cmd) };
-        let ext_fut = async { ext_rx.recv().await.ok() };
+        let ext_fut = future::or(async { ext_rx.recv().await.ok() }, async {
+            unheard_rx.recv().await.ok().map(|()| LoopEvent::Unheard)
+        });
         let timer_fut = async {
             let _ = wait_timerfd(&local_timer).await;
             Some(LoopEvent::TimerTick)
@@ -976,6 +982,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                         }
                         _ => {}
                     }
+                }
+            }
+            LoopEvent::Unheard => {
+                if !daemon.ringing.is_empty() {
+                    post_unheard_notif(notifications.as_ref()).await;
                 }
             }
             LoopEvent::HapticsRenew => {
@@ -1325,6 +1336,33 @@ async fn close_snooze_notif(
         && let Some(notifs) = notifications
     {
         let _ = notifs.close_notification(nid).await;
+    }
+}
+
+/// Says that the alarm rings without sound, beside the ringing notification.
+async fn post_unheard_notif(notifications: Option<&NotificationsProxy<'_>>) {
+    let Some(notifs) = notifications else {
+        return;
+    };
+    let hints = HashMap::from([
+        ("desktop-entry", Value::from(CLOCK_APP_ID)),
+        ("category", Value::from("alarm")),
+        ("urgency", Value::from(2u8)),
+    ]);
+    if let Err(error) = notifs
+        .notify(
+            "Clock",
+            0,
+            CLOCK_APP_ID,
+            "The alarm makes no sound",
+            "Clock could not play it. Check the sound output.",
+            &["default", "Open"],
+            hints,
+            -1,
+        )
+        .await
+    {
+        eprintln!("denial-clockd: saying that the alarm makes no sound: {error}");
     }
 }
 
