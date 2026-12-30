@@ -74,6 +74,7 @@ fn morphed(pts: &[Pt], morph: f32) -> Vec<Pt> {
 }
 
 /// What drawing a mark live needs besides the mark.
+#[derive(Clone)]
 pub struct Scene<'a> {
     pub view: View,
     pub font: Option<&'a Arc<Font>>,

@@ -6,6 +6,7 @@ use denial_look_gpui::{Icon, color, solid};
 use gpui::{AnyElement, Div, FontWeight, IntoElement, div, prelude::*, px};
 
 use super::icons::{Glyph, glyph};
+use super::host::Shows;
 use super::ops::Values;
 use crate::doc::RedactMode;
 use crate::style::{Aspect, INKS, SIZE_NAMES, STRENGTH_NAMES, Tool, WIDTH_NAMES, ink};
@@ -41,6 +42,8 @@ pub enum Opt {
     Aspect(Aspect),
     Reset,
     Trash,
+    /// When the selected mark shows: opens Whole clip, From here, Until here.
+    Shows,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -74,6 +77,7 @@ impl OptItem {
             Opt::Aspect(Aspect::Square) => "Square".into(),
             Opt::Reset => "Reset".into(),
             Opt::Trash => "Delete mark".into(),
+            Opt::Shows => (if v.shows == Some(Shows::Part) { "Shows: a part" } else { "Shows: whole clip" }).into(),
         }
     }
 }
@@ -116,6 +120,9 @@ pub fn items(v: &Values, aspect: Aspect, full: bool, cycler: bool) -> Vec<OptIte
                 out.push(OptItem::new(Opt::Label, false));
             }
         }
+    }
+    if v.selection && v.shows.is_some() {
+        out.push(OptItem::new(Opt::Shows, false));
     }
     if v.selection {
         out.push(OptItem::new(Opt::Trash, false));
@@ -193,6 +200,7 @@ pub fn content(look: &Look, item: &OptItem, v: &Values, named: bool) -> AnyEleme
         Opt::Aspect(Aspect::Square) => labelled(Glyph::Square, "Square"),
         Opt::Reset => labelled(Glyph::Shared(Icon::Retry), "Reset"),
         Opt::Trash => ic(Glyph::Shared(Icon::Delete), 24.0),
+        Opt::Shows => ic(if v.shows == Some(Shows::Part) { Glyph::ShowsPart } else { Glyph::ShowsWhole }, 24.0),
     }
 }
 
@@ -206,7 +214,7 @@ mod tests {
     use super::*;
 
     fn values(kind: Tool, selection: bool) -> Values {
-        Values { kind, color: 0, width: 1, size: 1, filled: false, label: true, mode: RedactMode::Pixelate, strength: 1, selection }
+        Values { kind, color: 0, width: 1, size: 1, filled: false, label: true, mode: RedactMode::Pixelate, strength: 1, selection, shows: None }
     }
 
     #[test]

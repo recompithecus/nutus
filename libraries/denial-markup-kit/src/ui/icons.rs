@@ -31,6 +31,16 @@ pub enum Glyph {
     Original,
     /// A square, for the crop's Square.
     Square,
+    Play,
+    Pause,
+    Sound,
+    SoundOff,
+    Timeline,
+    /// When a mark shows: the whole clip, a part, from here, until here.
+    ShowsWhole,
+    ShowsPart,
+    ShowsFrom,
+    ShowsUntil,
 }
 
 impl Glyph {
@@ -55,6 +65,15 @@ impl Glyph {
             Glyph::Blur => "blur",
             Glyph::Original => "original",
             Glyph::Square => "square",
+            Glyph::Play => "play",
+            Glyph::Pause => "pause",
+            Glyph::Sound => "sound",
+            Glyph::SoundOff => "sound-off",
+            Glyph::Timeline => "timeline",
+            Glyph::ShowsWhole => "shows-whole",
+            Glyph::ShowsPart => "shows-part",
+            Glyph::ShowsFrom => "shows-from",
+            Glyph::ShowsUntil => "shows-until",
         }
     }
 
@@ -87,11 +106,20 @@ impl Glyph {
             }
             Glyph::Original => r#"<rect x="3" y="6" width="18" height="12" rx="1.5"/>"#,
             Glyph::Square => r#"<rect x="5" y="5" width="14" height="14" rx="1.5"/>"#,
+            Glyph::Play => r#"<path d="M8 5.5v13l10.5-6.5z" fill="black"/>"#,
+            Glyph::Pause => r#"<path d="M8.5 6v12M15.5 6v12" stroke-width="3"/>"#,
+            Glyph::Sound => r#"<path d="M4 10v4h3.5l4.5 4V6l-4.5 4z"/><path d="M15.5 9a4 4 0 010 6M18 6.5a7.5 7.5 0 010 11"/>"#,
+            Glyph::SoundOff => r#"<path d="M4 10v4h3.5l4.5 4V6l-4.5 4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/>"#,
+            Glyph::Timeline => r#"<path d="M3 8v8M21 8v8M3 12h18"/><path d="M10 6v12" stroke-width="2.5"/>"#,
+            Glyph::ShowsWhole => r#"<path d="M4 7v10M20 7v10M4 12h16"/>"#,
+            Glyph::ShowsPart => r#"<path d="M4 7v10M20 7v10" stroke-opacity=".4"/><path d="M9 8v8M15 8v8M9 12h6"/>"#,
+            Glyph::ShowsFrom => r#"<path d="M6 6v12M6 12h13M15 8l4 4-4 4"/>"#,
+            Glyph::ShowsUntil => r#"<path d="M18 6v12M5 12h13M9 8l-4 4 4 4"/>"#,
         }
     }
 }
 
-const OWN: [Glyph; 18] = [
+const OWN: [Glyph; 27] = [
     Glyph::Marker,
     Glyph::Arrow,
     Glyph::Box,
@@ -110,6 +138,15 @@ const OWN: [Glyph; 18] = [
     Glyph::Blur,
     Glyph::Original,
     Glyph::Square,
+    Glyph::Play,
+    Glyph::Pause,
+    Glyph::Sound,
+    Glyph::SoundOff,
+    Glyph::Timeline,
+    Glyph::ShowsWhole,
+    Glyph::ShowsPart,
+    Glyph::ShowsFrom,
+    Glyph::ShowsUntil,
 ];
 
 /// `glyph`, `size` u square, in `color`.

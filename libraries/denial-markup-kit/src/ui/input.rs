@@ -106,6 +106,10 @@ impl<H: Host> Editor<H> {
             cx.notify();
             return;
         }
+        if button == MouseButton::Left && !self.space && H::press(self, cx) {
+            cx.notify();
+            return;
+        }
         if std::mem::take(&mut self.fingers) {
             // The fingers' end never came: hold the view they left.
             self.view = self.clamp(self.view);
@@ -375,7 +379,7 @@ impl<H: Host> Editor<H> {
         let pi = self.view.to_img(p);
         let glyphs = self.glyphs();
         let tol = stroke_hit(source) / self.view.s;
-        let hit = marks::hit_test(&self.doc.marks, pi, tol, self.doc.width as f32, glyphs.as_ref()).map(|mark| (mark.id, matches!(mark.shape, Shape::Text { .. })));
+        let hit = marks::hit_test(&self.shown_marks(), pi, tol, self.doc.width as f32, glyphs.as_ref()).map(|mark| (mark.id, matches!(mark.shape, Shape::Text { .. })));
         if let Some((id, is_text)) = hit {
             if is_text && self.sel == Some(id) {
                 self.edit_text(id, Some(pi), cx);
@@ -453,7 +457,7 @@ impl<H: Host> Editor<H> {
         let hover = p.filter(|_| self.ready() && self.crop.is_none() && self.text.is_none()).and_then(|p| {
             let pi = self.view.to_img(p);
             let glyphs = self.glyphs();
-            marks::hit_test(&self.doc.marks, pi, stroke_hit(Source::Pointer) / self.view.s, self.doc.width as f32, glyphs.as_ref()).map(|m| m.id)
+            marks::hit_test(&self.shown_marks(), pi, stroke_hit(Source::Pointer) / self.view.s, self.doc.width as f32, glyphs.as_ref()).map(|m| m.id)
         });
         if hover != self.hover {
             self.hover = hover;

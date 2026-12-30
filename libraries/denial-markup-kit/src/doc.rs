@@ -105,6 +105,10 @@ impl Mark {
 pub struct Snapshot {
     pub marks: Vec<Mark>,
     pub crop: Option<Rect>,
+    /// What the app keeps beside the marks and the crop, as a recording's
+    /// trim: undone, redone and drafted with them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub extra: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Debug)]
@@ -112,6 +116,8 @@ pub struct Doc {
     pub marks: Vec<Mark>,
     /// The crop in image pixels, or none.
     pub crop: Option<Rect>,
+    /// The app's own state: see `Snapshot::extra`.
+    pub extra: Option<serde_json::Value>,
     pub width: u32,
     pub height: u32,
     undo: Vec<Snapshot>,
@@ -123,7 +129,7 @@ pub struct Doc {
 
 impl Doc {
     pub fn new(width: u32, height: u32) -> Self {
-        Self { marks: Vec::new(), crop: None, width, height, undo: Vec::new(), redo: Vec::new(), version: 0, next_id: 1 }
+        Self { marks: Vec::new(), crop: None, extra: None, width, height, undo: Vec::new(), redo: Vec::new(), version: 0, next_id: 1 }
     }
 
     pub fn new_id(&mut self) -> u64 {
@@ -133,7 +139,7 @@ impl Doc {
     }
 
     pub fn snapshot(&self) -> Snapshot {
-        Snapshot { marks: self.marks.clone(), crop: self.crop }
+        Snapshot { marks: self.marks.clone(), crop: self.crop, extra: self.extra.clone() }
     }
 
     /// Takes the marks and crop of `snapshot`, as a draft gives them back.
@@ -141,6 +147,7 @@ impl Doc {
         self.next_id = self.next_id.max(snapshot.marks.iter().map(|m| m.id + 1).max().unwrap_or(1));
         self.marks = snapshot.marks;
         self.crop = snapshot.crop;
+        self.extra = snapshot.extra;
         self.touch();
     }
 
@@ -173,6 +180,7 @@ impl Doc {
         self.redo.push(self.snapshot());
         self.marks = snapshot.marks;
         self.crop = snapshot.crop;
+        self.extra = snapshot.extra;
         self.touch();
         true
     }
@@ -184,6 +192,7 @@ impl Doc {
         self.undo.push(self.snapshot());
         self.marks = snapshot.marks;
         self.crop = snapshot.crop;
+        self.extra = snapshot.extra;
         self.touch();
         true
     }

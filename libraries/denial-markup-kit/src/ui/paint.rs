@@ -31,10 +31,14 @@ pub struct Frame {
     canvas: Rect,
     view: View,
     tiles: Vec<(Rect, Arc<RenderImage>)>,
+    /// A picture over the whole image, under the tiles.
+    backdrop: Option<Arc<RenderImage>>,
     /// The output's rect: the crop, or the whole image.
     out: Rect,
     full: Rect,
     live: Vec<Mark>,
+    /// The selected mark while it does not show now: drawn at 35 %.
+    ghost: Option<Mark>,
     vanish: Option<(Mark, f32)>,
     crop: Option<Rect>,
     selection: Option<(Mark, f32)>,
@@ -75,19 +79,27 @@ impl<H: Host> Editor<H> {
             _ => CursorStyle::Crosshair,
         };
         let out = self.doc.out_rect();
+        let moving = H::moving(self);
         let tall = out.h * view.s > self.canvas_rect().h + 1.0;
         let zooming = self.zoom_chip.as_ref().is_some_and(|chip| super::chips::visible(chip, now, &self.look));
         Frame {
             canvas: self.canvas_rect(),
             view,
+            backdrop: H::backdrop(self),
             tiles: self
                 .layer
                 .as_ref()
+                .filter(|_| !moving)
                 .map(|layer| layer.tiles(view.s * device).map(|tile| (tile.rect, tile.image)).collect())
                 .unwrap_or_default(),
             out,
             full: self.doc.full(),
-            live: self.live_marks(),
+            live: if moving { Vec::new() } else { self.live_marks() },
+            ghost: self
+                .selected()
+                .filter(|mark| !H::shown(self, mark) && self.lifted.as_ref().is_none_or(|lifted| lifted.id != mark.id))
+                .filter(|mark| self.text.as_ref().is_none_or(|text| text.id != mark.id))
+                .cloned(),
             vanish: self.vanish.as_ref().filter(|(_, t)| t.running(now)).map(|(m, t)| (m.clone(), t.progress(now))),
             crop: self.crop.as_ref().map(|crop| crop.rect),
             selection,
@@ -133,6 +145,10 @@ fn paint(f: &Frame, window: &mut Window) {
         let shown = if f.crop.is_some() { f.full } else { f.out };
         let shown_u = bounds(f.view.rect_to_u(&shown));
         window.with_content_mask(Some(ContentMask { bounds: shown_u }), |window| {
+            if let Some(image) = &f.backdrop {
+                let at = bounds(f.view.rect_to_u(&f.full));
+                let _ = window.paint_image(at, at, Corners::default(), image.clone(), 0, false);
+            }
             for (rect, image) in &f.tiles {
                 let at = bounds(f.view.rect_to_u(rect));
                 let _ = window.paint_image(at, at, Corners::default(), image.clone(), 0, false);
@@ -146,6 +162,9 @@ fn paint(f: &Frame, window: &mut Window) {
                 preview: f.preview.clone(),
                 alpha: 1.0,
             };
+            if let Some(mark) = &f.ghost {
+                paint_mark(window, mark, &Scene { alpha: 0.35, preview: None, ..scene.clone() });
+            }
             for mark in &f.live {
                 paint_mark(window, mark, &scene);
             }

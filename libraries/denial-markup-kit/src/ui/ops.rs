@@ -41,6 +41,8 @@ pub struct Values {
     pub strength: usize,
     /// The values are a selected mark's.
     pub selection: bool,
+    /// When that mark shows, in an app that has time.
+    pub shows: Option<super::host::Shows>,
 }
 
 pub fn tool_of(mark: &Mark) -> Tool {
@@ -82,6 +84,7 @@ impl<H: Host> Editor<H> {
         if select {
             self.select(Some(id));
         }
+        H::changed(self, cx);
         self.sync_layer(cx);
     }
 
@@ -133,6 +136,7 @@ impl<H: Host> Editor<H> {
         self.vanish = Some((mark, self.look.tween(motion::VANISH)));
         self.sel = None;
         self.close_pop();
+        H::changed(self, cx);
         self.sync_layer(cx);
         cx.notify();
     }
@@ -150,6 +154,7 @@ impl<H: Host> Editor<H> {
             mode: s.redact.0,
             strength: s.redact.1,
             selection: false,
+            shows: None,
         };
         (v.color, v.width) = match v.kind {
             Tool::Pen => s.pen,
@@ -165,6 +170,7 @@ impl<H: Host> Editor<H> {
         };
         v.kind = tool_of(mark);
         v.selection = true;
+        v.shows = H::shows(self);
         v.color = mark.color;
         match &mark.shape {
             Shape::Pen { width, .. } | Shape::Marker { width, .. } | Shape::Arrow { width, .. } | Shape::Box { width, .. } => {
@@ -300,6 +306,7 @@ impl<H: Host> Editor<H> {
         if self.fitted {
             self.view = self.fit();
         }
+        H::changed(self, cx);
         self.sync_layer(cx);
         cx.notify();
     }
@@ -316,5 +323,14 @@ impl<H: Host> Editor<H> {
             Some(session) => session.can_redo(),
             None => self.doc.can_redo(),
         }
+    }
+}
+
+impl<H: Host> Editor<H> {
+    /// The marks that show now, and so can be hit: all of a screenshot's;
+    /// of a recording, those whose time holds the playhead, and the
+    /// selected one.
+    pub fn shown_marks(&self) -> Vec<Mark> {
+        self.doc.marks.iter().filter(|mark| Some(mark.id) == self.sel || H::shown(self, mark)).cloned().collect()
     }
 }

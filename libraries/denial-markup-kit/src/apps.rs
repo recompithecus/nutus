@@ -57,12 +57,17 @@ pub fn entry(text: &str) -> HashMap<String, String> {
 
 /// The app a `.desktop` file describes, if it opens PNG images.
 pub fn image_app(id: &str, file: &Path, text: &str) -> Option<App> {
+    app_for(id, file, text, &["image/png", "image/*"])
+}
+
+/// The app a `.desktop` file describes, if it opens one of `mimes`.
+pub fn app_for(id: &str, file: &Path, text: &str, mimes: &[&str]) -> Option<App> {
     let keys = entry(text);
     let yes = |key: &str| keys.get(key).is_some_and(|value| value == "true");
     if keys.get("Type").map(String::as_str) != Some("Application") || yes("Hidden") || yes("NoDisplay") {
         return None;
     }
-    let opens = keys.get("MimeType")?.split(';').any(|mime| mime == "image/png" || mime == "image/*");
+    let opens = keys.get("MimeType")?.split(';').any(|mime| mimes.contains(&mime));
     let exec = keys.get("Exec")?.clone();
     let name = keys.get("Name")?.clone();
     opens.then(|| App { id: id.to_owned(), name, exec, file: file.to_path_buf() })
@@ -71,6 +76,11 @@ pub fn image_app(id: &str, file: &Path, text: &str) -> Option<App> {
 /// Every app in `dirs` that opens images, but Markup: an ID found in an
 /// earlier folder hides the same ID in a later one.
 pub fn scan(dirs: &[PathBuf]) -> Vec<App> {
+    scan_for(dirs, &["image/png", "image/*"], "org.denialwm.Markup.desktop")
+}
+
+/// Every app in `dirs` that opens one of `mimes`, but `own`.
+pub fn scan_for(dirs: &[PathBuf], mimes: &[&str], own: &str) -> Vec<App> {
     let mut seen = HashMap::new();
     for dir in dirs {
         let mut files = Vec::new();
@@ -79,11 +89,11 @@ pub fn scan(dirs: &[PathBuf]) -> Vec<App> {
             if seen.contains_key(&id) {
                 continue;
             }
-            let app = std::fs::read_to_string(&file).ok().and_then(|text| image_app(&id, &file, &text));
+            let app = std::fs::read_to_string(&file).ok().and_then(|text| app_for(&id, &file, &text, mimes));
             seen.insert(id, app);
         }
     }
-    seen.into_values().flatten().filter(|app| app.id != "org.denialwm.Markup.desktop").collect()
+    seen.into_values().flatten().filter(|app| app.id != own).collect()
 }
 
 fn collect(root: &Path, dir: &Path, out: &mut Vec<(String, PathBuf)>) {
