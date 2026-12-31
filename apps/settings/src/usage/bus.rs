@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use zbus::Connection;
 use zbus::zvariant::OwnedValue;
 
+use super::day::Day;
 use super::pace::{Cycle, Phase};
 
 pub const NAME: &str = "org.divergence";
@@ -20,6 +21,7 @@ pub struct Read {
     pub sim: String,
     pub cycle_day: u8,
     pub cycle: Cycle,
+    pub day: Day,
 }
 
 /// Reads `Usage1`'s properties and the open cycle's days.
@@ -49,6 +51,12 @@ pub async fn read(bus: &Connection) -> zbus::Result<Read> {
     Ok(Read {
         sim: get(&props, "Sim").unwrap_or_default(),
         cycle_day: get(&props, "CycleDay").unwrap_or(1),
+        day: Day {
+            allowance: get(&props, "HasDayAllowance")
+                .unwrap_or(false)
+                .then(|| get(&props, "DayAllowance").unwrap_or(0)),
+            used: get(&props, "DayUsed").unwrap_or(0),
+        },
         cycle: Cycle {
             start: get(&props, "CycleStart").unwrap_or(0),
             end: get(&props, "CycleEnd").unwrap_or(0),

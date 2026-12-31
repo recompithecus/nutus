@@ -336,6 +336,28 @@ pub fn month(start: i64, end: i64) -> String {
     tr(NAMES[tm.tm_mon.clamp(0, 11) as usize]).to_owned()
 }
 
+/// The first moment of `unix`'s day, in local time.
+pub fn day_start(unix: i64) -> i64 {
+    midnight(local(unix))
+}
+
+/// The first moment of the month `ahead` months after `unix`'s, in local
+/// time.
+pub fn month_start(unix: i64, ahead: i32) -> i64 {
+    let mut tm = local(unix);
+    tm.tm_mon += ahead;
+    tm.tm_mday = 1;
+    midnight(tm)
+}
+
+/// The first moment of the day `tm` is in.
+fn midnight(mut tm: libc::tm) -> i64 {
+    (tm.tm_hour, tm.tm_min, tm.tm_sec) = (0, 0, 0);
+    tm.tm_isdst = -1;
+    // SAFETY: mktime reads and corrects this `tm` only.
+    unsafe { libc::mktime(&mut tm) as i64 }
+}
+
 unsafe extern "C" {
     /// The C library's; the libc crate does not bind it.
     fn tzset();
