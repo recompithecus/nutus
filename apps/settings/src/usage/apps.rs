@@ -151,7 +151,7 @@ impl App {
             _ if self.background == Background::Never => {
                 Some(tr("Blocked in the background").to_owned())
             }
-            _ if self.lifted() => Some(no_limit_until(end)),
+            _ if self.lifted() => Some(pace::no_limit_until(end)),
             _ if saver && self.background == Background::Always => {
                 Some(tr("Allowed in the background").to_owned())
             }
@@ -183,11 +183,6 @@ pub fn size(bytes: u64) -> String {
 pub fn limit_at(level: f32, reach: u64) -> u64 {
     let steps = (reach / LIMIT_STEP) as f32;
     (level.clamp(0.0, 1.0) * steps).round().max(1.0) as u64 * LIMIT_STEP
-}
-
-/// "No limit until Jan 1".
-pub fn no_limit_until(end: i64) -> String {
-    fill("No limit until {date}", &[("date", &pace::day(end))])
 }
 
 /// Sorts apps for the list: the most data first, then those that used none
@@ -261,7 +256,7 @@ pub fn limit_card(app: &App, name: &str, end: i64) -> LimitCard {
         summary,
         body,
         actions: [
-            (LIFT, no_limit_until(end)),
+            (LIFT, pace::no_limit_until(end)),
             (CHANGE, tr("Change limit").to_owned()),
         ],
     }

@@ -56,7 +56,7 @@ fn on_pace_for_4_4_gb_by_dec_31() {
     let lead = lead(&c, now());
     assert_eq!(lead.title, "On pace for 4.4 GB by Dec 31");
     assert_eq!(lead.line, "3.2 of 10 GB used. Starts over Jan 1.");
-    assert!(lead.acts.is_empty());
+    assert!(lead.act.is_none());
 }
 
 #[test]
@@ -71,7 +71,7 @@ fn at_the_warning_the_line_meets_the_limit_on_dec_29() {
 }
 
 #[test]
-fn after_add_1_gb_the_line_meets_the_new_limit_on_dec_25() {
+fn under_a_raised_limit_the_line_meets_it_on_dec_25() {
     utc();
     let c = cycle(3.125, 23, 11 * GB, Phase::Ok);
     let lead = lead(&c, now());
@@ -109,12 +109,13 @@ fn counting_that_began_mid_cycle_waits_from_its_first_day() {
 }
 
 #[test]
-fn past_the_limit_the_lead_offers_the_cards_actions() {
+fn past_the_limit_the_lead_offers_the_cards_action() {
     utc();
     let cut = cycle(3.125, 23, 10 * GB, Phase::Cut);
     let lead_cut = lead(&cut, now());
     assert_eq!(lead_cut.title, "Mobile data turned off at 10 GB");
-    assert_eq!(lead_cut.acts, vec![Act::AddGb, Act::Anyway]);
+    assert_eq!(lead_cut.act, Some(Act::Anyway));
+    assert_eq!(Act::Anyway.label(&cut), "No limit until Jan 1");
     assert_eq!(cut.pace(now()).cross, None);
     let still = lead(
         &Cycle {
@@ -124,7 +125,7 @@ fn past_the_limit_the_lead_offers_the_cards_actions() {
         now(),
     );
     assert_eq!(still.title, "Limit reached, mobile data is still on");
-    assert_eq!(still.acts, vec![Act::TurnOff]);
+    assert_eq!(still.act, Some(Act::TurnOff));
     let anyway = lead(
         &Cycle {
             phase: Phase::Overridden,
@@ -133,7 +134,7 @@ fn past_the_limit_the_lead_offers_the_cards_actions() {
         now(),
     );
     assert_eq!(anyway.title, "No limit until Jan 1");
-    assert!(anyway.acts.is_empty());
+    assert!(anyway.act.is_none());
 }
 
 #[test]

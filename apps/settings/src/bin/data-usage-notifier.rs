@@ -2,7 +2,7 @@
 //! does; divergence itself never notifies. One card, replaced in place: the
 //! warning, then "Mobile data off" (only when `LimitReached` says the link
 //! went down) or "Limit reached" (data still on), then "Mobile data on"
-//! after "Add 1 GB", "Turn on anyway" or data coming back on another way.
+//! after "No limit until" or data coming back on another way.
 //! A tap opens Settings on Data usage. Beside it (`beside`): a card for each
 //! app that reached its own limit, and one a day when the day's safe amount
 //! is passed. At login it posts the card the state
@@ -45,7 +45,7 @@ use zbus::{Connection, MatchRule, MessageStream, proxy};
 
 use beside::Beside;
 use notes::{Card, Follow};
-use pace::{Cycle, GB};
+use pace::Cycle;
 
 /// Settings' page for the card's tap.
 const PAGE: &str = "data-usage";
@@ -266,9 +266,6 @@ async fn run() -> zbus::Result<()> {
                     continue;
                 }
                 let next = match action.as_str() {
-                    "add" => act(&system, "AddToLimit", &(GB,))
-                        .await
-                        .then_some(Card::Added),
                     "anyway" => act(&system, "OverrideCycle", &())
                         .await
                         .then_some(Card::Anyway),
@@ -374,7 +371,7 @@ async fn post(
     actions.extend(
         note.actions
             .iter()
-            .map(|(key, label)| (*key, denial_look::words::tr(label))),
+            .map(|(key, label)| (*key, label.as_str())),
     );
     let replaces = old.as_ref().map(|s| s.id);
     let sent = send(

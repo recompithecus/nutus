@@ -101,12 +101,7 @@ impl Link {
         self.call("CorrectUsed", &(bytes,)).await
     }
 
-    /// "Add 1 GB": the limit `bytes` above the total, data back on.
-    pub async fn add_to_limit(&self, bytes: u64) -> Result<(), Refusal> {
-        self.call("AddToLimit", &(bytes,)).await
-    }
-
-    /// "Turn on anyway": no limit until the cycle ends.
+    /// "No limit until Jan 1": no limit until the cycle ends.
     pub async fn override_cycle(&self) -> Result<(), Refusal> {
         self.call("OverrideCycle", &()).await
     }
