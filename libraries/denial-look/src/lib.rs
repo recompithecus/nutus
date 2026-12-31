@@ -119,6 +119,13 @@ pub mod palette {
     /// the end-call button. Nothing else is red.
     pub const DESTRUCTIVE: u32 = 0xD2453B;
 
+    /// A warning in each appearance: `performanceWarning` of the shell's
+    /// ShellColorScheme (denial, packages/denial_flutter_sdk/lib/src/theme/
+    /// shell_color_scheme.dart), whose tiles and widgets show it too. It is kept
+    /// here by hand, since no file the apps read holds it: change both together.
+    pub(crate) const WARNING_DARK: u32 = 0xFFCC66;
+    pub(crate) const WARNING_LIGHT: u32 = 0x7A5900;
+
     /// Fill of the button that places or answers a call. Nothing else is
     /// green.
     pub const CALL: u32 = 0x3E9B5B;
@@ -509,6 +516,15 @@ fn wallpaper_accent(bytes: &[u8]) -> Option<u32> {
 }
 
 impl Look {
+    /// The colour of a warning: something runs out soon, or unused. The
+    /// error colour is for what has gone wrong.
+    pub fn warning(&self) -> u32 {
+        match self.appearance {
+            Appearance::Dark => palette::WARNING_DARK,
+            Appearance::Light => palette::WARNING_LIGHT,
+        }
+    }
+
     pub fn load() -> Self {
         let settings = settings();
         words::follow(&settings);
@@ -891,6 +907,12 @@ mod tests {
                     "group on {frost:06x}"
                 );
             }
+        }
+        for (palette, warning) in [
+            (palette::DARK, palette::WARNING_DARK),
+            (palette::LIGHT, palette::WARNING_LIGHT),
+        ] {
+            assert!(contrast(warning, palette.raised) >= 4.5);
         }
         assert!(contrast(on(palette::DESTRUCTIVE), palette::DESTRUCTIVE) >= 3.0);
         assert!(contrast(on(palette::CALL), palette::CALL) >= 3.0);
