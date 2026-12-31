@@ -28,6 +28,7 @@ mod props;
 mod push;
 mod settings;
 mod tones;
+mod usage;
 mod values;
 mod wallhaven;
 mod wallpaper;

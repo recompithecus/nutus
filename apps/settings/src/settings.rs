@@ -14,6 +14,8 @@ mod call_volume;
 mod cellular;
 mod color;
 mod cursor;
+mod data_chart;
+mod data_usage;
 mod default_apps;
 mod developer;
 mod devices;
@@ -161,6 +163,8 @@ enum Screen {
     Charging {
         from_battery: bool,
     },
+    /// Mobile network › Data usage: the cycle, its pace and its limits.
+    DataUsage,
 }
 
 impl PartialEq for Screen {
@@ -177,6 +181,7 @@ impl PartialEq for Screen {
             | (Screen::PushApps, Screen::PushApps)
             | (Screen::SuggestionLanguages, Screen::SuggestionLanguages)
             | (Screen::KeyboardLayouts, Screen::KeyboardLayouts)
+            | (Screen::DataUsage, Screen::DataUsage)
             | (Screen::AlwaysOn { .. }, Screen::AlwaysOn { .. })
             | (Screen::Charging { .. }, Screen::Charging { .. }) => true,
             (Screen::Page(a), Screen::Page(b)) => std::ptr::eq(*a, *b),
@@ -224,12 +229,13 @@ impl Screen {
             Screen::PluginOptions { part: None, .. } => "plugin-options",
             Screen::PluginOptions { .. } => "plugin-options-part",
             Screen::Charging { .. } => "charging",
+            Screen::DataUsage => "data-usage",
         }
     }
 
     /// The page with id `id`, or a screen other programs open as a page:
-    /// `charging`, `android-app:<package>`, or `app:<desktop id>` (an
-    /// Android app's id opens its Android screen).
+    /// `charging`, `data-usage`, `android-app:<package>`, or
+    /// `app:<desktop id>` (an Android app's id opens its Android screen).
     fn named(id: &str) -> Option<Self> {
         if let Some(package) = id.strip_prefix("android-app:") {
             let valid = !package.is_empty()
@@ -257,6 +263,7 @@ impl Screen {
             "charging" => Some(Screen::Charging {
                 from_battery: false,
             }),
+            "data-usage" => Some(Screen::DataUsage),
             _ => catalog::page(id).map(Screen::Page),
         }
     }
@@ -863,6 +870,7 @@ pub struct Settings {
     keyboard: Keyboard,
     wifi: Wifi,
     mobile: Mobile,
+    data_usage: data_usage::DataUsage,
     location: Location,
     power: Power,
     /// The device's own lights, read once: they are part of it.
@@ -913,6 +921,7 @@ pub struct Settings {
     /// Joining a network, until it is joined or fails.
     _joining: Task<()>,
     _mobile: Task<()>,
+    _usage: Task<()>,
     _location: Task<()>,
     _power: Task<()>,
     _display: Task<()>,
@@ -1183,6 +1192,8 @@ impl Settings {
             _joining: Task::ready(()),
             mobile: Mobile::default(),
             _mobile: cx.spawn(async move |this, cx| Self::follow_mobile(this, cx).await),
+            data_usage: Default::default(),
+            _usage: cx.spawn(async move |this, cx| Self::follow_usage(this, cx).await),
             location: Location::default(),
             _location: cx.spawn(async move |this, cx| Self::follow_location(this, cx).await),
             power: Power::default(),
@@ -1704,6 +1715,7 @@ impl Settings {
                 catalog::page(if *from_battery { "battery" } else { "power" })
                     .map_or(Screen::Home, Screen::Page)
             }
+            Screen::DataUsage => catalog::page("mobile").map_or(Screen::Home, Screen::Page),
             Screen::Home | Screen::Page(_) => Screen::Home,
         }
     }
@@ -2019,6 +2031,7 @@ impl Settings {
                 self.plugin_options_screen(page, part.as_deref(), layer, cx)
             }
             Screen::Charging { from_battery } => self.charging_screen(*from_battery, layer, cx),
+            Screen::DataUsage => self.data_usage_screen(layer, width, cx),
         }
     }
 
@@ -2311,6 +2324,7 @@ impl Settings {
             Screen::SuggestionLanguages => "Suggestion languages".into(),
             Screen::KeyboardLayouts => "Keyboard layouts".into(),
             Screen::Charging { .. } => "Battery and charging".into(),
+            Screen::DataUsage => "Data usage".into(),
             Screen::PluginOptions { page, part } => self.plugin_page_title(page, part.as_deref()),
             Screen::AndroidApp { package } => self
                 .android_app(package)
@@ -2318,9 +2332,14 @@ impl Settings {
                 .unwrap_or_default(),
             Screen::App { id } => self.app_title(id),
         };
+        let action = match screen {
+            Screen::DataUsage => self.usage_top_action(layer, cx),
+            _ => None,
+        };
         self.top_row()
             .when(show_back, |row| row.child(self.back_button(layer, cx)))
             .child(self.title(title))
+            .children(action)
     }
 
     /// The sidebar selection stays on the parent page while a subpage is open.

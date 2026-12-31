@@ -111,6 +111,33 @@ restart the radio (`Modem1.RestartRadio`) and start the modem over
 The bus is open to root and the `dmail` group only. dmail has no roaming,
 network type, APN or airplane mode settings yet, so the page has none.
 
+Data usage, under Mobile network (`settings data-usage`; `src/usage.rs`,
+`src/usage/`, `src/settings/data_usage.rs`, `src/settings/data_chart.rs`),
+reads divergence, a counter of mobile data per SIM and billing cycle
+(`org.divergence.Usage1` on the system bus), and follows its property
+changes. Without divergence Mobile network has no row for it, and the page
+opened by name says it is not available. It leads with the pace in one
+sentence ("On pace for 4.4 GB by Dec 31", or the day this pace reaches the
+limit) over a chart of the cycle's use by day, added up, with the limit and
+the warning across it and a dashed forecast to the cycle's end. The forecast
+waits for three whole days of counting. Past the limit the line turns red and
+the lead offers No limit until the next cycle, or Turn off when the limit was
+reached and data stayed on. Then the limits: the day a cycle starts, Warn me
+and Turn mobile data off (each a switch and a size), Correct usage (the
+carrier's figure), and the earlier cycles. With two SIMs seen, one in each
+slot, the top group's SIM button shows the other one's cycles; its limits are
+set while it is the SIM for mobile data. Setting needs polkit's
+`org.divergence.configure`.
+
+`data-usage-notifier` (`src/bin/data-usage-notifier.rs`), the crate's second
+binary, posts the warning and the limit as one notification, replaced in
+place: "Mobile data off" only when divergence's `LimitReached` says the link
+went down, with No limit until the next cycle; "Limit reached" with Turn off
+when it did not; "Mobile data on" once data is back. A tap opens Data
+usage. It uses zbus only and shares `src/usage/{pace,notes,bus}.rs` with
+Settings. `packaging/data-usage-notifier.service` starts it with the
+graphical session, from `/usr/lib/denial-apps`; without divergence it waits.
+
 Location is real (`src/location.rs`, `src/settings/position.rs`). Its GPS
 part reads dmail's `org.dmail.Location1` and follows its changes: where the
 GPS is (off, looking for satellites and how many it hears, located and how

@@ -4,6 +4,8 @@ version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 publish = false
+# The notifier (src/bin) is the second binary; `cargo run` means Settings.
+default-run = "settings"
 
 [dependencies]
 async-channel = "2.5"
