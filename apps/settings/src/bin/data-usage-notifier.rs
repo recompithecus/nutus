@@ -384,12 +384,14 @@ async fn post(
         &note.summary,
         &note.body,
         &actions,
+        false,
     );
     sent.await.map(|id| Shown { id, card }).or(old)
 }
 
 /// Shows a card in place of `old`, or as a new one: its id. `actions` are
-/// keys and labels.
+/// keys and labels. `quiet`: it changes in place and alerts nobody.
+#[allow(clippy::too_many_arguments)]
 async fn send(
     notifications: &NotificationsProxy<'_>,
     old: Option<u32>,
@@ -397,17 +399,22 @@ async fn send(
     summary: &str,
     body: &str,
     actions: &[(&str, &str)],
+    quiet: bool,
 ) -> Option<u32> {
     let actions: Vec<&str> = actions
         .iter()
         .flat_map(|&(key, label)| [key, label])
         .collect();
-    let hints = HashMap::from([
+    let mut hints = HashMap::from([
         ("desktop-entry", Value::from(APP)),
         ("category", Value::from("network")),
         // The card stays after an action, to be replaced with what it did.
         ("resident", Value::from(true)),
     ]);
+    if quiet {
+        // Denial alerts again when a card's words change, unless told not to.
+        hints.insert("x-denial-alert", Value::from(false));
+    }
     notifications
         .notify(
             "Settings",

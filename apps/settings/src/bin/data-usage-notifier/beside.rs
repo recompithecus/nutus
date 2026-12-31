@@ -146,6 +146,7 @@ impl Beside {
             &card.summary,
             &card.body,
             &actions,
+            false,
         )
         .await;
         if let Some(id) = sent {
@@ -187,7 +188,17 @@ impl Beside {
         };
         let actions = [("default", tr("See usage")), ("usage", tr("See usage"))];
         let old = self.day.as_ref().map(|card| card.id);
-        if let Some(id) = send(notifications, old, ON, &title, &body, &actions).await {
+        if let Some(id) = send(
+            notifications,
+            old,
+            ON,
+            &title,
+            &body,
+            &actions,
+            old.is_some(),
+        )
+        .await
+        {
             self.day = Some(DayCard {
                 id,
                 day: pace::day_start(now),
