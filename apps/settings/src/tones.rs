@@ -4,6 +4,7 @@
 //! or nothing for the default; a file that has gone is the default too. A
 //! file's tone is called after it.
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::Duration;
@@ -12,11 +13,13 @@ use serde_json::Value;
 
 use crate::denial;
 
-/// Plays a file through PipeWire where [`DENIAL`] is not installed.
+/// Plays a file through PipeWire where [`denial_sounds`] finds nothing.
 const PLAYER: &str = "pw-play";
 /// Lists and plays Denial's tones, and files, each at its own volume whatever
 /// the media volume is.
-const DENIAL: &str = "/usr/bin/denial-sounds";
+const DENIAL: &str = "denial-sounds";
+/// Where a package puts it, for a session whose PATH leaves that out.
+const PACKAGED: &str = "/usr/bin/denial-sounds";
 /// What one of Denial's tones starts with in its settings.
 const PREFIX: &str = "denial:";
 /// The files the players take, by extension.
@@ -193,13 +196,29 @@ pub enum Standard {
     Silent,
 }
 
+/// Denial's program for tones: on the PATH, else where a package puts it.
+fn denial_sounds() -> Option<PathBuf> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    find(DENIAL, &path, Path::new(PACKAGED))
+}
+
+/// The file `name` in the first of `path`'s folders that has one, else
+/// `packaged` if it is there.
+fn find(name: &str, path: &OsStr, packaged: &Path) -> Option<PathBuf> {
+    std::env::split_paths(path)
+        .filter(|folder| folder.is_absolute())
+        .map(|folder| folder.join(name))
+        .chain([packaged.to_owned()])
+        .find(|file| file.is_file())
+}
+
 /// The default of `kind`, on a `phone` or a desktop: a desktop's
 /// notifications make no sound until one is picked.
 pub fn standard(kind: Kind, phone: bool) -> Standard {
     let notifies = matches!(kind, Kind::Message | Kind::Notification);
     if notifies && !phone {
         Standard::Silent
-    } else if Path::new(DENIAL).is_file() {
+    } else if denial_sounds().is_some() {
         Standard::Tone(kind.default_tone())
     } else if notifies {
         Standard::Silent
@@ -229,11 +248,15 @@ pub fn is_tone(file: &Path) -> bool {
 /// The tones of `kind`: Denial's as it lists them, then the person's by name.
 /// Runs a program and reads a folder.
 pub fn list(kind: Kind) -> (Vec<Tone>, Vec<Tone>) {
-    let theirs = Command::new(DENIAL)
-        .args(["list", kind.folder()])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
+    let theirs = denial_sounds()
+        .and_then(|program| {
+            Command::new(program)
+                .args(["list", kind.folder()])
+                .stdin(Stdio::null())
+                .stderr(Stdio::null())
+                .output()
+                .ok()
+        })
         .map(|listed| {
             String::from_utf8_lossy(&listed.stdout)
                 .lines()
@@ -333,8 +356,8 @@ impl Sound {
             Tone::Denial(name) => name.as_ref(),
             Tone::File(file) => file.as_os_str(),
         };
-        let mut player = if Path::new(DENIAL).is_file() {
-            let mut player = Command::new(DENIAL);
+        let mut player = if let Some(program) = denial_sounds() {
+            let mut player = Command::new(program);
             player.args(["play", kind.role()]).arg(named);
             player
         } else {
@@ -457,6 +480,27 @@ mod tests {
     fn only_a_persons_own_tone_is_removed() {
         assert!(remove(Path::new("/tmp/x.wav")).is_err());
         assert!(is_tone(Path::new("a.OPUS")) && !is_tone(Path::new("a.m4a")));
+    }
+
+    #[test]
+    fn denials_program_is_found_on_the_path_then_where_a_package_puts_it() {
+        let root = folder("program");
+        let [first, second, usr] = ["first", "second", "usr"].map(|name| root.join(name));
+        for folder in [&first, &second, &usr] {
+            std::fs::create_dir_all(folder).unwrap();
+        }
+        let path = std::env::join_paths([&first, &second]).unwrap();
+        let packaged = usr.join(DENIAL);
+        assert_eq!(find(DENIAL, &path, &packaged), None);
+        std::fs::write(&packaged, "").unwrap();
+        assert_eq!(find(DENIAL, &path, &packaged), Some(packaged.clone()));
+        std::fs::write(second.join(DENIAL), "").unwrap();
+        assert_eq!(find(DENIAL, &path, &packaged), Some(second.join(DENIAL)));
+        // A folder of that name is no program, and an empty PATH has none.
+        std::fs::create_dir_all(first.join(DENIAL)).unwrap();
+        assert_eq!(find(DENIAL, &path, &packaged), Some(second.join(DENIAL)));
+        assert_eq!(find(DENIAL, OsStr::new(""), &packaged), Some(packaged));
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
