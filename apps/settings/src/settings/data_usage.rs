@@ -4,10 +4,8 @@
 //! the user sets goes to divergence through `usage::Link`; what changes
 //! comes back as a fresh `usage::Usage` (`follow_usage`).
 //!
-//! The lead after a cut-off offers the notification's two actions, Add 1 GB
-//! and Turn on anyway; with the limit reached and data still on, Turn off.
-//! Tapping Mobile data on the shade after a cut-off still turns data on
-//! with no question, as before (an open decision).
+//! The lead after a cut-off offers the notification's action, No limit until
+//! the next cycle; with the limit reached and data still on, Turn off.
 
 use std::future::Future;
 use std::rc::Rc;
@@ -22,7 +20,7 @@ use serde_json::{Value, json};
 
 use super::{Dialog, Layer, Screen, Settings};
 use crate::usage::day;
-use crate::usage::pace::{self, Act, GB};
+use crate::usage::pace::{self, Act};
 use crate::usage::sims::Sims;
 use crate::usage::{self, Link, Past, Refusal, Usage};
 use crate::{clock, denial};
@@ -188,16 +186,12 @@ impl Settings {
     fn lead_island(&self, usage: &Usage, now: i64, live: bool, cx: &mut Context<Self>) -> Div {
         let c = &usage.cycle;
         let lead = pace::lead(c, now);
-        let acts = (!lead.acts.is_empty()).then(|| {
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(px(self.m(self.theme().space.gap_control)))
-                .children(lead.acts.iter().map(|&act| {
-                    self.word_button(act.label(), live, cx, move |this, _, cx| {
-                        this.usage_act(act, cx)
-                    })
-                }))
+        let act = lead.act.map(|act| {
+            div().flex().child(
+                self.word_button(act.label(c), live, cx, move |this, _, cx| {
+                    this.usage_act(act, cx)
+                }),
+            )
         });
         self.group()
             .p(px(self.row_pad()))
@@ -207,7 +201,7 @@ impl Settings {
             .child(self.lead_words(lead.title, lead.line))
             .child(self.usage_chart(c, now))
             .children(day::today(usage.day, c, now).map(|today| self.today_block(today)))
-            .children(acts)
+            .children(act)
     }
 
     /// What the shade's Mobile data tile shows: the cycle, or today. Only
@@ -317,15 +311,15 @@ impl Settings {
     /// notification's actions.
     fn word_button(
         &self,
-        label: &'static str,
+        label: String,
         live: bool,
         cx: &mut Context<Self>,
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
         let target = self.m(self.theme().sizes.target);
         let button = div()
-            .id(label)
-            .debug_selector(move || format!("button-{label}"))
+            .id("usage-act")
+            .debug_selector(|| "button-usage-act".to_owned())
             .h(px(target))
             .flex()
             .items_center()
@@ -560,9 +554,6 @@ impl Settings {
 
     fn usage_act(&mut self, act: Act, cx: &mut Context<Self>) {
         match act {
-            Act::AddGb => self.usage_call("Could not add 1 GB: {why}", cx, |link| async move {
-                link.add_to_limit(GB).await
-            }),
             Act::Anyway => self.usage_call(
                 "Could not turn mobile data on: {why}",
                 cx,

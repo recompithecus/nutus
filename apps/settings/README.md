@@ -117,8 +117,8 @@ changes. It leads with the pace in one sentence ("On pace for 4.4 GB by
 Dec 31", or the day this pace reaches the limit) over a chart of the cycle's
 use by day, added up, with the limit and the warning across it and a dashed
 forecast to the cycle's end. The forecast waits for three whole days of
-counting. Past the limit the line turns red and the lead offers Add 1 GB and
-Turn on anyway, or Turn off when the limit was reached and data stayed on.
+counting. Past the limit the line turns red and the lead offers No limit until
+the next cycle, or Turn off when the limit was reached and data stayed on.
 Then the limits: the day a cycle starts, Warn me and Turn mobile data off
 (each a switch and a size), Correct usage (the carrier's figure), and the
 earlier cycles. With two SIMs seen, one in each slot, the bar's SIM pill
@@ -142,8 +142,8 @@ data, unrestricted data and the app's own limit. Android's apps are one row.
 `data-usage-notifier` (`src/bin/data-usage-notifier.rs`, a user unit in
 `packaging/`) posts the warning and the limit as one notification, replaced
 in place: "Mobile data off" only when divergence's `LimitReached` says the
-link went down, with Add 1 GB and Turn on anyway; "Limit reached" with Turn
-off when it did not; "Mobile data on" after either action. A tap opens Data
+link went down, with No limit until the next cycle; "Limit reached" with Turn
+off when it did not; "Mobile data on" once data is back on. A tap opens Data
 usage. Beside it are a card for each app that reached its own limit, with No
 limit until the cycle ends and Change limit, and one card a day when the
 day's safe amount is passed. It uses zbus only and shares files of

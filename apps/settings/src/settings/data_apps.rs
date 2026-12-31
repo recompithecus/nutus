@@ -184,7 +184,7 @@ impl Settings {
         let row = self
             .row(
                 "data-saver",
-                Some(Icon::Shield),
+                Some(Icon::DataSaver),
                 "Data Saver",
                 Some(line),
                 (true, false),

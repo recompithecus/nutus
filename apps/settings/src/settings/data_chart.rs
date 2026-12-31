@@ -37,7 +37,7 @@ pub(super) struct Geometry {
     pub(super) warning: Option<f32>,
     /// Past the limit: the line is red.
     pub(super) hot: bool,
-    /// "Turn on anyway": the limit shows dotted, as it was.
+    /// No limit until the cycle ends: the limit shows dotted, as it was.
     pub(super) paused: bool,
     /// The dot's own label shows ("Today", "Off").
     pub(super) today_label: bool,
