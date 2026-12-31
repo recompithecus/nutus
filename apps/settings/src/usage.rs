@@ -5,10 +5,13 @@
 //! through a `Link`. A setter needs polkit's `org.divergence.configure`,
 //! which the active session's user has.
 
+pub mod apps;
 pub mod bus;
+pub mod day;
 #[cfg(test)]
 mod notes;
 pub mod pace;
+pub mod policy;
 pub mod sims;
 
 use std::time::Duration;
@@ -43,6 +46,7 @@ pub struct Usage {
     /// The day of the month cycles start on, 1-31.
     pub cycle_day: u8,
     pub cycle: Cycle,
+    pub day: day::Day,
     /// The SIM's ended cycles, newest first, `EARLIER` at most.
     pub earlier: Vec<Past>,
 }
@@ -136,6 +140,7 @@ impl Link {
             sim: read.sim,
             cycle_day: read.cycle_day,
             cycle: read.cycle,
+            day: read.day,
             earlier,
         })
     }

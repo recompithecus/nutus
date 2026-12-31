@@ -91,7 +91,7 @@ impl Settings {
     /// Runs `action` on a tap, noting where it was, so a menu opens there.
     /// For a dialog's own controls, which are there only while it is up:
     /// they act. A control on the page goes through `tap` instead.
-    fn press(
+    pub(super) fn press(
         &self,
         element: Stateful<Div>,
         cx: &mut Context<Self>,
