@@ -2,7 +2,9 @@
 //! option: a section's `heading`, an account's `meters`, `actions` to pick
 //! from, one `action` that may ask first, and a `notice`. A `meters` row
 //! starts a card, and what follows it joins that card until the next
-//! `meters` or `heading`. What a press does is in `plugin_act`.
+//! `meters` or `heading`. An `action` can show as a switch or a choice: the
+//! plugin keeps the value, and a press asks it for another one. What a press
+//! does is in `plugin_act`.
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -11,8 +13,8 @@ use denial_look::nested_radius;
 use denial_look::words::fill;
 use denial_look_gpui::{Icon, icon, island, say, solid};
 use gpui::{
-    AnyElement, Context, Div, FontWeight, Hsla, SharedString, Stateful, Svg, div, prelude::*, px,
-    relative, svg,
+    AnyElement, Context, Div, FontWeight, Hsla, SharedString, Stateful, Svg, Toggled, div,
+    prelude::*, px, relative, svg,
 };
 use serde::{Deserialize, Deserializer};
 
@@ -116,6 +118,11 @@ pub(super) struct Layout {
     columns: Columns,
 }
 
+/// An `action` that shows a value the plugin keeps, as a switch or a choice.
+fn keeps_value(row: &Row) -> bool {
+    matches!(&row.kind, Kind::Action { on, choices, .. } if on.is_some() || !choices.is_empty())
+}
+
 impl Layout {
     pub(super) fn of(rows: &[Row]) -> Self {
         let bars = rows.iter().flat_map(|row| match &row.kind {
@@ -133,6 +140,14 @@ impl Layout {
                     Kind::Actions { .. } | Kind::Action { .. } | Kind::Notice { .. },
                     Some(Part::Card(card)),
                 ) => card.end = ix + 1,
+                // Values the plugin keeps are options to the user, and the
+                // buttons right after them belong to their group.
+                (Kind::Action { .. }, Some(Part::Options(options)))
+                    if keeps_value(row) || rows[options.clone()].iter().any(keeps_value) =>
+                {
+                    options.end = ix + 1
+                }
+                (Kind::Action { .. }, _) if keeps_value(row) => parts.push(Part::Options(next)),
                 (Kind::Notice { .. }, _) => parts.push(Part::Notice(ix)),
                 (Kind::Actions { .. } | Kind::Action { .. }, _) => parts.push(Part::Card(next)),
                 // An option of the user's is no part of a card.
@@ -288,49 +303,9 @@ impl Settings {
             Kind::Actions { buttons } if buttons.len() > 1 => {
                 Some(self.plugin_choices(page, row, buttons, live, ends, cx))
             }
-            Kind::Action {
-                button,
-                note,
-                note_tone,
-                icon,
-                ..
-            } => {
-                let ready = button.enabled && !self.plugin_acts(&page.id, &row.id);
-                let id = SharedString::from(format!("plugin-act:{}", row.id));
-                let element = div()
-                    .id(id.clone())
-                    .debug_selector(move || format!("row-{id}"))
-                    .px(px(ROW_PAD))
-                    .py(px(INSET_Y))
-                    .role(gpui::Role::Button)
-                    .aria_label(format!("{}, {}, {note}", button.label, row.label))
-                    .flex()
-                    .items_center()
-                    .gap(px(ROW_GAP))
-                    .children(
-                        icon.as_ref()
-                            .map(|glyph| glyph.draw(ICON, self.plugin_ink2())),
-                    )
-                    .child(self.text_column(
-                        row.label.clone(),
-                        (!row.description.is_empty()).then(|| row.description.clone().into()),
-                    ))
-                    .child(
-                        self.plugin_body_text(
-                            note.clone(),
-                            self.tone_ink(*note_tone, self.plugin_ink2()),
-                        )
-                        .flex_none(),
-                    )
-                    .when(!ready, |row| row.opacity(DISABLED));
-                let (page, row) = (page.id.clone(), row.id.clone());
-                Some(
-                    self.live(element, live && ready, cx, move |this, _, cx| {
-                        this.start_plugin_action(&page, &row, cx)
-                    })
-                    .into_any_element(),
-                )
-            }
+            Kind::Action { .. } => self
+                .plugin_action_row(page, row, (false, ends), live, cx)
+                .map(IntoElement::into_any_element),
             Kind::Notice { text, tone } => Some(
                 self.plugin_body_text(text.clone(), self.tone_ink(*tone, self.plugin_ink2()))
                     .px(px(ROW_PAD))
@@ -339,6 +314,80 @@ impl Settings {
             ),
             _ => None,
         }
+    }
+
+    /// An `action` row: its words, and at its end its note, or the switch or
+    /// the choice it shows as. None for any other row.
+    pub(super) fn plugin_action_row(
+        &self,
+        page: &Page,
+        row: &Row,
+        (first, last): (bool, bool),
+        live: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        let Kind::Action {
+            button,
+            note,
+            note_tone,
+            icon,
+            on,
+            choices,
+            picked,
+            ..
+        } = &row.kind
+        else {
+            return None;
+        };
+        let ready = button.enabled && !self.plugin_acts(&page.id, &row.id);
+        let end = match on {
+            Some(on) => self.toggle(*on),
+            None if choices.is_empty() => self
+                .plugin_body_text(note.clone(), self.tone_ink(*note_tone, self.plugin_ink2()))
+                .flex_none(),
+            None => self.value(
+                choices
+                    .iter()
+                    .find(|choice| choice.value == *picked)
+                    .map_or(picked, |choice| &choice.label)
+                    .clone(),
+            ),
+        };
+        let id = SharedString::from(format!("plugin-act:{}", row.id));
+        let radius = self.row_radius();
+        let element = div()
+            .id(id.clone())
+            .debug_selector(move || format!("row-{id}"))
+            .px(px(ROW_PAD))
+            .py(px(INSET_Y))
+            .when(first, |row| row.rounded_t(radius))
+            .when(last, |row| row.rounded_b(radius))
+            .map(|line| match on {
+                Some(on) => line
+                    .role(gpui::Role::Switch)
+                    .aria_label(row.label.clone())
+                    .aria_toggled(if *on { Toggled::True } else { Toggled::False }),
+                None => line
+                    .role(gpui::Role::Button)
+                    .aria_label(format!("{}, {}, {note}", button.label, row.label)),
+            })
+            .flex()
+            .items_center()
+            .gap(px(ROW_GAP))
+            .children(
+                icon.as_ref()
+                    .map(|glyph| glyph.draw(ICON, self.plugin_ink2())),
+            )
+            .child(self.text_column(
+                row.label.clone(),
+                (!row.description.is_empty()).then(|| row.description.clone().into()),
+            ))
+            .child(end)
+            .when(!ready, |row| row.opacity(DISABLED));
+        let (page, row) = (page.id.clone(), row.id.clone());
+        Some(self.live(element, live && ready, cx, move |this, _, cx| {
+            this.start_plugin_action(&page, &row, cx)
+        }))
     }
 
     /// The choices of an `actions` row side by side, the picked one filled,

@@ -379,3 +379,62 @@ fn what_cannot_be_pressed_offline_sends_nothing(cx: &mut TestAppContext) {
     assert!(denial.asked().is_empty());
     view.read_with(cx, |this, _| assert!(!this.dialog.is_open()));
 }
+
+const SWITCHES: &str = r#"{"pages": [{"id": "denial_quota.settings", "title": "Builds", "rows": [
+    {"id": "charger", "label": "Only on the charger", "description": "", "initial": null, "kind": "action",
+        "button": {"id": "off", "label": "Turn off", "enabled": true}, "note": "On", "noteTone": "none", "on": true},
+    {"id": "cores", "label": "Cores", "description": "", "initial": null, "kind": "action",
+        "button": {"id": "2", "label": "Change", "enabled": true}, "note": "1", "noteTone": "none",
+        "choices": [{"value": "1", "label": "1"}, {"value": "2", "label": "2"}], "picked": "1"},
+    {"id": "gone", "label": "Held", "description": "", "initial": null, "kind": "action",
+        "button": {"id": "2", "label": "Change", "enabled": false}, "note": "1", "noteTone": "none",
+        "choices": [{"value": "1", "label": "1"}, {"value": "2", "label": "2"}], "picked": "1"}]}]}"#;
+
+#[gpui::test]
+fn a_switch_and_a_choice_ask_the_plugin_and_keep_nothing(cx: &mut TestAppContext) {
+    let denial = Denial::new(
+        SWITCHES,
+        &[
+            Reply::Result("refused", "Not now."),
+            Reply::Result("done", ""),
+        ],
+    );
+    let (view, ref mut cx) = shown(&denial, cx);
+    let kept = view.read_with(cx, |this, _| this.denial.document.clone());
+    let at = cx
+        .debug_bounds("row-plugin-act:charger")
+        .expect("the switch is drawn");
+    cx.simulate_click(at.center(), gpui::Modifiers::none());
+    until(&view, cx, |this| {
+        this.plugin_options.acts.sending.is_empty() && denial.asked().len() == 1
+    });
+    view.update(cx, |this, cx| this.start_plugin_action(PAGE, "gone", cx));
+    view.read_with(cx, |this, _| assert!(!this.dialog.is_open()));
+    let pick = |view: &Entity<Settings>, cx: &mut VisualTestContext, ix| {
+        view.update_in(cx, |this, window, cx| {
+            this.start_plugin_action(PAGE, "cores", cx);
+            let Some(Dialog::Pick { pick, picked, .. }) = this.dialog.active().cloned() else {
+                panic!("no choices");
+            };
+            assert_eq!(picked, 0);
+            this.close_dialog();
+            pick(this, ix, window, cx);
+        });
+    };
+    // The one in use is no change.
+    pick(&view, cx, 0);
+    pick(&view, cx, 1);
+    until(&view, cx, |this| {
+        this.plugin_options.acts.sending.is_empty() && denial.asked().len() == 2
+    });
+    let asked = denial.asked();
+    assert_eq!(
+        (&asked[0]["row"], &asked[0]["action"]),
+        (&json!("charger"), &json!("off"))
+    );
+    assert_eq!(
+        (&asked[1]["row"], &asked[1]["action"]),
+        (&json!("cores"), &json!("2"))
+    );
+    view.read_with(cx, |this, _| assert!(this.denial.document == kept));
+}

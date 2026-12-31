@@ -4,6 +4,7 @@
 //! does it once, however often it is asked.
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use denial_look::words::tr;
 use gpui::{Context, Div, FontWeight, Hsla, SharedString, Stateful, div, prelude::*, px};
@@ -196,6 +197,9 @@ impl Settings {
     /// A press on an `action` row: asks on its sheet first when the plugin
     /// has something to ask.
     pub(super) fn start_plugin_action(&mut self, page: &str, row: &str, cx: &mut Context<Self>) {
+        if self.pick_plugin_choice(page, row, cx) {
+            return;
+        }
         let Some((button, confirm)) = self.plugin_action(page, row) else {
             return;
         };
@@ -223,6 +227,51 @@ impl Settings {
             self.plugin_options.acts.sheets.insert(place.clone(), sheet);
         }
         self.show(Dialog::PluginAct { place }, cx);
+    }
+
+    /// Shows the choices of an `action` row that has some: the picked one's
+    /// value is the button that is pressed. False for any other row.
+    fn pick_plugin_choice(&mut self, page: &str, row: &str, cx: &mut Context<Self>) -> bool {
+        let found = self
+            .plugin_page(page)
+            .and_then(|page| page.rows.iter().find(|other| other.id == row));
+        let Some(Kind::Action {
+            button,
+            choices,
+            picked,
+            ..
+        }) = found.map(|row| &row.kind)
+        else {
+            return false;
+        };
+        if choices.is_empty() {
+            return false;
+        }
+        if !button.enabled {
+            return true;
+        }
+        let picked = choices.iter().position(|choice| choice.value == *picked);
+        let title = found.map(|row| row.label.clone()).unwrap_or_default();
+        let options = choices
+            .iter()
+            .map(|choice| choice.label.clone().into())
+            .collect();
+        let values: Vec<_> = choices.iter().map(|choice| choice.value.clone()).collect();
+        let (page, row) = (page.to_owned(), row.to_owned());
+        self.show(
+            Dialog::Pick {
+                title: title.into(),
+                options,
+                picked: picked.unwrap_or(usize::MAX),
+                pick: Rc::new(move |this, ix, _, cx| {
+                    if picked != Some(ix) {
+                        this.press_plugin_button(&page, &row, &values[ix], cx)
+                    }
+                }),
+            },
+            cx,
+        );
+        true
     }
 
     /// The button of an `action` row that can be pressed now, and what it

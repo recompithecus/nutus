@@ -110,6 +110,14 @@ pub(super) enum Kind {
         icon: Option<Glyph>,
         #[serde(default)]
         confirm: Option<Confirm>,
+        /// Shows the row as a switch at this position.
+        #[serde(default)]
+        on: Option<bool>,
+        /// Shows the row as a choice between these, `picked` in use.
+        #[serde(default)]
+        choices: Vec<Choice>,
+        #[serde(default)]
+        picked: String,
     },
     Notice {
         text: String,
@@ -128,8 +136,8 @@ struct On {
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
 pub(super) struct Choice {
-    value: String,
-    label: String,
+    pub(super) value: String,
+    pub(super) label: String,
 }
 
 impl Page {
@@ -332,7 +340,8 @@ impl Settings {
                 Part::Card(rows) => self.plugin_card(page, rows, live, cx),
                 Part::Options(rows) => {
                     self.rows_island(page.rows[rows.clone()].iter(), 0., |row, ends| {
-                        self.plugin_option(&page.id, row, ends, live, cx)
+                        self.plugin_action_row(page, row, ends, live, cx)
+                            .unwrap_or_else(|| self.plugin_option(&page.id, row, ends, live, cx))
                     })
                 }
             })
