@@ -456,7 +456,7 @@ macro_rules! tokens {
 
 tokens!(Theme {
     ANY: dark light states type_scale weights space sizes radii elevation timing accent
-        picture_mark parts components;
+        parts components picture_mark;
     RATIO: app_text_ratio;
 });
 tokens!(Palette {
