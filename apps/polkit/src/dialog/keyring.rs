@@ -15,7 +15,7 @@ use denial_look::Input;
 use denial_look::theme::Metric;
 use denial_look_gpui::input::{Submitted, TextInput};
 use denial_look_gpui::motion::Shake;
-use denial_look_gpui::{Icon, control_fill, icon, say, solid};
+use denial_look_gpui::{Grounded, Icon, control, icon, say, solid};
 use gpui::{
     ClickEvent, Context, Div, Entity, FocusHandle, Focusable, FontWeight, SharedString, Stateful,
     Window, div, prelude::*, px,
@@ -342,18 +342,18 @@ impl Keyring {
                     .flex_none()
                     .size(px(plate))
                     .rounded_full()
-                    .bg(control_fill(look))
+                    .grounded(control(look))
                     .flex()
                     .items_center()
                     .justify_center()
                     .child(icon(
                         if self.asked == Asked::Restart {
-                            Icon::Lock
+                            Icon::BuiltIn(&Icon::Lock)
                         } else {
-                            Icon::Key
+                            Icon::BuiltIn(&Icon::Key)
                         },
                         px(self.m(theme.sizes.glyph)),
-                        solid(look.palette.secondary),
+                        control(look).secondary(),
                     )),
             )
             .child(
@@ -394,9 +394,10 @@ impl Keyring {
         let focused = self.fields[index].focus_handle(cx).is_focused(window);
         div()
             .relative()
-            .h(px(height))
+            .debug_selector(move || format!("field-{index}"))
+            .min_h(px(height))
             .rounded(denial_look_gpui::control_radius(look))
-            .bg(control_fill(look))
+            .grounded(control(look))
             .px(px(self.m(theme.space.gap_glyph)))
             .flex()
             .items_center()
@@ -407,7 +408,7 @@ impl Keyring {
                     div()
                         .absolute()
                         .left(px(self.m(theme.space.gap_glyph)))
-                        .text_color(solid(look.palette.secondary))
+                        .text_color(control(look).secondary())
                         .child(say(label)),
                 )
             })
@@ -417,9 +418,14 @@ impl Keyring {
         let look = &self.frame.look;
         let theme = look.theme;
         let foreground = look.palette.foreground;
+        let hover = denial_look_gpui::tint(look, foreground, 0.06);
         div()
             .id(id)
-            .h(px(self.m(theme.sizes.target)))
+            .debug_selector(move || id.into())
+            .min_h(px(self.m(theme.sizes.target)))
+            .min_w(px(self.m(theme.sizes.target)))
+            .justify_center()
+            .max_w_full()
             .px(px(self.m(theme.space.inset)))
             .flex()
             .items_center()
@@ -429,7 +435,7 @@ impl Keyring {
             .text_size(px(self.m(theme.type_scale.body)))
             .font_weight(FontWeight(theme.weights.medium))
             .text_color(solid(look.palette.secondary))
-            .hover(move |s| s.bg(denial_look_gpui::color(foreground, 0.06)))
+            .hover(move |s| s.bg(hover))
             .child(say(label))
     }
 
@@ -440,16 +446,19 @@ impl Keyring {
         let height = self.m(theme.sizes.target);
         div()
             .id("go")
-            .h(px(height))
+            .debug_selector(|| "go".into())
+            .min_h(px(height))
+            .min_w(px(height))
+            .justify_center()
+            .max_w_full()
             .px(px(self.m(theme.space.inset) * 1.5))
             .flex()
             .items_center()
             .rounded(px(height / 2.0))
-            .bg(control_fill(look))
+            .grounded(control(look))
             .whitespace_nowrap()
             .text_size(px(self.m(theme.type_scale.body)))
             .font_weight(FontWeight(theme.weights.medium))
-            .text_color(solid(look.palette.foreground))
             .when(!live, |button| button.opacity(theme.states.disabled))
             .when(live, |button| button.cursor_pointer())
             .child(say(label))
@@ -501,8 +510,11 @@ impl Render for Keyring {
         // for all three, the other choice takes a line of its own.
         let answers = div()
             .flex()
+            .flex_wrap()
             .items_center()
+            .justify_end()
             .gap(px(gap))
+            .max_w_full()
             .ml_auto()
             .child(
                 self.text_button("cancel", if self.failed { "Close" } else { words.cancel })

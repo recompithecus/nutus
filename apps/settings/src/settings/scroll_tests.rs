@@ -289,66 +289,35 @@ fn a_scroll_from_a_slider_scrolls_the_page(cx: &mut TestAppContext) {
     );
 }
 
-/// Replay GPUI's release followed by distinct momentum events. This keeps
-/// the tests independent of how fast the host samples a simulated finger.
-fn pan(cx: &mut VisualTestContext, at: Point<Pixels>, phase: TouchPhase, x: f32, y: f32) {
-    cx.simulate_event(gpui::ScrollEvent {
-        position: at,
-        delta: gpui::ScrollDelta::Pixels(point(px(x), px(y))),
-        modifiers: Default::default(),
-        touch_phase: phase,
-        source: gpui::ScrollSource::Touch,
-    });
+/// A quick finger, which GPUI flings on after it lets go: `step` at a time.
+fn fling(start: Point<Pixels>, step: Point<Pixels>, cx: &mut VisualTestContext) {
+    let points: Vec<_> = (0..=6)
+        .map(|ix| start + point(step.x * ix as f32, step.y * ix as f32))
+        .collect();
+    touch(&points, cx);
 }
 
-fn release_slider(cx: &mut VisualTestContext) -> Point<Pixels> {
+#[gpui::test]
+fn a_fling_from_a_slider_scrolls_the_page_on_after_release(cx: &mut TestAppContext) {
+    let (view, ref mut cx) = shown(style(), (430., 900.), cx);
+    let before = kept(&view, cx);
     let at = on_slider(bounds("row-style.windowCorners", cx));
-    pan(cx, at, TouchPhase::Started, 40., 0.);
-    pan(cx, at, TouchPhase::Ended, 10., 0.);
-    at
-}
-
-#[gpui::test]
-fn slider_momentum_ends_on_end_cancel_or_next_down(cx: &mut TestAppContext) {
-    let (view, ref mut cx) = shown(style(), (430., 900.), cx);
-    let owns = |cx: &mut VisualTestContext| view.read_with(cx, |this, _| this.slider_momentum.get());
-    for phase in [TouchPhase::Ended, TouchPhase::Cancelled] {
-        let at = release_slider(cx);
-        assert!(owns(cx));
-        pan(cx, at, phase, -10., 0.);
-        assert!(!owns(cx));
-    }
-    let at = release_slider(cx);
-    assert!(owns(cx));
-    cx.simulate_event(TouchEvent {
-        id: TouchId(1),
-        phase: TouchPhase::Started,
-        position: at,
-        ..Default::default()
-    });
-    assert!(!owns(cx));
-}
-
-#[gpui::test]
-fn a_vertical_fling_from_a_slider_keeps_scrolling_after_release(cx: &mut TestAppContext) {
-    let (_, ref mut cx) = shown(style(), (430., 900.), cx);
-    let at = release_slider(cx);
-    pan(cx, at, TouchPhase::Started, 0., -30.);
-    pan(cx, at, TouchPhase::Ended, 0., 0.);
+    fling(at, point(px(0.), px(-12.)), cx);
+    let released = bounds("row-style.accent", cx).top();
     settle(cx);
-    let before = bounds("row-style.accent", cx).top();
-    pan(cx, at, TouchPhase::Moved, 0., -80.);
-    settle(cx);
-    assert!(bounds("row-style.accent", cx).top() < before);
+    assert!(bounds("row-style.accent", cx).top() < released);
+    assert_eq!(kept(&view, cx), before);
 }
 
 #[gpui::test]
-fn momentum_does_not_edit_a_released_slider(cx: &mut TestAppContext) {
+fn a_fling_along_a_slider_leaves_it_where_the_finger_let_go(cx: &mut TestAppContext) {
     let (view, ref mut cx) = shown(style(), (430., 900.), cx);
-    let at = release_slider(cx);
+    let before = kept(&view, cx);
+    let slider = bounds("row-style.windowCorners", cx);
+    let at = point(slider.left() + px(60.), on_slider(slider).y);
+    fling(at, point(px(20.), px(0.)), cx);
     let released = kept(&view, cx);
-    pan(cx, at, TouchPhase::Moved, 100., 0.);
-    pan(cx, at, TouchPhase::Ended, 40., 0.);
+    assert_ne!(released, before);
     settle(cx);
     assert_eq!(kept(&view, cx), released);
 }
@@ -373,13 +342,15 @@ fn a_sideways_fling_on_a_slider_leaves_the_page_still(cx: &mut TestAppContext) {
     );
 }
 
-/// The files whose controls take a touch as it lands, and why each may:
-/// a control that moves both ways cannot tell a drag from a scroll.
+/// The files whose controls follow a touch themselves, and why each may: a
+/// control that moves both ways cannot tell a drag from a scroll, and a slider
+/// waits to see which way the finger goes.
 const CLAIM_TOUCHES: &[&str] = &[
     // A route's grip: it moves the route up and down the order, along the
     // page's own scroll, and only from the grip.
     "ai/drag.rs",
-    // The pad: the colour wheels from their pucks, and Hold to compare.
+    // The pad: the colour wheels from their pucks, and Hold to compare. The
+    // slider, for a finger that moves along it.
     "controls.rs",
     // The displays' tiles, moved only while arranging.
     "output_modes/arrangement.rs",
@@ -410,7 +381,7 @@ fn only_two_way_controls_take_a_touch_as_it_lands() {
     assert_eq!(
         found, CLAIM_TOUCHES,
         "a control that takes a touch as it lands changes when a scroll starts on it; \
-         a one-way control takes a sideways pan instead, as `slider_input` does"
+         a one-way control waits for the finger's axis instead, as `slider_input` does"
     );
 }
 
