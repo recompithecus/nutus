@@ -2,9 +2,8 @@
 //! screen, what they show riding on the keyboard while it is up: picking one option, confirming what
 //! cannot be undone, and the passwords and names Wi-Fi asks for.
 
-use denial_look::words::fill;
+use denial_look::words::{fill, tr};
 
-use denial_look::mobile::TOUCH;
 use denial_look::{INSET, motion};
 use denial_look_gpui::input::{TextInput, press_anywhere};
 use denial_look_gpui::{Icon, color, control_radius, modal_sheet, say, solid};
@@ -71,7 +70,7 @@ impl Settings {
                 let rows = options.iter().enumerate().map(|(ix, option)| {
                     let row = div()
                         .id(ix)
-                        .h(px(TOUCH))
+                        .h(px(self.m(self.theme().sizes.target)))
                         .flex()
                         .items_center()
                         .gap(px(self.row_gap()))
@@ -172,15 +171,23 @@ impl Settings {
                         cx,
                     ))
             }
-            Dialog::Pin { error } => {
-                let tries = super::cellular::tries(self.mobile.state.pin_retries);
+            Dialog::Pin { slot, error } => {
+                let state = &self.mobile.state;
+                let tries = super::cellular::tries(state.tries(*slot));
+                let title = match state.sims.len() {
+                    2.. => fill(
+                        "Unlock {slot}",
+                        &[("slot", &say(super::cellular::slot_name(*slot)))],
+                    ),
+                    _ => tr("Unlock the SIM").to_owned(),
+                };
                 let said: SharedString = match error {
                     Some(error) => format!("{} · {tries}", say(*error)).into(),
                     None => tries.into(),
                 };
                 let ready = pin(self.pin.read(cx).text());
                 self.form(island)
-                    .child(self.dialog_title("Unlock the SIM"))
+                    .child(self.dialog_title(title))
                     .child(self.said(said, error.is_some()))
                     .child(self.dialog_field(&self.pin, true, cx))
                     .child(self.answers("Unlock", Fill::Accent, ready, cx))
@@ -299,6 +306,11 @@ impl Settings {
                     valid(self.output_field.read(cx).text()),
                     cx,
                 )),
+            Dialog::Color { title, none, .. } => self
+                .form(island)
+                .child(self.dialog_title(title.clone()))
+                .child(self.color_controls(none, cx))
+                .child(self.answers("Save", Fill::Accent, true, cx)),
             Dialog::RecordShortcut { .. } => self
                 .form(island)
                 .child(self.dialog_title("Press the shortcut"))
@@ -439,6 +451,38 @@ impl Settings {
                     ),
                 }
             }
+            Dialog::Addressing { address, wrong, .. } => {
+                let typed = [&self.address_field, &self.gateway_field, &self.dns_field]
+                    .into_iter()
+                    // Without an address only the DNS servers are asked for.
+                    .skip(if *address { 0 } else { 2 })
+                    .all(|field| !field.read(cx).text().trim().is_empty());
+                let (title, said) = if *address {
+                    (
+                        "Fixed IP address",
+                        "An address no other device on this network uses",
+                    )
+                } else {
+                    ("DNS servers", "IP addresses, separated by commas")
+                };
+                self.form(island)
+                    .child(self.dialog_title(title))
+                    .child(self.said(said, false))
+                    .when(*address, |form| {
+                        form.child(self.named_field(
+                            "IP address",
+                            &self.address_field,
+                            wrong.address,
+                        ))
+                        .child(self.named_field(
+                            "Gateway",
+                            &self.gateway_field,
+                            wrong.gateway,
+                        ))
+                    })
+                    .child(self.named_field("DNS", &self.dns_field, wrong.dns))
+                    .child(self.answers("Save", Fill::Accent, typed, cx))
+            }
             Dialog::Hidden { error } => {
                 let named = !self.hidden_name.read(cx).text().trim().is_empty();
                 let typed = self.password.read(cx).text().chars().count();
@@ -491,7 +535,7 @@ impl Settings {
             let button = div()
                 .id("reveal")
                 .flex_none()
-                .h(px(TOUCH))
+                .h(px(self.m(self.theme().sizes.target)))
                 .px(px(12.))
                 .flex()
                 .items_center()
@@ -511,7 +555,7 @@ impl Settings {
         });
         press_anywhere(div(), input)
             .mt(px(9.))
-            .h(px(TOUCH))
+            .h(px(self.m(self.theme().sizes.target)))
             .flex()
             .items_center()
             .pl(px(14.))
@@ -523,6 +567,43 @@ impl Settings {
             ))
             .child(div().flex_1().min_w_0().child(input.clone()))
             .children(reveal)
+    }
+
+    /// A text field in a dialog of several, its name before what is typed,
+    /// and under it what is `wrong` with that.
+    fn named_field(
+        &self,
+        name: &'static str,
+        input: &Entity<TextInput>,
+        wrong: Option<&'static str>,
+    ) -> Div {
+        let field = press_anywhere(div(), input)
+            .h(px(self.m(self.theme().sizes.target)))
+            .flex()
+            .items_center()
+            .gap(px(self.row_gap()))
+            .px(px(14.))
+            .rounded(control_radius(&self.look))
+            .bg(color(
+                self.look.palette.foreground,
+                denial_look::CONTROL_FILL,
+            ))
+            .child(
+                div()
+                    .flex_none()
+                    // As wide as the longest, so what is typed lines up.
+                    .min_w(px(80.))
+                    .text_color(solid(self.look.palette.secondary))
+                    .child(say(name)),
+            )
+            .child(div().flex_1().min_w_0().child(input.clone()));
+        div()
+            .mt(px(9.))
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .child(field)
+            .children(wrong.map(|wrong| self.said(wrong, true).px(px(14.)).text_size(px(14.))))
     }
 
     /// Cancel, and the button that does what the dialog is for.
@@ -604,6 +685,11 @@ impl Settings {
                     save(self, text, cx);
                 }
             }
+            Dialog::Color { save, .. } => {
+                let picked = self.picked_color();
+                self.dismiss(window, cx);
+                save(self, picked, cx);
+            }
             Dialog::RecordShortcut { existing, .. } => {
                 self.type_shortcut_chord(existing, window, cx)
             }
@@ -619,10 +705,10 @@ impl Settings {
                     self.join(network, Some(password), window, cx);
                 }
             }
-            Dialog::Pin { .. } => {
+            Dialog::Pin { slot, .. } => {
                 let typed = self.pin.read(cx).text().to_owned();
                 if pin(&typed) {
-                    self.unlock(typed, window, cx);
+                    self.unlock(slot, typed, window, cx);
                 }
             }
             Dialog::Pairing { .. } => {
@@ -687,6 +773,9 @@ impl Settings {
                     self.name_finger(finger, name, cx);
                 }
             }
+            Dialog::Addressing { id, address, .. } => {
+                self.submit_addressing(id, address, window, cx)
+            }
             Dialog::Hidden { .. } => {
                 let name = self.hidden_name.read(cx).text().trim().to_owned();
                 let typed = password.chars().count();
@@ -711,15 +800,17 @@ impl Settings {
         window.focus(&self.password.focus_handle(cx), cx);
     }
 
-    /// Asks for the SIM's PIN, saying `error` when asked again.
+    /// Asks for the PIN of the SIM in `slot`, saying `error` when asked
+    /// again.
     pub(super) fn ask_pin(
         &mut self,
+        slot: u8,
         error: Option<&'static str>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.clear_secrets(cx);
-        self.show(Dialog::Pin { error }, cx);
+        self.show(Dialog::Pin { slot, error }, cx);
         window.focus(&self.pin.focus_handle(cx), cx);
     }
 
