@@ -124,6 +124,7 @@ impl Theme {
         within(&mut elevation.hairline, &(0.0..=3.0));
         both(&mut elevation.floating.offset, 0.0..=24.0);
         both(&mut elevation.floating.blur, 0.0..=48.0);
+        both(&mut self.picture_mark.disc, 12.0..=40.0);
         // What rises in starts on the screen.
         within(&mut self.timing.launch_rise, &(0.0..=48.0));
         within(&mut self.timing.arrive_rise, &(0.0..=48.0));
