@@ -117,7 +117,7 @@
         "value": "100",
         "reset": "3h",
         "tone": "warning",
-        "refilled": 100
+        "added": 100
        },
        {
         "label": "7d",
@@ -126,7 +126,7 @@
         "value": "100",
         "reset": "1d",
         "tone": "warning",
-        "refilled": 83
+        "added": 83
        }
       ],
       "confirmLabel": "Refill",
@@ -242,7 +242,7 @@
         "value": "100",
         "reset": "7d",
         "tone": "none",
-        "refilled": 38
+        "added": 38
        }
       ],
       "confirmLabel": "Refill",

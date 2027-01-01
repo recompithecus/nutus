@@ -1226,6 +1226,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "denial-places"
+version = "0.1.0"
+dependencies = [
+ "denial-look",
+ "denial-look-gpui",
+ "gpui",
+ "libc",
+]
+
+[[package]]
 name = "denial-plugins"
 version = "0.1.0"
 dependencies = [
@@ -1235,6 +1245,15 @@ dependencies = [
  "serde_yaml_ng",
  "sha2 0.10.9",
  "tempfile",
+ "zbus 5.19.0",
+]
+
+[[package]]
+name = "denial-wallpaper"
+version = "0.1.0"
+dependencies = [
+ "denial-look",
+ "serde_json",
  "zbus 5.19.0",
 ]
 
@@ -4124,6 +4143,7 @@ dependencies = [
  "async-channel",
  "denial-look",
  "denial-look-gpui",
+ "denial-places",
  "futures-lite",
  "gpui",
  "gpui_platform",
@@ -5007,6 +5027,7 @@ dependencies = [
  "denial-look-gpui",
  "denial-packages",
  "denial-plugins",
+ "denial-wallpaper",
  "futures-lite",
  "gpui",
  "gpui_platform",

@@ -4,6 +4,7 @@
 //! does it once, however often it is asked.
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 use denial_look::words::tr;
 use gpui::{Context, Div, Hsla, SharedString, Stateful, div, prelude::*, px};
@@ -72,8 +73,11 @@ enum Outcome {
 
 impl Outcome {
     /// Only an answer that says so means it did not run: anything unclear,
-    /// a timeout and a closed connection among them, is uncertain.
-    fn of(answer: Result<Value, Refusal>) -> Self {
+    /// a timeout and a closed connection among them, is uncertain. `unclear`
+    /// when an earlier try of the same request was: that a later one never
+    /// reached the plugin then settles nothing, and a new request could do
+    /// it twice.
+    fn of(answer: Result<Value, Refusal>, unclear: bool) -> Self {
         match answer {
             Ok(answer) => {
                 let said = answer["message"].as_str().unwrap_or_default().to_owned();
@@ -83,17 +87,28 @@ impl Outcome {
                     _ => Outcome::Uncertain(said),
                 }
             }
-            Err(Refusal(code)) => match code.as_str() {
-                // Denial never gave it to the plugin.
-                "unknown_method"
-                | "unsupported_version"
-                | "invalid_request"
-                | "invalid_params"
-                | "unsupported" => Outcome::Refused(tr("Denial can't do this yet.").to_owned()),
+            Err(Refusal(code)) => match undelivered(&code) {
+                Some(why) if !unclear => Outcome::Refused(tr(why).to_owned()),
                 _ => Outcome::Uncertain(String::new()),
             },
         }
     }
+}
+
+/// Why Denial never gave a press to the plugin; None when it may have.
+fn undelivered(code: &str) -> Option<&'static str> {
+    Some(match code {
+        "locked" => "Unlock the screen first.",
+        "not_found" => "This plugin is not running.",
+        "busy" => "Denial is busy. Try again later.",
+        "failed" => "The plugin didn't get it.",
+        "unknown_method"
+        | "unsupported_version"
+        | "invalid_request"
+        | "invalid_params"
+        | "unsupported" => "Denial can't do this yet.",
+        _ => return None,
+    })
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -113,6 +128,8 @@ struct Sheet {
     confirm: Confirm,
     /// The plugin still offers the action.
     offered: bool,
+    /// One try of the request had no clear answer: it may have run.
+    unclear: bool,
     step: Step,
 }
 
@@ -180,6 +197,9 @@ impl Settings {
     /// A press on an `action` row: asks on its sheet first when the plugin
     /// has something to ask.
     pub(super) fn start_plugin_action(&mut self, page: &str, row: &str, cx: &mut Context<Self>) {
+        if self.pick_plugin_choice(page, row, cx) {
+            return;
+        }
         let Some((button, confirm)) = self.plugin_action(page, row) else {
             return;
         };
@@ -201,11 +221,57 @@ impl Settings {
                 ask,
                 confirm,
                 offered: true,
+                unclear: false,
                 step: Step::Asking,
             };
             self.plugin_options.acts.sheets.insert(place.clone(), sheet);
         }
         self.show(Dialog::PluginAct { place }, cx);
+    }
+
+    /// Shows the choices of an `action` row that has some: the picked one's
+    /// value is the button that is pressed. False for any other row.
+    fn pick_plugin_choice(&mut self, page: &str, row: &str, cx: &mut Context<Self>) -> bool {
+        let found = self
+            .plugin_page(page)
+            .and_then(|page| page.rows.iter().find(|other| other.id == row));
+        let Some(Kind::Action {
+            button,
+            choices,
+            picked,
+            ..
+        }) = found.map(|row| &row.kind)
+        else {
+            return false;
+        };
+        if choices.is_empty() {
+            return false;
+        }
+        if !button.enabled {
+            return true;
+        }
+        let picked = choices.iter().position(|choice| choice.value == *picked);
+        let title = found.map(|row| row.label.clone()).unwrap_or_default();
+        let options = choices
+            .iter()
+            .map(|choice| choice.label.clone().into())
+            .collect();
+        let values: Vec<_> = choices.iter().map(|choice| choice.value.clone()).collect();
+        let (page, row) = (page.to_owned(), row.to_owned());
+        self.show(
+            Dialog::Pick {
+                title: title.into(),
+                options,
+                picked: picked.unwrap_or(usize::MAX),
+                pick: Rc::new(move |this, ix, _, cx| {
+                    if picked != Some(ix) {
+                        this.press_plugin_button(&page, &row, &values[ix], cx)
+                    }
+                }),
+            },
+            cx,
+        );
+        true
     }
 
     /// The button of an `action` row that can be pressed now, and what it
@@ -266,9 +332,11 @@ impl Settings {
         if !self.plugin_options.acts.sending.insert(ask.place()) {
             return;
         }
+        let sheet = self.plugin_options.acts.sheets.get(&ask.place());
+        let unclear = sheet.is_some_and(|sheet| sheet.unclear);
         let link = self.denial.link.clone();
         cx.spawn(async move |this, cx| {
-            let outcome = Outcome::of(link.act_on_plugin(ask.params()).await);
+            let outcome = Outcome::of(link.act_on_plugin(ask.params()).await, unclear);
             let _ = this.update(cx, |view, cx| {
                 view.plugin_answered(&ask.place(), outcome, cx)
             });
@@ -289,6 +357,7 @@ impl Settings {
             .filter(|sheet| sheet.step == Step::Sending);
         let asked = sheet.is_some();
         if let Some(sheet) = sheet {
+            sheet.unclear |= matches!(outcome, Outcome::Uncertain(_));
             sheet.step = match &outcome {
                 Outcome::Done(_) => Step::Done,
                 Outcome::Refused(said) => Step::Refused(said.clone()),
@@ -336,7 +405,7 @@ impl Settings {
         let words = [tr("Now"), tr("After")];
         let widest = words.iter().map(|word| word.chars().count()).max();
         let side = column(widest.unwrap_or(0), self.body_size());
-        let gap = px(self.m(self.theme().space.gap_glyph));
+        let gap = px(self.row_gap());
         let bars = |word: &'static str, bars: &[Bar]| {
             (!bars.is_empty()).then(|| {
                 div()
@@ -375,7 +444,14 @@ impl Settings {
                     .children(bars(words[0], &confirm.before))
                     .children(bars(words[1], &confirm.after)),
             )
-            .child(self.plugin_said(said, if instead { self.ink() } else { self.ink2() }))
+            .child(self.plugin_said(
+                said,
+                if instead {
+                    self.ink()
+                } else {
+                    self.ink2()
+                },
+            ))
             .child(
                 self.buttons([
                     self.button(

@@ -45,7 +45,7 @@ fn meters_are_read() {
         "meters",
         json!({"bars": [
             {"label": "5h", "remaining": 73, "pace": 58.3, "value": "73", "reset": "3h", "tone": "warning"},
-            {"label": "7d", "remaining": 100, "refilled": 38, "value": "100", "reset": "7d", "tone": "bad"},
+            {"label": "7d", "remaining": 100, "added": 38, "value": "100", "reset": "7d", "tone": "bad"},
             {"label": "x", "remaining": 1.5, "value": "2", "reset": "", "tone": "none"},
         ]}),
     );
@@ -53,7 +53,7 @@ fn meters_are_read() {
         panic!("not meters");
     };
     assert_eq!((bars[0].remaining, bars[0].pace), (73.0, Some(58.3)));
-    assert_eq!(bars[1].refilled, Some(38.0));
+    assert_eq!(bars[1].added, Some(38.0));
     assert_eq!(
         bars.iter().map(|bar| bar.tone).collect::<Vec<_>>(),
         [Tone::Warning, Tone::Bad, Tone::None]
@@ -196,4 +196,65 @@ fn a_quota_page_is_read_in_every_state() {
             4
         );
     }
+}
+
+fn switch(id: &str, on: bool) -> Value {
+    json!({"id": id, "label": "S", "description": "D", "initial": null, "kind": "action",
+        "button": {"id": if on { "off" } else { "on" }, "label": "S", "enabled": true},
+        "note": if on { "On" } else { "Off" }, "noteTone": "none", "on": on})
+}
+
+#[test]
+fn an_action_can_be_a_switch_or_a_choice() {
+    let rows = page(json!([
+        switch("a.s", true),
+        {"id": "a.c", "label": "C", "description": "", "initial": null, "kind": "action",
+            "button": {"id": "2", "label": "C", "enabled": true}, "note": "One", "noteTone": "none",
+            "choices": [{"value": "1", "label": "One"}, {"value": "2", "label": "Two"}], "picked": "1"},
+        {"id": "a.p", "label": "P", "initial": null, "kind": "action", "note": "",
+            "button": {"id": "p", "label": "P"}},
+    ]))
+    .remove(0)
+    .rows;
+    assert!(matches!(rows[0].kind, Kind::Action { on: Some(true), .. }));
+    let Kind::Action {
+        on: None,
+        choices,
+        picked,
+        ..
+    } = &rows[1].kind
+    else {
+        panic!("not a choice");
+    };
+    assert_eq!((choices.len(), picked.as_str()), (2, "1"));
+    assert!(keeps_value(&rows[0]) && keeps_value(&rows[1]) && !keeps_value(&rows[2]));
+}
+
+#[test]
+fn switches_group_as_options_with_the_buttons_after_them() {
+    let heading = json!({"id": "h", "label": "H", "kind": "heading", "trailing": ""});
+    let meters = json!({"id": "m", "label": "M", "kind": "meters", "bars": []});
+    let action = json!({"id": "r", "label": "R", "kind": "action", "note": "", "button": {"id": "b", "label": "B"}});
+    let rows = json!([
+        heading,
+        switch("a", true),
+        switch("b", false),
+        action,
+        heading,
+        action,
+        heading,
+        meters,
+        switch("c", true),
+    ]);
+    assert_eq!(
+        page(rows)[0].layout.parts,
+        [
+            Part::Heading(0),
+            Part::Options(1..4),
+            Part::Heading(4),
+            Part::Card(5..6),
+            Part::Heading(6),
+            Part::Card(7..9),
+        ]
+    );
 }

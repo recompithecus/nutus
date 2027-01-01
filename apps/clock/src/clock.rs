@@ -7,6 +7,7 @@ mod parts;
 mod ringing;
 mod stopwatch;
 mod timers;
+mod tones;
 mod world;
 
 use std::path::PathBuf;
@@ -17,7 +18,8 @@ use std::time::{Duration, Instant};
 use denial_clock::dbus::{Clock1Proxy, load_state, state_path};
 use denial_clock::model::{AlarmTone, ClockSnapshot, WorldCity};
 use denial_clock::schedule::{
-    now_epoch_ms, now_epoch_secs, read_twenty_four_hour_clock, read_vibration_strength,
+    now_epoch_ms, now_epoch_secs, read_alarm_tone, read_twenty_four_hour_clock,
+    read_vibration_strength,
 };
 use denial_look::mobile::{GESTURE_INSET, GROUP_HEIGHT, TAB_BAR, content_bottom, content_top};
 use denial_look::words::tr;
@@ -27,7 +29,7 @@ use denial_look::{
 };
 use denial_look_gpui::motion::{ContentEnter, Indicator, Launch, Overlay, Reveal};
 use denial_look_gpui::{
-    Icon, backing, bar_fill, color, glass_group, island, list_state, shadow, solid,
+    Icon, backing, bar_fill, color, gesture_zone, glass_group, island, list_state, shadow, solid,
     under_status_bar,
 };
 use futures_lite::StreamExt;
@@ -41,6 +43,7 @@ use parts::{Glyph, render_glyph};
 use ringing::{RingingEvent, RingingView};
 use stopwatch::StopwatchView;
 use timers::{TimerEvent, TimersView};
+use tones::{ToneEvent, TonePicker};
 use world::{WorldClockView, WorldEvent};
 
 use crate::assets::ClockIcon;
@@ -66,9 +69,11 @@ actions!(
 const WIDE_BREAKPOINT: f32 = 780.0;
 const SIDEBAR_WIDTH: f32 = 232.0;
 const CONTENT_MAX_WIDTH: f32 = 760.0;
-const PILL_WIDTH: f32 = 54.0;
-const PILL_HEIGHT: f32 = 28.0;
-const PILL_TOP: f32 = 6.0;
+const PILL_WIDTH: f32 = 62.0;
+const PILL_HEIGHT: f32 = 32.0;
+const TAB_ICON_SIZE: f32 = 24.0;
+const TAB_GESTURE_PAD: f32 = 16.0;
+const PILL_TOP: f32 = 20.0;
 const FAB_CLEARANCE: f32 = 80.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,6 +129,8 @@ pub struct Clock {
     pub(super) wide: bool,
     pub(super) twenty_four: bool,
     status_top: f32,
+    /// What the wide layout leaves to Denial's gestures at the bottom.
+    gesture_zone: f32,
     keyboard_height: f32,
     locked: bool,
     opened_for_ringing: bool,
@@ -143,6 +150,10 @@ pub struct Clock {
     next_alarm_detail: String,
     alarm_list: ListState,
     editor: Overlay<AlarmEditor>,
+    /// The tone a new alarm starts with, from Denial's settings.
+    new_tone: AlarmTone,
+    /// Over the editor.
+    tones: Entity<TonePicker>,
     // Dedicated fast-ticking sub-entities (AGENTS.md Rule 4).
     world: Entity<WorldClockView>,
     timers: Entity<TimersView>,
@@ -192,6 +203,7 @@ impl Clock {
         });
         let stopwatch = cx.new(|_| StopwatchView::new(look.clone(), haptics.clone()));
         let ringing_view = cx.new(|_| RingingView::new(look.clone(), twenty_four));
+        let tones = cx.new(|_| TonePicker::new(look.clone(), haptics.clone()));
 
         let mut subs = Vec::new();
         let (status_top, status_sub) = under_status_bar(window, cx, |view| &mut view.status_top);
@@ -225,12 +237,19 @@ impl Clock {
                     duration_ms,
                     tone,
                     vibrate,
-                } => this.start_timer(label.clone(), *duration_ms, *tone, *vibrate, cx),
+                } => this.start_timer(label.clone(), *duration_ms, tone.clone(), *vibrate, cx),
                 TimerEvent::Pause(id) => this.call_timer("pause", id.clone(), cx),
                 TimerEvent::Resume(id) => this.call_timer("resume", id.clone(), cx),
                 TimerEvent::Reset(id) => this.call_timer("reset", id.clone(), cx),
                 TimerEvent::AddMinute(id) => this.call_timer("add_minute", id.clone(), cx),
                 TimerEvent::Delete(id) => this.call_timer("delete", id.clone(), cx),
+            }),
+        );
+        subs.push(
+            cx.subscribe(&tones, |this, _, event: &ToneEvent, cx| match event {
+                ToneEvent::Chosen(tone) => this.set_editor_tone(tone.clone(), cx),
+                ToneEvent::Preview(tone) => this.play_preview(tone.clone(), cx),
+                ToneEvent::StopPreview => this.stop_preview(cx),
             }),
         );
         subs.push(cx.subscribe(
@@ -259,6 +278,7 @@ impl Clock {
             wide: false,
             twenty_four,
             status_top,
+            gesture_zone: 0.0,
             keyboard_height: 0.0,
             locked: false,
             opened_for_ringing: ringing_arg,
@@ -277,6 +297,8 @@ impl Clock {
             next_alarm_detail: String::new(),
             alarm_list: list_state(2),
             editor: Overlay::default(),
+            new_tone: read_alarm_tone(),
+            tones,
             world,
             timers,
             stopwatch,
@@ -307,12 +329,13 @@ impl Clock {
             if watch.changed().await.is_err() {
                 return;
             }
-            let (look, twenty_four, vibration_strength) = cx
+            let (look, twenty_four, vibration_strength, new_tone) = cx
                 .background_spawn(async {
                     (
                         Look::load(),
                         read_twenty_four_hour_clock(),
                         read_vibration_strength(),
+                        read_alarm_tone(),
                     )
                 })
                 .await;
@@ -320,6 +343,7 @@ impl Clock {
                 view.font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
                 view.haptics.set_strength(vibration_strength);
                 view.twenty_four = twenty_four;
+                view.new_tone = new_tone;
                 let look = Rc::new(look);
                 view.tab_indicator.restyle(&look, Instant::now());
                 view.look = look.clone();
@@ -327,6 +351,8 @@ impl Clock {
                     ed.label_input
                         .update(cx, |input, cx| input.restyle(&look, cx));
                 }
+                view.tones
+                    .update(cx, |tones, cx| tones.restyle(look.clone(), cx));
                 view.world
                     .update(cx, |w, cx| w.restyle(look.clone(), twenty_four, cx));
                 view.timers
@@ -530,6 +556,10 @@ impl Clock {
             }
             return;
         }
+        if self.tones.read(cx).is_open() {
+            self.tones.update(cx, |tones, cx| tones.close(cx));
+            return;
+        }
         if self.editor.is_open() {
             self.close_editor(cx);
             window.focus(&self.focus_handle, cx);
@@ -580,7 +610,9 @@ impl Clock {
             }
             return;
         }
-        if self.editor.is_open() {
+        if self.tones.read(cx).is_open() {
+            self.tones.update(cx, |tones, cx| tones.close(cx));
+        } else if self.editor.is_open() {
             self.save_editor(cx);
         }
     }
@@ -589,7 +621,7 @@ impl Clock {
 
     pub(super) fn open_new_alarm(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
         self.haptics.click();
-        let editor = AlarmEditor::new_blank(&self.look, cx);
+        let editor = AlarmEditor::new_blank(self.new_tone.clone(), &self.look, cx);
         self.editor.open(editor, &self.look);
         self.sync_fab(cx);
         cx.notify();
@@ -613,7 +645,6 @@ impl Clock {
     pub(super) fn close_editor(&mut self, cx: &mut Context<Self>) {
         if self.editor.is_open() {
             self.editor.close(&self.look);
-            self.stop_preview(cx);
             self.sync_fab(cx);
             cx.notify();
         }
@@ -666,28 +697,18 @@ impl Clock {
         }
     }
 
-    pub(super) fn set_editor_tone(&mut self, tone: AlarmTone, cx: &mut Context<Self>) {
-        if let Some(ed) = self.editor.active_mut() {
+    pub(super) fn open_tones(&mut self, cx: &mut Context<Self>) {
+        if let Some(tone) = self.editor.active().map(|ed| ed.tone.clone()) {
             self.haptics.tick();
-            ed.tone = tone;
-            if ed.previewing.is_some() {
-                ed.previewing = Some(tone);
-                self.play_preview(tone, cx);
-            }
-            cx.notify();
+            self.tones.update(cx, |tones, cx| tones.open(tone, cx));
         }
     }
 
-    pub(super) fn toggle_editor_preview(&mut self, cx: &mut Context<Self>) {
-        if let Some(ed) = self.editor.active_mut() {
-            let tone = ed.tone;
-            if ed.previewing == Some(tone) {
-                ed.previewing = None;
-                self.stop_preview(cx);
-            } else {
-                ed.previewing = Some(tone);
-                self.play_preview(tone, cx);
-            }
+    fn set_editor_tone(&mut self, tone: AlarmTone, cx: &mut Context<Self>) {
+        if let Some(ed) = self.editor.active_mut()
+            && ed.tone != tone
+        {
+            ed.tone = tone;
             cx.notify();
         }
     }
@@ -722,7 +743,6 @@ impl Clock {
         };
         self.editor.close(&self.look);
         self.haptics.click();
-        self.stop_preview(cx);
         self.sync_fab(cx);
         // Optimistic update if daemon not yet connected.
         if self.proxy.is_none() {
@@ -760,7 +780,6 @@ impl Clock {
         };
         self.editor.close(&self.look);
         self.haptics.click();
-        self.stop_preview(cx);
         self.sync_fab(cx);
         if let Some(id) = editing_id {
             if let Some(proxy) = self.proxy.clone() {
@@ -935,7 +954,12 @@ impl Clock {
                     come,
                 ));
         } else {
-            group = group.child(title_layer("top-shown", self.tab.title(), 0.0, launch_alpha));
+            group = group.child(title_layer(
+                "top-shown",
+                self.tab.title(),
+                0.0,
+                launch_alpha,
+            ));
         }
         div()
             .absolute()
@@ -997,7 +1021,7 @@ impl Clock {
         if self.wide {
             Some(
                 btn.right(px(24.))
-                    .bottom(px(24. - travel))
+                    .bottom(px(24. + self.gesture_zone - travel))
                     .h(px(52.))
                     .pl(px(18.))
                     .pr(px(22.))
@@ -1024,8 +1048,9 @@ impl Clock {
         let pill_pos = self.tab_indicator.value();
         let cell = (width / Tab::ALL.len() as f32).max(1.0);
         let running_timers = self.snapshot.timers.iter().filter(|t| t.running).count();
+        let tab_area = TAB_BAR + GESTURE_INSET - TAB_GESTURE_PAD;
 
-        let mut tabs = div().relative().h(px(TAB_BAR)).flex().child(
+        let mut tabs = div().relative().h(px(tab_area)).flex().child(
             div()
                 .absolute()
                 .top(px(PILL_TOP))
@@ -1059,8 +1084,9 @@ impl Clock {
                     .flex_col()
                     .items_center()
                     .pt(px(PILL_TOP))
-                    .gap(px(2.))
+                    .gap(px(3.))
                     .text_size(px(11.))
+                    .line_height(px(14.))
                     .font_weight(if selected {
                         FontWeight::BOLD
                     } else {
@@ -1080,7 +1106,7 @@ impl Clock {
                             .flex()
                             .items_center()
                             .justify_center()
-                            .child(render_glyph(glyph, 20.0, solid(glyph_ink)))
+                            .child(render_glyph(glyph, TAB_ICON_SIZE, solid(glyph_ink)))
                             .children(badge),
                     )
                     .child(div().max_w_full().truncate().child(tr(label))),
@@ -1097,7 +1123,7 @@ impl Clock {
             .bg(bar_fill(&look))
             .border_t(px(floating::EDGE_WIDTH))
             .border_color(color(palette.foreground, palette.edge_alpha))
-            .pb(px(GESTURE_INSET))
+            .pb(px(TAB_GESTURE_PAD))
             .child(tabs)
     }
 
@@ -1195,7 +1221,7 @@ impl Clock {
             .w(px(SIDEBAR_WIDTH))
             .flex_none()
             .h_full()
-            .pt(px(16.))
+            .pt(px(self.status_top + 16.))
             .px(px(12.))
             .pb(px(12.))
             .opacity(launch_alpha)
@@ -1261,6 +1287,7 @@ impl Render for Clock {
         if self.wide != wide {
             self.wide = wide;
         }
+        self.gesture_zone = gesture_zone(window);
 
         // Advance active motion states and request frames only while moving.
         self.tab_indicator.advance(now);
@@ -1283,17 +1310,17 @@ impl Render for Clock {
         denial_look_gpui::motion::drive(window, animating);
 
         let top_pad = if self.wide {
-            16.0
+            self.status_top + 16.0
         } else {
             self.status_top + INSET + content_top()
         };
         let bottom_pad = if self.wide {
-            16.0
+            self.gesture_zone + 16.0
         } else {
             content_bottom(self.keyboard_height, TAB_BAR, 0.0)
         };
         let fab_bottom_pad = if self.wide {
-            92.0
+            self.gesture_zone + 92.0
         } else {
             content_bottom(self.keyboard_height, TAB_BAR + FAB_CLEARANCE, 0.0)
         };
@@ -1316,6 +1343,7 @@ impl Render for Clock {
             s.top_pad = top_pad;
             s.bottom_pad = bottom_pad;
         });
+        self.tones.update(cx, |tones, _| tones.wide = wide_flag);
         self.ringing_view.update(cx, |r, _| {
             r.status_top = status_top;
         });
@@ -1374,7 +1402,8 @@ impl Render for Clock {
                         ),
                 )
                 .children(self.fab(now, cx))
-                .children(self.alarm_editor_overlay(now, cx));
+                .children(self.alarm_editor_overlay(now, cx))
+                .child(self.tones.clone());
         }
 
         // Mobile narrow layout: side-by-side sliding tabs under top glass group and tab bar.
@@ -1384,6 +1413,7 @@ impl Render for Clock {
             .child(self.mobile_tab_bar(width, cx))
             .children(self.fab(now, cx))
             .children(self.alarm_editor_overlay(now, cx))
+            .child(self.tones.clone())
     }
 }
 

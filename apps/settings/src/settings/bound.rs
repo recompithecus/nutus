@@ -11,13 +11,14 @@ use std::time::Duration;
 use gpui::{AppContext, Context, Div, Focusable, SharedString, Window, prelude::*, px};
 use serde_json::{Value, json};
 
+use super::app_slots::Slot;
 use super::{Dialog, Layer, Screen, Settings};
 use crate::catalog::{self, Item, Kind, LOCK_DELAYS, SliderUnit, Source};
 use crate::country;
 use crate::denial::{self, Refusal};
 use crate::fingerprint::{self, Opened};
 use crate::lock::{self, Outcome};
-use crate::wallpaper;
+use crate::{tones, vibration, wallpaper};
 
 /// The manual's steps to encrypt a phone's data, in each language it has.
 const ENCRYPT_MANUAL: &str =
@@ -94,12 +95,19 @@ impl Settings {
             return 1.0;
         }
         match item.source {
-            Source::Range(path, low, high) => self
-                .kept(path)
-                .and_then(Value::as_f64)
-                .map_or(start, |value| {
+            Source::Range(path, low, high) => {
+                let start = if item.key == "display.alwaysOnBrightness" {
+                    self.denial
+                        .document
+                        .as_ref()
+                        .map_or(start, |document| always_on_brightness_default(document, start))
+                } else {
+                    start
+                };
+                self.kept(path).and_then(Value::as_f64).map_or(start, |value| {
                     ((value as f32 - low) / (high - low)).clamp(0.0, 1.0)
-                }),
+                })
+            }
             Source::Speed(path, fastest, slowest) => self
                 .kept(path)
                 .and_then(Value::as_f64)
@@ -143,6 +151,10 @@ impl Settings {
                 Some(word) => words.iter().position(|&each| each == word),
                 None => Some(start),
             },
+            Source::Numbers(path, numbers) => match self.kept(path).and_then(Value::as_f64) {
+                Some(number) => numbers.iter().position(|&each| f64::from(each) == number),
+                None => Some(start),
+            },
             Source::Own => self.own_picked(item),
             Source::Made => Some(self.values.picked(item)),
             _ => Some(start),
@@ -155,15 +167,38 @@ impl Settings {
         if matches!(item.source, Source::CallVolume) {
             return self.call_volume.level().is_some();
         }
+        if matches!(
+            item.key,
+            "sound.ring" | "sound.ringtone" | "sound.messageTone" | "sound.vibrateForCalls"
+        ) {
+            return catalog::mobile() || self.call_volume.level().is_some();
+        }
         if item.key == "time.country" {
             return country::available();
         }
         if item.key == "style.allowTransparency" {
             return self.opaque_until_accepted();
         }
+        if item.key == "style.wallpaperAccent" && self.wallpaper_accents.is_empty() {
+            return false;
+        }
         // The always-on display needs a panel that keeps a picture while
         // off; the sensor's ring, an under-display sensor too.
-        if item.key == "display.aod" && !crate::lock::always_on_display() {
+        if matches!(
+            item.key,
+            "display.alwaysOn" | "display.aod" | "display.alwaysOnContent" | "security.alwaysOn"
+        ) && !crate::lock::always_on_display()
+        {
+            return false;
+        }
+        if item.key == "display.alwaysOnBrightness"
+            && !(crate::lock::always_on_display()
+                && self
+                    .denial
+                    .document
+                    .as_ref()
+                    .is_some_and(always_on_brightness_supported))
+        {
             return false;
         }
         if item.key == "display.fingerprintDark"
@@ -180,8 +215,20 @@ impl Settings {
         if item.key == "display.autoBrightness" && !crate::light_sensor::present() {
             return false;
         }
-        if matches!(item.key, "display.homeLabels" | "display.hidePills")
-            && std::env::var("DENIAL_SHELL_PROFILE").as_deref() != Ok("mobile")
+        if matches!(
+            item.key,
+            "display.homeLabels"
+                | "display.homeIcons"
+                | "display.homeColumns"
+                | "display.homeColumnsLandscape"
+                | "display.hidePills"
+                | "style.homeZoom"
+                | "security.shortcutLeft"
+                | "security.shortcutRight"
+                | "apps.camera"
+                | "sound.notificationVibration"
+                | "sound.silent"
+        ) && std::env::var("DENIAL_SHELL_PROFILE").as_deref() != Ok("mobile")
         {
             return false;
         }
@@ -226,15 +273,46 @@ impl Settings {
             }
             "language.system" => Some(self.language_picked()),
             "notifications.pushBackend" => Some(crate::push::backend_index(self.push.as_ref())),
-            "style.accent" => Some(self.accent_choice().index(self.accents())),
+            "style.accent" => {
+                if self.kept("appearance.accentSource") != Some(&json!("custom")) {
+                    return Some(0);
+                }
+                let argb = self.kept("appearance.customAccentColor")?.as_u64()?;
+                self.accents()
+                    .iter()
+                    .position(|&(_, accent)| u64::from(accent) == argb)
+                    .map(|ix| ix + 1)
+            }
             _ => None,
         }
     }
 
+    /// Which of the wallpaper's colours is the accent, ARGB: the one picked
+    /// while the wallpaper offers it, else the one Denial uses now.
+    pub(super) fn wallpaper_accent(&self) -> u32 {
+        self.kept("appearance.wallpaperAccentColor")
+            .and_then(Value::as_u64)
+            .and_then(|argb| u32::try_from(argb).ok())
+            .filter(|argb| self.wallpaper_accents.contains(argb))
+            .unwrap_or(0xFF00_0000 | self.look.accent)
+    }
+
+    pub(super) fn pick_wallpaper_accent(&mut self, argb: u32, cx: &mut Context<Self>) {
+        self.change(
+            "Accent colour",
+            move |document| denial::put(document, "appearance.wallpaperAccentColor", json!(argb)),
+            cx,
+        );
+    }
+
     /// What a choice, or a row that opens a screen, shows under its title.
     pub(super) fn shown(&self, item: &Item) -> SharedString {
-        if item.key == "style.accent" {
-            return self.accent_name();
+        if item.key == "style.customAccent" {
+            let argb = self
+                .kept("appearance.customAccentColor")
+                .and_then(Value::as_u64)
+                .unwrap_or(0xFF6B3F73);
+            return format!("#{:06X}", argb & 0xFFFFFF).into();
         }
         if let Some(value) = self.idle_power_value(item.key) {
             return value;
@@ -258,25 +336,40 @@ impl Settings {
                 .into();
         }
         if item.key == "style.wallpaper" {
+            let now = &self.wallpapers.now;
+            let home = wallpaper::name(&now.home.resource);
+            return match &now.lock {
+                Some(lock) => fill(
+                    "{home} · Lock screen: {lock}",
+                    &[("home", &home), ("lock", &wallpaper::name(&lock.resource))],
+                )
+                .into(),
+                None => home.into(),
+            };
+        }
+        if item.key == "monitor.wallpaper" {
+            let shown = self.wallpapers.monitor.as_ref();
             return wallpaper::name(
-                self.wallpapers
-                    .current
-                    .as_deref()
-                    .unwrap_or(wallpaper::DENIAL),
+                shown.map_or(wallpaper::DENIAL, |picture| &picture.resource),
             )
             .into();
         }
-        if item.key == "monitor.wallpaper" {
-            return wallpaper::name(
-                self.wallpapers
-                    .monitor
-                    .as_deref()
-                    .unwrap_or(wallpaper::DENIAL),
-            )
-            .into();
+        if let Some(kind) = tones::Kind::of(item.key) {
+            return self.tone_shown(kind);
+        }
+        if let Some(slot) = Slot::of(item.key) {
+            return self.slot_shown(slot);
+        }
+        if matches!(item.key, "display.alwaysOn" | "security.alwaysOn") {
+            return self.always_on_shown();
         }
         if let Some(shown) = self.own_shown(item) {
             return shown;
+        }
+        if item.key == "style.accent"
+            && let Some(name) = self.accent_name(item)
+        {
+            return name;
         }
         let Kind::Choice(options, _) = item.kind else {
             return SharedString::default();
@@ -284,6 +377,7 @@ impl Settings {
         match (self.picked(item), item.key) {
             (Some(ix), _) => options[ix].into(),
             (None, "security.lock") => "Reading…".into(),
+            (None, "style.accent") => "Custom".into(),
             (None, _) => "Not set".into(),
         }
     }
@@ -340,6 +434,7 @@ impl Settings {
             _ => None,
         };
         if let Some((path, value)) = number {
+            let strength = f64::from(value);
             let value = if matches!(
                 item.slider_unit,
                 Some(SliderUnit::Count | SliderUnit::WholePixels)
@@ -351,6 +446,11 @@ impl Settings {
             let edit = move |document: &mut Value| denial::put(document, path, value.clone());
             if done {
                 self.change(item.title, edit, cx);
+                if item.key == "sound.notificationVibration" {
+                    // A phone without a motor has nothing to play it.
+                    cx.background_spawn(vibration::notification(strength))
+                        .detach();
+                }
             } else if let Some(document) = self.denial.document.as_mut() {
                 edit(document);
                 cx.notify();
@@ -384,6 +484,14 @@ impl Settings {
                 self.change(
                     item.title,
                     move |document| denial::put(document, path, json!(word)),
+                    cx,
+                );
+            }
+            Source::Numbers(path, numbers) => {
+                let number = numbers[option];
+                self.change(
+                    item.title,
+                    move |document| denial::put(document, path, json!(number)),
                     cx,
                 );
             }
@@ -422,6 +530,22 @@ impl Settings {
                 }
                 "language.system" => self.set_language(option, cx),
                 "notifications.pushBackend" => self.set_push_backend(option, cx),
+                "style.accent" => {
+                    let accent = option.checked_sub(1).map(|ix| self.accents()[ix].1);
+                    self.change(
+                        item.title,
+                        move |document| match accent {
+                            Some(argb) => {
+                                denial::put(document, "appearance.accentSource", json!("custom"));
+                                denial::put(document, "appearance.customAccentColor", json!(argb));
+                            }
+                            None => {
+                                denial::put(document, "appearance.accentSource", json!("wallpaper"))
+                            }
+                        },
+                        cx,
+                    );
+                }
                 _ => {}
             },
             _ => {}
@@ -450,6 +574,12 @@ impl Settings {
     }
 
     pub(super) fn act(&mut self, item: &'static Item, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(kind) = tones::Kind::of(item.key) {
+            return self.open(Screen::Tones(kind), window, cx);
+        }
+        if let Some(slot) = Slot::of(item.key) {
+            return self.open_slot(slot, window, cx);
+        }
         match item.kind {
             Kind::Action(_) if item.key == "style.resetGlass" => {
                 self.change(item.title, |document| {
@@ -480,6 +610,7 @@ impl Settings {
                     denial::put(document, "animations.animateLockScreen", json!(true));
                     denial::put(document, "animations.shadeStyle", json!("sheet"));
                     denial::put(document, "appearance.liquidAnimations", json!(true));
+                    denial::put(document, "animations.homeWallpaperZoom", json!(true));
                 }, cx);
             }
             Kind::Action(_) if item.key == "power.reset" => {
@@ -489,8 +620,12 @@ impl Settings {
             Kind::Action(_) if item.key == "style.allowTransparency" => self.ask_transparent_windows(cx),
             Kind::Action(_) if item.key == "language.reset" => self.use_system_language(true, cx),
             Kind::Action(_) if item.key == "style.reapplyTheme" => self.change(item.title, |_| {}, cx),
+            Kind::Action(_) if item.key == "style.resetAccent" => self.change(item.title, |document| {
+                denial::put(document, "appearance.customAccentColor", json!(0xFF6B3F73_u32));
+            }, cx),
             Kind::Action(_) if item.key == "style.resetAppearance" => self.change(item.title, |document| {
-                denial::put(document, "appearance", json!({
+                // Where a video shows is the wallpaper screens' to change.
+                reset(document, "appearance", &["liveWallpaperOn"], json!({
                     "colorSchemePreference": "preferDark",
                     "accentSource": "custom", "customAccentColor": 0xFF6B3F73_u32,
                     "fontFamily": "",
@@ -504,16 +639,42 @@ impl Settings {
                     "cursorThemeId": crate::cursor_theme::DEFAULT, "allowClientCursorSurfaces": true,
                 }));
             }, cx),
-            Kind::Action(_) if item.key == "style.resetLock" => self.change(item.title, |document| {
-                denial::put(document, "lockScreen", json!({
-                    "useSystemWallpaper": true, "wallpaper": "", "dimAmount": 0.24,
-                    "blurRadius": 8, "clockStyle": "classic", "clockScale": 1,
-                    "showSystemStatus": true,
-                    "fingerprintUnlock": true, "callsApp": "org.denialwm.Calls",
-                    "tabletPadSide": "right", "tabletClockX": 0.5,
-                    "tabletClockY": 0.27, "tabletClockScale": 1.25
-                }));
-            }, cx),
+            Kind::Action(_) if item.key == "style.resetLock" => {
+                if !self.lock_same_as_home() {
+                    self.set_wallpaper(denial_wallpaper::Wanted::LockFollowsHome, cx);
+                }
+                self.change(item.title, |document| {
+                    // The wallpaper goes back with its video; what the dark
+                    // screen shows goes with the app that runs for it.
+                    let kept = ["wallpaper", "wallpaperPlacement", "alwaysOnContent", "alwaysOnApp"];
+                    reset(document, "lockScreen", &kept, json!({
+                        "useSystemWallpaper": true, "dimAmount": 0.24,
+                        "blurRadius": 8, "clockStyle": "classic", "clockScale": 1,
+                        "showSystemStatus": true, "showClockBattery": true,
+                        "fingerprintUnlock": true, "callsApp": "org.denialwm.Calls",
+                        "tabletPadSide": "right", "tabletClockX": 0.5,
+                        "tabletClockY": 0.27, "tabletClockScale": 1.25
+                    }));
+                }, cx);
+            }
+            Kind::Opens if item.key == "style.customAccent" => {
+                let initial = self.shown(item).to_string();
+                self.output_field.update(cx, |field, cx| field.set_text(initial, cx));
+                self.show(Dialog::TextEdit {
+                    title: "Custom accent colour".into(),
+                    detail: "Enter a six-digit hex colour such as #6B3F73.",
+                    valid: Rc::new(|text| parse_rgb(text).is_some()),
+                    save: Rc::new(|this, text, cx| {
+                        if let Some(rgb) = parse_rgb(&text) {
+                            this.change("Custom accent colour", move |document| {
+                                denial::put(document, "appearance.accentSource", json!("custom"));
+                                denial::put(document, "appearance.customAccentColor", json!(0xFF000000 | rgb));
+                            }, cx);
+                        }
+                    }),
+                }, cx);
+                window.focus(&self.output_field.focus_handle(cx), cx);
+            }
             Kind::Action(_) if item.key == "style.cursorImport" => self.import_cursor(cx),
             Kind::Action(said) => self.note(said, cx),
             Kind::Opens if item.key.starts_with("power.") => self.choose_idle_power(item, cx),
@@ -523,6 +684,10 @@ impl Settings {
             }
             Kind::Opens if item.key == "monitor.wallpaper" => {
                 self.open(Screen::MonitorWallpapers, window, cx)
+            }
+            Kind::Opens if matches!(item.key, "display.alwaysOn" | "security.alwaysOn") => {
+                let from_lock = item.key == "security.alwaysOn";
+                self.open(Screen::AlwaysOn { from_lock }, window, cx)
             }
             Kind::Opens if item.key == "security.fingerprint" => self.open_fingers(window, cx),
             Kind::Opens if item.key == "security.pin" => self.ask_change_pin(None, window, cx),
@@ -1121,6 +1286,25 @@ impl PinRequest {
     }
 }
 
+/// Puts `values` at `path` in the place of what is there, but for the keys
+/// `kept`.
+fn reset(document: &mut Value, path: &str, kept: &[&str], mut values: Value) {
+    let old = denial::at(document, path);
+    for key in kept {
+        if let Some(value) = old.get(key) {
+            values[*key] = value.clone();
+        }
+    }
+    denial::put(document, path, values);
+}
+
+fn parse_rgb(text: &str) -> Option<u32> {
+    let text = text.trim().trim_start_matches('#');
+    (text.len() == 6 && text.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .then(|| u32::from_str_radix(text, 16).ok())
+        .flatten()
+}
+
 /// Where a duration scale lies on a speed slider from `slowest` (0) to
 /// `fastest` (1), evenly in ratio; None for a scale that is no duration.
 fn speed_level(scale: f32, fastest: f32, slowest: f32) -> Option<f32> {
@@ -1134,9 +1318,42 @@ fn speed_scale(level: f32, fastest: f32, slowest: f32) -> f32 {
     slowest * (fastest / slowest).powf(level.clamp(0.0, 1.0))
 }
 
+/// Whether the active display declared an adjustable always-on brightness range
+/// in Denial's settings document metadata.
+fn always_on_brightness_supported(document: &Value) -> bool {
+    denial::at(document, "alwaysOnBrightnessSupported") == &json!(true)
+}
+
+/// Where the always-on brightness slider starts before the user moves it:
+/// Denial maps the panel profile's default `brightness` into `0..=1`.
+fn always_on_brightness_default(document: &Value, fallback: f32) -> f32 {
+    denial::at(document, "alwaysOnBrightnessDefault")
+        .as_f64()
+        .filter(|value| value.is_finite())
+        .map_or(fallback, |value| (value as f32).clamp(0.0, 1.0))
+}
+
 #[cfg(test)]
-mod speed_tests {
-    use super::{speed_level, speed_scale};
+mod tests {
+    use super::{
+        always_on_brightness_default, always_on_brightness_supported, json, reset, speed_level,
+        speed_scale,
+    };
+
+    #[test]
+    fn a_reset_keeps_what_is_not_its_own() {
+        let mut document = json!({"lockScreen": {"wallpaper": "file:/a", "blurRadius": 3}});
+        reset(
+            &mut document,
+            "lockScreen",
+            &["wallpaper", "alwaysOnApp"],
+            json!({"blurRadius": 8}),
+        );
+        assert_eq!(
+            document,
+            json!({"lockScreen": {"wallpaper": "file:/a", "blurRadius": 8}})
+        );
+    }
 
     #[test]
     fn the_tuned_speed_is_in_the_middle_and_the_ends_are_the_bounds() {
@@ -1152,5 +1369,37 @@ mod speed_tests {
             let back = speed_level(speed_scale(level, 0.5, 2.0), 0.5, 2.0).unwrap();
             assert!((back - level).abs() < 1e-4, "{level}");
         }
+    }
+
+    #[test]
+    fn always_on_brightness_follows_compositor_capability_and_default() {
+        assert!(!always_on_brightness_supported(&json!({})));
+        assert!(!always_on_brightness_supported(
+            &json!({"alwaysOnBrightnessSupported": false})
+        ));
+        assert!(!always_on_brightness_supported(
+            &json!({"alwaysOnBrightnessSupported": "yes"})
+        ));
+        assert!(always_on_brightness_supported(
+            &json!({"alwaysOnBrightnessSupported": true})
+        ));
+
+        assert_eq!(always_on_brightness_default(&json!({}), 0.5), 0.5);
+        assert_eq!(
+            always_on_brightness_default(&json!({"alwaysOnBrightnessDefault": 0.1618}), 0.5),
+            0.1618
+        );
+        assert_eq!(
+            always_on_brightness_default(&json!({"alwaysOnBrightnessDefault": -0.2}), 0.5),
+            0.0
+        );
+        assert_eq!(
+            always_on_brightness_default(&json!({"alwaysOnBrightnessDefault": 1.8}), 0.5),
+            1.0
+        );
+        assert_eq!(
+            always_on_brightness_default(&json!({"alwaysOnBrightnessDefault": "bad"}), 0.5),
+            0.5
+        );
     }
 }

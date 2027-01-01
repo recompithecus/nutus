@@ -8,7 +8,8 @@ use denial_look::lerp_rgb;
 use denial_look::words::{fill, tr};
 use denial_look_gpui::solid;
 use gpui::{
-    Bounds, Div, Hsla, PathBuilder, Pixels, Point, Window, canvas, div, point, prelude::*, px, size,
+    Bounds, Div, Hsla, PathBuilder, Pixels, Point, Window, canvas, div, point,
+    prelude::*, px, size,
 };
 use serde::Deserialize;
 
@@ -35,7 +36,7 @@ pub(super) struct Bar {
     pub(super) pace: Option<f32>,
     /// The percent points a refill adds, on a bar after one.
     #[serde(default)]
-    pub(super) refilled: Option<f32>,
+    pub(super) added: Option<f32>,
     pub(super) value: String,
     #[serde(default)]
     pub(super) reset: String,
@@ -126,9 +127,9 @@ fn spoken(bar: &Bar) -> String {
         said.push_str(", ");
         said.push_str(&more);
     };
-    if let Some(points) = bar.refilled.filter(|points| *points > 0.0) {
+    if let Some(points) = bar.added.filter(|points| *points > 0.0) {
         let points = format!("{}", points.round());
-        add(fill("{points} points refilled", &[("points", &points)]));
+        add(fill("{points} points added", &[("points", &points)]));
     }
     if !bar.reset.is_empty() {
         add(fill("resets in {time}", &[("time", &bar.reset)]));
@@ -161,7 +162,7 @@ impl Settings {
     /// numbers.
     pub(super) fn meters(&self, bars: &[Bar], columns: Columns, height: f32) -> Div {
         let gap = self.m(self.theme().space.gap_control);
-        let small = self.caption_text_size();
+        let small = self.m(self.theme().type_scale.caption);
         div()
             .flex()
             .flex_col()
@@ -191,18 +192,17 @@ impl Settings {
                             .w(column(columns.value, self.body_size())),
                     )
                     .child(
-                        self.body_text(bar.reset.clone(), self.tone_ink(bar.tone, self.ink3()))
-                            .text_size(px(small))
-                            .flex_none()
-                            .whitespace_nowrap()
-                            .text_right()
-                            .w(column(columns.reset, small)),
+                        self.body_text(
+                            bar.reset.clone(),
+                            self.tone_ink(bar.tone, self.ink3()),
+                        )
+                        .text_size(px(small))
+                        .flex_none()
+                        .whitespace_nowrap()
+                        .text_right()
+                        .w(column(columns.reset, small)),
                     )
             }))
-    }
-
-    fn caption_text_size(&self) -> f32 {
-        self.m(self.theme().type_scale.caption)
     }
 
     fn meter(&self, bar: &Bar, height: f32) -> Div {
@@ -328,7 +328,7 @@ mod tests {
             label: "7d".into(),
             remaining,
             pace,
-            refilled: None,
+            added: None,
             value: remaining.to_string(),
             reset: "3h".into(),
             tone,
@@ -412,10 +412,10 @@ mod tests {
             "7d: 73% left, resets in 3h, some may expire unused"
         );
         let mut after = bar(100.0, None, Tone::None);
-        after.refilled = Some(38.0);
+        after.added = Some(38.0);
         assert_eq!(
             spoken(&after),
-            "7d: 100% left, 38 points refilled, resets in 3h"
+            "7d: 100% left, 38 points added, resets in 3h"
         );
     }
 }

@@ -7,14 +7,17 @@
  * bookmarks, the history. It sends the whole list again whenever it changes.
  *
  * In:  {cmd: "list", list, text} (shows a list, with `text` in its rows, and
- *      follows it; null: none is shown), {cmd: "row", id, action} ("open":
- *      a tap on it, "end": a tap on what is at its end),
+ *      follows it; null: none is shown), {cmd: "brief", list, most} (the same
+ *      for the first rows of a list, under its button; null: no longer),
+ *      {cmd: "row", id, action, brief} ("open": a tap on it, "end": a tap on
+ *      what is at its end; `brief`: on one of those),
  *      {cmd: "star", tab} (makes its page a bookmark, or none any more),
  *      {cmd: "noticed", id} (a notice's button), {cmd: "alert", id} (nobody
  *      looks at the browser: the notice is for the system to show)
  * Out: {event: "list", list, text, rows: [{id, title, detail, icon, end,
- *      progress, heading}]}, {event: "show", list}, {event: "open", url, how}
- *      ("here", "new", "private"), {event: "copy", text},
+ *      progress, heading, png}]}, {event: "brief", list, rows},
+ *      {event: "show", list}, {event: "open", url, how} ("here", "new",
+ *      "private"), {event: "copy", text},
  *      {event: "launch", what} (a file or an address for another app),
  *      {event: "starred", tab, on}, {event: "notice", id, text, button}
  */
@@ -48,18 +51,32 @@ function hostOf(url) {
 
 /**
  * Lets the person choose what to do: `choices` are [label, icon, what it
- * does].
+ * does, what is said at its end, danger], or "-" for a section divider.
  */
 async function offer(browser, question, choices) {
   const answer = await ask(browser, {
     ...question,
-    options: choices.map(([label, icon], value) => ({ label, icon, value })),
+    options: choices.map((choice, value) =>
+      choice == "-"
+        ? { separator: true, value: -1 }
+        : {
+            label: choice[0],
+            icon: choice[1],
+            detail: choice[3],
+            danger: !!choice[4],
+            value,
+          }
+    ),
   }).answer;
-  await choices[answer?.option]?.[2]();
+  const chosen = choices[answer?.option];
+  if (Array.isArray(chosen)) {
+    await chosen[2]?.();
+  }
 }
 
 const copy = text => control.send({ event: "copy", text });
 const launch = what => control.send({ event: "launch", what });
+const reveal = path => control.send({ event: "reveal", path });
 const openPage = (url, how) => control.send({ event: "open", url, how });
 
 function share(browser, url, title = "") {
@@ -107,10 +124,15 @@ const downloads = {
       maxHistoryResults: MOST,
     });
     let ready = false;
-    await this.list.addView({
+    const view = {
       onDownloadAdded: download => {
         // A failed one of the last time is stopped already.
-        if (ready && !download.stopped) {
+        // One of our windows tells of it.
+        if (
+          ready &&
+          !download.stopped &&
+          DenialHooks.current() == window
+        ) {
           this.watched.add(download);
           notice(`Downloading ${this.nameOf(download)}`, "Show", () =>
             control.send({ event: "show", list: "downloads" })
@@ -126,7 +148,9 @@ const downloads = {
         listChanged("downloads");
       },
       onDownloadRemoved: () => listChanged("downloads"),
-    });
+    };
+    await this.list.addView(view);
+    window.addEventListener("unload", () => this.list.removeView(view));
     ready = true;
   },
 
@@ -205,9 +229,17 @@ const downloads = {
       await download.finalize?.(true);
     };
     const there = download.succeeded && download.target.exists;
-    await offer(null, { title: this.nameOf(download) }, [
+    const header = settings.has("phone") ? { title: this.nameOf(download) } : {};
+    await offer(null, header, [
       ...(there
-        ? [["Open", "file", () => this.open(download)]]
+        ? [
+            ["Open", "file", () => this.open(download)],
+            [
+              "Show in File Manager",
+              "folder",
+              () => reveal(download.target.path),
+            ],
+          ]
         : [
             [
               "Download again",
@@ -228,10 +260,12 @@ const downloads = {
               },
             ],
           ]),
+      "-",
       ["Copy link", "copy", () => copy(download.source.url)],
       ["Remove from the list", "close", remove],
       ...(there
         ? [
+            "-",
             [
               "Delete the file",
               "delete",
@@ -239,6 +273,8 @@ const downloads = {
                 await IOUtils.remove(download.target.path);
                 await remove();
               },
+              undefined,
+              true,
             ],
           ]
         : []),
@@ -281,15 +317,35 @@ const bookmarks = {
     });
   },
 
+  /** All of them, the newest first. */
+  async all() {
+    const db = await PlacesUtils.promiseDBConnection();
+    const found = await db.executeCached(
+      `SELECT IFNULL(b.title, ""), h.url, h.visit_count
+       FROM moz_bookmarks b JOIN moz_places h ON b.fk = h.id
+       WHERE b.parent = (SELECT id FROM moz_bookmarks WHERE guid = :folder)
+       ORDER BY b.dateAdded DESC`,
+      { folder: PlacesUtils.bookmarks.mobileGuid }
+    );
+    return found.map(row => {
+      const [title, url, visits] = [0, 1, 2].map(at => row.getResultByIndex(at));
+      return { title, url, visits };
+    });
+  },
+
   async tap({ guid, url, title }, action) {
     if (action == "open") {
       openPage(url, "here");
       return;
     }
-    await offer(null, { title, text: shortAddress(url) }, [
+    const header = settings.has("phone")
+      ? { title, text: shortAddress(url) }
+      : {};
+    await offer(null, header, [
       ...addressChoices(url, title),
+      "-",
       ["Rename", "rename", () => this.rename(guid, title)],
-      ["Delete", "delete", () => this.remove(guid)],
+      ["Delete", "delete", () => this.remove(guid), undefined, true],
     ]);
   },
 
@@ -418,28 +474,37 @@ const visited = {
 
 const LISTS = { downloads, bookmarks, history: visited };
 
-/** The list on screen: its name, what is looked for in it and its rows. */
-let listed = null;
+/**
+ * What shows, by where: the list on "screen", and the "brief" one over it. Each has its list's name, what is looked for in it, how many rows it has
+ * at most, and those.
+ */
+const listed = new Map();
 
-async function showList(list, text = "") {
-  const opened = list && listed?.list != list;
-  listed = list && { list, text, rows: new Map() };
-  await sendList(!!opened);
+async function showList(where, next) {
+  const opened = next && listed.get(where)?.list != next.list;
+  if (next) {
+    listed.set(where, { ...next, rows: new Map() });
+  } else {
+    listed.delete(where);
+  }
+  await sendList(where, !!opened);
 }
 
-async function sendList(refresh = false) {
-  const showing = listed;
+async function sendList(where, refresh = false) {
+  const showing = listed.get(where);
   if (!showing) {
     return;
   }
-  const { list, text } = showing;
-  const rows = await LISTS[list].rows(text.trim().toLowerCase(), refresh);
-  if (showing != listed) {
+  const { list, text = "", most } = showing;
+  const brief = where == "brief";
+  const all = await LISTS[list].rows(text.trim().toLowerCase(), refresh, brief);
+  if (showing != listed.get(where)) {
     return;
   }
+  const rows = all.slice(0, most);
   showing.rows = new Map(rows.map((row, id) => [id, row]));
   control.send({
-    event: "list",
+    event: brief ? "brief" : "list",
     list,
     text,
     rows: rows.map((row, id) => ({
@@ -450,26 +515,31 @@ async function sendList(refresh = false) {
       end: row.end,
       progress: row.progress,
       heading: row.heading,
+      png: row.png,
     })),
   });
 }
 
-let listTimer = 0;
+const listTimers = new Map();
 
 /** What a list shows has changed. */
 function listChanged(list) {
-  if (listed?.list == list && !listTimer) {
-    listTimer = window.setTimeout(() => {
-      listTimer = 0;
-      sendList().catch(console.error);
-    }, LIST_EVERY);
+  for (const [where, showing] of listed) {
+    if (showing.list == list && !listTimers.has(where)) {
+      const send = () => {
+        listTimers.delete(where);
+        sendList(where).catch(console.error);
+      };
+      listTimers.set(where, window.setTimeout(send, LIST_EVERY));
+    }
   }
 }
 
-async function rowTapped(id, action) {
-  const row = listed?.rows.get(id);
+async function rowTapped(where, id, action) {
+  const showing = listed.get(where);
+  const row = showing?.rows.get(id);
   if (row) {
-    await LISTS[listed.list].tap(row, action);
+    await LISTS[showing.list].tap(row, action);
   }
 }
 

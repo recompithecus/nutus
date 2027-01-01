@@ -15,7 +15,7 @@ use super::{Dialog, Layer, Settings};
 use crate::plugins::{self, Entry, Line, Listing, Plugin, Summary, Work};
 
 /// How often the manager is read: while it works, and otherwise.
-const WORKING: Duration = Duration::from_millis(600);
+const WORKING: Duration = Duration::from_millis(250);
 const IDLE: Duration = Duration::from_secs(5);
 /// The lines of a failed request's log the page shows: its end.
 const LOG_LINES: usize = 60;
@@ -64,7 +64,7 @@ fn desktop(line: &Line) -> (SharedString, Option<SharedString>) {
 }
 
 /// `denial_top_bar` reads "Top Bar", as the manager titles it.
-pub(super) fn title(name: &str) -> String {
+fn title(name: &str) -> String {
     name.strip_prefix("denial_")
         .unwrap_or(name)
         .split('_')
@@ -243,9 +243,7 @@ impl Settings {
     /// Reads the manager while the Plugins page shows: often while it
     /// works, every few seconds otherwise.
     pub(super) fn follow_plugins(&mut self, cx: &mut Context<Self>) {
-        // A system that builds the plugins in has nothing to ask the
-        // manager, nor anything for it to prepare.
-        if !self.screen.is_page("plugins") || plugins::system().is_some() {
+        if !self.screen.is_page("plugins") || !plugins::available() {
             self.plugins.following = None;
             return;
         }
@@ -353,8 +351,9 @@ impl Settings {
     }
 
     pub(super) fn plugins_page(&self, layer: Layer, cx: &mut Context<Self>) -> Vec<Div> {
-        if let Some(system) = plugins::system() {
-            return self.built_plugins_page(system, layer, cx);
+        // Without the plugin manager there are only the options of what runs.
+        if !plugins::available() {
+            return self.plugin_pages(layer.live(), cx).into_iter().collect();
         }
         let state = &self.plugins;
         let Some(summary) = &state.summary else {
@@ -532,7 +531,8 @@ impl Settings {
         parts
     }
 
-    /// A plugin of the list, with the switch that selects it.
+    /// A plugin of the list, with the switch that selects it. One the user
+    /// added can be removed while it is off.
     fn plugin_row(
         &self,
         plugin: &Plugin,
@@ -557,21 +557,35 @@ impl Settings {
             (Some(said), None) | (None, Some(said)) => Some(said.to_owned()),
             (None, None) => None,
         };
-        let name = if plugin.title.is_empty() {
+        let title = if plugin.title.is_empty() {
             title(&plugin.name)
         } else {
             plugin.title.clone()
         };
+        let live = live && !self.plugins.saving.contains(&plugin.name);
         let row = self
             .row(
                 SharedString::from(format!("plugin:{}", plugin.name)),
                 None,
-                name,
+                title.clone(),
                 detail.map(SharedString::from),
                 ends,
             )
+            .when(plugin.removable(), |row| {
+                let (name, title) = (plugin.name.clone(), title.clone());
+                // As high as the row without it.
+                row.child(
+                    self.icon_button(
+                        "plugin-remove",
+                        Icon::Delete,
+                        live,
+                        cx,
+                        move |this, _, cx| this.ask_remove_plugin(name.clone(), &title, cx),
+                    )
+                    .my(px(-12.)),
+                )
+            })
             .child(self.toggle(plugin.selected));
-        let live = live && !self.plugins.saving.contains(&plugin.name);
         let (name, on) = (plugin.name.clone(), !plugin.selected);
         self.live(
             row.when(!live, |row| row.opacity(0.5)),
@@ -830,6 +844,40 @@ impl Settings {
                 view.plugins.saving.remove(&name);
                 if let Err(error) = saved {
                     eprintln!("settings: selecting {name}: {error}");
+                    view.note(error, cx);
+                }
+                view.read_plugins(cx);
+            });
+        })
+        .detach();
+    }
+
+    fn ask_remove_plugin(&mut self, name: String, title: &str, cx: &mut Context<Self>) {
+        self.show(
+            Dialog::Confirm {
+                title: fill("Remove {name}?", &[("name", title)]).into(),
+                consequence: "It leaves this list. You can add it again.".into(),
+                action: "Remove",
+                confirm: Rc::new(move |this, _, cx| this.remove_plugin(name.clone(), cx)),
+            },
+            cx,
+        );
+    }
+
+    fn remove_plugin(&mut self, name: String, cx: &mut Context<Self>) {
+        if !self.plugins.saving.insert(name.clone()) {
+            return;
+        }
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let asked = name.clone();
+            let removed = cx
+                .background_spawn(async move { plugins::remove(&asked) })
+                .await;
+            let _ = this.update(cx, |view, cx| {
+                view.plugins.saving.remove(&name);
+                if let Err(error) = removed {
+                    eprintln!("settings: removing {name}: {error}");
                     view.note(error, cx);
                 }
                 view.read_plugins(cx);

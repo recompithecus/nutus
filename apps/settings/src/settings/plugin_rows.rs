@@ -2,14 +2,18 @@
 //! option: a section's `heading`, an account's `meters`, `actions` to pick
 //! from, one `action` that may ask first, and a `notice`. A `meters` row
 //! starts a card, and what follows it joins that card until the next
-//! `meters` or `heading`. What a press does is in `plugin_act`.
+//! `meters` or `heading`. An `action` can show as a switch or a choice: the
+//! plugin keeps the value, and a press asks it for another one. What a press
+//! does is in `plugin_act`.
 
 use std::ops::Range;
 use std::sync::Arc;
 
 use denial_look::words::fill;
-use denial_look_gpui::{Icon, icon, say};
-use gpui::{AnyElement, Context, Div, Hsla, SharedString, Stateful, Svg, div, prelude::*, px, svg};
+use denial_look_gpui::{Icon, icon, say, solid};
+use gpui::{
+    AnyElement, Context, Div, Hsla, SharedString, Stateful, Svg, Toggled, div, prelude::*, px, svg,
+};
 use serde::{Deserialize, Deserializer};
 
 use super::Settings;
@@ -101,6 +105,11 @@ pub(super) struct Layout {
     columns: Columns,
 }
 
+/// An `action` that shows a value the plugin keeps, as a switch or a choice.
+fn keeps_value(row: &Row) -> bool {
+    matches!(&row.kind, Kind::Action { on, choices, .. } if on.is_some() || !choices.is_empty())
+}
+
 impl Layout {
     pub(super) fn of(rows: &[Row]) -> Self {
         let bars = rows.iter().flat_map(|row| match &row.kind {
@@ -118,6 +127,14 @@ impl Layout {
                     Kind::Actions { .. } | Kind::Action { .. } | Kind::Notice { .. },
                     Some(Part::Card(card)),
                 ) => card.end = ix + 1,
+                // Values the plugin keeps are options to the user, and the
+                // buttons right after them belong to their group.
+                (Kind::Action { .. }, Some(Part::Options(options)))
+                    if keeps_value(row) || rows[options.clone()].iter().any(keeps_value) =>
+                {
+                    options.end = ix + 1
+                }
+                (Kind::Action { .. }, _) if keeps_value(row) => parts.push(Part::Options(next)),
                 (Kind::Notice { .. }, _) => parts.push(Part::Notice(ix)),
                 (Kind::Actions { .. } | Kind::Action { .. }, _) => parts.push(Part::Card(next)),
                 // An option of the user's is no part of a card.
@@ -215,7 +232,7 @@ impl Settings {
                     .when(ends, |top| top.pb(px(self.m(self.theme().space.inset_y))))
                     .flex()
                     .flex_col()
-                    .gap(px(self.m(self.theme().space.gap_glyph)))
+                    .gap(px(self.row_gap()))
                     .child(self.plugin_card_name(meters, pinned, button))
                     .child(self.meters(bars, page.layout.columns, self.body_size() * 0.625)),
             );
@@ -233,11 +250,7 @@ impl Settings {
             .gap(px(self.m(self.theme().space.gap_control)))
             .child(self.title_text(row.label.clone()).min_w_0().truncate())
             .children(pinned.then(|| {
-                icon(
-                    Icon::Pin,
-                    px(self.title_size()),
-                    denial_look_gpui::solid(self.look.accent),
-                )
+                icon(Icon::Pin, px(self.title_size()), solid(self.look.accent))
             }))
             .child(div().flex_1())
             .children((!row.description.is_empty()).then(|| {
@@ -261,42 +274,9 @@ impl Settings {
             Kind::Actions { buttons } if buttons.len() > 1 => {
                 Some(self.plugin_choices(page, row, buttons, live, ends, cx))
             }
-            Kind::Action {
-                button,
-                note,
-                note_tone,
-                icon,
-                ..
-            } => {
-                let ready = button.enabled && !self.plugin_acts(&page.id, &row.id);
-                let element = self
-                    .frame_lit(SharedString::from(format!("plugin-act:{}", row.id)), false)
-                    .role(gpui::Role::Button)
-                    .aria_label(format!("{}, {}, {note}", button.label, row.label))
-                    .flex()
-                    .items_center()
-                    .gap(px(self.row_gap()))
-                    .children(
-                        icon.as_ref()
-                            .map(|glyph| glyph.draw(self.icon_size(), self.ink2())),
-                    )
-                    .child(self.text_column(
-                        row.label.clone(),
-                        (!row.description.is_empty()).then(|| row.description.clone().into()),
-                    ))
-                    .child(
-                        self.body_text(note.clone(), self.tone_ink(*note_tone, self.ink2()))
-                            .flex_none(),
-                    )
-                    .when(!ready, |row| row.opacity(self.theme().states.disabled));
-                let (page, row) = (page.id.clone(), row.id.clone());
-                Some(
-                    self.live(element, live && ready, cx, move |this, _, cx| {
-                        this.start_plugin_action(&page, &row, cx)
-                    })
-                    .into_any_element(),
-                )
-            }
+            Kind::Action { .. } => self
+                .plugin_action_row(page, row, (false, ends), live, cx)
+                .map(IntoElement::into_any_element),
             Kind::Notice { text, tone } => Some(
                 self.body_text(text.clone(), self.tone_ink(*tone, self.ink2()))
                     .px(px(self.row_pad()))
@@ -305,6 +285,75 @@ impl Settings {
             ),
             _ => None,
         }
+    }
+
+    /// An `action` row: its words, and at its end its note, or the switch or
+    /// the choice it shows as. None for any other row.
+    pub(super) fn plugin_action_row(
+        &self,
+        page: &Page,
+        row: &Row,
+        _ends: (bool, bool),
+        live: bool,
+        cx: &mut Context<Self>,
+    ) -> Option<Stateful<Div>> {
+        let Kind::Action {
+            button,
+            note,
+            note_tone,
+            icon,
+            on,
+            choices,
+            picked,
+            ..
+        } = &row.kind
+        else {
+            return None;
+        };
+        let ready = button.enabled && !self.plugin_acts(&page.id, &row.id);
+        let end = match on {
+            Some(on) => self.toggle(*on),
+            None if choices.is_empty() => self
+                .body_text(note.clone(), self.tone_ink(*note_tone, self.ink2()))
+                .flex_none(),
+            None => self.value(
+                choices
+                    .iter()
+                    .find(|choice| choice.value == *picked)
+                    .map_or(picked, |choice| &choice.label)
+                    .clone(),
+            ),
+        };
+        let id = SharedString::from(format!("plugin-act:{}", row.id));
+        let element = self
+            .frame_lit(id.clone(), false)
+            .debug_selector(move || format!("row-{id}"))
+            .map(|line| match on {
+                Some(on) => line
+                    .role(gpui::Role::Switch)
+                    .aria_label(row.label.clone())
+                    .aria_toggled(if *on { Toggled::True } else { Toggled::False }),
+                None => line
+                    .role(gpui::Role::Button)
+                    .aria_label(format!("{}, {}, {note}", button.label, row.label)),
+            })
+            .flex()
+            .items_center()
+            .gap(px(self.row_gap()))
+            .children(
+                icon.as_ref()
+                    .map(|glyph| glyph.draw(self.icon_size(), self.ink2())),
+            )
+            .child(self.text_column(
+                row.label.clone(),
+                (!row.description.is_empty()).then(|| row.description.clone().into()),
+            ))
+            .child(end)
+            .when(!ready, |row| row.opacity(self.theme().states.disabled));
+        let (page, row) = (page.id.clone(), row.id.clone());
+        Some(self.live(element, live && ready, cx, move |this, _, cx| {
+            this.start_plugin_action(&page, &row, cx)
+        }))
     }
 
     /// The choices of an `actions` row side by side, the picked one filled,
@@ -321,7 +370,6 @@ impl Settings {
         let Some((last, choices)) = buttons.split_last() else {
             return div().into_any_element();
         };
-        let space = &self.theme().space;
         let choices: Vec<_> = choices
             .iter()
             .map(|button| self.plugin_choice(page, row, button, live, cx))
@@ -330,11 +378,11 @@ impl Settings {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(self.m(space.highlight)))
+            .gap(px(self.m(self.theme().space.highlight)))
             .px(px(self.row_pad()))
-            .pt(px(self.m(space.gap_control)))
+            .pt(px(self.m(self.theme().space.gap_control)))
             // A row under it brings its own room.
-            .when(ends, |line| line.pb(px(self.m(space.gap_control))))
+            .when(ends, |line| line.pb(px(self.m(self.theme().space.gap_control))))
             .children(choices)
             .child(div().flex_1())
             .child(self.plugin_button(page, row, last, live, cx))
@@ -353,7 +401,7 @@ impl Settings {
         let choice = self
             .plugin_press(page, row, button)
             .h(px(self.m(self.theme().sizes.segment)))
-            .px(px(self.m(self.theme().space.gap_glyph)))
+            .px(px(self.row_gap()))
             .aria_selected(picked)
             .when(picked, |choice| choice.font_weight(self.medium()))
             .when(!picked, |choice| choice.text_color(self.ink2()));
@@ -361,8 +409,8 @@ impl Settings {
         self.plugin_pressed(choice, page, row, button, live && !picked, cx)
     }
 
-    /// A button that is only its words, its hit area as tall as the theme's
-    /// target without making its line taller.
+    /// A button that is only its words, its hit area as tall as the target
+    /// without making its line taller.
     fn plugin_button(
         &self,
         page: &Page,
@@ -400,9 +448,7 @@ impl Settings {
             .justify_center()
             .whitespace_nowrap()
             .text_size(px(self.body_size()))
-            .when(!ready, |button| {
-                button.opacity(self.theme().states.disabled)
-            })
+            .when(!ready, |button| button.opacity(self.theme().states.disabled))
             .relative()
             .rounded(corner)
             // Under the words, where the theme has them read on it.

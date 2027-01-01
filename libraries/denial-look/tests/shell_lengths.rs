@@ -13,8 +13,12 @@ use std::path::{Path, PathBuf};
 
 const ALLOWED: &[(&str, &str)] = &[
     (
-        "libraries/denial-look/src/mobile.rs",
+        "libraries/denial-look/src/lib.rs",
         "what the shell draws over a window, which follows the live App size, not the spec's",
+    ),
+    (
+        "apps/polkit/src/dialog/mod.rs",
+        "the shell's gesture zone under a phone's sheet, the shell's own size, not the spec's",
     ),
     (
         "apps/tasks/src/app.rs",

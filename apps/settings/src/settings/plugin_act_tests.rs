@@ -10,9 +10,20 @@ use std::time::{Duration, Instant};
 
 use gpui::{Entity, TestAppContext, TestBackgroundExecutorExt, VisualTestContext, size};
 
-use super::super::{Screen, test_window};
+use super::super::Screen;
 use super::*;
 use crate::denial::Link;
+
+fn open_test_window(cx: &mut TestAppContext) -> (Entity<Settings>, VisualTestContext) {
+    // The followers still do real I/O, which wakes the test scheduler from
+    // other threads (zbus connects on `blocking`'s pool).
+    cx.executor().allow_parking();
+    cx.add_window_view(|window, cx| Settings::new(None, false, None, window, cx))
+}
+
+fn frame(cx: &VisualTestContext) {
+    cx.run_until_parked_with_frame();
+}
 
 const PAGE: &str = "denial_quota.settings";
 const REFILL: &str = "denial_quota.claude.work.refill";
@@ -94,12 +105,18 @@ impl Drop for Denial {
 
 /// Settings on the quota page, its rows read.
 fn shown(denial: &Denial, cx: &mut TestAppContext) -> (Entity<Settings>, VisualTestContext) {
-    let (view, mut cx) = test_window::open(cx);
+    let (view, mut cx) = open_test_window(cx);
     cx.simulate_resize(size(px(486.), px(1075.)));
     view.update_in(&mut cx, |this, window, cx| {
-        this.device_input = denial_look::Input::Touch;
         this.denial.link = Link::at(denial.socket.clone());
-        this.open(Screen::PluginOptions { page: PAGE.into() }, window, cx);
+        this.open(
+            Screen::PluginOptions {
+                page: PAGE.into(),
+                part: None,
+            },
+            window,
+            cx,
+        );
         this.read_plugin_pages_now(cx);
     });
     until(&view, &mut cx, |this| this.plugin_page(PAGE).is_some());
@@ -110,11 +127,11 @@ fn shown(denial: &Denial, cx: &mut TestAppContext) -> (Entity<Settings>, VisualT
 /// Draws until the page's arrival is over, so what is drawn stays put.
 fn settle(cx: &mut VisualTestContext) {
     for _ in 0..20 {
-        test_window::frame(cx);
+        frame(cx);
         cx.update(|window, _| window.refresh());
         cx.executor().advance_clock(Duration::from_millis(50));
     }
-    test_window::frame(cx);
+    frame(cx);
 }
 
 /// Runs until `done`: the deniald answers from a thread of its own.
@@ -162,17 +179,56 @@ fn a_request_id_is_a_lowercase_uuid_of_version_4() {
 
 #[test]
 fn only_a_clear_answer_ends_a_request() {
-    let said = |result: &str| Outcome::of(Ok(json!({"result": result, "message": "So."})));
+    let said = |result: &str| Outcome::of(Ok(json!({"result": result, "message": "So."})), true);
     assert_eq!(said("done"), Outcome::Done("So.".into()));
     assert_eq!(said("refused"), Outcome::Refused("So.".into()));
     assert_eq!(said("uncertain"), Outcome::Uncertain("So.".into()));
     assert_eq!(said("later"), Outcome::Uncertain("So.".into()));
     for unclear in ["timeout", "unavailable", "deniald closed the connection"] {
-        let outcome = Outcome::of(Err(Refusal(unclear.into())));
+        let outcome = Outcome::of(Err(Refusal(unclear.into())), false);
         assert_eq!(outcome, Outcome::Uncertain(String::new()), "{unclear}");
     }
-    let old = Outcome::of(Err(Refusal("unknown_method".into())));
-    assert!(matches!(old, Outcome::Refused(_)));
+}
+
+#[test]
+fn a_press_the_plugin_never_got_is_refused_unless_an_earlier_try_was_unclear() {
+    for (code, why) in [
+        ("locked", "Unlock the screen first."),
+        ("not_found", "This plugin is not running."),
+        ("busy", "Denial is busy. Try again later."),
+        ("failed", "The plugin didn't get it."),
+        ("unknown_method", "Denial can't do this yet."),
+    ] {
+        let of = |unclear| Outcome::of(Err(Refusal(code.into())), unclear);
+        assert_eq!(of(false), Outcome::Refused(why.into()), "{code}");
+        assert_eq!(of(true), Outcome::Uncertain(String::new()), "{code}");
+    }
+}
+
+#[gpui::test]
+fn a_retry_the_plugin_never_got_keeps_the_request(cx: &mut TestAppContext) {
+    let denial = Denial::new(
+        AUTO,
+        &[
+            Reply::Error("timeout"),
+            Reply::Error("busy"),
+            Reply::Error("locked"),
+            Reply::Result("done", ""),
+        ],
+    );
+    let (view, ref mut cx) = shown(&denial, cx);
+    open_sheet(&view, cx);
+    for _ in 1..=3 {
+        confirm(&view, cx);
+        until(&view, cx, |this| {
+            matches!(step(this), Some(Step::Uncertain(_)))
+        });
+    }
+    confirm(&view, cx);
+    until(&view, cx, |this| step(this) == Some(Step::Done));
+    let asked = denial.asked();
+    assert_eq!(asked.len(), 4);
+    assert!(asked.iter().all(|ask| *ask == asked[0]));
 }
 
 #[gpui::test]
@@ -322,4 +378,63 @@ fn what_cannot_be_pressed_offline_sends_nothing(cx: &mut TestAppContext) {
     cx.run_until_parked();
     assert!(denial.asked().is_empty());
     view.read_with(cx, |this, _| assert!(!this.dialog.is_open()));
+}
+
+const SWITCHES: &str = r#"{"pages": [{"id": "denial_quota.settings", "title": "Builds", "rows": [
+    {"id": "charger", "label": "Only on the charger", "description": "", "initial": null, "kind": "action",
+        "button": {"id": "off", "label": "Turn off", "enabled": true}, "note": "On", "noteTone": "none", "on": true},
+    {"id": "cores", "label": "Cores", "description": "", "initial": null, "kind": "action",
+        "button": {"id": "2", "label": "Change", "enabled": true}, "note": "1", "noteTone": "none",
+        "choices": [{"value": "1", "label": "1"}, {"value": "2", "label": "2"}], "picked": "1"},
+    {"id": "gone", "label": "Held", "description": "", "initial": null, "kind": "action",
+        "button": {"id": "2", "label": "Change", "enabled": false}, "note": "1", "noteTone": "none",
+        "choices": [{"value": "1", "label": "1"}, {"value": "2", "label": "2"}], "picked": "1"}]}]}"#;
+
+#[gpui::test]
+fn a_switch_and_a_choice_ask_the_plugin_and_keep_nothing(cx: &mut TestAppContext) {
+    let denial = Denial::new(
+        SWITCHES,
+        &[
+            Reply::Result("refused", "Not now."),
+            Reply::Result("done", ""),
+        ],
+    );
+    let (view, ref mut cx) = shown(&denial, cx);
+    let kept = view.read_with(cx, |this, _| this.denial.document.clone());
+    let at = cx
+        .debug_bounds("row-plugin-act:charger")
+        .expect("the switch is drawn");
+    cx.simulate_click(at.center(), gpui::Modifiers::none());
+    until(&view, cx, |this| {
+        this.plugin_options.acts.sending.is_empty() && denial.asked().len() == 1
+    });
+    view.update(cx, |this, cx| this.start_plugin_action(PAGE, "gone", cx));
+    view.read_with(cx, |this, _| assert!(!this.dialog.is_open()));
+    let pick = |view: &Entity<Settings>, cx: &mut VisualTestContext, ix| {
+        view.update_in(cx, |this, window, cx| {
+            this.start_plugin_action(PAGE, "cores", cx);
+            let Some(Dialog::Pick { pick, picked, .. }) = this.dialog.active().cloned() else {
+                panic!("no choices");
+            };
+            assert_eq!(picked, 0);
+            this.close_dialog();
+            pick(this, ix, window, cx);
+        });
+    };
+    // The one in use is no change.
+    pick(&view, cx, 0);
+    pick(&view, cx, 1);
+    until(&view, cx, |this| {
+        this.plugin_options.acts.sending.is_empty() && denial.asked().len() == 2
+    });
+    let asked = denial.asked();
+    assert_eq!(
+        (&asked[0]["row"], &asked[0]["action"]),
+        (&json!("charger"), &json!("off"))
+    );
+    assert_eq!(
+        (&asked[1]["row"], &asked[1]["action"]),
+        (&json!("cores"), &json!("2"))
+    );
+    view.read_with(cx, |this, _| assert!(this.denial.document == kept));
 }
