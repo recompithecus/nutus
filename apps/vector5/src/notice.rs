@@ -7,9 +7,9 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use denial_look::{Look, Spring, SpringParams, floating, gutter};
+use denial_look::{Appearance, Look, Spring, SpringParams, floating, gutter};
 use denial_look_gpui::{
-    color, control_radius, island, modal_island, motion, pressed_fill, say, shadow, solid, trusted,
+    control_radius, island, modal_island, motion, pressed_fill, say, shadow, solid, trusted,
 };
 use denial_look::mobile::{GESTURE_INSET, group_height, touch_size};
 use gpui::{
@@ -500,6 +500,8 @@ impl Render for Notice {
         let input_rect = self.input_rect.clone();
         let layout = self.layout;
         let radius = look.group_radius();
+        let shadow = look.palette.shadow_alpha;
+        let dark = look.appearance == Appearance::Dark;
         let frosted = look.window_alpha < 1.0;
         let track = canvas(
             |_, _, _| {},
@@ -530,7 +532,7 @@ impl Render for Notice {
                     let pane_w = f32::from(bounds.size.width) * scale;
                     let pane_h = f32::from(bounds.size.height) * scale;
                     let pane_radius = radius * scale;
-                    let blur = floating::BACKDROP_BLUR / 2.0 * scale;
+                    let blur = floating::BACKDROP_BLUR * 0.9 * scale;
                     let _ = browser.update(cx, |browser, _| {
                         if let Some(page) = browser.page_place() {
                             let pane = Pane {
@@ -540,6 +542,10 @@ impl Render for Notice {
                                 height: pane_h,
                                 radius: pane_radius,
                                 blur,
+                                dark,
+                                shadow,
+                                shadow_y: floating::SHADOW_OFFSET_Y * scale,
+                                shadow_blur: floating::SHADOW_BLUR * scale,
                                 shown,
                             };
                             browser.set_pane("notice", Some(pane));
@@ -555,7 +561,7 @@ impl Render for Notice {
         if frosted {
             face = face
                 .shadow(Vec::new())
-                .bg(color(look.palette.glass, look.palette.island_floor));
+                .bg(crate::browser::glass_fill(&look));
         } else {
             face = face.bg(sheet_fill(&look));
         }

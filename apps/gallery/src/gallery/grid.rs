@@ -175,16 +175,12 @@ impl Gallery {
     }
 
     fn content_top_inset(&self) -> f32 {
-        if self.wide {
-            gutter() + group_height() + 8.0
-        } else {
-            self.status_top + gutter() + group_height() + 8.0
-        }
+        self.status_top + gutter() + group_height() + 8.0
     }
 
     fn content_bottom_inset(&self, now: Instant) -> f32 {
         if self.wide {
-            gutter() + 14.0
+            self.gesture_zone + gutter() + 14.0
         } else {
             let tab_h = if matches!(self.section, Section::Album(_)) {
                 0.0

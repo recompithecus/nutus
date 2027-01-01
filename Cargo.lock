@@ -783,6 +783,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cd17eb909a8c6a894926bfcc3400a4bb0e732f5a57d37b1f14e8b29e329bace8"
 
 [[package]]
+name = "calculator"
+version = "0.1.0"
+dependencies = [
+ "denial-look",
+ "denial-look-gpui",
+ "gpui",
+ "gpui_platform",
+ "num-bigint",
+ "num-integer",
+ "num-traits",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "calloop"
 version = "0.14.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -811,6 +826,7 @@ name = "camera"
 version = "0.1.0"
 dependencies = [
  "async-channel",
+ "async-io",
  "braun",
  "denial-look",
  "denial-look-gpui",
@@ -819,6 +835,8 @@ dependencies = [
  "gpui_platform",
  "image",
  "libc",
+ "serde",
+ "serde_json",
  "zbus 5.19.0",
 ]
 
@@ -1374,6 +1392,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "denial-places"
+version = "0.1.0"
+dependencies = [
+ "denial-look",
+ "denial-look-gpui",
+ "gpui",
+ "libc",
+]
+
+[[package]]
 name = "denial-procs"
 version = "0.1.0"
 dependencies = [
@@ -1771,6 +1799,7 @@ dependencies = [
  "async-io",
  "denial-look",
  "denial-look-gpui",
+ "denial-places",
  "futures-lite",
  "gpui",
  "gpui_platform",
@@ -4246,6 +4275,7 @@ name = "packages-service"
 version = "0.1.0"
 dependencies = [
  "alpm",
+ "alpm-sys",
  "async-channel",
  "async-io",
  "denial-look",
