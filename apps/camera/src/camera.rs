@@ -304,7 +304,7 @@ impl Focusable for Camera {
 fn camera_look() -> Look {
     let mut look = Look::load();
     look.appearance = Appearance::Dark;
-    look.palette = palette::DARK;
+    look.palette = look.theme.dark;
     look.window_alpha = 1.0;
     look.panel_alpha = 1.0;
     look
@@ -312,9 +312,11 @@ fn camera_look() -> Look {
 
 fn copy_look(look: &Look) -> Look {
     Look {
+        theme: look.theme,
         appearance: look.appearance,
         palette: look.palette,
         accent: look.accent,
+        chosen_accent: look.chosen_accent,
         on_accent: look.on_accent,
         accent_text: look.accent_text,
         window_alpha: look.window_alpha,

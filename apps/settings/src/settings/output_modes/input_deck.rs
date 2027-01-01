@@ -1,4 +1,4 @@
-use denial_look_gpui::{island, say};
+use denial_look_gpui::say;
 use gpui::{Context, Div, prelude::*};
 use serde_json::{Value, json};
 
@@ -41,7 +41,7 @@ impl Settings {
             .child(self.toggle(enabled));
         let selected = selected.map(str::to_owned);
         let remembered = selected.clone();
-        let mut group = island(&self.look).child(self.live(
+        let mut group = self.group().child(self.live(
             row,
             live && (enabled || selected.is_some()),
             cx,

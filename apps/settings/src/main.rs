@@ -1,4 +1,6 @@
 mod about;
+#[cfg(feature = "ai-providers")]
+mod ai;
 mod apps;
 mod battery;
 mod battery_stats;
@@ -16,6 +18,8 @@ mod droidloom;
 mod fingerprint;
 mod glibc;
 mod instance;
+mod journal;
+mod keyring;
 mod language;
 mod light_sensor;
 mod lights;
@@ -37,6 +41,7 @@ mod weather;
 mod welcome;
 mod wifi;
 mod words;
+mod written;
 
 use futures_lite::future;
 use gpui::{

@@ -8,10 +8,9 @@
 
 use denial_look::words::{Language, fill, language, tr};
 use denial_look::{Appearance, INSET};
-use denial_look_gpui::{Icon, control_fill, icon, island, say, solid};
-use gpui::{Context, Div, FontWeight, SharedString, div, prelude::*, px, svg};
+use denial_look_gpui::{Icon, control_fill, icon, say, solid};
+use gpui::{Context, Div, SharedString, div, prelude::*, px, svg};
 
-use super::parts::{ROW_GAP, ROW_PAD, TILE};
 use super::{Layer, Settings};
 use crate::about;
 
@@ -97,23 +96,24 @@ impl Settings {
         cx: &mut Context<Self>,
     ) -> Vec<Div> {
         let live = layer.live();
-        let wordmark_width = (width - 2.0 * (INSET + ROW_PAD)).clamp(1.0, 560.0);
+        let wordmark_width = (width - 2.0 * (INSET + self.row_pad())).clamp(1.0, 560.0);
         let secondary = solid(self.look.palette.secondary);
-        let hero = island(&self.look)
-            .px(px(ROW_PAD))
+        let hero = self
+            .group()
+            .px(px(self.row_pad()))
             .py(px(40.))
             .flex()
             .justify_center()
             .child(self.wordmark(wordmark_width));
 
         let free = div()
-            .p(px(ROW_PAD))
+            .p(px(self.row_pad()))
             .flex()
             .flex_col()
             .gap(px(6.))
             .child(
                 div()
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(self.strong())
                     .child(say("Denial and Droidloom are free for everyone.")),
             )
             .child(div().text_size(px(14.)).text_color(secondary).child(say(
@@ -121,23 +121,27 @@ impl Settings {
                          builds, no waiting period. Sponsoring pays for the development time, \
                          test devices and hosting behind them.",
             )));
-        let support = SUPPORT.iter().enumerate().fold(
-            island(&self.look).child(free),
-            |island, (ix, link)| {
-                island.child(self.separator(0.)).child(self.link_row(
-                    link,
-                    (false, ix + 1 == SUPPORT.len()),
-                    live,
-                    cx,
-                ))
-            },
+        let support =
+            SUPPORT
+                .iter()
+                .enumerate()
+                .fold(self.group().child(free), |island, (ix, link)| {
+                    island.child(self.separator(0.)).child(self.link_row(
+                        link,
+                        (false, ix + 1 == SUPPORT.len()),
+                        live,
+                        cx,
+                    ))
+                });
+        let help = self.rows_island(
+            HELP.iter(),
+            self.row_pad() + self.tile_size() + self.row_gap(),
+            |link, ends| self.link_row(link, ends, live, cx),
         );
-        let help = self.rows_island(HELP.iter(), ROW_PAD + TILE + ROW_GAP, |link, ends| {
-            self.link_row(link, ends, live, cx)
-        });
 
-        let author = island(&self.look)
-            .px(px(ROW_PAD))
+        let author = self
+            .group()
+            .px(px(self.row_pad()))
             .py(px(24.))
             .flex()
             .flex_col()
@@ -148,7 +152,7 @@ impl Settings {
             .child(
                 div()
                     .text_size(px(26.))
-                    .font_weight(FontWeight::BOLD)
+                    .font_weight(self.strong())
                     .child("Doctor Logix"),
             )
             .child(
@@ -393,12 +397,12 @@ impl Settings {
             Some(version) => format!("Denial {version}"),
             None => "Denial".to_owned(),
         };
-        island(&self.look)
+        self.group()
             .flex()
             .flex_col()
             .items_center()
             .gap(px(6.))
-            .p(px(ROW_PAD))
+            .p(px(self.row_pad()))
             .pt(px(22.))
             .pb(px(20.))
             .child(self.tile(Icon::Phone, 56.))
@@ -406,7 +410,7 @@ impl Settings {
                 div()
                     .pt(px(6.))
                     .text_size(px(20.))
-                    .font_weight(FontWeight::SEMIBOLD)
+                    .font_weight(self.strong())
                     .child(model),
             )
             .child(
@@ -419,11 +423,11 @@ impl Settings {
     /// What is used of the storage, in words and as a bar.
     pub(super) fn storage_island(&self, used: u64, all: u64) -> Div {
         let filled = (used as f32 / all as f32).clamp(0.0, 1.0);
-        island(&self.look)
+        self.group()
             .flex()
             .flex_col()
             .gap(px(10.))
-            .px(px(ROW_PAD))
+            .px(px(self.row_pad()))
             .py(px(14.))
             .child(
                 div()
@@ -457,16 +461,6 @@ impl Settings {
             .or_else(|| adapter.map(|adapter| adapter.name.clone()))
             .filter(|name| !name.is_empty())
             .or_else(about_hostname)
-    }
-
-    /// About's line under its title on the home screen: the model.
-    pub(super) fn about_summary(&self) -> Option<SharedString> {
-        self.about
-            .facts
-            .as_ref()?
-            .model
-            .clone()
-            .map(SharedString::from)
     }
 }
 

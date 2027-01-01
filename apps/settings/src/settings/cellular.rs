@@ -11,10 +11,10 @@ use denial_look_gpui::say;
 use std::rc::Rc;
 use std::time::Duration;
 
-use denial_look_gpui::{Icon, island};
+use denial_look_gpui::Icon;
 use gpui::{Context, Div, SharedString, Stateful, Window, prelude::*, px};
 
-use super::parts::{Fill, ROW_GAP, ROW_PAD, TILE};
+use super::parts::Fill;
 use super::{Dialog, Layer, Settings};
 use crate::mobile::{self, Data, Link, Modem, Refusal, Sim};
 use crate::{about, catalog, clock, wifi};
@@ -59,9 +59,6 @@ const STEPS: [Step; 3] = [
         run: |link| Box::pin(async move { link.restart().await }),
     },
 ];
-
-/// Where a row's separator starts: after its icon tile.
-const SEPARATOR: f32 = ROW_PAD + TILE + ROW_GAP;
 
 /// What dmail's SIM slots are called.
 const SLOTS: [&str; 2] = ["SIM 1", "SIM 2"];
@@ -192,10 +189,10 @@ impl Settings {
             move |this, _, cx| this.set_mobile_data(!enabled, cx),
         );
         let mut parts = vec![
-            island(&self.look)
+            self.group()
                 .child(status)
                 .children(unlock)
-                .child(self.separator(SEPARATOR))
+                .child(self.separator(self.row_indent()))
                 .child(data),
         ];
 
@@ -204,7 +201,7 @@ impl Settings {
             0 => {
                 parts.push(self.chip_row("SIM"));
                 let slot = state.sim_slot;
-                parts.push(island(&self.look).child(self.purpose_row(
+                parts.push(self.group().child(self.purpose_row(
                     &MAIN,
                     slot,
                     "SIM used",
@@ -221,7 +218,7 @@ impl Settings {
                 if state.sims.iter().all(Sim::used) {
                     let slots = [state.sim_slot, state.call_slot, state.message_slot];
                     let rows = PURPOSES.into_iter().zip(slots);
-                    parts.push(self.rows_island(rows, SEPARATOR, |(purpose, slot), ends| {
+                    parts.push(self.rows_island(rows, self.row_indent(), |(purpose, slot), ends| {
                         self.purpose_row(purpose, slot, purpose.title, ends, live, cx)
                     }));
                 }
@@ -239,7 +236,7 @@ impl Settings {
                 )
                 .child(self.value(say(NETWORK_MODES[mode_index].1).to_string()))
                 .child(self.chevron());
-            parts.push(island(&self.look).child(self.live(
+            parts.push(self.group().child(self.live(
                 mode_row,
                 live,
                 cx,
@@ -370,7 +367,7 @@ impl Settings {
     fn sims_island(&self, live: bool, cx: &mut Context<Self>) -> Div {
         let state = &self.mobile.state;
         let count = state.sims.len();
-        let mut sims = island(&self.look);
+        let mut sims = self.group();
         for (ix, sim) in state.sims.iter().enumerate() {
             let (slot, used) = (sim.slot, sim.used());
             let locked =
@@ -385,7 +382,7 @@ impl Settings {
                 )
                 .child(self.toggle(used));
             sims = sims
-                .when(ix > 0, |island| island.child(self.separator(SEPARATOR)))
+                .when(ix > 0, |island| island.child(self.separator(self.row_indent())))
                 .child(self.live(row, live, cx, move |this, _, cx| {
                     this.set_sim_used(slot, !used, cx)
                 }))
@@ -401,7 +398,7 @@ impl Settings {
             this.ask_pin(slot, None, window, cx)
         };
         let unlock = self.button(id, "Unlock", Fill::Accent, live, cx, ask);
-        self.buttons([unlock]).px(px(ROW_PAD)).pb(px(ROW_PAD))
+        self.buttons([unlock]).px(px(self.row_pad())).pb(px(self.row_pad()))
     }
 
     /// The SIM something goes over, by name; opens the choice.

@@ -6,7 +6,6 @@ use std::f32::consts::PI;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
-use denial_look::mobile::TOUCH;
 use denial_look_gpui::{color as tint, solid};
 use gpui::{
     Context, Div, RenderImage, SharedString, Stateful, div, img, linear_color_stop,
@@ -14,7 +13,7 @@ use gpui::{
 };
 use image::{Frame, RgbaImage};
 
-use super::color::Pad;
+use super::controls::{Handle, Pad};
 use super::parts::Fill;
 use super::{Dialog, Settings};
 use crate::color::wheel_hue;
@@ -211,6 +210,7 @@ impl Settings {
             .children(puck)
             .child(self.pad(
                 "color-pick-wheel".into(),
+                Handle::Whole,
                 cx,
                 Rc::new(move |this, (x, y), _: Pad, cx| {
                     let picked = this.color_picked.unwrap_or(Picked::of(WHITE));
@@ -242,7 +242,7 @@ impl Settings {
         });
         div()
             .relative()
-            .h(px(TOUCH))
+            .h(px(self.m(self.theme().sizes.target)))
             .flex()
             .items_center()
             .child(
@@ -262,6 +262,7 @@ impl Settings {
             )
             .child(self.pad(
                 "color-pick-brightness".into(),
+                Handle::Whole,
                 cx,
                 Rc::new(move |this, (x, _), _: Pad, cx| {
                     let picked = this.color_picked.unwrap_or(Picked::of(WHITE));

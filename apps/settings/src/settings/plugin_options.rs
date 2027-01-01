@@ -6,7 +6,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use denial_look::words::tr;
-use denial_look_gpui::{Icon, color, island, solid};
+use denial_look_gpui::{Icon, color, solid};
 use gpui::{
     AsyncApp, Context, Div, Focusable, SharedString, Stateful, Task, WeakEntity, Window, div,
     prelude::*, px,
@@ -24,8 +24,6 @@ const READ: Duration = Duration::from_secs(2);
 #[derive(Default)]
 pub(super) struct PluginOptions {
     pages: Vec<Page>,
-    /// Their titles, for the home screen.
-    titles: SharedString,
     following: Option<Task<()>>,
 }
 
@@ -150,8 +148,6 @@ impl Settings {
         let pages = pages(answer);
         catalog::set_plugin_pages(!pages.is_empty());
         if self.plugin_options.pages != pages {
-            let titles: Vec<&str> = pages.iter().map(|page| page.title.as_str()).collect();
-            self.plugin_options.titles = titles.join(", ").into();
             self.plugin_options.pages = pages;
             cx.notify();
         }
@@ -160,7 +156,11 @@ impl Settings {
     /// Reads the running plugins' pages while they, or the list of them,
     /// show.
     pub(super) fn follow_plugin_options(&mut self, cx: &mut Context<Self>) {
-        if !self.screen.is_page("plugins") && !matches!(self.screen, Screen::PluginOptions { .. }) {
+        // Display shows the Dark mode plugin's schedule.
+        if !self.screen.is_page("plugins")
+            && !self.screen.shows_panel()
+            && !matches!(self.screen, Screen::PluginOptions { .. })
+        {
             self.plugin_options.following = None;
             return;
         }
@@ -204,11 +204,6 @@ impl Settings {
         })
     }
 
-    /// The names of the plugins with options.
-    pub(super) fn plugin_page_titles(&self) -> SharedString {
-        self.plugin_options.titles.clone()
-    }
-
     pub(super) fn plugin_page_title(&self, id: &str, part: Option<&str>) -> SharedString {
         self.plugin_page(id)
             .and_then(|page| match part {
@@ -217,6 +212,29 @@ impl Settings {
             })
             .map(|title| title.clone().into())
             .unwrap_or_default()
+    }
+
+    /// The label of the choice option `option` on the plugin page `page`, as
+    /// Denial keeps it; None while that page or option does not exist.
+    pub(super) fn plugin_choice_label(&self, page: &str, option: &str) -> Option<SharedString> {
+        let row = self
+            .plugin_page(page)?
+            .rows
+            .iter()
+            .find(|row| row.id == option)?;
+        let Kind::Choice { choices } = &row.kind else {
+            return None;
+        };
+        let kept = self
+            .denial
+            .document
+            .as_ref()
+            .and_then(|document| document["plugins"][option].as_str())
+            .or(row.initial.as_str())?;
+        choices
+            .iter()
+            .find(|choice| choice.value == kept)
+            .map(|choice| choice.label.clone().into())
     }
 
     fn plugin_page(&self, id: &str) -> Option<&Page> {
@@ -236,7 +254,7 @@ impl Settings {
             None => Some((page, None)),
         });
         let Some((page, part)) = shown else {
-            return vec![island(&self.look).child(self.row(
+            return vec![self.group().child(self.row(
                 "plugin-page-gone",
                 Some(Icon::Alert),
                 tr("This plugin is not running."),
@@ -251,7 +269,7 @@ impl Settings {
                     return islands;
                 };
                 if let Some(on) = on {
-                    islands.push(island(&self.look).child(self.plugin_switch(part, on, live, cx)));
+                    islands.push(self.group().child(self.plugin_switch(part, on, live, cx)));
                     if !self.plugin_switch_on(on) {
                         return islands;
                     }
@@ -471,7 +489,7 @@ impl Settings {
         window.focus(&self.output_field.focus_handle(cx), cx);
     }
 
-    fn keep_plugin_option(&mut self, id: String, value: Value, cx: &mut Context<Self>) {
+    pub(super) fn keep_plugin_option(&mut self, id: String, value: Value, cx: &mut Context<Self>) {
         self.change(
             "Plugin settings",
             move |document| keep(document, &id, value.clone()),

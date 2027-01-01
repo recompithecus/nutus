@@ -5,7 +5,9 @@
 //! `--prompt` to draw the password or PIN dialog. denial-portal starts it
 //! with `--access` to ask whether an app may have something, and with
 //! `--app-chooser` to ask which app opens a link or file, and with
-//! `--file-chooser` to ask which files an app opens or saves. Each of these
+//! `--file-chooser` to ask which files an app opens or saves; its
+//! denial-files backend starts it with `--denial-files` for the same
+//! question in the Denial Files picker. Each of these
 //! talks to whoever started it over a private socket the environment names.
 //! denial-portal also starts it with `--screen-share` to ask which screens or
 //! windows an app records, over stdin and stdout.
@@ -20,12 +22,17 @@ mod glibc;
 mod identity;
 mod words;
 
-const USAGE: &str = "denial-polkit-agent [--prompt | --access | --app-chooser | --file-chooser | --screen-share]
+#[cfg(test)]
+mod action_names_tests;
+
+const USAGE: &str = "denial-polkit-agent [--prompt | --access | --app-chooser | --file-chooser | --denial-files | --keyring | --screen-share]
   (none)          Register as the session's Polkit agent; open the dialog on demand
   --prompt        The authentication dialog, started by the agent
   --access        denial-portal's Access dialog, started by the portal
   --app-chooser   denial-portal's app chooser, started by the portal
   --file-chooser  denial-portal's file chooser, started by the portal
+  --denial-files  The Denial Files file chooser, started by the portal's denial-files backend
+  --keyring       The keyring's password card, started by the agent
   --screen-share  denial-portal's source picker: sources on stdin, the picked ones on stdout";
 
 fn main() {
@@ -46,6 +53,8 @@ fn main() {
         Some("--access") => dialog::run(dialog::Kind::Access),
         Some("--app-chooser") => dialog::run(dialog::Kind::AppChooser),
         Some("--file-chooser") => dialog::run(dialog::Kind::FileChooser),
+        Some("--denial-files") => dialog::run(dialog::Kind::DenialFiles),
+        Some("--keyring") => dialog::run(dialog::Kind::Keyring),
         Some("--screen-share") => dialog::share::run(),
         Some("--help" | "-h") => println!("{USAGE}"),
         Some(other) => {

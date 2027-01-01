@@ -7,11 +7,11 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use denial_look::words::{fill, tr};
-use denial_look_gpui::{Icon, island, say};
+use denial_look_gpui::Icon;
 use futures_lite::{FutureExt, future};
 use gpui::{ClipboardItem, Context, Div, Focusable, SharedString, Task, Window, prelude::*, px};
 
-use super::parts::{Fill, ROW_PAD};
+use super::parts::Fill;
 use super::{Dialog, Layer, Screen, Settings};
 use crate::catalog;
 use crate::denial::{Link, Refusal};
@@ -103,7 +103,7 @@ impl Settings {
 
     pub(super) fn developer_page(&self, layer: Layer, cx: &mut Context<Self>) -> Vec<Div> {
         let Some(state) = &self.developer.state else {
-            return vec![island(&self.look).child(self.row(
+            return vec![self.group().child(self.row(
                 "developer-waiting",
                 Some(Icon::Progress),
                 tr("Waiting for native runtime status…"),
@@ -122,7 +122,7 @@ impl Settings {
         } else {
             state.status.clone()
         };
-        let mut runtime = island(&self.look).child(
+        let mut runtime = self.group().child(
             self.row(
                 "developer-runtime",
                 Some(Icon::Computer),
@@ -211,7 +211,8 @@ impl Settings {
             (false, developer.setup_error.is_none()),
         );
         let can_start = workspace_free && can_set_up;
-        let mut workspace = island(&self.look)
+        let mut workspace = self
+            .group()
             .child(self.live(
                 folder.when(!workspace_free, |row| row.opacity(0.5)),
                 workspace_free,
@@ -248,7 +249,7 @@ impl Settings {
             .child(self.toggle(state.auto_reload));
         parts.push(self.chip_row(tr("Live session")));
         parts.push(
-            island(&self.look)
+            self.group()
                 .child(self.live(
                     auto.when(!can_follow, |row| row.opacity(0.5)),
                     can_follow,
@@ -274,9 +275,9 @@ impl Settings {
                             |this, _, cx| this.ask_developer(Ask::Restart, cx),
                         ),
                     ])
-                    .px(px(ROW_PAD))
+                    .px(px(self.row_pad()))
                     .pt(px(4.))
-                    .pb(px(ROW_PAD)),
+                    .pb(px(self.row_pad())),
                 ),
         );
 
@@ -324,7 +325,7 @@ impl Settings {
 
         // How an editor attaches, and what the shell reported.
         parts.push(self.chip_row(tr("Connection & diagnostics")));
-        let mut diagnostics = island(&self.look).child(
+        let mut diagnostics = self.group().child(
             self.row(
                 "developer-generation",
                 Some(Icon::Info),
@@ -446,11 +447,5 @@ impl Settings {
             });
         })
         .detach();
-    }
-
-    /// Developer's line on the home screen: the shell that runs.
-    pub(super) fn developer_summary(&self) -> Option<SharedString> {
-        let state = self.developer.state.as_ref()?;
-        (state.active_mode != OFFICIAL).then(|| say(mode(state)))
     }
 }

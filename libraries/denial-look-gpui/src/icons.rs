@@ -95,6 +95,17 @@ pub enum Icon {
     Folder,
     FolderFilled,
     Home,
+    Tree,
+    Graph,
+    Server,
+    Cloud,
+    Scan,
+    PrivateDetails,
+    Wave,
+    ScanCleanup,
+    Grip,
+    Unlock,
+    Check,
     ArrowUp,
     FolderPlus,
     Cut,
@@ -125,7 +136,6 @@ pub enum Icon {
     Sliders,
     Level,
     Histogram,
-    Unlock,
     Raw,
     Play,
     Stop,
@@ -133,7 +143,7 @@ pub enum Icon {
     Aperture,
 }
 
-const ALL: [Icon; 124] = [
+const ALL: [Icon; 134] = [
     Icon::Accessibility,
     Icon::Airplane,
     Icon::Alert,
@@ -222,6 +232,17 @@ const ALL: [Icon; 124] = [
     Icon::Folder,
     Icon::FolderFilled,
     Icon::Home,
+    Icon::Tree,
+    Icon::Graph,
+    Icon::Server,
+    Icon::Cloud,
+    Icon::Scan,
+    Icon::PrivateDetails,
+    Icon::Wave,
+    Icon::ScanCleanup,
+    Icon::Grip,
+    Icon::Unlock,
+    Icon::Check,
     Icon::ArrowUp,
     Icon::FolderPlus,
     Icon::Cut,
@@ -252,7 +273,6 @@ const ALL: [Icon; 124] = [
     Icon::Sliders,
     Icon::Level,
     Icon::Histogram,
-    Icon::Unlock,
     Icon::Raw,
     Icon::Play,
     Icon::Stop,
@@ -351,6 +371,17 @@ impl Icon {
             Icon::Folder => "folder",
             Icon::FolderFilled => "folder-filled",
             Icon::Home => "home",
+            Icon::Tree => "tree",
+            Icon::Graph => "graph",
+            Icon::Server => "server",
+            Icon::Cloud => "cloud",
+            Icon::Scan => "scan",
+            Icon::PrivateDetails => "private-details",
+            Icon::Wave => "wave",
+            Icon::ScanCleanup => "scan-cleanup",
+            Icon::Grip => "grip",
+            Icon::Unlock => "unlock",
+            Icon::Check => "check",
             Icon::ArrowUp => "arrow-up",
             Icon::FolderPlus => "folder-plus",
             Icon::Cut => "cut",
@@ -381,7 +412,6 @@ impl Icon {
             Icon::Sliders => "sliders",
             Icon::Level => "level",
             Icon::Histogram => "histogram",
-            Icon::Unlock => "unlock",
             Icon::Raw => "raw",
             Icon::Play => "play",
             Icon::Stop => "stop",
@@ -591,6 +621,30 @@ impl Icon {
                 r#"<path d="M9.5 6.5a2.3 2.3 0 0 1 4.6 0H18v4.2a2.3 2.3 0 0 1 0 4.6V20h-4.4a2.3 2.3 0 0 0-4.6 0H5v-4.7a2.3 2.3 0 0 0 0-4.6V6.5z"/>"#
             }
             Icon::Home => r#"<path d="M4 10.5L12 4l8 6.5V20h-5v-6H9v6H4z"/>"#,
+            Icon::Tree => {
+                r#"<path d="M5 4v14h5M5 11h5"/><rect x="12" y="8" width="7" height="6" rx="1.5"/><rect x="12" y="15" width="7" height="6" rx="1.5"/>"#
+            }
+            Icon::Graph => r#"<path d="M3.5 17l5-6 4 3 7-9"/><path d="M3.5 20.5h17"/>"#,
+            Icon::Server => {
+                r#"<rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01M6 18h.01"/>"#
+            }
+            Icon::Cloud => r#"<path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>"#,
+            Icon::Scan => {
+                r#"<path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8h8"/><path d="M7 12h10"/><path d="M7 16h6"/>"#
+            }
+            Icon::PrivateDetails => {
+                r#"<path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/>"#
+            }
+            Icon::Wave => {
+                r#"<path d="M2 13a2 2 0 0 0 2-2V7a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0V4a2 2 0 0 1 4 0v13a2 2 0 0 0 4 0v-4a2 2 0 0 1 2-2"/>"#
+            }
+            Icon::ScanCleanup => {
+                r#"<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/><path d="M10 9H8"/>"#
+            }
+            Icon::Grip => {
+                r#"<circle cx="9" cy="5" r=".6"/><circle cx="9" cy="12" r=".6"/><circle cx="9" cy="19" r=".6"/><circle cx="15" cy="5" r=".6"/><circle cx="15" cy="12" r=".6"/><circle cx="15" cy="19" r=".6"/>"#
+            }
+            Icon::Check => r#"<path d="M20 6 9 17l-5-5"/>"#,
             Icon::ArrowUp => r#"<path d="M12 19V5M6 11l6-6 6 6"/>"#,
             Icon::FolderPlus => {
                 r#"<path d="M3 6.5A1.5 1.5 0 014.5 5H9l2 2.5h8.5A1.5 1.5 0 0121 9v9.5a1.5 1.5 0 01-1.5 1.5h-15A1.5 1.5 0 013 18.5z"/><path d="M12 11v6M9 14h6"/>"#

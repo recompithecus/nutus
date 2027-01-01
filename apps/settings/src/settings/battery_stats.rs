@@ -8,13 +8,12 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use denial_look::words::{fill as format_words, tr};
-use denial_look_gpui::{Icon, Item, Segment, color, control_fill, control_radius, island, say, solid};
+use denial_look_gpui::{Icon, Item, Segment, color, control_fill, control_radius, say, solid};
 use gpui::{
-    Bounds, Context, Div, FontWeight, Hsla, PathBuilder, Pixels, SharedString, Task, canvas, div,
+    Bounds, Context, Div, Hsla, PathBuilder, Pixels, SharedString, Task, canvas, div,
     fill as quad_fill, point, prelude::*, px, relative, size,
 };
 
-use super::parts::{CARD_INSET, ROW_GAP, ROW_PAD, TILE};
 use super::{Layer, Screen, Settings};
 use crate::battery_stats::{
     self, BuildRow, Chart, ChartSlot, HardwareReport, HourRow, PercentRow, Range, RangeReport,
@@ -215,11 +214,11 @@ impl Settings {
             cx,
             Rc::new(|this, ix, _, cx| this.pick_battery_range(Range::from_index(ix), cx)),
         );
-        let mut card = island(&self.look)
+        let mut card = self.group()
             .flex()
             .flex_col()
             .gap(px(12.))
-            .p(px(ROW_PAD))
+            .p(px(self.row_pad()))
             .child(picker);
 
         if !report.has_data {
@@ -237,7 +236,7 @@ impl Settings {
                     .child(say("No usage recorded yet"))
                     .child(
                         div()
-                            .text_size(px(14.))
+                            .text_size(px(self.body_size()))
                             .text_color(solid(self.look.palette.secondary))
                             .child(say(detail)),
                     ),
@@ -268,7 +267,7 @@ impl Settings {
                     .child(
                         div()
                             .text_size(px(20.))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .font_weight(self.strong())
                             .child(used_text),
                     )
                     .when(charged_text.is_some() || !running, |col| {
@@ -277,7 +276,7 @@ impl Settings {
                                 .flex()
                                 .flex_wrap()
                                 .gap_x(px(8.))
-                                .text_size(px(13.))
+                                .text_size(px(self.body_size()))
                                 .children(charged_text.map(|text| {
                                     div()
                                         .text_color(solid(self.look.palette.success))
@@ -296,7 +295,7 @@ impl Settings {
             .children(level_badge.map(|text| {
                 div()
                     .flex_none()
-                    .text_size(px(14.))
+                    .text_size(px(self.body_size()))
                     .text_color(solid(self.look.palette.secondary))
                     .child(text)
             }));
@@ -652,13 +651,13 @@ impl Settings {
                     .gap(px(8.))
                     .child(
                         div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_size(px(14.))
+                            .font_weight(self.strong())
+                            .text_size(px(self.body_size()))
                             .child(slot.label.clone()),
                     )
                     .children(level.map(|text| {
                         div()
-                            .text_size(px(13.))
+                            .text_size(px(self.body_size()))
                             .text_color(if slot.charging {
                                 solid(self.look.palette.success)
                             } else {
@@ -678,7 +677,7 @@ impl Settings {
                             .flex()
                             .items_center()
                             .gap(px(6.))
-                            .text_size(px(13.))
+                            .text_size(px(self.body_size()))
                             .text_color(solid(self.look.palette.secondary))
                             .child(
                                 div()
@@ -706,7 +705,7 @@ impl Settings {
         layer: Layer,
         cx: &mut Context<Self>,
     ) -> Div {
-        let mut card = island(&self.look);
+        let mut card = self.group();
         let has_bar = report.used_wh > 0.0
             && report
                 .states
@@ -715,7 +714,7 @@ impl Settings {
 
         if has_bar {
             let bar = div()
-                .px(px(ROW_PAD))
+                .px(px(self.row_pad()))
                 .pt(px(14.))
                 .pb(px(10.))
                 .child(
@@ -745,7 +744,7 @@ impl Settings {
         let count = report.states.len();
         for (ix, summary) in report.states.iter().enumerate() {
             if ix > 0 {
-                card = card.child(self.separator(ROW_PAD + 10.0 + ROW_GAP));
+                card = card.child(self.separator(self.row_pad() + 10.0 + self.row_gap()));
             }
             let ends = (!has_bar && ix == 0, ix + 1 == count);
             card = card.child(self.battery_state_row(summary, ends, layer, cx));
@@ -767,8 +766,8 @@ impl Settings {
             let sign = if wh >= 0.0 { "+" } else { "" };
             div()
                 .flex_none()
-                .text_size(px(14.))
-                .font_weight(FontWeight::SEMIBOLD)
+                .text_size(px(self.body_size()))
+                .font_weight(self.strong())
                 .text_color(if wh >= 0.0 {
                     solid(self.look.palette.success)
                 } else {
@@ -784,13 +783,13 @@ impl Settings {
                 .items_end()
                 .child(
                     div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_size(px(15.))
+                        .font_weight(self.strong())
+                        .text_size(px(self.title_size()))
                         .child(pct),
                 )
                 .child(
                     div()
-                        .text_size(px(13.))
+                        .text_size(px(self.body_size()))
                         .text_color(solid(self.look.palette.secondary))
                         .child(format!("{:.2} Wh", summary.wh)),
                 )
@@ -803,8 +802,8 @@ impl Settings {
             )))
             .flex()
             .items_center()
-            .gap(px(ROW_GAP))
-            .px(px(ROW_PAD))
+            .gap(px(self.row_gap()))
+            .px(px(self.row_pad()))
             .py(px(12.))
             .when(ends.0, |row| row.rounded_t(radius))
             .when(ends.1, |row| row.rounded_b(radius))
@@ -884,7 +883,7 @@ impl Settings {
         if links.is_empty() {
             return None;
         }
-        let indent = ROW_PAD + TILE + ROW_GAP;
+        let indent = self.row_pad() + self.tile_size() + self.row_gap();
         Some(self.rows_island(
             links.into_iter(),
             indent,
@@ -911,11 +910,11 @@ impl Settings {
         let mut parts = Vec::new();
 
         // Top selector island: switch states without backing out.
-        let mut top = island(&self.look)
+        let mut top = self.group()
             .flex()
             .flex_col()
             .gap(px(10.))
-            .p(px(ROW_PAD))
+            .p(px(self.row_pad()))
             .child(self.state_tabs(state, layer.live(), cx));
 
         if let Some(hw) = report.hardware_for(state) {
@@ -939,7 +938,7 @@ impl Settings {
             }
             top = top.child(
                 div()
-                    .text_size(px(14.))
+                    .text_size(px(self.body_size()))
                     .text_color(solid(self.look.palette.secondary))
                     .child(summary_bits.join(" · ")),
             );
@@ -948,7 +947,7 @@ impl Settings {
         } else {
             top = top.child(
                 div()
-                    .text_size(px(14.))
+                    .text_size(px(self.body_size()))
                     .text_color(solid(self.look.palette.secondary))
                     .child(say("No hardware activity recorded for this state.")),
             );
@@ -992,8 +991,8 @@ impl Settings {
                 .justify_center()
                 .rounded(radius)
                 .truncate()
-                .text_size(px(13.))
-                .font_weight(FontWeight::SEMIBOLD)
+                .text_size(px(self.body_size()))
+                .font_weight(self.strong())
                 .when(picked, |tab| tab.bg(accent).text_color(on_accent))
                 .child(say(state.label()));
             if picked || !live {
@@ -1020,7 +1019,7 @@ impl Settings {
 
         if !hw.cpu.is_empty() {
             parts.push(self.chip_row("Processor"));
-            let mut card = island(&self.look);
+            let mut card = self.group();
             let total_rows = hw.cpu.len() + usize::from(hw.cpu_model_w.is_some());
             for (ix, cluster) in hw.cpu.iter().enumerate() {
                 if ix > 0 {
@@ -1154,7 +1153,7 @@ impl Settings {
 
     fn percent_rows_island(&self, prefix: &'static str, rows: &[PercentRow]) -> Div {
         let count = rows.len();
-        let mut card = island(&self.look);
+        let mut card = self.group();
         for (ix, entry) in rows.iter().enumerate() {
             if ix > 0 {
                 card = card.child(self.separator(0.));
@@ -1184,7 +1183,7 @@ impl Settings {
         let radius = self.row_radius();
         div()
             .id(SharedString::from(id))
-            .px(px(ROW_PAD))
+            .px(px(self.row_pad()))
             .py(px(12.))
             .when(ends.0, |row| row.rounded_t(radius))
             .when(ends.1, |row| row.rounded_b(radius))
@@ -1195,7 +1194,7 @@ impl Settings {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(ROW_GAP))
+                    .gap(px(self.row_gap()))
                     .child(self.text_column(title, detail))
                     .child(self.value(value)),
             )
@@ -1245,7 +1244,7 @@ impl Settings {
     }
 
     fn battery_hours_range_island(&self, live: bool, cx: &mut Context<Self>) -> Div {
-        island(&self.look).p(px(ROW_PAD)).child(self.segmented(
+        self.group().p(px(self.row_pad())).child(self.segmented(
             &Range::LABELS,
             self.battery_stats.range.index(),
             live,
@@ -1292,7 +1291,7 @@ impl Settings {
         }
 
         div()
-            .px(px(ROW_PAD))
+            .px(px(self.row_pad()))
             .py(px(12.))
             .flex()
             .flex_col()
@@ -1305,12 +1304,12 @@ impl Settings {
                     .gap(px(8.))
                     .child(
                         div()
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .font_weight(self.strong())
                             .child(row.time_label.clone()),
                     )
                     .children(level_text.map(|text| {
                         div()
-                            .text_size(px(14.))
+                            .text_size(px(self.body_size()))
                             .text_color(if charged_up {
                                 solid(self.look.palette.success)
                             } else {
@@ -1331,7 +1330,7 @@ impl Settings {
                                 .flex()
                                 .items_center()
                                 .gap(px(5.))
-                                .text_size(px(13.))
+                                .text_size(px(self.body_size()))
                                 .text_color(solid(self.look.palette.secondary))
                                 .child(
                                     div()
@@ -1383,7 +1382,7 @@ impl Settings {
                 .bg(solid(self.look.accent))
                 .text_color(solid(self.look.on_accent))
                 .text_size(px(11.))
-                .font_weight(FontWeight::SEMIBOLD)
+                .font_weight(self.strong())
                 .child(say("Current"))
         });
 
@@ -1398,7 +1397,7 @@ impl Settings {
                 .p(px(8.))
                 .rounded(px(denial_look::nested_radius(
                     self.look.group_radius(),
-                    CARD_INSET,
+                    self.card_inset(),
                 )))
                 .bg(color(self.look.palette.foreground, 0.05))
                 .flex()
@@ -1422,8 +1421,8 @@ impl Settings {
                 )
                 .child(
                     div()
-                        .text_size(px(14.))
-                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_size(px(self.body_size()))
+                        .font_weight(self.strong())
                         .child(watts),
                 )
                 .when(!dur.is_empty(), |col| {
@@ -1437,7 +1436,7 @@ impl Settings {
         };
 
         div()
-            .px(px(ROW_PAD))
+            .px(px(self.row_pad()))
             .py(px(12.))
             .flex()
             .flex_col()
@@ -1458,12 +1457,12 @@ impl Settings {
                             .child(
                                 div()
                                     .truncate()
-                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .font_weight(self.strong())
                                     .child(build.build.clone()),
                             )
                             .child(
                                 div()
-                                    .text_size(px(13.))
+                                    .text_size(px(self.body_size()))
                                     .text_color(solid(self.look.palette.secondary))
                                     .child(format_words(
                                         "Since {time}",

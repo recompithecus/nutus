@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 use denial_look::mobile::CONTENT_EDGE;
 use denial_look::words::fill;
 use denial_look_gpui::{
-    Icon, Item, Segment, color, control_fill, grid_row, grid_rows, icon, island, say, solid,
+    Icon, Item, Segment, color, control_fill, grid_row, grid_rows, icon, say, solid,
 };
 use denial_wallpaper::plan::{self, Pick};
 use denial_wallpaper::{
@@ -32,7 +32,7 @@ use gpui::{
     StyledImage, Task, Window, div, img, prelude::*, px,
 };
 
-use super::parts::{Fill, ICON, ROW_PAD};
+use super::parts::Fill;
 use super::{Dialog, Layer, Screen, Settings};
 use crate::catalog;
 use crate::wallhaven::{self, Found};
@@ -437,7 +437,7 @@ impl Settings {
                 let layer = if live { Layer::Shown } else { Layer::Leaving };
                 let rows = catalog::find("style.pauseWallpaper")
                     .map(|item| self.setting(item, true, true, layer, cx));
-                island(&self.look).children(rows).into_any_element()
+                self.group().children(rows).into_any_element()
             }
             Head::Tabs => {
                 let videos = self.offers_videos(target);
@@ -532,15 +532,15 @@ impl Settings {
 
     /// The home and the lock screen side by side; a tap opens one alone.
     fn previews_island(&self, width: f32, live: bool, cx: &mut Context<Self>) -> Div {
-        let room = (width - 2.0 * (CONTENT_EDGE + PAD) - ROW_PAD) / 2.0;
+        let room = (width - 2.0 * (CONTENT_EDGE + PAD) - self.row_pad()) / 2.0;
         let places = [
             (Target::Home, "wallpaper-home", "Home screen"),
             (Target::Lock, "wallpaper-lock", "Lock screen"),
         ];
-        island(&self.look)
+        self.group()
             .flex()
             .justify_center()
-            .gap(px(ROW_PAD))
+            .gap(px(self.row_pad()))
             .p(px(PAD))
             .children(places.map(|(target, id, title)| {
                 let lock = target == Target::Lock;
@@ -563,7 +563,7 @@ impl Settings {
                     .child(self.wallpaper_preview(target, room, PAIR_HEIGHT))
                     .child(
                         div()
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .font_weight(self.strong())
                             .child(say(title)),
                     )
                     .child(
@@ -676,12 +676,12 @@ impl Settings {
         let controls = controls.when(!buttons.is_empty(), |controls| {
             controls.child(
                 div()
-                    .px(px(ROW_PAD))
-                    .pb(px(ROW_PAD))
+                    .px(px(self.row_pad()))
+                    .pb(px(self.row_pad()))
                     .child(self.buttons(buttons)),
             )
         });
-        let panel = island(&self.look)
+        let panel = self.group()
             .when(wide && placed, |panel| {
                 panel
                     .flex()
@@ -1000,7 +1000,7 @@ impl Settings {
                     .items_center()
                     .justify_center()
                     .bg(color(self.look.palette.canvas, 0.6))
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .font_weight(self.strong())
                     .child(done)
             }))
     }
@@ -1159,7 +1159,7 @@ impl Settings {
             .px(px(PAD))
             .pt(px(PAD))
             .child(self.field(
-                icon(Icon::Search, px(ICON), solid(self.look.palette.secondary)),
+                icon(Icon::Search, px(self.icon_size()), solid(self.look.palette.secondary)),
                 &self.wallhaven_field,
             ))
             .on_click(cx.listener(|this, _, window, cx| {

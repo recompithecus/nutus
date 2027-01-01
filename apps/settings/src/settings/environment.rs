@@ -11,14 +11,13 @@ use std::rc::Rc;
 use denial_look::INSET;
 use denial_look::words::fill;
 use denial_look_gpui::input::{TextInput, press_anywhere};
-use denial_look_gpui::{Icon, control_fill, control_radius, icon, island, say, solid};
+use denial_look_gpui::{Icon, control_fill, control_radius, icon, say, solid};
 use gpui::{
-    AnyElement, Context, Div, Focusable, FontWeight, ObjectFit, SharedString, Stateful,
-    StyledImage, Window, div, img, prelude::*, px,
+    AnyElement, Context, Div, Focusable, ObjectFit, SharedString, Stateful, StyledImage, Window,
+    div, img, prelude::*, px,
 };
 use serde_json::{Map, Value, json};
 
-use super::parts::{ICON, ROW_GAP, ROW_PAD, TILE};
 use super::{Dialog, Layer, Settings};
 
 const ENV: &str = "applicationEnvironment";
@@ -192,7 +191,7 @@ impl Settings {
             || environment["applications"]
                 .as_object()
                 .is_some_and(|map| !map.is_empty());
-        parts.push(island(&self.look).child(self.live(
+        parts.push(self.group().child(self.live(
             reset,
             live && has_overrides,
             cx,
@@ -203,9 +202,9 @@ impl Settings {
 
     /// What the overrides reach, said once over the page.
     fn environment_note(&self) -> Div {
-        island(&self.look).child(
+        self.group().child(
             div()
-                .p(px(ROW_PAD))
+                .p(px(self.row_pad()))
                 .flex()
                 .flex_col()
                 .gap(px(8.))
@@ -231,7 +230,7 @@ impl Settings {
             .flex_1()
             .min_w_0()
             .truncate()
-            .font_weight(FontWeight::SEMIBOLD)
+            .font_weight(self.strong())
             .child(say(title))
     }
 
@@ -333,7 +332,7 @@ impl Settings {
                 cx,
             ));
         }
-        island(&self.look)
+        self.group()
             .w(px(SCOPES_WIDTH))
             .flex_none()
             .p(px(10.))
@@ -408,7 +407,7 @@ impl Settings {
                         div()
                             .truncate()
                             .text_size(px(14.))
-                            .font_weight(FontWeight::SEMIBOLD)
+                            .font_weight(self.strong())
                             .child(name),
                     )
                     .child(
@@ -466,7 +465,7 @@ impl Settings {
                 (false, true),
             )
             .child(self.chevron());
-        island(&self.look)
+        self.group()
             .child(self.live(selection, live, cx, |this, _, cx| this.choose_scope("", cx)))
             .child(self.separator(0.))
             .child(self.live(search, live, cx, |this, window, cx| {
@@ -500,7 +499,7 @@ impl Settings {
             .map(|id| (id, self.installed.apps.iter().find(|app| app.id == id)));
         let (picture, name, detail): (AnyElement, SharedString, SharedString) = match app {
             None => (
-                self.tile(Icon::Copy, TILE).into_any_element(),
+                self.tile(Icon::Copy, self.tile_size()).into_any_element(),
                 say("All applications"),
                 say("Default launch environment"),
             ),
@@ -510,8 +509,10 @@ impl Settings {
                         .size_full()
                         .object_fit(ObjectFit::Contain)
                         .into_any_element(),
-                    None if found.is_some() => self.tile(Icon::Apps, TILE).into_any_element(),
-                    None => self.tile(Icon::Block, TILE).into_any_element(),
+                    None if found.is_some() => {
+                        self.tile(Icon::Apps, self.tile_size()).into_any_element()
+                    }
+                    None => self.tile(Icon::Block, self.tile_size()).into_any_element(),
                 };
                 let name = match found {
                     Some(app) => app.name.clone().into(),
@@ -540,14 +541,14 @@ impl Settings {
                 |this, _, cx| this.confirm_environment_reset(false, cx),
             )
         });
-        island(&self.look).child(
+        self.group().child(
             div()
                 .flex()
                 .items_center()
-                .gap(px(ROW_GAP))
-                .px(px(ROW_PAD))
+                .gap(px(self.row_gap()))
+                .px(px(self.row_pad()))
                 .py(px(12.))
-                .child(div().flex_none().size(px(TILE)).child(picture))
+                .child(div().flex_none().size(px(self.tile_size())).child(picture))
                 .child(
                     div()
                         .flex_1()
@@ -555,12 +556,7 @@ impl Settings {
                         .flex()
                         .flex_col()
                         .gap(px(2.))
-                        .child(
-                            div()
-                                .truncate()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child(name),
-                        )
+                        .child(div().truncate().font_weight(self.strong()).child(name))
                         .child(
                             div()
                                 .truncate()
@@ -592,7 +588,7 @@ impl Settings {
             .items_center()
             .justify_center()
             .rounded(control_radius(&self.look))
-            .font_weight(FontWeight::SEMIBOLD)
+            .font_weight(self.strong())
             .child(say(label));
         let button = if accent {
             button
@@ -707,7 +703,7 @@ impl Settings {
                 ),
             )
         });
-        let fields = if width - 2.0 * ROW_PAD >= SIDE_BY_SIDE {
+        let fields = if width - 2.0 * self.row_pad() >= SIDE_BY_SIDE {
             div()
                 .flex()
                 .gap(px(10.))
@@ -736,9 +732,9 @@ impl Settings {
                 |this, _, cx| this.forget_environment_edit(cx),
             )
         });
-        island(&self.look).child(
+        self.group().child(
             div()
-                .p(px(ROW_PAD))
+                .p(px(self.row_pad()))
                 .flex()
                 .flex_col()
                 .gap(px(12.))
@@ -782,12 +778,12 @@ impl Settings {
         let per_application = self.environment_scope.is_some();
         let variables: BTreeMap<&String, &Value> = overrides.into_iter().flatten().collect();
         let count = variables.len();
-        let card = island(&self.look).child(
+        let card = self.group().child(
             div()
                 .flex()
                 .items_center()
                 .gap(px(10.))
-                .px(px(ROW_PAD))
+                .px(px(self.row_pad()))
                 .pt(px(14.))
                 .pb(px(8.))
                 .child(self.heading("Configured overrides"))
@@ -802,7 +798,7 @@ impl Settings {
         if variables.is_empty() {
             return card.child(
                 div()
-                    .px(px(ROW_PAD))
+                    .px(px(self.row_pad()))
                     .pt(px(14.))
                     .pb(px(24.))
                     .flex()
@@ -814,11 +810,7 @@ impl Settings {
                         px(26.),
                         solid(self.look.palette.secondary),
                     ))
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(say("No overrides")),
-                    )
+                    .child(div().font_weight(self.strong()).child(say("No overrides")))
                     .child(
                         self.explained(
                             "Add a variable above to change the environment of subsequently \
@@ -842,9 +834,17 @@ impl Settings {
                 does
             };
             let mark = if hidden {
-                icon(Icon::Minus, px(ICON - 4.), solid(self.look.palette.error))
+                icon(
+                    Icon::Minus,
+                    px(self.icon_size() - 4.),
+                    solid(self.look.palette.error),
+                )
             } else {
-                icon(Icon::Plus, px(ICON - 4.), solid(self.look.accent_text))
+                icon(
+                    Icon::Plus,
+                    px(self.icon_size() - 4.),
+                    solid(self.look.accent_text),
+                )
             };
             let (edited, removed) = (name.clone(), name.clone());
             let shown = value.as_str().map(str::to_owned);
@@ -853,7 +853,7 @@ impl Settings {
                     .flex()
                     .items_center()
                     .gap(px(10.))
-                    .pl(px(ROW_PAD))
+                    .pl(px(self.row_pad()))
                     .pr(px(8.))
                     .py(px(6.))
                     .child(div().flex_none().child(mark))

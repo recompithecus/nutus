@@ -14,7 +14,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use denial_look::words::tr;
-use denial_look_gpui::{Icon, island, say};
+use denial_look_gpui::{Icon, say};
 use futures_lite::{FutureExt, StreamExt};
 use gpui::{Context, Div, SharedString, Task, prelude::*};
 use zbus::zvariant::{OwnedValue, Value};
@@ -312,7 +312,7 @@ impl Settings {
         let mut parts = vec![self.chip_row("Keyboard shortcut access")];
         let description = "Allowed apps can receive keys Denial uses for its shortcuts, such as Super, while focused.";
         let label = self.permission_status().unwrap_or("Keyboard shortcuts");
-        parts.push(island(&self.look).child(self.row(
+        parts.push(self.group().child(self.row(
             "permissions-status",
             Some(Icon::Shield),
             label,
@@ -322,7 +322,7 @@ impl Settings {
         parts.extend(self.permission_answers(layer, cx));
         parts.push(self.chip_row(SCREENS.title));
         let description = "An app can ask to share the same screens again. Apps that no longer have to ask are listed here.";
-        parts.push(island(&self.look).child(self.row(
+        parts.push(self.group().child(self.row(
             "screen-sharing-status",
             Some(Icon::Display),
             match &self.permissions {
@@ -345,7 +345,7 @@ impl Settings {
         let description = "Denial asks the first time an app wants to control the keyboard and pointer. Apps that asked are listed here.";
         let kept = self.kept_apps(DEVICES, layer, cx);
         match self.permission_status() {
-            Some(status) if kept.is_none() => parts.push(island(&self.look).child(self.row(
+            Some(status) if kept.is_none() => parts.push(self.group().child(self.row(
                 "remote-control-apps",
                 Some(Icon::Shield),
                 status,

@@ -54,6 +54,9 @@ pub enum Content {
     Shortcuts,
     /// The plugins the desktop is built from, through Denial's plugin
     /// manager. Listed only where it is installed.
+    /// The AI providers, each task's order and where its data may go,
+    /// through Phonewave's denial-ai-providers (feature ai-providers).
+    AiProviders,
     Plugins,
     /// The Flutter shell run live from its source, and the ways back to
     /// one that works. Listed only where Denial has something of it.
@@ -286,16 +289,29 @@ pub static FINGERPRINT_UNLOCK: Item = item(
 .icon(Icon::Fingerprint)
 .denial("lockScreen.fingerprintUnlock");
 
+/// The switch on the Keyring screen: after the first PIN since a restart,
+/// Denial asks for the keyring password too.
+pub static KEYRING_AFTER_RESTART: Item = item(
+    "keyring.afterRestart",
+    "Ask after a restart",
+    Kind::Toggle(true),
+)
+.detail("At the first unlock after a restart, ask for the password after your PIN")
+.denial("lockScreen.keyringAfterRestart");
+
+/// The same switch where the PIN opens the keyring: then it is the way in
+/// when unlocking with the PIN did not open it.
+pub static KEYRING_AFTER_RESTART_PIN: Item = item(
+    "keyring.afterRestart",
+    "Ask after a restart",
+    Kind::Toggle(true),
+)
+.detail("If unlocking with your PIN does not open it, ask for the PIN once after a restart")
+.denial("lockScreen.keyringAfterRestart");
+
 /// The accent colours to pick besides the wallpaper's, as Denial keeps
-/// them: ARGB.
-pub const ACCENTS: [(&str, u32); 6] = [
-    ("Lavender", 0xFFD0BCFF),
-    ("Blue", 0xFF8AB4F8),
-    ("Teal", 0xFF5EC4C0),
-    ("Green", 0xFF8FD9A8),
-    ("Amber", 0xFFF2B35E),
-    ("Rose", 0xFFF28AA8),
-];
+/// them: ARGB. Denial's own theme holds them.
+pub const ACCENTS: &[(&str, u32)] = denial_look::theme::DENIAL.accents;
 
 /// How long the session stays open once the screen goes dark, in seconds;
 /// "Never" follows them in the choice.
@@ -754,6 +770,9 @@ pub static GROUPS: &[Group] = &[
                             .from(Source::Own),
                         item("power.suspendMode", "Suspend mode", Kind::Opens)
                             .from(Source::Own),
+                        item("power.gamepad", "Controller wakes the screen", Kind::Choice(&["Home button", "Never", "Any button"], 0))
+                            .detail("Controller input keeps the screen on. Once it is off, only this turns it on.")
+                            .from(Source::Words("power.gamepadWakesDisplay", &["home", "never", "any"])),
                         item("power.idleInhibit", "Idle inhibition", Kind::Info(""))
                             .icon(Icon::Info)
                             .detail("Application activity such as video playback can temporarily pause these timers."),
@@ -1186,6 +1205,9 @@ pub static GROUPS: &[Group] = &[
                             item("security.fingerprint", "Fingerprint", Kind::Opens)
                                 .icon(Icon::Fingerprint)
                                 .from(Source::Own),
+                            item("security.keyring", "Keyring", Kind::Opens)
+                                .icon(Icon::Key)
+                                .from(Source::Own),
                             item(
                                 "security.after",
                                 "Lock after the screen goes off",
@@ -1258,6 +1280,13 @@ pub static GROUPS: &[Group] = &[
     Group {
         title: "System",
         pages: &[
+            Page {
+                id: "ai-providers",
+                title: "AI providers",
+                icon: Icon::Server,
+                summary: "Where each task runs, keys",
+                content: Content::AiProviders,
+            },
             Page {
                 id: "environment",
                 title: "Application environment",
@@ -1662,7 +1691,14 @@ const PER_ROW_COUNTS: &[u32] = &[0, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 /// The Display page's settings under its screen controls, each only on a
 /// device that has what it needs: a light sensor, the home screen, or a panel
 /// that keeps a picture while off. More of the dark screen's options go last.
+/// The first section shows under the brightness slider, the rest after the
+/// screen's settings.
 pub static DISPLAY_SETTINGS: &[Section] = &[
+    lead(&[
+        item("display.extraDim", "Extra dim on the brightness slider", Kind::Toggle(false))
+            .detail("Below the dimmest backlight, the slider dims the picture further. Waking in bright light undoes it")
+            .denial("appearance.extraDim"),
+    ]),
     section(
         "Automatic brightness",
         &[
@@ -1822,6 +1858,7 @@ pub fn items() -> impl Iterator<Item = (&'static Page, &'static Section, &'stati
             | Content::Environment
             | Content::Shortcuts
             | Content::Plugins
+            | Content::AiProviders
             | Content::Developer
             | Content::About
             | Content::AboutDenial
@@ -1879,7 +1916,7 @@ mod tests {
         }
     }
 
-    #[test]
+        #[test]
     fn own_choices_match_their_tables() {
         let options = |key: &str| match items().find(|(_, _, item)| item.key == key) {
             Some((
@@ -1897,5 +1934,22 @@ mod tests {
         let delays: Vec<&str> = LOCK_DELAYS.iter().map(|(name, _)| *name).collect();
         assert_eq!(options("security.after")[..delays.len()], delays[..]);
         assert_eq!(options("security.after")[delays.len()..], ["Never"]);
+    }
+
+    #[test]
+    fn a_controller_wakes_the_screen_on_its_home_button_unless_told_otherwise() {
+        let (page, section, item) = items()
+            .find(|(_, _, item)| item.key == "power.gamepad")
+            .expect("power.gamepad");
+        assert_eq!(page.id, "power");
+        assert_eq!(section.title, Some("Automatic idle actions"));
+        assert!(matches!(
+            item.kind,
+            Kind::Choice(&["Home button", "Never", "Any button"], 0)
+        ));
+        assert!(matches!(
+            item.source,
+            Source::Words("power.gamepadWakesDisplay", &["home", "never", "any"])
+        ));
     }
 }

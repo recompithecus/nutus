@@ -4,7 +4,6 @@
 
 use std::path::PathBuf;
 
-use denial_look_gpui::island;
 use gpui::{Context, Div, PathPromptOptions, SharedString, prelude::*};
 
 use super::super::{Dialog, Settings};
@@ -75,7 +74,7 @@ impl Settings {
             .child(self.chevron());
         let name = output.to_owned();
         Some(
-            island(&self.look)
+            self.group()
                 .child(self.live(row, live, cx, move |this, _, cx| this.choose_icc(&name, cx))),
         )
     }
