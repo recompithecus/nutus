@@ -1,9 +1,12 @@
 //! The editor and its parts, for the app that hosts it.
 
+pub mod auto;
+pub mod caution;
 pub mod chips;
 pub mod chrome;
 pub mod crop_mode;
 pub mod editor;
+pub mod find;
 pub mod grid;
 pub mod host;
 pub mod icons;
@@ -16,6 +19,7 @@ pub mod options;
 pub mod paint;
 pub mod popover;
 pub mod render;
+pub mod share_check;
 pub mod sheets;
 pub mod text_edit;
 pub mod tiles;
