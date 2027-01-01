@@ -1,8 +1,10 @@
 //! Reusable Islands UI parts shared by browse, viewer, editor and sheets.
 
 use denial_look::words::{fill, tr};
-use denial_look::{HOVER_FILL, Look, PRESSED_FILL, floating, palette};
-use denial_look_gpui::{Icon, color, control_fill, icon, island, shadow, solid};
+use denial_look::{Look, floating, palette};
+use denial_look_gpui::{
+    Icon, color, Grounded, control, hover_fill, icon, island, pressed_fill, shadow, solid,
+};
 use gpui::{Div, ElementId, FontWeight, Hsla, Stateful, div, prelude::*, px};
 
 use crate::icons::{Glyph, glyph};
@@ -15,11 +17,11 @@ pub(super) fn secondary(look: &Look) -> Hsla {
 }
 
 pub(super) fn hover_bg(look: &Look) -> Hsla {
-    color(look.palette.foreground, HOVER_FILL)
+    hover_fill(look)
 }
 
 pub(super) fn pressed_bg(look: &Look) -> Hsla {
-    color(look.palette.foreground, PRESSED_FILL)
+    pressed_fill(look)
 }
 
 /// Dark smoke glass for viewer and editor floating chrome, matching Camera's
@@ -130,11 +132,11 @@ pub(super) fn empty_island(look: &Look, ic: Icon, title: &'static str, body: &'s
             div()
                 .size(px(52.))
                 .rounded_full()
-                .bg(control_fill(look))
+                .grounded(control(look))
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(icon(ic, px(26.), solid(look.palette.secondary))),
+                .child(icon(ic, px(26.), control(look).secondary())),
         )
         .child(
             div()

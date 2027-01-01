@@ -5,14 +5,14 @@
 
 use std::time::Instant;
 
-use denial_look::floating;
+use denial_look::{HOVER_FILL, INSET, Look, PRESSED_FILL, decelerate, floating, lerp_rgb};
 use denial_look::mobile::{CONTENT_EDGE, GESTURE_INSET, GROUP_HEIGHT, TAB_BAR, TOUCH};
-use denial_look::words::{fill, tr};
-use denial_look::{HOVER_FILL, INSET, PRESSED_FILL, decelerate, lerp_rgb};
-use denial_look_gpui::input::press_anywhere;
 use denial_look_gpui::{
-    Icon, bar_fill, chip, color, control_fill, control_radius, glass_group, icon, solid,
+    Ground, Grounded, Icon, bar_fill, chip, chip_ground, color, control, control_radius,
+    glass_group, icon, solid,
 };
+use denial_look::words::{fill, tr};
+use denial_look_gpui::input::press_anywhere;
 use gpui::{
     Context, Div, FontWeight, Transformation, Window, canvas, div, prelude::*, px, radians,
     relative,
@@ -37,11 +37,10 @@ const MOBILE_TABS: [(MobileTab, Icon, &str); 3] = [
 impl Files {
     /// Subtle spinning indicator rendered inside a fixed slot in the path or
     /// search bar only while slow loading or recursive search is running.
-    fn loading_spinner(&self, now: Instant) -> Option<Div> {
+    fn loading_spinner(&self, look: &Look, now: Instant) -> Option<Div> {
         if !(self.loading_indicator || self.search_busy) {
             return None;
         }
-        let look = &self.look;
         let angle = if look.reduced_motion() {
             0.0
         } else {
@@ -221,10 +220,13 @@ impl Files {
     /// empty space in the bar switches to direct path editing.
     fn desktop_breadcrumbs(&self, now: Instant, cx: &mut Context<Self>) -> Div {
         let look = &self.look;
-        let foreground = look.palette.foreground;
+        let ground = control(look);
+        // What is written on the bar, which is a control.
+        let on = &ground.look(look);
+        let foreground = on.palette.foreground;
         let hover = color(foreground, HOVER_FILL);
         let pressed = color(foreground, PRESSED_FILL);
-        let spinner = self.loading_spinner(now);
+        let spinner = self.loading_spinner(on, now);
 
         if !matches!(self.location, Location::Folder(_)) {
             return div().w_full().child(
@@ -235,7 +237,7 @@ impl Files {
                     .pl(px(12.))
                     .pr(px(6.))
                     .rounded(control_radius(look))
-                    .bg(control_fill(look))
+                    .grounded(ground)
                     .flex()
                     .items_center()
                     .gap(px(8.))
@@ -251,7 +253,7 @@ impl Files {
                             Location::Folder(_) => Icon::Folder,
                         },
                         px(18.),
-                        solid(look.accent_text),
+                        solid(on.accent_text),
                     ))
                     .child(
                         div()
@@ -281,7 +283,7 @@ impl Files {
 
         for (ix, (label, path)) in self.breadcrumbs.iter().enumerate() {
             if ix > 0 {
-                row = row.child(icon(Icon::Chevron, px(14.), secondary(look)));
+                row = row.child(icon(Icon::Chevron, px(14.), secondary(on)));
             }
             let target = path.clone();
             let current = ix == last;
@@ -305,11 +307,11 @@ impl Files {
                         FontWeight::NORMAL
                     })
                     .text_color(solid(if drop_hot {
-                        look.accent_text
+                        on.accent_text
                     } else if current {
                         foreground
                     } else {
-                        look.palette.secondary
+                        on.palette.secondary
                     }))
                     .when(drop_hot, |c| {
                         c.bg(color(look.accent, 0.26))
@@ -360,7 +362,7 @@ impl Files {
             .w_full()
             .pr(px(6.))
             .rounded(control_radius(look))
-            .bg(control_fill(look))
+            .grounded(ground)
             .flex()
             .items_center()
             .overflow_hidden()
@@ -371,11 +373,12 @@ impl Files {
 
     fn path_box(&self, cx: &mut Context<Self>) -> Div {
         let look = &self.look;
+        let on = &control(look).look(look);
         press_anywhere(div(), &self.path_input)
             .h(px(40.))
             .w_full()
             .rounded(control_radius(look))
-            .bg(control_fill(look))
+            .grounded(control(look))
             .border(px(1.))
             .border_color(color(look.accent, 0.7))
             .flex()
@@ -383,11 +386,11 @@ impl Files {
             .gap(px(6.))
             .pl(px(12.))
             .pr(px(4.))
-            .child(icon(Icon::Folder, px(16.), solid(look.accent_text)))
+            .child(icon(Icon::Folder, px(16.), solid(on.accent_text)))
             .child(div().flex_1().min_w_0().child(self.path_input.clone()))
             .child(
                 button(
-                    look,
+                    on,
                     "cancel-path",
                     Face::Icon(Icon::Close),
                     Fill::Clear,
@@ -403,23 +406,24 @@ impl Files {
 
     fn search_box(&self, compact: bool, now: Instant, cx: &mut Context<Self>) -> Div {
         let look = &self.look;
+        let on = &control(look).look(look);
         let height = if compact { 40.0 } else { TOUCH };
         press_anywhere(div(), &self.search_input)
             .h(px(height))
             .w_full()
             .rounded(control_radius(look))
-            .bg(control_fill(look))
+            .grounded(control(look))
             .flex()
             .items_center()
             .gap(px(8.))
             .pl(px(12.))
             .pr(px(4.))
-            .child(icon(Icon::Search, px(18.), secondary(look)))
+            .child(icon(Icon::Search, px(18.), secondary(on)))
             .child(div().flex_1().min_w_0().child(self.search_input.clone()))
-            .children(self.loading_spinner(now))
+            .children(self.loading_spinner(on, now))
             .child(
                 button(
-                    look,
+                    on,
                     "close-search",
                     Face::Icon(Icon::Close),
                     Fill::Clear,
@@ -555,7 +559,7 @@ impl Files {
             };
             inner = inner.child(title_slot);
             if self.mobile_tab == MobileTab::Files && self.location.folder().is_some() {
-                inner = inner.children(self.loading_spinner(now)).child(button(
+                inner = inner.children(self.loading_spinner(&look, now)).child(button(
                     &look,
                     "mobile-search",
                     Face::Icon(Icon::Search),
@@ -915,6 +919,13 @@ impl Files {
         let in_trash = self.location == Location::Trash;
         let sep = color(look.palette.separator, look.palette.separator_alpha);
 
+        let on = &chip_ground(look).look(look);
+        // A selection's pill is tinted with the accent.
+        let picked = Ground::tinted(look, look.accent, 0.20);
+        let said = &match has_sel {
+            true => picked.look(look),
+            false => chip_ground(look).look(look),
+        };
         // Left info pill (item count or accent-tinted selection summary).
         let mut info_pill = chip(look)
             .h(px(30.))
@@ -923,7 +934,7 @@ impl Files {
             .gap(px(7.))
             .text_size(px(12.5))
             .when(has_sel, |p| {
-                p.bg(color(look.accent, 0.20))
+                p.grounded(picked)
                     .border_color(color(look.accent, 0.45))
             })
             .child(icon(
@@ -938,9 +949,9 @@ impl Files {
                 },
                 px(14.),
                 if has_sel {
-                    solid(look.accent_text)
+                    solid(said.accent_text)
                 } else {
-                    secondary(look)
+                    secondary(said)
                 },
             ))
             .child(
@@ -951,18 +962,18 @@ impl Files {
                         FontWeight::MEDIUM
                     })
                     .text_color(solid(if has_sel {
-                        look.accent_text
+                        said.accent_text
                     } else {
-                        look.palette.foreground
+                        said.palette.foreground
                     }))
                     .child(self.status_primary.clone()),
             );
         if !self.status_secondary.is_empty() {
             info_pill = info_pill
-                .child(div().text_color(secondary(look)).child("·"))
+                .child(div().text_color(secondary(said)).child("·"))
                 .child(
                     div()
-                        .text_color(secondary(look))
+                        .text_color(secondary(said))
                         .child(self.status_secondary.clone()),
                 );
         }
@@ -1052,14 +1063,14 @@ impl Files {
                 .py_0()
                 .gap(px(8.))
                 .text_size(px(12.5))
-                .child(icon(Icon::Storage, px(14.), secondary(look)))
+                .child(icon(Icon::Storage, px(14.), secondary(on)))
                 .child(
                     div()
                         .w(px(40.))
                         .h(px(4.))
                         .rounded_full()
                         .overflow_hidden()
-                        .bg(control_fill(look))
+                        .bg(control(look).bare())
                         .child(
                             div()
                                 .h_full()
@@ -1108,7 +1119,7 @@ impl Files {
         cx: &mut Context<Self>,
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> gpui::Stateful<Div> {
-        let look = &self.look;
+        let look = &chip_ground(&self.look).look(&self.look);
         let ink = if danger {
             look.palette.error
         } else {

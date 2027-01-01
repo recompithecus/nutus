@@ -4,13 +4,13 @@
 
 use std::time::Instant;
 
-use denial_look::mobile::{TOUCH, bottom_inset};
 use denial_look::{HOVER_FILL, INSET, Look, PRESSED_FILL, Tween, decelerate, motion};
-use denial_look_gpui::input::{Submitted, TextInput, press_anywhere};
 use denial_look_gpui::{
-    Icon, color, control_fill, control_radius, icon, list_state, modal_island, modal_layer,
-    modal_sheet, say, solid,
+    Grounded, Icon, color, control, control_radius, icon, list_state, modal_island, modal_layer,
+    modal_sheet, say, solid, trusted,
 };
+use denial_look::mobile::{TOUCH, bottom_inset};
+use denial_look_gpui::input::{Submitted, TextInput, press_anywhere};
 use gpui::{
     AnyElement, Bounds, Context, Div, Entity, Focusable, FontWeight, KeyDownEvent, ListState,
     MouseButton, MouseDownEvent, Pixels, Point, Stateful, Subscription, Window, anchored, div,
@@ -339,7 +339,7 @@ impl Browser {
                     .items_center()
                     .px(px(12.))
                     .rounded(control_radius(&self.look))
-                    .bg(control_fill(&self.look))
+                    .grounded(control(&self.look))
                     .child(div().flex_1().min_w_0().child(field.clone()))
             }));
         let list = (!ask.options.is_empty()).then(|| {
@@ -423,9 +423,9 @@ impl Browser {
         });
         let place = sheet.place;
         let mut face = if place == Place::Bottom {
-            modal_sheet(&self.look)
+            trusted(&self.look, cx, modal_sheet(&self.look))
         } else {
-            modal_island(&self.look)
+            trusted(&self.look, cx, modal_island(&self.look))
         };
         // Firefox's page sits in another Wayland surface, so our window holds
         // nothing behind this sheet to blur.
@@ -516,10 +516,8 @@ impl Browser {
         let (fill, text) = if at == 0 {
             (solid(self.look.accent), solid(self.look.on_accent))
         } else {
-            (
-                control_fill(&self.look),
-                solid(self.look.palette.foreground),
-            )
+            let quiet = control(&self.look);
+            (quiet.bare(), quiet.ink())
         };
         div()
             .id(("answer", at))

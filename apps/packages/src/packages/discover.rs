@@ -4,10 +4,10 @@
 
 use std::time::Instant;
 
-use denial_look::mobile::{CONTENT_EDGE, ISLAND_GAP};
+use denial_look::mobile::{content_edge, island_gap};
 use denial_look::words::{fill, tr};
-use denial_look::{INSET, PRESSED_FILL, lerp_rgb, on, palette};
-use denial_look_gpui::{Icon, Item, Segment, color, control_fill, island, solid};
+use denial_look::{gutter, lerp_rgb, on, palette};
+use denial_look_gpui::{Icon, Item, Segment, color, control, island, pressed_fill, solid};
 use denial_packages::{Found, Kind};
 use gpui::{
     AnyElement, Context, Div, FontWeight, Stateful, div, linear_color_stop, linear_gradient,
@@ -28,7 +28,9 @@ const CARD_HEIGHT: f32 = 144.0;
 /// Inside a card, and between cards: the gap stays under Discover's edge,
 /// or the grid reads wider than the screen.
 const CARD_PAD: f32 = 18.0;
-const CARD_GAP: f32 = ISLAND_GAP;
+fn card_gap() -> f32 {
+    island_gap()
+}
 /// How far a card's color moves toward its own gray.
 const CARD_MUTE: f32 = 0.3;
 const CARD_FACE: f32 = 34.0;
@@ -97,12 +99,12 @@ impl Packages {
             // shelf and not Discover, as a vertical one moves only Discover.
             .restrict_scroll_to_axis()
             .track_scroll(&self.discover_scroll)
-            .px(px(CONTENT_EDGE))
+            .px(px(content_edge()))
             .pt(px(self.screen_top()))
             .pb(px(bottom))
             .flex()
             .flex_col()
-            .gap(px(ISLAND_GAP))
+            .gap(px(island_gap()))
             .children(items)
             .into_any_element()
     }
@@ -236,8 +238,8 @@ impl Packages {
             .items_center()
             .gap(px(10.))
             .pl(px(12.))
-            .pr(px(INSET))
-            .py(px(INSET))
+            .pr(px(gutter()))
+            .py(px(gutter()))
             .cursor_pointer()
             .on_click(cx.listener(|this, _, _, cx| this.switch(Tab::Updates, cx)))
             .child(icons)
@@ -286,7 +288,7 @@ impl Packages {
                 let name = app.map_or_else(|| package.clone(), |app| app.name.clone());
                 let summary = app.map(|app| app.summary.clone()).unwrap_or_default();
                 let opened = package.clone();
-                let pressed = color(look.palette.foreground, PRESSED_FILL);
+                let pressed = pressed_fill(&look);
                 let action: AnyElement = if has {
                     trailing(&look, tr("Installed")).into_any_element()
                 } else {
@@ -346,12 +348,12 @@ impl Packages {
         let cards: Vec<Stateful<Div>> = (0..self.shelves.len())
             .map(|shelf| self.shelf_card(shelf, cx))
             .collect();
-        let mut grid = div().flex().flex_col().gap(px(CARD_GAP));
+        let mut grid = div().flex().flex_col().gap(px(card_gap()));
         let mut cards = cards.into_iter();
         while let Some(first) = cards.next() {
             let mut row = div()
                 .flex()
-                .gap(px(CARD_GAP))
+                .gap(px(card_gap()))
                 .child(first.flex_1().min_w_0());
             if let Some(second) = cards.next() {
                 row = row.child(second.flex_1().min_w_0());
@@ -509,7 +511,7 @@ impl Packages {
                 let (ground, ink) = if badge.accent {
                     (color(look.accent, 0.22), solid(look.accent_text))
                 } else {
-                    (control_fill(&look), solid(look.palette.foreground))
+                    (control(&look).bare(), control(&look).ink())
                 };
                 div()
                     .px(px(8.))

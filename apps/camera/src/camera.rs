@@ -23,7 +23,7 @@ use braun::proto::{CaptureConfig, CaptureMode, FlashMode, GpsTag, NpuDenoise, Te
 use denial_look::mobile::GESTURE_INSET;
 use denial_look::words::{fill, tr};
 use denial_look::{
-    Appearance, INSET, Look, SettingsWatch, Tween, decelerate, floating, motion, palette,
+    Appearance, Look, SettingsWatch, Tween, decelerate, floating, gutter, motion, palette,
 };
 use denial_look_gpui::{Icon, chip, color, icon, island, solid};
 use futures_lite::StreamExt;
@@ -310,25 +310,6 @@ fn camera_look() -> Look {
     look
 }
 
-fn copy_look(look: &Look) -> Look {
-    Look {
-        theme: look.theme,
-        appearance: look.appearance,
-        palette: look.palette,
-        accent: look.accent,
-        chosen_accent: look.chosen_accent,
-        on_accent: look.on_accent,
-        accent_text: look.accent_text,
-        window_alpha: look.window_alpha,
-        panel_alpha: look.panel_alpha,
-        window_radius: look.window_radius,
-        interface_radius: look.interface_radius,
-        duration_scale: look.duration_scale,
-        vibration_strength: look.vibration_strength,
-        font: look.font.clone(),
-    }
-}
-
 fn to_video_quality(q: PrefsVideoQuality) -> video::VideoQuality {
     match q {
         PrefsVideoQuality::High => video::VideoQuality::High,
@@ -386,7 +367,7 @@ impl Camera {
         let look = camera_look();
         let prefs = Prefs::load();
 
-        let hud = cx.new(|_| LiveHud::new(copy_look(&look)));
+        let hud = cx.new(|_| LiveHud::new(look.clone()));
         hud.update(cx, |hud, cx| {
             hud.set_prefs(
                 prefs.show_level,
@@ -847,7 +828,7 @@ impl Camera {
                 view.font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
                 view.haptics.set_strength(look.vibration_strength);
                 view.hud
-                    .update(cx, |hud, cx| hud.set_look(copy_look(&look), cx));
+                    .update(cx, |hud, cx| hud.set_look(look.clone(), cx));
                 view.look = look;
                 cx.notify();
             });
@@ -2311,8 +2292,8 @@ impl Camera {
             div()
                 .absolute()
                 .left(px(pos))
-                .top(px(self.status_top + INSET))
-                .bottom(px(INSET))
+                .top(px(self.status_top + gutter()))
+                .bottom(px(gutter()))
                 .w(px(BAR))
                 .flex()
                 .flex_col()
@@ -3107,8 +3088,8 @@ impl Camera {
                 .absolute()
                 .left(px(left))
                 .w(px((right - left).max(SHUTTER)))
-                .top(px(self.status_top + INSET))
-                .bottom(px(INSET))
+                .top(px(self.status_top + gutter()))
+                .bottom(px(gutter()))
                 .flex()
                 .flex_col()
                 .items_center()
@@ -3122,8 +3103,8 @@ impl Camera {
             };
             div()
                 .absolute()
-                .left(px(INSET))
-                .right(px(INSET))
+                .left(px(gutter()))
+                .right(px(gutter()))
                 .top(px(top))
                 .h(px((bottom - top).max(SHUTTER)))
                 .flex()
@@ -3307,7 +3288,7 @@ struct CameraLayout {
 
 fn portrait_controls_reserve(is_pro: bool) -> f32 {
     let pro_room = if is_pro {
-        PRO_DRAWER_HEIGHT + INSET
+        PRO_DRAWER_HEIGHT + gutter()
     } else {
         0.0
     };
@@ -3322,16 +3303,16 @@ fn compute_layout(
     is_pro: bool,
 ) -> CameraLayout {
     let aspect = preview_aspect.max(0.1);
-    let above = status_top + 2.0 * INSET + BAR;
+    let above = status_top + 2.0 * gutter() + BAR;
     let below = portrait_controls_reserve(is_pro);
     let portrait_room = height - above - below;
 
     if width > height && portrait_room < MIN_PORTRAIT_PREVIEW_ROOM {
-        let left_rail = INSET + BAR + INSET;
-        let right_rail = INSET + SHUTTER + INSET;
+        let left_rail = gutter() + BAR + gutter();
+        let right_rail = gutter() + SHUTTER + gutter();
         let center_w = (width - left_rail - right_rail).max(1.0);
-        let top_pad = status_top + INSET;
-        let bottom_pad = INSET;
+        let top_pad = status_top + gutter();
+        let bottom_pad = gutter();
         let mode_top = (height - bottom_pad - MODE_STRIP_HEIGHT).max(top_pad);
         let pro_top = (mode_top - PRO_DRAWER_HEIGHT - 6.0).max(top_pad);
         let center_bottom = if is_pro {
@@ -3353,15 +3334,15 @@ fn compute_layout(
         CameraLayout {
             landscape: true,
             preview: (preview_x, preview_y, preview_w, preview_h),
-            top_bar_pos: INSET,
-            controls_range: (width - right_rail + INSET, width - INSET),
+            top_bar_pos: gutter(),
+            controls_range: (width - right_rail + gutter(), width - gutter()),
             mode_pos: (left_rail, right_rail, mode_top),
             pro_pos: (left_rail, right_rail, pro_top),
             notice_pos: (left_rail, right_rail, top_pad + 6.0),
         }
     } else {
         let room = portrait_room.max(0.0);
-        let mut preview_width = (width - 2.0 * INSET).max(1.0);
+        let mut preview_width = (width - 2.0 * gutter()).max(1.0);
         let mut preview_height = preview_width * aspect;
         if preview_height > room {
             preview_height = room;
@@ -3376,11 +3357,11 @@ fn compute_layout(
             preview_height,
         );
         let below_y = preview.1 + preview.3;
-        let bar_top = ((preview.1 - status_top - BAR) / 2.0 + status_top).max(status_top + INSET);
+        let bar_top = ((preview.1 - status_top - BAR) / 2.0 + status_top).max(status_top + gutter());
         let bottom_edge = height - GESTURE_INSET;
         let shutter_top = (bottom_edge - SHUTTER - 12.0).max(below_y);
         let mode_top = (shutter_top - MODE_STRIP_HEIGHT - 6.0).max(below_y);
-        let pro_top = (mode_top - PRO_DRAWER_HEIGHT - INSET).max(below_y + 4.0);
+        let pro_top = (mode_top - PRO_DRAWER_HEIGHT - gutter()).max(below_y + 4.0);
 
         CameraLayout {
             landscape: false,
@@ -3388,7 +3369,7 @@ fn compute_layout(
             top_bar_pos: bar_top,
             controls_range: (shutter_top, bottom_edge),
             mode_pos: (0.0, 0.0, mode_top),
-            pro_pos: (INSET, INSET, pro_top),
+            pro_pos: (gutter(), gutter(), pro_top),
             notice_pos: (0.0, 0.0, below_y + 3.0),
         }
     }
@@ -3560,7 +3541,7 @@ mod layout_tests {
         assert!(!layout.landscape);
         assert!(layout.preview.2 > 380.0);
         assert!(layout.preview.3 > 500.0);
-        assert!(layout.preview.1 >= 32.0 + 2.0 * INSET + BAR);
+        assert!(layout.preview.1 >= 32.0 + 2.0 * gutter() + BAR);
         assert!(layout.preview.1 + layout.preview.3 <= layout.mode_pos.2);
     }
 
@@ -3575,8 +3556,8 @@ mod layout_tests {
             let (px, py, pw, ph) = layout.preview;
             assert!(pw >= 140.0, "preview width collapsed: {pw} (pro={is_pro})");
             assert!(ph >= 180.0, "preview height collapsed: {ph} (pro={is_pro})");
-            let left_rail = INSET + BAR + INSET;
-            let right_rail = INSET + SHUTTER + INSET;
+            let left_rail = gutter() + BAR + gutter();
+            let right_rail = gutter() + SHUTTER + gutter();
             assert!(px >= left_rail - 0.01);
             assert!(px + pw <= 915.0 - right_rail + 0.01);
             let bottom_limit = if is_pro {

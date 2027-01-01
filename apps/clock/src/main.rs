@@ -2,7 +2,6 @@
 //! and Stopwatch), backed by `denial-clockd` and `denial-clock-wake` so alarms
 //! and timers wake mobile devices from `s2idle`.
 
-mod assets;
 mod clock;
 mod draw;
 mod haptics;
@@ -18,7 +17,6 @@ use gpui::{
 use gpui_platform::application;
 use zbus::fdo::RequestNameFlags;
 
-use crate::assets::ClockAssets;
 use crate::clock::{Back, Clock, EnterAction, NewItem, SpaceAction, Tab1, Tab2, Tab3, Tab4};
 use crate::instance::{InstanceProxy, Open, Opener};
 
@@ -41,7 +39,7 @@ fn main() {
     };
 
     application()
-        .with_assets(ClockAssets)
+        .with_assets(denial_look_gpui::Assets)
         .run(move |cx: &mut App| {
             denial_look_gpui::zoom_app(denial_look::Surface::Window);
             denial_look_gpui::input::bind_keys(cx);
