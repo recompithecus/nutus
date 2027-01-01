@@ -4,7 +4,6 @@
 
 use denial_look::words::{fill, tr};
 
-use denial_look::mobile::TOUCH;
 use denial_look::{INSET, motion};
 use denial_look_gpui::input::{TextInput, press_anywhere};
 use denial_look_gpui::{Icon, color, control_radius, modal_sheet, say, solid};
@@ -71,7 +70,7 @@ impl Settings {
                 let rows = options.iter().enumerate().map(|(ix, option)| {
                     let row = div()
                         .id(ix)
-                        .h(px(TOUCH))
+                        .h(px(self.m(self.theme().sizes.target)))
                         .flex()
                         .items_center()
                         .gap(px(self.row_gap()))
@@ -536,7 +535,7 @@ impl Settings {
             let button = div()
                 .id("reveal")
                 .flex_none()
-                .h(px(TOUCH))
+                .h(px(self.m(self.theme().sizes.target)))
                 .px(px(12.))
                 .flex()
                 .items_center()
@@ -556,7 +555,7 @@ impl Settings {
         });
         press_anywhere(div(), input)
             .mt(px(9.))
-            .h(px(TOUCH))
+            .h(px(self.m(self.theme().sizes.target)))
             .flex()
             .items_center()
             .pl(px(14.))
@@ -579,10 +578,10 @@ impl Settings {
         wrong: Option<&'static str>,
     ) -> Div {
         let field = press_anywhere(div(), input)
-            .h(px(TOUCH))
+            .h(px(self.m(self.theme().sizes.target)))
             .flex()
             .items_center()
-            .gap(px(ROW_GAP))
+            .gap(px(self.row_gap()))
             .px(px(14.))
             .rounded(control_radius(&self.look))
             .bg(color(

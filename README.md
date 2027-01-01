@@ -153,6 +153,11 @@ new app's icon follows it:
 | `icon.svg` | `#ffffff` | `#8b6ad6`, `#c7b7fa` | `#8b6ad6`, 22% |
 | `icon-dark.svg` | `#1d1b27` | `#ffffff`, `#c7b7fa` | black, 50% |
 
+Markup's and Clip's are not of this set. They are `screenshot-app` and
+`mediaplayer-app` of the [Yaru](https://github.com/ubuntu/yaru) icon theme and keep
+that theme's license, [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt); their READMEs say
+how they are made.
+
 On the phone, an app's `.desktop` file goes in `~/.local/share/applications`
 and its icon in `~/.local/share/icons/hicolor/512x512/apps`; the `Icon=` key
 names it.
