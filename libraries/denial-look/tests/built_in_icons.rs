@@ -44,13 +44,14 @@ const REMOVES: [(&str, &str); 14] = [
 /// The apps where every icon that says remove is known, and in them the
 /// buttons that only lead to a question: the file, and how many it has.
 const APPS: [&str; 4] = ["settings", "polkit", "phone", "clock"];
-const ASKS: [(&str, usize); 7] = [
+const ASKS: [(&str, usize); 8] = [
     ("apps/phone/src/calls/contacts.rs", 2),
     ("apps/phone/src/calls/editor.rs", 1),
     ("apps/phone/src/calls/recents.rs", 1),
     ("apps/phone/src/messages/list.rs", 1),
     ("apps/phone/src/messages/thread.rs", 1),
     ("apps/settings/src/settings/cursor.rs", 1),
+    ("apps/settings/src/settings/plugins.rs", 1),
     ("apps/settings/src/settings/tones.rs", 1),
 ];
 
