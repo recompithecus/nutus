@@ -9,7 +9,7 @@
 use std::rc::Rc;
 
 use denial_look::words::{fill, tr};
-use denial_look_gpui::{Icon, control_fill, say};
+use denial_look_gpui::{Icon, control, say};
 use gpui::{
     AnyElement, AsyncApp, Context, Div, ObjectFit, SharedString, Stateful, WeakEntity, div, img,
     prelude::*, px, relative,
@@ -450,7 +450,7 @@ impl Settings {
         let bar = div()
             .h(px(thick))
             .rounded_full()
-            .when(app.total() == 0, |bar| bar.bg(control_fill(&self.look)))
+            .when(app.total() == 0, |bar| bar.bg(control(&self.look).bare()))
             .flex()
             .gap(px(self.m(space.gap_line)))
             .children((app.front > 0).then(|| part(app.front, self.ink())))

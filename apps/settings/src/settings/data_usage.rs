@@ -11,7 +11,7 @@ use std::future::Future;
 use std::rc::Rc;
 
 use denial_look::words::{fill, tr};
-use denial_look_gpui::{Icon, control_fill, icon, say};
+use denial_look_gpui::{Icon, control, icon, say};
 use gpui::{
     AnyElement, AsyncApp, Context, Div, Focusable, SharedString, Stateful, Transformation,
     WeakEntity, Window, div, prelude::*, px, radians, relative,
@@ -237,7 +237,7 @@ impl Settings {
             .h(px(thick))
             .rounded_full()
             .overflow_hidden()
-            .bg(control_fill(&self.look))
+            .bg(control(&self.look).bare())
             .child(
                 div()
                     .h_full()
@@ -482,7 +482,7 @@ impl Settings {
         let chevron = icon(
             Icon::Chevron,
             px(self.m(self.theme().sizes.chevron)),
-            self.ink2(),
+            denial_look_gpui::control(&self.look).secondary(),
         )
         .with_transformation(Transformation::rotate(radians(std::f32::consts::FRAC_PI_2)));
         let pill = div()
@@ -494,9 +494,9 @@ impl Settings {
             .items_center()
             .gap(px(self.m(self.theme().space.gap_line)))
             .rounded(px(target / 2.0))
-            .bg(denial_look_gpui::control_fill(&self.look))
+            .bg(denial_look_gpui::control(&self.look).bare())
             .text_size(px(self.body_size()))
-            .text_color(self.ink())
+            .text_color(denial_look_gpui::control(&self.look).ink())
             .whitespace_nowrap()
             .child(say(name(shown)))
             .when(two, |pill| pill.child(chevron));
@@ -505,7 +505,7 @@ impl Settings {
         }
         let options: Vec<SharedString> = [1, 2].map(|slot| name(slot).into()).into();
         Some(
-            self.tappable(pill, cx, move |this, _, cx| {
+            self.tappable_control(pill, cx, move |this, _, cx| {
                 this.show(
                     Dialog::Pick {
                         title: "Show data usage of".into(),
