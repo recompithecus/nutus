@@ -11,11 +11,13 @@ mod always_on;
 mod android;
 mod app_info;
 mod app_slots;
+mod battery_stats;
 mod bound;
 mod call_volume;
 mod cellular;
 mod color;
 mod controls;
+mod color_pick;
 mod cursor;
 mod default_apps;
 mod developer;
@@ -174,6 +176,14 @@ enum Screen {
     Ai(ai::AiScreen),
     /// Lock screen and security › Keyring.
     Keyring,
+    /// Hardware activity counters recorded by `battery-statsd` for one state.
+    BatteryHardware {
+        state: crate::battery_stats::State,
+    },
+    /// Hourly battery usage history from `battery-statsd`.
+    BatteryHours,
+    /// Per-build battery averages over the last 31 days from `battery-statsd`.
+    BatteryBuilds,
 }
 
 impl PartialEq for Screen {
@@ -192,8 +202,11 @@ impl PartialEq for Screen {
             | (Screen::KeyboardLayouts, Screen::KeyboardLayouts)
             | (Screen::Keyring, Screen::Keyring)
             | (Screen::AlwaysOn { .. }, Screen::AlwaysOn { .. })
-            | (Screen::Charging { .. }, Screen::Charging { .. }) => true,
+            | (Screen::Charging { .. }, Screen::Charging { .. })
+            | (Screen::BatteryHours, Screen::BatteryHours)
+            | (Screen::BatteryBuilds, Screen::BatteryBuilds) => true,
             (Screen::Ai(a), Screen::Ai(b)) => a == b,
+            (Screen::BatteryHardware { state: a }, Screen::BatteryHardware { state: b }) => a == b,
             (Screen::Page(a), Screen::Page(b)) => std::ptr::eq(*a, *b),
             (Screen::PlaceWallpaper { lock: a }, Screen::PlaceWallpaper { lock: b }) => a == b,
             (Screen::Tones(a), Screen::Tones(b)) => a == b,
@@ -241,6 +254,9 @@ impl Screen {
             Screen::Charging { .. } => "charging",
             Screen::Ai(ai) => ai.key(),
             Screen::Keyring => "keyring",
+            Screen::BatteryHardware { .. } => "battery-hardware",
+            Screen::BatteryHours => "battery-hours",
+            Screen::BatteryBuilds => "battery-builds",
         }
     }
 
@@ -479,6 +495,12 @@ enum Dialog {
         valid: Rc<dyn Fn(&str) -> bool>,
         save: Rc<dyn Fn(&mut Settings, String, &mut Context<Settings>)>,
     },
+    /// A colour, or `none`, by its name, where that can be chosen too.
+    Color {
+        title: SharedString,
+        none: SharedString,
+        save: color_pick::OnColor,
+    },
     /// Waits for the shortcut the user presses, for a new one or to change
     /// `existing`. Denial records it while `_recording` lives, so closing
     /// the dialog any way stops it.
@@ -533,8 +555,16 @@ enum Dialog {
     Hidden {
         error: Option<&'static str>,
     },
-    /// The SIM's PIN; `error` says why it is asked again.
+    /// The DNS servers of saved network `id`, and with `address` also its
+    /// fixed address and gateway; `wrong` says what was wrong with them.
+    Addressing {
+        id: String,
+        address: bool,
+        wrong: wifi::Wrong,
+    },
+    /// The PIN of the SIM in `slot`; `error` says why it is asked again.
     Pin {
+        slot: u8,
         error: Option<&'static str>,
     },
     /// What Settings' Bluetooth agent asks while pairing with `name`.
@@ -692,6 +722,8 @@ struct Wallpapers {
     now: denial_wallpaper::Current,
     /// What the monitor shows.
     monitor: Option<denial_wallpaper::Picture>,
+    /// The displays that show a picture of their own.
+    own: Vec<String>,
     /// The pictures that show, small and whole, by their resource.
     previews: HashMap<String, wallpapers::Small>,
     pub(super) choices: Vec<wallpaper::Choice>,
@@ -762,6 +794,10 @@ struct Power {
     pub(super) changing_limits: HashSet<zbus::zvariant::OwnedObjectPath>,
     /// Whether UPower has been read, or found missing, once.
     pub(super) read: bool,
+    /// The battery and its charger as the Battery page last read them, and
+    /// reading them while it is open.
+    readings: battery::Readings,
+    reading: Option<Task<()>>,
 }
 
 /// The mobile network as Settings knows it.
@@ -864,6 +900,11 @@ pub struct Settings {
     revealed: bool,
     /// The hidden network dialog's name field.
     hidden_name: Entity<TextInput>,
+    /// A saved network's fixed address, gateway and DNS servers, while they
+    /// are typed.
+    address_field: Entity<TextInput>,
+    gateway_field: Entity<TextInput>,
+    dns_field: Entity<TextInput>,
     /// The SIM PIN dialog's field.
     pin: Entity<TextInput>,
     /// The lock PIN dialogs' fields: the PIN set now, a new one and the new
@@ -914,6 +955,7 @@ pub struct Settings {
     mobile: Mobile,
     location: Location,
     power: Power,
+    battery_stats: battery_stats::BatteryStats,
     /// The device's own lights, read once: they are part of it.
     lights: Vec<crate::lights::Light>,
     /// Installed on-screen keyboard prediction dictionaries.
@@ -922,6 +964,8 @@ pub struct Settings {
     display_controls: display_controls::DisplayControls,
     output_modes: output_modes::OutputModes,
     color: color::ColorPage,
+    /// The colour in the dialog that asks for one.
+    color_picked: Option<color_pick::Picked>,
     lock: Lock,
     fingers: Fingers,
     about: About,
@@ -943,6 +987,8 @@ pub struct Settings {
     /// Lock screen and security › Keyring.
     keyring: keyring::KeyringPage,
     wallpapers: Wallpapers,
+    /// The colours the wallpaper offers as the accent (`wallpaper::accents`).
+    wallpaper_accents: Vec<u32>,
     tones: tones::Tones,
     always_on: always_on::State,
     slots: app_slots::Slots,
@@ -956,8 +1002,12 @@ pub struct Settings {
     /// The densities Droidloom gives Android apps by screen, read when the
     /// Monitor or Android page opens.
     densities: crate::droidloom::Densities,
-    /// Device pixels per pixel of the window, as the compositor scales it.
+    /// Device pixels per pixel of the window: the screen's scale times the
+    /// window's own zoom.
     scale: f32,
+    /// The scale of the screen the window is on, in the 120ths Wayland counts
+    /// it in.
+    screen_scale: f32,
     /// The window is wide enough for the list beside a page.
     wide: bool,
     /// How the window is laid out, from its size: `plan::plan`.
@@ -1080,6 +1130,9 @@ impl Settings {
             input
         });
         let hidden_name = cx.new(|cx| TextInput::new("Network name", &look, 1, cx));
+        let address_field = cx.new(|cx| TextInput::new("192.168.1.22/24", &look, 1, cx));
+        let gateway_field = cx.new(|cx| TextInput::new("192.168.1.1", &look, 1, cx));
+        let dns_field = cx.new(|cx| TextInput::new("1.1.1.1, 9.9.9.9", &look, 1, cx));
         let environment_search = cx.new(|cx| TextInput::new("Search applications", &look, 1, cx));
         let environment_name = cx.new(|cx| TextInput::new("e.g. MOZ_ENABLE_WAYLAND", &look, 1, cx));
         let environment_value = cx.new(|cx| TextInput::new("e.g. 1", &look, 1, cx));
@@ -1114,6 +1167,9 @@ impl Settings {
             cx.observe(&search, |_, _, cx| cx.notify()),
             cx.observe(&password, |_, _, cx| cx.notify()),
             cx.observe(&hidden_name, |_, _, cx| cx.notify()),
+            cx.observe(&address_field, |_, _, cx| cx.notify()),
+            cx.observe(&gateway_field, |_, _, cx| cx.notify()),
+            cx.observe(&dns_field, |_, _, cx| cx.notify()),
             cx.observe(&environment_search, |_, _, cx| cx.notify()),
             cx.observe(&environment_name, |this, _, cx| this.typed_environment(cx)),
             cx.observe(&environment_value, |this, _, cx| this.typed_environment(cx)),
@@ -1204,6 +1260,19 @@ impl Settings {
                 window,
                 |this, _, _: &Submitted, window, cx| this.submit_dialog(window, cx),
             ),
+            cx.subscribe_in(
+                &address_field,
+                window,
+                |this, _, _: &Submitted, window, cx| this.submit_dialog(window, cx),
+            ),
+            cx.subscribe_in(
+                &gateway_field,
+                window,
+                |this, _, _: &Submitted, window, cx| this.submit_dialog(window, cx),
+            ),
+            cx.subscribe_in(&dns_field, window, |this, _, _: &Submitted, window, cx| {
+                this.submit_dialog(window, cx)
+            }),
         ];
         // A tone being tried stops as the person turns to something else.
         subscriptions.push(cx.observe_window_activation(window, |this, window, cx| {
@@ -1272,6 +1341,9 @@ impl Settings {
             password,
             revealed: false,
             hidden_name,
+            address_field,
+            gateway_field,
+            dns_field,
             pin,
             current_pin,
             new_pin,
@@ -1306,6 +1378,7 @@ impl Settings {
             location: Location::default(),
             _location: cx.spawn(async move |this, cx| Self::follow_location(this, cx).await),
             power: Power::default(),
+            battery_stats: battery_stats::BatteryStats::default(),
             lights: {
                 let lights = crate::lights::lights();
                 catalog::set_lights(!lights.is_empty());
@@ -1332,6 +1405,7 @@ impl Settings {
             display_controls: display_controls::DisplayControls::default(),
             output_modes: output_modes::OutputModes::default(),
             color: color::ColorPage::default(),
+            color_picked: None,
             lock: Lock::default(),
             fingers: Fingers::default(),
             // The home screen names the model under About.
@@ -1347,6 +1421,7 @@ impl Settings {
             ai,
             keyring: keyring::KeyringPage::default(),
             wallpapers: Wallpapers::default(),
+            wallpaper_accents: wallpaper::accents(),
             tones: tones::Tones::default(),
             always_on: always_on::State::default(),
             slots: app_slots::Slots::default(),
@@ -1368,6 +1443,7 @@ impl Settings {
                 Self::follow_monitor(this, cx).await
             }),
             scale: 1.0,
+            screen_scale: 1.0,
             wide: false,
             plan: plan::Plan::default(),
             device_input: kit::device_input(),
@@ -1390,18 +1466,27 @@ impl Settings {
         settings
     }
 
-    /// Takes Denial's look afresh whenever its settings change.
+    /// Takes Denial's look, and the accents the wallpaper offers, afresh
+    /// whenever they change.
     async fn follow_settings(this: WeakEntity<Self>, cx: &mut AsyncApp) {
         let mut watch = match SettingsWatch::new() {
-            Ok(watch) => watch,
+            Ok(watch) => match wallpaper::accents_file() {
+                Some(file) => watch.also(&file),
+                None => watch,
+            },
             Err(error) => return eprintln!("settings: following Denial's settings: {error}"),
         };
         loop {
             if let Err(error) = watch.changed().await {
                 return eprintln!("settings: following Denial's settings: {error}");
             }
-            let look = cx.background_spawn(async { Look::load() }).await;
-            let taken = this.update(cx, |view, cx| view.take_look(look, cx));
+            let (look, accents) = cx
+                .background_spawn(async { (Look::load(), wallpaper::accents()) })
+                .await;
+            let taken = this.update(cx, |view, cx| {
+                view.wallpaper_accents = accents;
+                view.take_look(look, cx)
+            });
             if taken.is_err() {
                 return;
             }
@@ -1414,6 +1499,9 @@ impl Settings {
             &self.search,
             &self.password,
             &self.hidden_name,
+            &self.address_field,
+            &self.gateway_field,
+            &self.dns_field,
             &self.environment_search,
             &self.environment_name,
             &self.environment_value,
@@ -1522,6 +1610,9 @@ impl Settings {
             let taken = this.update(cx, |view, cx| {
                 view.power.state = state;
                 view.power.read = true;
+                // The charger came or went: the page does not wait its turn.
+                view.power.reading = None;
+                view.follow_battery(cx);
                 cx.notify();
             });
             if taken.is_err() {
@@ -1628,6 +1719,8 @@ impl Settings {
         self.follow_clock(cx);
         self.follow_push(cx);
         self.follow_traffic(cx);
+        self.follow_battery(cx);
+        self.follow_battery_stats(cx);
         self.follow_android(cx);
         self.follow_app_info(cx);
         if self.screen.is_page("storage") {
@@ -1836,6 +1929,9 @@ impl Settings {
             }
             Screen::Ai(ai) => ai.parent(),
             Screen::Keyring => catalog::page("security").map_or(Screen::Home, Screen::Page),
+            Screen::BatteryHardware { .. } | Screen::BatteryHours | Screen::BatteryBuilds => {
+                catalog::page("battery").map_or(Screen::Home, Screen::Page)
+            }
             Screen::Home | Screen::Page(_) => Screen::Home,
         }
     }
@@ -1886,6 +1982,8 @@ impl Settings {
         match screen {
             Screen::Slot(_) => Some(self.slots_len()),
             Screen::Tones(_) => Some(self.tones_len()),
+            Screen::BatteryHours => Some(self.battery_hours_len()),
+            Screen::BatteryBuilds => Some(self.battery_builds_len()),
             _ if screen.shows_wallpapers() => Some(self.wallpapers_len(screen)),
             _ => None,
         }
@@ -1903,6 +2001,8 @@ impl Settings {
         match screen {
             Screen::Slot(slot) => self.slots_item(*slot, ix, layer.live(), cx),
             Screen::Tones(kind) => self.tones_item(*kind, ix, layer.live(), cx),
+            Screen::BatteryHours => self.battery_hours_item(ix, layer.live(), cx),
+            Screen::BatteryBuilds => self.battery_builds_item(ix),
             _ if screen.shows_wallpapers() => {
                 self.wallpapers_item(screen, ix, width, layer.live(), cx)
             }
@@ -2133,7 +2233,9 @@ impl Settings {
             | Screen::PlaceWallpaper { .. }
             | Screen::MonitorWallpapers
             | Screen::Slot(_)
-            | Screen::Tones(_) => Vec::new(),
+            | Screen::Tones(_)
+            | Screen::BatteryHours
+            | Screen::BatteryBuilds => Vec::new(),
             Screen::AlwaysOn { .. } => self.always_on_screen(layer, cx),
             Screen::Fingers => self.fingers_screen(layer, cx),
             Screen::Zones => self.zones_screen(layer, cx),
@@ -2150,6 +2252,7 @@ impl Settings {
             Screen::Charging { from_battery } => self.charging_screen(*from_battery, layer, cx),
             Screen::Ai(ai) => self.ai_screen(ai, layer, cx),
             Screen::Keyring => self.keyring_screen(layer, cx),
+            Screen::BatteryHardware { state } => self.battery_hardware_screen(*state, layer, cx),
         }
     }
 
@@ -2416,6 +2519,9 @@ impl Settings {
             Screen::SuggestionLanguages => "Suggestion languages".into(),
             Screen::KeyboardLayouts => "Keyboard layouts".into(),
             Screen::Charging { .. } => "Battery and charging".into(),
+            Screen::BatteryHardware { .. } => "Hardware activity".into(),
+            Screen::BatteryHours => "Hourly history".into(),
+            Screen::BatteryBuilds => "Compare builds".into(),
             Screen::PluginOptions { page, part } => self.plugin_page_title(page, part.as_deref()),
             Screen::AndroidApp { package } => self
                 .android_app(package)
@@ -2675,6 +2781,7 @@ impl Render for Settings {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let now = Instant::now();
         self.scale = window.scale_factor();
+        self.screen_scale = (self.scale / window.zoom() * 120.0).round() / 120.0;
         let viewport = window.viewport_size();
         self.window_pixels = (
             (f32::from(viewport.width) * self.scale).round() as u32,

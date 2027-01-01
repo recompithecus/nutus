@@ -11,6 +11,7 @@ use gpui::{AsyncApp, Context, Div, SharedString, WeakEntity, prelude::*};
 
 use super::cellular::Info;
 use super::{Layer, Settings};
+use crate::droidloom;
 use crate::location::{self, Fix, Gps};
 
 /// Slower than this, the GPS's speed is its noise.
@@ -130,7 +131,11 @@ impl Settings {
         }
 
         parts.push(self.chip_row("Apps"));
-        let description = "Denial asks the first time an app wants your location. Apps that asked are listed here.";
+        let description = if droidloom::installed() {
+            "Denial asks the first time an app wants your location. Apps that asked are listed here. Android apps are not: they ask inside Android."
+        } else {
+            "Denial asks the first time an app wants your location. Apps that asked are listed here."
+        };
         match self.permission_status() {
             Some(status) => parts.push(self.group().child(self.row(
                 "location-apps",

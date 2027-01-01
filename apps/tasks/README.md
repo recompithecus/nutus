@@ -69,9 +69,9 @@ binaries in `target/aarch64-unknown-linux-gnu/release/`. Package them under
 `denial-tasks` on PATH. Once the Phonewave recipe includes those files,
 `phonewave/tools/phone-install HOST denial-apps` installs the package.
 
-The icon reuses Sensors' cropped 256-unit drawing of Yaru `system-monitor-app`
-(ubuntu/yaru `7f18973e`, rendered at 512 px with `rsvg-convert`, as in the
-root README). A +54° hue shift distinguishes Tasks. The icon retains
+The icon is the cropped 256-unit drawing of Yaru's `system-monitor-app`
+(ubuntu/yaru `7f18973e`, rendered at 512 px with `rsvg-convert`). A +54° hue
+shift distinguishes Tasks. The icon retains
 [CC BY-SA 4.0](../../LICENSES/CC-BY-SA-4.0.txt).
 
 Quick tile and dashboard card are follow-ups: denial-plugins manages shell
