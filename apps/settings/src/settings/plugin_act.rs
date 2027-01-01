@@ -7,13 +7,13 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use denial_look::words::tr;
-use gpui::{Context, Div, FontWeight, Hsla, SharedString, Stateful, div, prelude::*, px};
+use gpui::{Context, Div, Hsla, SharedString, Stateful, div, prelude::*, px};
 use serde_json::{Value, json};
 
-use super::parts::{Fill, ROW_GAP};
+use super::parts::Fill;
 use super::plugin_meters::{Bar, Columns, column};
 use super::plugin_options::Kind;
-use super::plugin_rows::{BODY_SIZE, Confirm, GAP_CONTROL};
+use super::plugin_rows::Confirm;
 use super::{Dialog, Settings};
 use crate::denial::Refusal;
 
@@ -404,22 +404,22 @@ impl Settings {
         let columns = Columns::of(confirm.before.iter().chain(&confirm.after));
         let words = [tr("Now"), tr("After")];
         let widest = words.iter().map(|word| word.chars().count()).max();
-        let side = column(widest.unwrap_or(0), BODY_SIZE);
-        let gap = px(ROW_GAP);
+        let side = column(widest.unwrap_or(0), self.body_size());
+        let gap = px(self.row_gap());
         let bars = |word: &'static str, bars: &[Bar]| {
             (!bars.is_empty()).then(|| {
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(GAP_CONTROL))
+                    .gap(px(self.m(self.theme().space.gap_control)))
                     .child(
-                        self.plugin_body_text(word, self.plugin_ink())
-                            .font_weight(FontWeight::MEDIUM)
+                        self.body_text(word, self.ink())
+                            .font_weight(self.medium())
                             .flex_none()
                             .w(side),
                     )
                     .child(
-                        self.meters(bars, columns, BODY_SIZE * 0.75)
+                        self.meters(bars, columns, self.body_size() * 0.75)
                             .flex_1()
                             .min_w_0(),
                     )
@@ -447,9 +447,9 @@ impl Settings {
             .child(self.plugin_said(
                 said,
                 if instead {
-                    self.plugin_ink()
+                    self.ink()
                 } else {
-                    self.plugin_ink2()
+                    self.ink2()
                 },
             ))
             .child(
@@ -481,7 +481,7 @@ impl Settings {
             .flex()
             .flex_col()
             .children(said.lines().enumerate().map(|(ix, line)| {
-                self.plugin_body_text(line.to_owned(), if ix == 0 { ink } else { self.plugin_ink2() })
+                self.body_text(line.to_owned(), if ix == 0 { ink } else { self.ink2() })
             }))
     }
 }

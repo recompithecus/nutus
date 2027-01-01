@@ -509,7 +509,8 @@ hands the page and its activation token to it through `Open` and exits.
 Two more names open one app, as the shell's App info does:
 `app:<desktop id>` (`settings app:firefox.desktop`) and
 `android-app:<package>`. An Android app's desktop id opens its Android
-screen. An app's screen (`src/settings/app_info.rs`) says who installed it,
+screen. `plugin:<page id>` opens a running plugin's page, as the shell does
+from a plugin's tile. An app's screen (`src/settings/app_info.rs`) says who installed it,
 what it runs, its shortcuts and its desktop entry, without the translations
 and comments, and uninstalls it where its installer can:
 

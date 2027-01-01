@@ -9,29 +9,16 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use denial_look::nested_radius;
 use denial_look::words::fill;
-use denial_look_gpui::{Icon, icon, island, say, solid};
+use denial_look_gpui::{Icon, icon, say, solid};
 use gpui::{
-    AnyElement, Context, Div, FontWeight, Hsla, SharedString, Stateful, Svg, Toggled, div,
-    prelude::*, px, relative, svg,
+    AnyElement, Context, Div, Hsla, SharedString, Stateful, Svg, Toggled, div, prelude::*, px, svg,
 };
 use serde::{Deserialize, Deserializer};
 
 use super::Settings;
-use super::parts::{CARD_INSET, ICON, ROW_GAP, ROW_PAD};
 use super::plugin_meters::{Bar, Columns};
 use super::plugin_options::{Kind, Page, Row};
-
-pub(super) const BODY_SIZE: f32 = 14.0;
-pub(super) const CAPTION_SIZE: f32 = 12.0;
-pub(super) const GAP_CONTROL: f32 = CARD_INSET;
-const TITLE_SIZE: f32 = 16.0;
-const TITLE_LINE: f32 = TITLE_SIZE * 1.25;
-const INSET_Y: f32 = 12.0;
-const HIGHLIGHT: f32 = 4.0;
-const SEGMENT: f32 = 34.0;
-const DISABLED: f32 = 0.5;
 
 /// One of an `actions` row's buttons, or an `action` row's.
 #[derive(Clone, Debug, Deserialize, PartialEq)]
@@ -160,44 +147,28 @@ impl Layout {
 }
 
 impl Settings {
-    pub(super) fn plugin_ink(&self) -> Hsla {
-        solid(self.look.palette.foreground)
-    }
-
-    pub(super) fn plugin_ink2(&self) -> Hsla {
-        solid(self.look.palette.secondary)
-    }
-
-    pub(super) fn plugin_title_text(&self, text: impl Into<SharedString>) -> Div {
-        div()
-            .text_size(px(TITLE_SIZE))
-            .line_height(px(TITLE_LINE))
-            .font_weight(FontWeight::MEDIUM)
-            .child(say(text))
-    }
-
-    pub(super) fn plugin_body_text(&self, text: impl Into<SharedString>, ink: Hsla) -> Div {
-        div()
-            .text_size(px(BODY_SIZE))
-            .line_height(relative(1.3))
-            .text_color(ink)
-            .child(say(text))
-    }
-
     /// A section's glyph and name, and how it stands at the line's end.
     pub(super) fn plugin_heading(&self, row: &Row, first: bool) -> Div {
         let Kind::Heading { trailing, icon } = &row.kind else {
             return div();
         };
+        let space = &self.theme().space;
+        // The page's column puts a group's gap on each side of it.
+        let above = if first {
+            0.0
+        } else {
+            self.m(space.label_above) - self.gap()
+        };
         div()
             .flex()
             .items_center()
-            .gap(px(GAP_CONTROL))
-            .when(!first, |line| line.pt(px(8.0)))
-            .px(px(ROW_PAD))
+            .gap(px(self.m(space.gap_control)))
+            .pt(px(above.max(0.0)))
+            .mb(px(self.m(space.label_below) - self.gap()))
+            .px(px(self.row_pad()))
             .children(
                 icon.as_ref()
-                    .map(|glyph| glyph.draw(TITLE_SIZE, self.plugin_ink2())),
+                    .map(|glyph| glyph.draw(self.title_size(), self.ink3())),
             )
             .child(
                 self.caption(row.label.clone())
@@ -213,8 +184,8 @@ impl Settings {
         let Kind::Notice { text, tone } = &row.kind else {
             return div();
         };
-        self.plugin_body_text(text.clone(), self.tone_ink(*tone, self.plugin_ink2()))
-            .px(px(ROW_PAD))
+        self.body_text(text.clone(), self.tone_ink(*tone, self.ink2()))
+            .px(px(self.row_pad()))
     }
 
     /// The card of the rows `card` on `page`.
@@ -226,7 +197,7 @@ impl Settings {
         cx: &mut Context<Self>,
     ) -> Div {
         let rows = &page.rows[card.clone()];
-        let mut group = island(&self.look);
+        let mut group = self.group();
         let mut rest = rows;
         if let Some((
             meters @ Row {
@@ -256,14 +227,14 @@ impl Settings {
             });
             group = group.child(
                 div()
-                    .px(px(ROW_PAD))
-                    .pt(px(INSET_Y))
-                    .when(ends, |top| top.pb(px(INSET_Y)))
+                    .px(px(self.row_pad()))
+                    .pt(px(self.m(self.theme().space.inset_y)))
+                    .when(ends, |top| top.pb(px(self.m(self.theme().space.inset_y))))
                     .flex()
                     .flex_col()
-                    .gap(px(ROW_GAP))
+                    .gap(px(self.row_gap()))
                     .child(self.plugin_card_name(meters, pinned, button))
-                    .child(self.meters(bars, page.layout.columns, BODY_SIZE * 0.625)),
+                    .child(self.meters(bars, page.layout.columns, self.body_size() * 0.625)),
             );
         }
         group.children(rest.iter().enumerate().filter_map(|(ix, row)| {
@@ -276,14 +247,14 @@ impl Settings {
         div()
             .flex()
             .items_center()
-            .gap(px(GAP_CONTROL))
-            .child(self.plugin_title_text(row.label.clone()).min_w_0().truncate())
+            .gap(px(self.m(self.theme().space.gap_control)))
+            .child(self.title_text(row.label.clone()).min_w_0().truncate())
             .children(pinned.then(|| {
-                icon(Icon::Pin, px(TITLE_SIZE), solid(self.look.accent))
+                icon(Icon::Pin, px(self.title_size()), solid(self.look.accent))
             }))
             .child(div().flex_1())
             .children((!row.description.is_empty()).then(|| {
-                self.plugin_body_text(row.description.clone(), self.plugin_ink2())
+                self.body_text(row.description.clone(), self.ink2())
                     .flex_none()
             }))
             .children(button)
@@ -307,9 +278,9 @@ impl Settings {
                 .plugin_action_row(page, row, (false, ends), live, cx)
                 .map(IntoElement::into_any_element),
             Kind::Notice { text, tone } => Some(
-                self.plugin_body_text(text.clone(), self.tone_ink(*tone, self.plugin_ink2()))
-                    .px(px(ROW_PAD))
-                    .py(px(GAP_CONTROL))
+                self.body_text(text.clone(), self.tone_ink(*tone, self.ink2()))
+                    .px(px(self.row_pad()))
+                    .py(px(self.m(self.theme().space.gap_control)))
                     .into_any_element(),
             ),
             _ => None,
@@ -322,7 +293,7 @@ impl Settings {
         &self,
         page: &Page,
         row: &Row,
-        (first, last): (bool, bool),
+        _ends: (bool, bool),
         live: bool,
         cx: &mut Context<Self>,
     ) -> Option<Stateful<Div>> {
@@ -343,7 +314,7 @@ impl Settings {
         let end = match on {
             Some(on) => self.toggle(*on),
             None if choices.is_empty() => self
-                .plugin_body_text(note.clone(), self.tone_ink(*note_tone, self.plugin_ink2()))
+                .body_text(note.clone(), self.tone_ink(*note_tone, self.ink2()))
                 .flex_none(),
             None => self.value(
                 choices
@@ -354,14 +325,9 @@ impl Settings {
             ),
         };
         let id = SharedString::from(format!("plugin-act:{}", row.id));
-        let radius = self.row_radius();
-        let element = div()
-            .id(id.clone())
+        let element = self
+            .frame_lit(id.clone(), false)
             .debug_selector(move || format!("row-{id}"))
-            .px(px(ROW_PAD))
-            .py(px(INSET_Y))
-            .when(first, |row| row.rounded_t(radius))
-            .when(last, |row| row.rounded_b(radius))
             .map(|line| match on {
                 Some(on) => line
                     .role(gpui::Role::Switch)
@@ -373,17 +339,17 @@ impl Settings {
             })
             .flex()
             .items_center()
-            .gap(px(ROW_GAP))
+            .gap(px(self.row_gap()))
             .children(
                 icon.as_ref()
-                    .map(|glyph| glyph.draw(ICON, self.plugin_ink2())),
+                    .map(|glyph| glyph.draw(self.icon_size(), self.ink2())),
             )
             .child(self.text_column(
                 row.label.clone(),
                 (!row.description.is_empty()).then(|| row.description.clone().into()),
             ))
             .child(end)
-            .when(!ready, |row| row.opacity(DISABLED));
+            .when(!ready, |row| row.opacity(self.theme().states.disabled));
         let (page, row) = (page.id.clone(), row.id.clone());
         Some(self.live(element, live && ready, cx, move |this, _, cx| {
             this.start_plugin_action(&page, &row, cx)
@@ -412,11 +378,11 @@ impl Settings {
             .flex()
             .flex_wrap()
             .items_center()
-            .gap(px(HIGHLIGHT))
-            .px(px(ROW_PAD))
-            .pt(px(GAP_CONTROL))
+            .gap(px(self.m(self.theme().space.highlight)))
+            .px(px(self.row_pad()))
+            .pt(px(self.m(self.theme().space.gap_control)))
             // A row under it brings its own room.
-            .when(ends, |line| line.pb(px(GAP_CONTROL)))
+            .when(ends, |line| line.pb(px(self.m(self.theme().space.gap_control))))
             .children(choices)
             .child(div().flex_1())
             .child(self.plugin_button(page, row, last, live, cx))
@@ -434,11 +400,11 @@ impl Settings {
         let picked = button.selected;
         let choice = self
             .plugin_press(page, row, button)
-            .h(px(SEGMENT))
-            .px(px(ROW_GAP))
+            .h(px(self.m(self.theme().sizes.segment)))
+            .px(px(self.row_gap()))
             .aria_selected(picked)
-            .when(picked, |choice| choice.font_weight(FontWeight::MEDIUM))
-            .when(!picked, |choice| choice.text_color(self.plugin_ink2()));
+            .when(picked, |choice| choice.font_weight(self.medium()))
+            .when(!picked, |choice| choice.text_color(self.ink2()));
         // Picking it again would only start its time over.
         self.plugin_pressed(choice, page, row, button, live && !picked, cx)
     }
@@ -453,23 +419,23 @@ impl Settings {
         live: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let target = SEGMENT;
-        let pad = GAP_CONTROL;
+        let target = self.m(self.theme().sizes.segment);
+        let pad = self.m(self.theme().space.gap_control);
         let words = self
             .plugin_press(page, row, button)
             .h(px(target))
             .px(px(pad))
             .mx(px(-pad))
-            .my(px((TITLE_LINE - target) / 2.0))
-            .rounded(px(nested_radius(self.look.group_radius(), HIGHLIGHT)))
-            .font_weight(FontWeight::MEDIUM);
+            .my(px((self.title_line() - target) / 2.0))
+            .rounded(px(self.nested_corner()))
+            .font_weight(self.medium());
         self.plugin_pressed(words, page, row, button, live, cx)
             .into_any_element()
     }
 
     fn plugin_press(&self, page: &Page, row: &Row, button: &Button) -> Stateful<Div> {
         let id = SharedString::from(format!("plugin-act:{}:{}", row.id, button.id));
-        let corner = px(nested_radius(self.look.group_radius(), ROW_PAD));
+        let corner = px(self.look.nested(self.group_corner(), self.row_pad()));
         let ready = button.enabled && !self.plugin_acts(&page.id, &row.id);
         div()
             .id(id.clone())
@@ -481,8 +447,8 @@ impl Settings {
             .items_center()
             .justify_center()
             .whitespace_nowrap()
-            .text_size(px(BODY_SIZE))
-            .when(!ready, |button| button.opacity(DISABLED))
+            .text_size(px(self.body_size()))
+            .when(!ready, |button| button.opacity(self.theme().states.disabled))
             .relative()
             .rounded(corner)
             // Under the words, where the theme has them read on it.

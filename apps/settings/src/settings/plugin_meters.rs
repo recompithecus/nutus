@@ -8,13 +8,12 @@ use denial_look::lerp_rgb;
 use denial_look::words::{fill, tr};
 use denial_look_gpui::solid;
 use gpui::{
-    Bounds, Div, FontWeight, Hsla, PathBuilder, Pixels, Point, Window, canvas, div, point,
+    Bounds, Div, Hsla, PathBuilder, Pixels, Point, Window, canvas, div, point,
     prelude::*, px, size,
 };
 use serde::Deserialize;
 
 use super::Settings;
-use super::plugin_rows::{BODY_SIZE, CAPTION_SIZE, GAP_CONTROL};
 
 /// What a colour says: nothing, that something runs out unused or soon, or
 /// that it runs out early.
@@ -162,8 +161,8 @@ impl Settings {
     /// `bars` under each other, each `height` high between its name and its
     /// numbers.
     pub(super) fn meters(&self, bars: &[Bar], columns: Columns, height: f32) -> Div {
-        let gap = GAP_CONTROL;
-        let small = CAPTION_SIZE;
+        let gap = self.m(self.theme().space.gap_control);
+        let small = self.m(self.theme().type_scale.caption);
         div()
             .flex()
             .flex_col()
@@ -177,7 +176,7 @@ impl Settings {
                     .items_center()
                     .gap(px(gap))
                     .child(
-                        self.plugin_body_text(bar.label.clone(), self.plugin_ink2())
+                        self.body_text(bar.label.clone(), self.ink3())
                             .text_size(px(small))
                             .flex_none()
                             .whitespace_nowrap()
@@ -185,17 +184,17 @@ impl Settings {
                     )
                     .child(self.meter(bar, height))
                     .child(
-                        self.plugin_body_text(bar.value.clone(), self.plugin_ink())
-                            .font_weight(FontWeight::MEDIUM)
+                        self.body_text(bar.value.clone(), self.ink())
+                            .font_weight(self.medium())
                             .flex_none()
                             .whitespace_nowrap()
                             .text_right()
-                            .w(column(columns.value, BODY_SIZE)),
+                            .w(column(columns.value, self.body_size())),
                     )
                     .child(
-                        self.plugin_body_text(
+                        self.body_text(
                             bar.reset.clone(),
-                            self.tone_ink(bar.tone, self.plugin_ink2()),
+                            self.tone_ink(bar.tone, self.ink3()),
                         )
                         .text_size(px(small))
                         .flex_none()
@@ -213,7 +212,7 @@ impl Settings {
             .map(|(from, to, paint)| {
                 let ink = match paint {
                     Paint::Track => solid(self.look.palette.control),
-                    Paint::Level => self.plugin_ink2(),
+                    Paint::Level => self.ink2(),
                     Paint::Surplus(heat) => solid(lerp_rgb(warning, error, heat * 0.55)),
                     Paint::Short => solid(error),
                 };
