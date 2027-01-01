@@ -89,15 +89,8 @@ impl Messages {
 
     /// The peer a message is with, or from, in the blocked folder.
     pub(super) fn message_peer(&self, id: u64) -> Option<String> {
-        self.conversations
-            .iter()
-            .find(|c| c.messages.iter().any(|m| m.id == id))
-            .map(|c| c.peer.clone())
-            .or_else(|| {
-                self.blocked_messages
-                    .iter()
-                    .find(|(row, _)| row.0 == id)
-                    .map(|(row, _)| row.1.clone())
-            })
+        let row = self.blocked_row(id).map(|row| &row.1);
+        let open = || Some(&self.conversations[self.open_thread()?].peer);
+        row.or_else(open).cloned()
     }
 }
