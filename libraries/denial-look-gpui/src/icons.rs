@@ -504,7 +504,6 @@ impl Icon {
             Icon::Photos => "image",
             Icon::Backspace => "key-backspace",
             Icon::Sliders => "adjust",
-            Icon::Unlock => "unlocked",
             Icon::Sun | Icon::LightMode => "light-mode",
             Icon::Heart => "like",
             Icon::Lock => "locked",
