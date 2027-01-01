@@ -95,6 +95,13 @@ impl SettingsWatch {
         Ok(watch)
     }
 
+    /// Follows `path` too, when its folder is there.
+    pub fn also(mut self, path: &Path) -> Self {
+        self.names
+            .extend(watch_for(self.inotify.get_ref(), path).ok());
+        self
+    }
+
     /// Waits until the settings or the accent were replaced or written, or
     /// the chosen theme is another. Changes queued together count once. To
     /// say nothing when the theme is still the same, a change at its file
