@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use ::phone::dmail::MessageRow;
 use denial_look::Tween;
 
+use super::Page;
 use crate::conversations::Message;
 
 /// The order of reading lists from dmail, and of its changes.
@@ -54,7 +55,7 @@ pub(super) struct Brought {
 }
 
 /// Brings `rows`, dmail's newest messages of a conversation, into those shown,
-/// oldest first; new ones animate in. `whole` says that the conversation has no
+/// oldest first; new ones animate in, each on its SIM in `slots`. `whole` says that the conversation has no
 /// others, `now` that the rows say what is there now; `leaves` names those that
 /// Phone itself had dmail delete.
 ///
@@ -62,7 +63,7 @@ pub(super) struct Brought {
 /// send it: its line stays, and goes once dmail has the same words anew.
 pub(super) fn bring(
     messages: &mut Vec<Message>,
-    rows: Vec<MessageRow>,
+    (rows, slots): Page,
     whole: bool,
     now: bool,
     appear: Option<Tween>,
@@ -120,7 +121,7 @@ pub(super) fn bring(
             }
             continue;
         }
-        let mut message = Message::from_row(row);
+        let mut message = Message::from_row(row).on(&slots);
         message.appear = appear;
         insert(messages, message);
     }

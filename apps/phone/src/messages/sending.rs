@@ -8,7 +8,7 @@ use ::phone::dmail::Messages1Proxy;
 use gpui::Context;
 
 use super::stands::{self, Now, PATIENCE, Shown, stands, within};
-use super::{Messages, Screen};
+use super::{Messages, Screen, send_on};
 use crate::conversations::{self, Again, Conversation, Message};
 
 impl Messages {
@@ -35,11 +35,15 @@ impl Messages {
         self.composer.update(cx, |composer, cx| composer.clear(cx));
         self.drafts.set(&peer, "");
         self.thread_list.scroll_to_end();
+        let slot = self.sim_for(&peer);
         cx.spawn(async move |this, cx| {
-            let sent = dmail.send(&peer, &text).await;
+            let sent = send_on(&dmail, slot, &peer, &text).await;
             let _ = this.update(cx, |view, cx| match sent {
                 // MessageChanged settles its state.
-                Ok(_) => view.refresh(&peer, cx),
+                Ok(_) => {
+                    view.sent_on(&peer, slot);
+                    view.refresh(&peer, cx)
+                }
                 Err(error) => view.unsent(&peer, text, error, cx),
             });
         })
@@ -96,10 +100,14 @@ impl Messages {
         }
         // It reads as on its way until dmail answers.
         cx.notify();
+        let slot = self.sim_for(&peer);
         cx.spawn(async move |this, cx| {
-            let went = again(&dmail, &old, PATIENCE).await;
+            let went = again(&dmail, slot, &old, PATIENCE).await;
             let _ = this.update(cx, |view, cx| {
                 view.asked.end(&old);
+                if matches!(went, Went::New | Went::Twofold(_)) {
+                    view.sent_on(&peer, slot);
+                }
                 match went {
                     Went::New => view.forget(id),
                     Went::Twofold(error) => {
@@ -225,12 +233,18 @@ enum Went {
     Unclear(zbus::Error),
 }
 
-/// Has dmail send `old` again, and deletes it once dmail has the new one.
+/// Has dmail send `old` again, on the SIM in `slot` where there are two, and
+/// deletes it once dmail has the new one.
 ///
 /// dmail is asked first what it has now. Another app can have taken the text
 /// back to send it itself (Whomever does), of which dmail tells nobody; and
 /// dmail gives a deleted message's number to the next one.
-async fn again(dmail: &Messages1Proxy<'_>, old: &Shown, patience: Duration) -> Went {
+async fn again(
+    dmail: &Messages1Proxy<'_>,
+    slot: Option<u8>,
+    old: &Shown,
+    patience: Duration,
+) -> Went {
     let has = async { Ok((stands(dmail, old).await?, attached(dmail, old.id).await?)) };
     match within(patience, has).await {
         Err(error) => return Went::Unasked(error),
@@ -239,7 +253,7 @@ async fn again(dmail: &Messages1Proxy<'_>, old: &Shown, patience: Duration) -> W
         Ok((_, true)) => return Went::Attached,
         Ok((Now::Same(_), false)) => {}
     }
-    match dmail.send(&old.peer, &old.text).await {
+    match send_on(dmail, slot, &old.peer, &old.text).await {
         Ok(_) => {}
         Err(error) if kept_nothing(&error) => return Went::Not(error),
         Err(error) => return Went::Unclear(error),

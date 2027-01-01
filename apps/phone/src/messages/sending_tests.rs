@@ -86,6 +86,12 @@ impl Dmail {
         Ok(id)
     }
 
+    fn send_from(&self, slot: u8, peer: String, text: String) -> fdo::Result<u64> {
+        let id = self.send(peer, text)?;
+        self.ask("SendFrom")?.did.push(format!("on SIM {slot}"));
+        Ok(id)
+    }
+
     fn delete(&self, id: u64) -> fdo::Result<()> {
         let mut store = self.ask("Delete")?;
         let before = store.rows.len();
@@ -124,6 +130,11 @@ fn store(state: &str) -> Store {
 
 /// Sends `old` again to a dmail with `store`: what became of it, and the store.
 fn go(store: Store, old: &Shown) -> (Went, Store) {
+    go_on(None, store, old)
+}
+
+/// The same on the SIM in `slot`.
+fn go_on(slot: Option<u8>, store: Store, old: &Shown) -> (Went, Store) {
     let store = Arc::new(Mutex::new(store));
     let (here, there) = std::os::unix::net::UnixStream::pair().unwrap();
     let went = block_on(async {
@@ -145,7 +156,7 @@ fn go(store: Store, old: &Shown) -> (Went, Store) {
             .build()
             .await
             .unwrap();
-        again(&dmail, old, Duration::from_millis(300)).await
+        again(&dmail, slot, old, Duration::from_millis(300)).await
     });
     let store = std::mem::take(&mut *store.lock().unwrap());
     (went, store)
@@ -156,6 +167,14 @@ fn the_new_one_is_taken_before_the_old_one_goes() {
     let (went, store) = go(store("unsent"), &old("unsent"));
     assert!(matches!(went, Went::New), "{went:?}");
     assert_eq!(store.did, ["sent on my way", "deleted 2"]);
+}
+
+/// With two SIMs it goes on the one the composer shows.
+#[test]
+fn it_goes_again_on_the_chosen_sim() {
+    let (went, store) = go_on(Some(2), store("unsent"), &old("unsent"));
+    assert!(matches!(went, Went::New), "{went:?}");
+    assert_eq!(store.did, ["sent on my way", "on SIM 2", "deleted 2"]);
 }
 
 /// Send takes words alone: the picture would be lost with the old message.

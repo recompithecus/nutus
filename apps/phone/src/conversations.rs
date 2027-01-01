@@ -7,7 +7,7 @@ use std::ops::Range;
 use ::phone::dmail::{ConversationPartRow, ConversationRow, MessageRow};
 use denial_look::Tween;
 
-use crate::data::{clock, full_time, now};
+use crate::data::{Written, now};
 use crate::detect::{self, Span};
 
 pub struct Message {
@@ -16,9 +16,12 @@ pub struct Message {
     pub outgoing: bool,
     /// Unix time.
     pub time: i64,
+    pub written: Written,
     /// received; or sending, sent, failed, unsent, refused, delivered,
     /// undelivered or expired.
     pub state: String,
+    /// The slot of the SIM it went over, 0 where unknown.
+    pub slot: u8,
     /// What in the text can be tapped.
     pub spans: Vec<Span>,
     /// Set for messages added while the app runs, so they animate in.
@@ -57,9 +60,17 @@ impl Message {
             text,
             outgoing,
             time,
+            written: Written::new(time),
             state,
+            slot: 0,
             appear: None,
         }
+    }
+
+    /// The message on the SIM `slots` has for it.
+    pub fn on(mut self, slots: &HashMap<u64, u8>) -> Self {
+        self.slot = slots.get(&self.id).copied().unwrap_or(0);
+        self
     }
 
     /// Takes dmail's state for the message. States only move on, sending to
@@ -138,23 +149,23 @@ impl Message {
     /// going out, else its time. Errors are marked so they read as errors.
     /// `again` is how it goes again here.
     pub fn label(&self, again: Again) -> (String, bool) {
-        let time = clock(self.time);
+        let time = &self.written.clock;
         match self.state.as_str() {
             "sending" if self.outgoing => (tr("Sending…").into(), false),
             _ if self.failed() && again == Again::Tap => {
                 (tr("Not sent. Tap to try again").into(), true)
             }
             _ if self.failed() => (tr("Not sent").into(), true),
-            "delivered" if self.outgoing => (fill("{time} · Delivered", &[("time", &time)]), false),
+            "delivered" if self.outgoing => (fill("{time} · Delivered", &[("time", time)]), false),
             _ if self.undelivered() => (tr("Not delivered").into(), true),
             _ if self.unclear() => (tr("May not have been sent").into(), true),
             ELSEWHERE => (tr("Another app is handling this text").into(), false),
-            _ => (time, false),
+            _ => (time.to_string(), false),
         }
     }
 
     /// The full time and state, shown while the message is held.
-    pub fn details(&self, now: i64) -> String {
+    pub fn details(&self) -> String {
         let state = match self.state.as_str() {
             _ if !self.outgoing => tr("Received"),
             "sending" => tr("Sending"),
@@ -166,7 +177,7 @@ impl Message {
             ELSEWHERE => tr("Another app is handling this text"),
             _ => tr("Sent"),
         };
-        format!("{} · {state}", full_time(self.time, now))
+        format!("{} · {state}", self.written.full)
     }
 }
 
@@ -206,6 +217,8 @@ pub struct Conversation {
     pub peer: String,
     pub last_text: String,
     pub last_time: i64,
+    /// `last_time`, as the lists show it.
+    pub last_written: Written,
     pub last_outgoing: bool,
     /// Unread messages, as dmail counts them.
     pub unread: u32,
@@ -225,6 +238,10 @@ pub struct Conversation {
     pub sample: bool,
     /// The attachments of its messages, by message id.
     pub attachments: HashMap<u64, Vec<Attachment>>,
+    /// The slot dmail sends to this peer on, 0 until dmail says.
+    pub send_slot: u8,
+    /// The slot chosen for the next message, until it is sent.
+    pub picked_slot: Option<u8>,
 }
 
 impl Conversation {
@@ -236,6 +253,7 @@ impl Conversation {
             peer,
             last_text,
             last_time,
+            last_written: Written::new(last_time),
             last_outgoing,
             unread,
             archived,
@@ -246,6 +264,8 @@ impl Conversation {
             local: false,
             sample: false,
             attachments: HashMap::new(),
+            send_slot: 0,
+            picked_slot: None,
         }
     }
 
@@ -359,7 +379,7 @@ mod tests {
                 ("Not sent. Tap to try again".into(), true),
                 "{state}"
             );
-            assert!(message.details(0).ends_with(" · Not sent"), "{state}");
+            assert!(message.details().ends_with(" · Not sent"), "{state}");
             // It arrives as a change of the message on its way.
             let mut message = sent_as("sending");
             message.settle(state.into());
@@ -369,7 +389,7 @@ mod tests {
 
     #[test]
     fn only_a_sent_message_looks_sent() {
-        let time = clock(0);
+        let time = crate::data::Written::new(0).clock.to_string();
         for (state, label, error, detail) in [
             ("sending", "Sending…".to_owned(), false, "Sending"),
             ("sent", time.clone(), false, "Sent"),
@@ -408,7 +428,7 @@ mod tests {
                 "{state:?}"
             );
             assert!(
-                message.details(0).ends_with(&format!(" · {detail}")),
+                message.details().ends_with(&format!(" · {detail}")),
                 "{state:?}"
             );
             // Only one that surely did not go out is sent again by a tap.

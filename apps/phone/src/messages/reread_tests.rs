@@ -5,6 +5,31 @@ fn row(id: u64, out: bool, text: &str, time: i64, state: &str) -> MessageRow {
     (id, out, text.into(), time, state.into())
 }
 
+/// `super::bring`, from a dmail that does not say which SIM a message is on.
+fn bring(
+    messages: &mut Vec<Message>,
+    rows: Vec<MessageRow>,
+    whole: bool,
+    now: bool,
+    appear: Option<Tween>,
+    leaves: impl Fn(&Message) -> bool,
+) -> Brought {
+    let page = (rows, HashMap::new());
+    super::bring(messages, page, whole, now, appear, leaves)
+}
+
+/// A message that comes in is on the SIM dmail has for it.
+#[test]
+fn a_new_one_is_on_its_sim() {
+    let mut messages = unsent();
+    let page = (
+        vec![row(3, false, "ok?", 120, "received")],
+        HashMap::from([(3, 2)]),
+    );
+    super::bring(&mut messages, page, false, true, None, |_| false);
+    assert_eq!(messages.last().map(|m| (m.id, m.slot)), Some((3, 2)));
+}
+
 /// What is shown, oldest first: number, words and state.
 fn shown(messages: &[Message]) -> Vec<(u64, &str, &str)> {
     messages
