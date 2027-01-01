@@ -80,12 +80,12 @@ fn shown(
 /// Runs the test scheduler and draws until nothing moves.
 fn settle(cx: &mut VisualTestContext) {
     for _ in 0..40 {
-        cx.run_until_parked();
+        super::test_window::frame(cx);
         cx.update(|window, _| window.refresh());
         cx.executor()
             .advance_clock(std::time::Duration::from_millis(50));
     }
-    cx.run_until_parked();
+    super::test_window::frame(cx);
 }
 
 fn style() -> Screen {
@@ -95,10 +95,17 @@ fn style() -> Screen {
 /// A tall window: every row of the style page is drawn at once.
 const TALL: (f32, f32) = (430.0, 9000.0);
 
+/// Between two samples of a finger, as a touchscreen takes them.
+const SAMPLED: std::time::Duration = std::time::Duration::from_millis(8);
+
 /// One finger's touch at each of `points`: down at the first, moved
-/// through the rest, up at the last.
+/// through the rest, up at the last. Each says when it was sampled, as a
+/// touchscreen's do: without, GPUI takes the speed of the fling from when the
+/// host got to each, and a pause between two can turn the fling around.
 fn touch(points: &[Point<Pixels>], cx: &mut VisualTestContext) {
     let last = points.len() - 1;
+    // Sampled before now: GPUI takes a later time as now.
+    let first = std::time::Instant::now() - SAMPLED * points.len() as u32;
     for (ix, &at) in points.iter().enumerate() {
         let phase = match ix {
             0 => TouchPhase::Started,
@@ -109,6 +116,7 @@ fn touch(points: &[Point<Pixels>], cx: &mut VisualTestContext) {
             id: TouchId(1),
             phase,
             position: at,
+            timestamp: Some(first + SAMPLED * ix as u32),
             ..Default::default()
         });
     }
@@ -281,6 +289,39 @@ fn a_scroll_from_a_slider_scrolls_the_page(cx: &mut TestAppContext) {
     );
 }
 
+/// A quick finger, which GPUI flings on after it lets go: `step` at a time.
+fn fling(start: Point<Pixels>, step: Point<Pixels>, cx: &mut VisualTestContext) {
+    let points: Vec<_> = (0..=6)
+        .map(|ix| start + point(step.x * ix as f32, step.y * ix as f32))
+        .collect();
+    touch(&points, cx);
+}
+
+#[gpui::test]
+fn a_fling_from_a_slider_scrolls_the_page_on_after_release(cx: &mut TestAppContext) {
+    let (view, ref mut cx) = shown(style(), (430., 900.), cx);
+    let before = kept(&view, cx);
+    let at = on_slider(bounds("row-style.windowCorners", cx));
+    fling(at, point(px(0.), px(-12.)), cx);
+    let released = bounds("row-style.accent", cx).top();
+    settle(cx);
+    assert!(bounds("row-style.accent", cx).top() < released);
+    assert_eq!(kept(&view, cx), before);
+}
+
+#[gpui::test]
+fn a_fling_along_a_slider_leaves_it_where_the_finger_let_go(cx: &mut TestAppContext) {
+    let (view, ref mut cx) = shown(style(), (430., 900.), cx);
+    let before = kept(&view, cx);
+    let slider = bounds("row-style.windowCorners", cx);
+    let at = point(slider.left() + px(60.), on_slider(slider).y);
+    fling(at, point(px(20.), px(0.)), cx);
+    let released = kept(&view, cx);
+    assert_ne!(released, before);
+    settle(cx);
+    assert_eq!(kept(&view, cx), released);
+}
+
 #[gpui::test]
 fn a_sideways_fling_on_a_slider_leaves_the_page_still(cx: &mut TestAppContext) {
     let (_, ref mut cx) = shown(style(), (430.0, 900.0), cx);
@@ -301,13 +342,15 @@ fn a_sideways_fling_on_a_slider_leaves_the_page_still(cx: &mut TestAppContext) {
     );
 }
 
-/// The files whose controls take a touch as it lands, and why each may:
-/// a control that moves both ways cannot tell a drag from a scroll.
+/// The files whose controls follow a touch themselves, and why each may: a
+/// control that moves both ways cannot tell a drag from a scroll, and a slider
+/// waits to see which way the finger goes.
 const CLAIM_TOUCHES: &[&str] = &[
     // A route's grip: it moves the route up and down the order, along the
     // page's own scroll, and only from the grip.
     "ai/drag.rs",
-    // The pad: the colour wheels from their pucks, and Hold to compare.
+    // The pad: the colour wheels from their pucks, and Hold to compare. The
+    // slider, for a finger that moves along it.
     "controls.rs",
     // The displays' tiles, moved only while arranging.
     "output_modes/arrangement.rs",
@@ -338,7 +381,7 @@ fn only_two_way_controls_take_a_touch_as_it_lands() {
     assert_eq!(
         found, CLAIM_TOUCHES,
         "a control that takes a touch as it lands changes when a scroll starts on it; \
-         a one-way control takes a sideways pan instead, as `slider_input` does"
+         a one-way control waits for the finger's axis instead, as `slider_input` does"
     );
 }
 
