@@ -6,7 +6,6 @@ use std::f32::consts::PI;
 use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
-use denial_look::mobile::TOUCH;
 use denial_look_gpui::{color as tint, solid};
 use gpui::{
     Context, Div, RenderImage, SharedString, Stateful, div, img, linear_color_stop,
@@ -242,7 +241,7 @@ impl Settings {
         });
         div()
             .relative()
-            .h(px(TOUCH))
+            .h(px(self.m(self.theme().sizes.target)))
             .flex()
             .items_center()
             .child(

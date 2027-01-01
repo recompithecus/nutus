@@ -122,7 +122,7 @@
 1 apps/settings/src/settings/always_on.rs
 10 apps/settings/src/settings/android.rs
 8 apps/settings/src/settings/app_info.rs
-78 apps/settings/src/settings/battery_stats.rs
+62 apps/settings/src/settings/battery_stats.rs
 3 apps/settings/src/settings/bound.rs
 1 apps/settings/src/settings/cellular.rs
 22 apps/settings/src/settings/color.rs

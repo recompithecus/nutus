@@ -587,10 +587,10 @@ impl Settings {
         wrong: Option<&'static str>,
     ) -> Div {
         let field = press_anywhere(div(), input)
-            .h(px(TOUCH))
+            .h(px(touch_size()))
             .flex()
             .items_center()
-            .gap(px(ROW_GAP))
+            .gap(px(self.row_gap()))
             .px(px(14.))
             .rounded(control_radius(&self.look))
             .bg(color(

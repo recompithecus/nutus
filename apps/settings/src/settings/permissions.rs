@@ -322,7 +322,7 @@ impl Settings {
         parts.extend(self.permission_answers(layer, cx));
         parts.push(self.chip_row(SCREENS.title));
         let description = "An app can ask to share the same screens again. Apps that no longer have to ask are listed here.";
-        parts.push(island(&self.look).child(self.row(
+        parts.push(self.group().child(self.row(
             "screen-sharing-status",
             Some(Icon::Display),
             match &self.permissions {
