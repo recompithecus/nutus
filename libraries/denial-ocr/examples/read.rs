@@ -6,7 +6,7 @@
 
 use std::time::{Duration, Instant};
 
-use denial_ocr::{Chain, Request, Source, redact};
+use denial_ocr::{Chain, Source, redact};
 
 fn main() {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
@@ -15,8 +15,7 @@ fn main() {
         runs = args.get(1).and_then(|n| n.parse().ok()).unwrap_or(1);
         args.drain(..2.min(args.len()));
     }
-    let req = Request::redact(None);
-    let mut chain = Chain::new(Source::default().entries(req.limit));
+    let mut chain = Chain::new(Source::default().engines());
     for path in &args {
         let img = match image::open(path) {
             Ok(img) => img.to_rgba8(),
@@ -28,7 +27,7 @@ fn main() {
         for run in 0..runs {
             let at = Instant::now();
             let mut notes = Vec::new();
-            let result = chain.run(&img, &req, &mut |e| notes.push(format!("{e:?}")));
+            let result = chain.markup_redact(&img, true, &mut |e| notes.push(format!("{e:?}")));
             let wall = at.elapsed();
             match result {
                 Ok(read) => {
