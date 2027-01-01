@@ -13,7 +13,7 @@ Device services and per-device configuration are in
 | `apps/<name>/` | One app per directory, with its own README and device build scripts. |
 | `libraries/<name>/` | Our crates shared by the apps. |
 
-Everything but Settings and the Polkit agent is one Cargo workspace. The root `Cargo.toml` carries
+Everything but Settings, the quota widget and the Polkit agent is one Cargo workspace. The root `Cargo.toml` carries
 the release profile. Settings is a workspace of its own, with its own `Cargo.lock` and
 the same profile in `apps/settings/Cargo.toml`, and the Polkit
 agent is its second member: Denial builds both for every distribution from
@@ -38,6 +38,7 @@ profile changes.
 | [`polkit`](apps/polkit) | Denial's Polkit agent, its password and PIN dialog, and denial-portal's Access dialog; Denial builds and packages it |
 | [`packages`](apps/packages) | Denial's package manager: search, install, update and remove the repositories' packages, apps named and drawn from AppStream |
 | [`packages-service`](apps/packages-service) | `denial-packages`: pacman's repositories for Packages over D-Bus (search, plans, Polkit-gated changes) and the notifier for Denial's updates |
+| [`quota-widget`](apps/quota-widget) | What is left of the AI accounts, on the home screen: a `denial-widget-v1` provider, a workspace of its own |
 | [`sensors`](apps/sensors) | What the phone's sensors read, from Phonewave's steinerd: orientation, compass, level, gyroscope, ambient light, proximity |
 
 ## Libraries
@@ -53,6 +54,29 @@ profile changes.
 | [`denial-look-gpui`](libraries/denial-look-gpui) | The mobile materials as GPUI elements: island, glass group, chip, the text field, shared icons, `motion`, `island_list`, the virtual list every screen scrolls with, and `scroll_bar`, for a list a mouse works |
 | [`denial-markup-kit`](libraries/denial-markup-kit) | The editor Markup and Clip share: marks, tools, the layout's parts, drawing, drafts, the Share list, the recent files' grid |
 | [`denial-ocr`](libraries/denial-ocr) | Text in images: PP-OCR on the phone's NPU (npud) or CPU behind a fallback order, and the auto-redact rules |
+
+### Theme files
+
+A theme is a file, `denial/themes/<id>.json` in `$XDG_DATA_HOME` or one of
+`$XDG_DATA_DIRS`, and `appearance.theme` in Denial's settings names it by its
+id. Open apps follow the settings and that file, with no build and no restart.
+
+```json
+{
+  "format": 1,
+  "id": "dusk",
+  "apps": {
+    "dark": { "canvas": "#14171D" },
+    "space": { "gutter": 8, "groupGap": { "touch": 20, "pointer": 12 } },
+    "states": { "hover": { "kind": "ink", "alpha": 0.1 }, "picked": "accent" }
+  }
+}
+```
+
+`apps` has the fields of `denial_look::Theme` in camelCase; one left out is
+Denial's own. `cargo run -p denial-look --example apps_section -- <id>` prints a
+theme with every field. An invalid file is refused whole, and an open app keeps
+the last good one. The format is in `libraries/denial-look/src/theme_file.rs`.
 
 ### Motion
 
