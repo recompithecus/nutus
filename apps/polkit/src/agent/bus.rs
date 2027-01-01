@@ -1,6 +1,9 @@
-//! Only polkitd may drive this interface. Registration is scoped to our logind session.
+//! Only polkitd may drive this interface. Registration is scoped to the logind
+//! session polkitd counts this process in; Denial's own session says when it is
+//! locked. The two differ while another login is the user's display session.
 use std::{
     collections::HashMap,
+    path::Path,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -15,6 +18,11 @@ use zbus::{
 
 use super::{Event, Request};
 
+/// Where logind writes each user's state, the display session in it, at every
+/// change. Polkitd reads it there.
+const USERS: &str = "/run/systemd/users";
+
+/// Denial's own session: the one on the screen the dialogs open on.
 fn session_path(
     connection: &Connection,
     logind: &Proxy<'_>,
@@ -72,6 +80,55 @@ fn session_path(
         return Err("Login session belongs to another user".into());
     }
     Ok(path)
+}
+
+/// The session polkitd counts this process in: the one it runs in or, for a
+/// service of the user manager, the user's display session. Programs Denial
+/// starts have scopes of their own in the user manager, so their requests carry
+/// the display session too. Logind elects it when a session starts or stops: an
+/// older SSH login keeps it when Denial's session becomes a Wayland one only
+/// after its start.
+enum Membership<'a> {
+    Own(String),
+    Display(Proxy<'a>),
+}
+
+impl<'a> Membership<'a> {
+    fn find(connection: &Connection, logind: &Proxy<'_>) -> zbus::Result<Self> {
+        if let Ok(path) =
+            logind.call::<_, _, OwnedObjectPath>("GetSessionByPID", &(std::process::id(),))
+        {
+            let session = Proxy::new(
+                connection,
+                "org.freedesktop.login1",
+                path,
+                "org.freedesktop.login1.Session",
+            )?;
+            return Ok(Self::Own(session.get_property("Id")?));
+        }
+        // SAFETY: getuid has no pointer arguments or side effects.
+        let path: OwnedObjectPath = logind.call("GetUser", &(unsafe { libc::getuid() },))?;
+        // Logind announces a new display session late when a logged out session
+        // still has programs, so never answer from a cache.
+        let user = zbus::blocking::proxy::Builder::new(connection)
+            .destination("org.freedesktop.login1")?
+            .path(path)?
+            .interface("org.freedesktop.login1.User")?
+            .cache_properties(zbus::proxy::CacheProperties::No)
+            .build()?;
+        Ok(Self::Display(user))
+    }
+
+    /// The session's id, or none while the user has no display session.
+    fn session_id(&self) -> zbus::Result<Option<String>> {
+        match self {
+            Self::Own(id) => Ok(Some(id.clone())),
+            Self::Display(user) => {
+                let (id, _): (String, OwnedObjectPath) = user.get_property("Display")?;
+                Ok((!id.is_empty()).then_some(id))
+            }
+        }
+    }
 }
 
 const AUTHORITY: &str = "org.freedesktop.PolicyKit1";
@@ -267,15 +324,36 @@ impl Agent {
     }
 }
 
+/// Why an agent that could register stopped serving.
+pub enum Ended {
+    /// Another agent serves the session; the controller was told to exit.
+    Replaced,
+    /// Polkitd counts this process in another session now: register again.
+    Moved,
+}
+
 /// Runs separately from GLib. A daemon restart disconnects all conversations;
 /// the user service can restart us and obtain a fresh, verified authority owner.
 pub fn run(
     events: Sender<Event>,
     locked: Arc<AtomicBool>,
-) -> Result<(), Box<dyn std::error::Error>> {
+) -> Result<Ended, Box<dyn std::error::Error>> {
     let connection = Connection::system()?;
+    let result = serve(&connection, Path::new(USERS), events, locked);
+    // Polkitd drops a registration with its connection, which the threads that
+    // forward signals would keep open.
+    let _ = connection.close();
+    result
+}
+
+fn serve(
+    connection: &Connection,
+    users: &Path,
+    events: Sender<Event>,
+    locked: Arc<AtomicBool>,
+) -> Result<Ended, Box<dyn std::error::Error>> {
     let dbus = Proxy::new(
-        &connection,
+        connection,
         "org.freedesktop.DBus",
         "/org/freedesktop/DBus",
         "org.freedesktop.DBus",
@@ -283,19 +361,18 @@ pub fn run(
     let _: u32 = dbus.call("StartServiceByName", &(AUTHORITY, 0u32))?;
     let owner: String = dbus.call("GetNameOwner", &(AUTHORITY,))?;
     let logind = Proxy::new(
-        &connection,
+        connection,
         "org.freedesktop.login1",
         "/org/freedesktop/login1",
         "org.freedesktop.login1.Manager",
     )?;
-    let session_path = session_path(&connection, &logind)?;
+    let session_path = session_path(connection, &logind)?;
     let session = Proxy::new(
-        &connection,
+        connection,
         "org.freedesktop.login1",
         session_path,
         "org.freedesktop.login1.Session",
     )?;
-    let session_id: String = session.get_property("Id")?;
     let is_locked = || -> Result<bool, zbus::Error> {
         Ok(session.get_property::<bool>("LockedHint")?
             || !session.get_property::<bool>("Active")?)
@@ -311,15 +388,29 @@ pub fn run(
     )?;
     // Pin calls to the same unique owner accepted by our D-Bus interface.
     let authority = Proxy::new(
-        &connection,
+        connection,
         owner.as_str(),
         "/org/freedesktop/PolicyKit1/Authority",
         "org.freedesktop.PolicyKit1.Authority",
     )?;
+    // Watch before the first look so no change is missed.
+    let (wake, woken) = channel();
+    let membership = Membership::find(connection, &logind)?;
+    if matches!(membership, Membership::Display(_))
+        && let Err(error) = watch(users, wake.clone())
+    {
+        eprintln!(
+            "denial-polkit-agent: cannot watch {}: {error}",
+            users.display()
+        );
+    }
+    let session_id = membership
+        .session_id()?
+        .ok_or("The user has no login session")?;
     let mut fields = HashMap::new();
     fields.insert(
         "session-id",
-        OwnedValue::from(zbus::zvariant::Str::from(session_id)),
+        OwnedValue::from(zbus::zvariant::Str::from(session_id.as_str())),
     );
     let subject = ("unix-session", fields);
     let locale = std::env::var("LC_ALL")
@@ -341,16 +432,16 @@ pub fn run(
                  registered for this session; leaving it in charge"
             );
             let _ = events.send(Event::Exit(None));
-            return Ok(());
+            return Ok(Ended::Replaced);
         }
         return Err(error.into());
     }
     eprintln!("denial-polkit-agent: registered for the current login session");
-    // Check again only when the authority's owner or the session's lock or
-    // activity changes. Subscribe before the first check so no change is missed.
-    let (wake, woken) = channel();
+    // Check again only when the authority's owner, the session polkitd counts us
+    // in or our own session's lock or activity changes. Subscribe before the
+    // first check so no change is missed.
     forward(
-        zbus::blocking::fdo::DBusProxy::new(&connection)?
+        zbus::blocking::fdo::DBusProxy::new(connection)?
             .receive_name_owner_changed_with_args(&[(0, AUTHORITY)])?,
         wake.clone(),
     );
@@ -360,6 +451,9 @@ pub fn run(
     );
     forward(session.receive_property_changed::<bool>("Active"), wake);
     loop {
+        if membership.session_id()?.is_some_and(|id| id != session_id) {
+            return Ok(Ended::Moved);
+        }
         let current_owner: String = dbus.call("GetNameOwner", &(AUTHORITY,))?;
         if current_owner != owner {
             return Err("Polkit authority restarted".into());
@@ -381,6 +475,51 @@ fn forward<I: Iterator + Send + 'static>(signals: I, wake: Sender<()>) {
         }
     });
 }
+
+/// Wakes at every file logind replaces in `directory`.
+fn watch(directory: &Path, wake: Sender<()>) -> std::io::Result<()> {
+    use std::{
+        fs::File,
+        io::{Error, Read},
+        os::{
+            fd::{AsRawFd, FromRawFd},
+            unix::ffi::OsStrExt,
+        },
+    };
+    let directory = std::ffi::CString::new(directory.as_os_str().as_bytes())?;
+    // SAFETY: no pointer arguments; a non-negative result is a descriptor that
+    // nothing else owns.
+    let mut changes = unsafe {
+        let fd = libc::inotify_init1(libc::IN_CLOEXEC);
+        if fd < 0 {
+            return Err(Error::last_os_error());
+        }
+        File::from_raw_fd(fd)
+    };
+    // SAFETY: a live descriptor and a NUL-terminated path.
+    if unsafe {
+        libc::inotify_add_watch(
+            changes.as_raw_fd(),
+            directory.as_ptr(),
+            libc::IN_MOVED_TO | libc::IN_CLOSE_WRITE,
+        )
+    } < 0
+    {
+        return Err(Error::last_os_error());
+    }
+    std::thread::spawn(move || {
+        let mut buffer = [0; 4096];
+        while changes.read(&mut buffer).is_ok_and(|read| read > 0) {
+            if wake.send(()).is_err() {
+                break;
+            }
+        }
+    });
+    Ok(())
+}
+
+#[cfg(test)]
+mod live_tests;
 
 #[cfg(test)]
 mod tests {
