@@ -4,7 +4,6 @@
 use denial_look::words::tr;
 use std::time::Instant;
 
-use denial_contacts::dialable;
 use denial_look::gutter;
 use denial_look::mobile::{content_edge, group_height};
 use denial_look_gpui::parts::{self, Name, detail_ink, menu, text};
@@ -155,6 +154,7 @@ impl Calls {
         if call.talked > 0 {
             detail.push(data::length(call.talked));
         }
+        detail.extend(self.sims.name(call.slot));
         let contact = self.people.find(&call.number);
         let (id, number) = (call.id, call.number.clone());
         let live = layer.live();
@@ -187,7 +187,7 @@ impl Calls {
                     .flex_none()
                     .text_size(text(&self.look, 12.))
                     .text_color(detail_ink(&self.look))
-                    .child(data::list_time(call.time, data::now())),
+                    .child(call.written.short.clone()),
             )
             .child(self.row_button(
                 ("dial", id as usize),
@@ -235,7 +235,7 @@ impl Calls {
                 move |this, window, cx| this.message(&write, window, cx),
             ),
         ];
-        if self.people.find(number).is_none() && dialable(number).is_some() {
+        if self.people.addable(number) {
             let save = number.to_owned();
             buttons.push(self.button(
                 "add-contact",

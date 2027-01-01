@@ -9,19 +9,20 @@ pub use denial_look::mobile::ROW_AVATAR;
 use denial_look::mobile::touch_size;
 use denial_look::theme::LabelPlace;
 use denial_look::words::tr;
-use denial_look::{Look, gutter, motion, on, palette};
+use denial_look::{Look, gutter, lerp_rgb, motion, on, palette};
 pub use denial_look_gpui::Segment;
 use denial_look_gpui::parts::{
     GroupRow, Name, Plate, Row, action, flow_shadow, glyph_in_row, ink_on, inset, mark_ink, menu,
-    named_group, plate, row, secondary, secondary_ground, text, weight,
+    named_group, plate, row, secondary, secondary_ground, switch_on, text,
+    weight,
 };
 use denial_look_gpui::{
-    Grounded, Icon, chip, chip_ground, control, control_radius, glass_group, icon, island,
+    Grounded, Icon, chip, chip_ground, color, control, control_radius, glass_group, icon, island,
     modal_layer, modal_sheet, pressed_fill, pressed_on, solid, trusted,
 };
 use gpui::{
-    AnyElement, Context, Div, FontWeight, HitboxBehavior, LongPressEvent, MouseButton, ObjectFit,
-    SharedString, Stateful, TouchPhase, Window, canvas, div, img, prelude::*, px,
+    AnyElement, Context, Div, ElementId, FontWeight, HitboxBehavior, LongPressEvent, MouseButton,
+    ObjectFit, SharedString, Stateful, TouchPhase, Window, canvas, div, img, prelude::*, px,
 };
 
 use crate::data::{self, Direction};
@@ -473,7 +474,37 @@ pub trait Pieces: Sized + 'static {
             .child(text.into())
     }
 
-    /// What asks before something that cannot be undone: the question, what
+    /// A switch, sliding to where it is.
+    fn toggle(&self, id: impl Into<ElementId>, on: bool) -> AnyElement {
+        let track_off = control(self.look()).bare();
+        let (accent, on_accent) = switch_on(self.look());
+        let off_knob = control(self.look()).reads(self.look().palette.secondary);
+        denial_look_gpui::motion::eased(id, self.look(), on, move |t| {
+            let track = if t > 0.01 {
+                track_off.blend(color(accent, t))
+            } else {
+                track_off
+            };
+            let knob = lerp_rgb(off_knob, on_accent, t);
+            div()
+                .w(px(45.))
+                .h(px(26.))
+                .relative()
+                .rounded_full()
+                .bg(track)
+                .child(
+                    div()
+                        .absolute()
+                        .top(px(3.))
+                        .left(px(3.0 + 19.0 * t))
+                        .size(px(20.))
+                        .rounded_full()
+                        .bg(solid(knob)),
+                )
+        })
+    }
+
+    /// What asks before something that cannot be undone, or adds a lot: the question, what
     /// follows from it, Cancel, and the button that does it.
     fn question(
         &self,
@@ -482,6 +513,10 @@ pub trait Pieces: Sized + 'static {
         cx: &mut Context<Self>,
         confirmed: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Div {
+        let fill = match glyph {
+            Icon::BuiltIn(&Icon::Plus) => Fill::Accent,
+            _ => Fill::Destructive,
+        };
         // Where it was on its own island, a gutter in from the sheet's sides.
         div()
             .flex()
@@ -518,7 +553,7 @@ pub trait Pieces: Sized + 'static {
                     .child(self.button(
                         "confirm",
                         Face::Both(glyph, action),
-                        Fill::Destructive,
+                        fill,
                         true,
                         cx,
                         confirmed,

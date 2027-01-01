@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use denial_clock::model::{AlarmTone, BuiltInTone, TimerEntry};
 use denial_clock::schedule::{format_duration_ms, format_time, now_epoch_ms};
 use denial_clock::tz::local_datetime;
-use denial_look::mobile::{content_edge, island_gap, touch_size};
+use denial_look::mobile::{island_gap, touch_size};
 use denial_look::words::{fill, tr};
 use denial_look::{Look, Tween, ease_out_cubic, motion as look_motion};
 use denial_look_gpui::input::{TextInput, press_anywhere};
@@ -26,7 +26,7 @@ use gpui::{
     prelude::*, px,
 };
 
-use super::parts::{ButtonTone, icon_button, ink, secondary, text_button};
+use super::parts::{ButtonTone, icon_button, ink, secondary, side_column, text_button};
 use crate::draw;
 use crate::haptics::Haptics;
 
@@ -544,12 +544,13 @@ impl Render for TimersView {
 
         let look = self.look.clone();
         if self.wide {
-            let left = div()
-                .w(px(330.))
-                .flex_none()
-                .pt(px(self.top_pad))
-                .pl(px(content_edge()))
-                .child(self.creator_card(cx));
+            let left = side_column(
+                "timer-creator",
+                330.,
+                self.top_pad,
+                self.bottom_pad,
+                self.creator_card(cx),
+            );
             let right = div().flex_1().min_w_0().h_full().child(island_list(
                 &self.list,
                 &look,
