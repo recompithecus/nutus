@@ -9,7 +9,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
-use denial_look_gpui::{chip, control_fill, solid};
+use denial_look_gpui::{Grounded, chip, chip_ground, control, solid};
 use denial_ocr::Chain;
 use denial_privacy::check::{self, Checked, Mode};
 use denial_privacy::conditions::Sysfs;
@@ -204,9 +204,9 @@ impl<H: Host> Editor<H> {
         let base = || chip(look).pl(px(14.)).pr(px(5.)).py(px(5.)).gap(px(10.)).text_size(px(15.));
         let element = if let Some(n) = self.auto.state.hidden_up(now) {
             base()
-                .child(glyph(Glyph::EyeOff, 20.0, solid(look.palette.foreground)))
+                .child(glyph(Glyph::EyeOff, 20.0, chip_ground(look).ink()))
                 .child(words::hidden(n))
-                .child(self.chip_button("auto-undo", "Undo").bg(control_fill(look)).on_click(cx.listener(|this, _, _, cx| {
+                .child(self.chip_button("auto-undo", "Undo").grounded(control(look)).on_click(cx.listener(|this, _, _, cx| {
                     cx.stop_propagation();
                     this.undo_hidden(cx);
                 })))
@@ -214,7 +214,7 @@ impl<H: Host> Editor<H> {
             let n = self.auto.state.finds().len();
             let short = self.window_size.0 < auto::SHORT_CHIP_BELOW;
             base()
-                .when(!short, |c| c.child(caution::shield(look, 20.0)))
+                .when(!short, |c| c.child(caution::shield(chip_ground(look).mark(caution::fill(look)), 20.0)))
                 .child(if short { format!("{n} found") } else { words::found(n) })
                 .child(caution::filled(self.chip_button("auto-review", "Review"), look).on_click(cx.listener(|this, _, _, cx| {
                     cx.stop_propagation();
