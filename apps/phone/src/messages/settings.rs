@@ -1,4 +1,4 @@
-//! Messages' settings: delivery reports, the SIM dmail uses, the blocked
+//! Messages' settings: delivery reports, the SIM for messages, the blocked
 //! numbers, the sample conversations, and the folder of messages from
 //! blocked senders.
 
@@ -6,22 +6,20 @@ use denial_look::words::tr;
 use std::time::Instant;
 
 use denial_look::mobile::{AVATAR, content_edge, island_gap};
-use denial_look::{MIN_RADIUS, gutter, lerp_rgb};
+use denial_look::{MIN_RADIUS, gutter};
 use denial_look_gpui::parts::{
-    Choice, Row, captioned, detail_ink, divider, in_row, line_gap, plate, switch_on, text, weight,
+    Choice, Row, captioned, detail_ink, divider, in_row, line_gap, plate, text, weight,
 };
 use denial_look_gpui::{
-    Icon, chip, color, control, control_radius, icon, island, island_run, lifted,
+    Icon, chip, control_radius, icon, island, island_run, lifted,
     motion as gpui_motion, solid,
 };
 use gpui::{
-    AnyElement, Context, Div, ElementId, FontWeight, SharedString, Stateful, div, list, prelude::*,
-    px,
+    AnyElement, Context, Div, FontWeight, SharedString, Stateful, div, list, prelude::*, px,
 };
 
 use super::parts::{Face, Fill, ICON, Pieces, place};
 use super::{Ask, Held, Layer, Messages, Screen};
-use crate::data;
 
 /// A setting's row, as Denial draws it.
 const SETTING: Row = Row {
@@ -57,13 +55,14 @@ impl Messages {
                 Some(tr("Ask the network to confirm each message arrived").into()),
                 report_toggle,
             ))
-            .children(divider(&self.look, 0.))
-            .child(self.row(
-                Icon::Sim,
-                tr("SIM for messages"),
-                None,
-                self.sim_choice(live, cx),
-            ));
+            .when(self.sims.choice(), |sending| {
+                sending.children(divider(&self.look, 0.)).child(self.row(
+                    Icon::Sim,
+                    tr("SIM for new conversations"),
+                    Some(tr("A conversation keeps to the SIM of its last message").into()),
+                    self.sim_choice(live, cx),
+                ))
+            });
         let mut blocked = island(&self.look);
         if self.blocked.is_empty() {
             blocked = blocked.child(self.row(Icon::Block, tr("No blocked numbers"), None, div()));
@@ -189,7 +188,7 @@ impl Messages {
                 let Some(item) = this.blocked_item(ix, layer, now, cx) else {
                     return div().into_any_element();
                 };
-                let held = this.blocked_messages[ix].0;
+                let held = this.blocked_messages[ix].0.0;
                 let lifted = this.lift(&Held::Message(held), now).is_some();
                 place(
                     div()
@@ -216,7 +215,7 @@ impl Messages {
         now: Instant,
         cx: &mut Context<Self>,
     ) -> Option<Div> {
-        let (id, sender, text, time) = self.blocked_messages.get(ix)?;
+        let ((id, sender, text, _), written) = self.blocked_messages.get(ix)?;
         let held = Held::Message(*id);
         let lift = self.lift(&held, now);
         let mut bubble = island_run(&self.look)
@@ -240,11 +239,9 @@ impl Messages {
         }
         let under = match lift {
             Some(_) => self.action_group(now, self.copy_delete(*id, cx).into()),
-            None => chip(&self.look).child(format!(
-                "{} · {}",
-                self.people.name(sender),
-                data::full_time(*time, data::now())
-            )),
+            None => {
+                chip(&self.look).child(format!("{} · {}", self.people.name(sender), written.full))
+            }
         };
         Some(
             div()
@@ -304,42 +301,14 @@ impl Messages {
             .child(in_row(&self.look, div().flex_none()).child(control))
     }
 
-    fn toggle(&self, id: impl Into<ElementId>, on: bool) -> AnyElement {
-        let track_off = control(&self.look).bare();
-        let (accent, on_accent) = switch_on(&self.look);
-        let off_knob = control(&self.look).reads(self.look.palette.secondary);
-        gpui_motion::eased(id, &self.look, on, move |t| {
-            let track = if t > 0.01 {
-                track_off.blend(color(accent, t))
-            } else {
-                track_off
-            };
-            let knob = lerp_rgb(off_knob, on_accent, t);
-            div()
-                .w(px(45.))
-                .h(px(26.))
-                .relative()
-                .rounded_full()
-                .bg(track)
-                .child(
-                    div()
-                        .absolute()
-                        .top(px(3.))
-                        .left(px(3.0 + 19.0 * t))
-                        .size(px(20.))
-                        .rounded_full()
-                        .bg(solid(knob)),
-                )
-        })
-    }
-
     /// SIM 1 or SIM 2, as dmail has it; none until dmail says.
     fn sim_choice(&self, live: bool, cx: &mut Context<Self>) -> Div {
         let inner_radius = denial_look::nested_radius(control_radius(&self.look).as_f32(), 3.0);
         let choice = Choice::in_track(&self.look);
-        let has_slot = self.sim_slot == 1 || self.sim_slot == 2;
+        let shown = self.sims.message;
+        let has_slot = shown == 1 || shown == 2;
         let pill = has_slot.then(|| {
-            let target = if self.sim_slot == 2 { 1.0 } else { 0.0 };
+            let target = if shown == 2 { 1.0 } else { 0.0 };
             gpui_motion::sprung("sim-pill", &self.look, target, move |at| {
                 div()
                     .absolute()
@@ -352,7 +321,7 @@ impl Messages {
             })
         });
         let segment = |slot: u8, cx: &mut Context<Self>| -> Stateful<Div> {
-            let chosen = self.sim_slot == slot;
+            let chosen = shown == slot;
             let mut segment = div()
                 .id(("sim", slot as usize))
                 .relative()
@@ -378,7 +347,7 @@ impl Messages {
                     .cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
-                        this.set_sim_slot(slot, cx);
+                        this.set_message_slot(slot, cx);
                     }));
             }
             segment

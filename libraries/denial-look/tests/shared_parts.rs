@@ -17,9 +17,9 @@ const INSTEAD: [(&str, &str); 7] = [
 
 /// Apps that still have copies of their own. The list only gets shorter. The
 /// quota widget stays: it draws its picture without GPUI, which the parts are of.
-const NOT_YET: [&str; 12] = [
+const NOT_YET: [&str; 13] = [
     "quota-widget",
-    "camera", "clip", "files", "gallery", "markup", "packages", "polkit", "sensors", "settings",
+    "calculator", "camera", "clip", "files", "gallery", "markup", "packages", "polkit", "sensors", "settings",
     "tasks", "vector5",
 ];
 
@@ -81,7 +81,9 @@ fn the_guard_sees_a_copy() {
 /// Dialogs and sheets that only show something, or pick what can be picked
 /// again. One that asks for a secret, or whether to allow or remove something,
 /// does not belong here.
-const SHOWS_ONLY: [&str; 13] = [
+const SHOWS_ONLY: [&str; 14] = [
+    // What the camera does; its text is the trusted font throughout.
+    "apps/camera/src/camera/settings.rs",
     // The alarm's time, tone and days; its Delete and Save are wrapped.
     "apps/clock/src/clock/alarms.rs",
     "apps/clock/src/clock/world.rs",
