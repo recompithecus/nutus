@@ -92,7 +92,7 @@ fn dialogs() -> Vec<(&'static str, Dialog, usize)> {
         confirm: Rc::new(|_, _, _| {}),
     };
     vec![
-        ("a SIM's PIN", Dialog::Pin { error }, 1),
+        ("a SIM's PIN", Dialog::Pin { slot: 1, error }, 1),
         (
             "a first PIN",
             Dialog::LockPin {
