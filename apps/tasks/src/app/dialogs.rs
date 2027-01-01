@@ -107,17 +107,19 @@ impl Tasks {
     pub(super) fn notice_layer(&self, now: Instant, cx: &mut Cx) -> Option<Div> {
         let notice = self.notice.as_ref()?;
         let p = &self.p;
-        let error = solid(self.look.palette.error);
+        // The bar across the footer has the chip's tint.
+        let on = ui::chip_ground(&self.look).look(&self.look);
+        let error = solid(on.palette.error);
         // Chips only fade (MOBILE_APP_MATERIALS.md, Motion).
         let shown = self.fade.as_ref().map_or(1., |fade| fade.opacity(now));
         if p.footer > 0. {
             return Some(
                 ui::glass_group(&self.look)
                     .absolute()
-                    .left(px(CONTENT_EDGE))
-                    .right(px(CONTENT_EDGE))
-                    .bottom(px(INSET))
-                    .h(px(p.footer - 2. * INSET))
+                    .left(px(content_edge()))
+                    .right(px(content_edge()))
+                    .bottom(px(gutter()))
+                    .h(px(p.footer - 2. * gutter()))
                     .opacity(shown)
                     .flex()
                     .items_center()
@@ -127,7 +129,7 @@ impl Tasks {
                     .child(if notice.error {
                         icon(Icon::Alert, px(18.), error)
                     } else {
-                        icon(Icon::Info, px(18.), self.dim())
+                        icon(Icon::Info, px(18.), solid(on.palette.secondary))
                     })
                     .child(
                         self.text(notice.text.clone(), 14.)
@@ -164,9 +166,9 @@ impl Tasks {
         Some(
             div()
                 .absolute()
-                .left(px(CONTENT_EDGE))
-                .right(px(CONTENT_EDGE))
-                .bottom(px(p.h - p.bars + INSET))
+                .left(px(content_edge()))
+                .right(px(content_edge()))
+                .bottom(px(p.h - p.bars + gutter()))
                 .flex()
                 .justify_center()
                 .opacity(shown)
@@ -193,7 +195,7 @@ impl Tasks {
             .flex()
             .justify_end()
             .flex_wrap()
-            .gap(px(INSET))
+            .gap(px(gutter()))
             .child(
                 self.filled("cancel", Fill::Control, cx, |v, _, _| v.confirm = None)
                     .child("Cancel"),
@@ -240,7 +242,7 @@ impl Tasks {
             .child(buttons);
         // What the sheet shows stays above the gesture zone, the keys
         // (`mobile::bottom_inset`) or a desk's footer.
-        let under = (self.keyboard + KEYBOARD_GAP).max(self.p.zone).max(INSET);
+        let under = (self.keyboard + gutter()).max(self.p.zone).max(gutter());
         ui::modal_layer(motion::DIM_ALPHA * rise.opacity)
             .id("confirmation")
             .flex()
@@ -252,7 +254,7 @@ impl Tasks {
                 cx.notify();
             }))
             .child(
-                ui::modal_sheet(&self.look)
+                ui::trusted(&self.look, cx, ui::modal_sheet(&self.look))
                     .relative()
                     .top(px(rise.offset))
                     .opacity(rise.opacity)
@@ -262,7 +264,7 @@ impl Tasks {
                     .max_h(px(self.p.h))
                     .overflow_y_scroll()
                     .on_click(|_, _, cx| cx.stop_propagation())
-                    .px(px(INSET))
+                    .px(px(gutter()))
                     .pb(px(under))
                     .child(dialog),
             )

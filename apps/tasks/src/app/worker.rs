@@ -10,9 +10,10 @@ impl Tasks {
                 let look = Look::load();
                 if this
                     .update(cx, |v, cx| {
-                        v.font = super::figures(gpui::font(
-                            look.font_family(&cx.text_system().all_font_names()),
-                        ));
+                        let font = super::figures(ui::ui_font(&look, ui::Faces::Installed, cx));
+                        let lists = [&v.list, &v.detail_list];
+                        ui::remeasure((&v.look, &v.font), (&look, &font), lists);
+                        v.font = font;
                         v.field.update(cx, |f, cx| f.restyle(&look, cx));
                         v.look = look;
                         // Read here, off the frame: the settings changed.
