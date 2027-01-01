@@ -180,7 +180,7 @@ edit lists (`ffmpeg`, mpv, browsers do).
 
 `org.denialwm.Clip.png` is Yaru's `mediaplayer-app` from
 `icons/src/fullcolor/default/apps/` (commit `7f18973e`), CC BY-SA 4.0, made
-as the other apps' icons are.
+as Markup's icon is.
 
 ## Dependencies
 
