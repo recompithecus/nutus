@@ -20,7 +20,7 @@ mod controls;
 mod color_pick;
 mod cursor;
 mod data_chart;
-mod data_saver;
+mod data_apps;
 mod data_usage;
 mod default_apps;
 mod developer;
@@ -193,6 +193,8 @@ enum Screen {
     Keyring,
     /// Mobile network › Data usage: the cycle, its pace and its limits.
     DataUsage,
+    /// Data usage › Apps and mobile data: what each app used and may use.
+    DataApps,
     /// Language and keyboard › Speech models.
     SpeechModels,
     /// One speech model, by the provider's id.
@@ -226,6 +228,7 @@ impl PartialEq for Screen {
             | (Screen::KeyboardLayouts, Screen::KeyboardLayouts)
             | (Screen::Keyring, Screen::Keyring)
             | (Screen::DataUsage, Screen::DataUsage)
+            | (Screen::DataApps, Screen::DataApps)
             | (Screen::SpeechModels, Screen::SpeechModels)
             | (Screen::AlwaysOn { .. }, Screen::AlwaysOn { .. })
             | (Screen::Charging { .. }, Screen::Charging { .. })
@@ -283,6 +286,7 @@ impl Screen {
             Screen::Ai(ai) => ai.key(),
             Screen::Keyring => "keyring",
             Screen::DataUsage => "data-usage",
+            Screen::DataApps => data_apps::PAGE,
             Screen::SpeechModels => "speech-models",
             Screen::SpeechModel { .. } => "speech-model",
             Screen::BatteryHardware { .. } => "battery-hardware",
@@ -295,6 +299,9 @@ impl Screen {
     /// `charging`, `android-app:<package>`, or `app:<desktop id>` (an
     /// Android app's id opens its Android screen).
     fn named(id: &str) -> Option<Self> {
+        if Self::data_app(id).is_some() {
+            return Some(Screen::DataApps);
+        }
         if let Some(package) = id.strip_prefix("android-app:") {
             let valid = !package.is_empty()
                 && package
@@ -324,11 +331,18 @@ impl Screen {
             "theme" => Some(Screen::Themes),
             "keyring" => Some(Screen::Keyring),
             "data-usage" => Some(Screen::DataUsage),
+            data_apps::PAGE => Some(Screen::DataApps),
             "speech-models" => Some(Screen::SpeechModels),
             _ => ai::AiScreen::named(id)
                 .map(Screen::Ai)
                 .or_else(|| catalog::page(id).map(Screen::Page)),
         }
+    }
+
+    /// The app whose sheet `data-apps:<desktop id>` opens over the page.
+    fn data_app(id: &str) -> Option<SharedString> {
+        let app = id.strip_prefix(data_apps::PAGE)?.strip_prefix(':')?;
+        (app.ends_with(".desktop") && !app.contains('/')).then(|| app.to_owned().into())
     }
 
     /// Whether this is the page with id `id`.
@@ -560,6 +574,10 @@ enum Dialog {
         title: SharedString,
         apps: Vec<(SharedString, Option<std::path::PathBuf>)>,
         pick: OnPick,
+    },
+    /// One app's mobile data, by its desktop entry's id.
+    DataApp {
+        id: SharedString,
     },
     /// Something that cannot be undone.
     Confirm {
@@ -981,6 +999,7 @@ pub struct Settings {
     wifi: Wifi,
     mobile: Mobile,
     data_usage: data_usage::DataUsage,
+    data_apps: data_apps::DataApps,
     location: Location,
     power: Power,
     battery_stats: battery_stats::BatteryStats,
@@ -1053,6 +1072,7 @@ pub struct Settings {
     _joining: Task<()>,
     _mobile: Task<()>,
     _usage: Task<()>,
+    _data_apps: Task<()>,
     _location: Task<()>,
     _power: Task<()>,
     _display: Task<()>,
@@ -1412,6 +1432,8 @@ impl Settings {
             mobile: Mobile::default(),
             _mobile: cx.spawn(async move |this, cx| Self::follow_mobile(this, cx).await),
             data_usage: Default::default(),
+            data_apps: Default::default(),
+            _data_apps: cx.spawn(async move |this, cx| Self::follow_data_apps(this, cx).await),
             _usage: cx.spawn(async move |this, cx| Self::follow_usage(this, cx).await),
             location: Location::default(),
             _location: cx.spawn(async move |this, cx| Self::follow_location(this, cx).await),
@@ -1501,6 +1523,9 @@ impl Settings {
         }
         settings.settle_theme(cx);
         settings.follow_screen(cx);
+        if let Some(app) = page.as_deref().and_then(Screen::data_app) {
+            settings.show_data_app(app, cx);
+        }
         settings
     }
 
@@ -1672,6 +1697,9 @@ impl Settings {
             Some(screen) => self.open(screen, window, cx),
             None => eprintln!("settings: no page {id}"),
         }
+        if let Some(app) = Screen::data_app(id) {
+            self.show_data_app(app, cx);
+        }
     }
 
     fn open(&mut self, screen: Screen, window: &mut Window, cx: &mut Context<Self>) {
@@ -1752,7 +1780,7 @@ impl Settings {
             || self.screen.is_page("shortcuts")
             || self.screen.is_page("security")
             || matches!(self.screen, Screen::Slot(_))
-            || matches!(self.screen, Screen::Charging { .. })
+            || matches!(self.screen, Screen::Charging { .. } | Screen::DataApps)
         {
             self.read_apps(cx);
         }
@@ -1948,6 +1976,7 @@ impl Settings {
             Screen::Ai(ai) => ai.parent(),
             Screen::Keyring => catalog::page("security").map_or(Screen::Home, Screen::Page),
             Screen::DataUsage => catalog::page("mobile").map_or(Screen::Home, Screen::Page),
+            Screen::DataApps => Screen::DataUsage,
             Screen::SpeechModels => catalog::page("language").map_or(Screen::Home, Screen::Page),
             Screen::SpeechModel { .. } => Screen::SpeechModels,
             Screen::BatteryHardware { .. } | Screen::BatteryHours | Screen::BatteryBuilds => {
@@ -2277,6 +2306,7 @@ impl Settings {
             Screen::Ai(ai) => self.ai_screen(ai, layer, cx),
             Screen::Keyring => self.keyring_screen(layer, cx),
             Screen::DataUsage => self.data_usage_screen(layer, width, cx),
+            Screen::DataApps => self.data_apps_screen(layer, width, cx),
             Screen::SpeechModels => self.speech_models_screen(layer, cx),
             Screen::SpeechModel { id } => self.speech_model_screen(id, layer, cx),
             Screen::BatteryHardware { state } => self.battery_hardware_screen(*state, layer, cx),
@@ -2563,6 +2593,7 @@ impl Settings {
             Screen::Ai(ai) => self.ai_title(ai),
             Screen::Keyring => "Keyring".into(),
             Screen::DataUsage => "Data usage".into(),
+            Screen::DataApps => "Apps and mobile data".into(),
             Screen::SpeechModels => "Speech models".into(),
             Screen::SpeechModel { id } => self.speech_model_title(id),
         };

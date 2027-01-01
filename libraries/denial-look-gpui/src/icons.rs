@@ -32,6 +32,8 @@ pub enum Icon {
     Close,
     Computer,
     Copy,
+    /// Data Saver, the same shape as the shell's tile and status mark:
+    /// Material's `data_saver_on_rounded`.
     Delete,
     Delivered,
     Display,
@@ -198,6 +200,7 @@ const ALL: [Icon; 147] = [
     Icon::Close,
     Icon::Computer,
     Icon::Copy,
+    Icon::DataSaver,
     Icon::Delete,
     Icon::Delivered,
     Icon::Display,
@@ -319,7 +322,6 @@ const ALL: [Icon; 147] = [
     Icon::Aperture,
     Icon::Add,
     Icon::Compose,
-    Icon::DataSaver,
     Icon::LightMode,
     Icon::OpenExternal,
     Icon::PhoneDevice,
@@ -351,6 +353,7 @@ impl Icon {
             Icon::Close => "close",
             Icon::Computer => "computer",
             Icon::Copy => "copy",
+            Icon::DataSaver => "data-saver",
             Icon::Delete => "delete",
             Icon::Delivered => "delivered",
             Icon::Display | Icon::LightMode => "display",
@@ -392,7 +395,7 @@ impl Icon {
             Icon::Send => "send",
             Icon::Settings => "settings",
             Icon::Share => "share",
-            Icon::Shield | Icon::DataSaver => "shield",
+            Icon::Shield => "shield",
             Icon::Sim => "sim",
             Icon::Speaker | Icon::SpeakerDevice => "speaker",
             Icon::Star => "star",
@@ -582,6 +585,9 @@ impl Icon {
             Icon::Copy => {
                 r#"<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M4 16V4h12"/>"#
             }
+            Icon::DataSaver => {
+                r#"<path fill="black" stroke="none" d="M11.02 11.02H9C8.44 11.02 8.02 11.44 8.02 12C8.02 12.56 8.44 12.98 9 12.98H11.02V15C11.02 15.56 11.44 15.98 12 15.98C12.56 15.98 12.98 15.56 12.98 15V12.98H15C15.56 12.98 15.98 12.56 15.98 12C15.98 11.44 15.56 11.02 15 11.02H12.98V9C12.98 8.44 12.56 8.02 12 8.02C11.44 8.02 11.02 8.44 11.02 9V11.02ZM12 18.98C8.11 18.98 5.02 15.89 5.02 12C5.02 8.48 7.59 5.58 11.02 5.06V2.06C5.95 2.53 2.02 6.8 2.02 12C2.02 17.53 6.47 21.98 12 21.98C15.28 21.98 18.23 20.39 20.06 17.91L17.44 16.36C16.17 18 14.2 18.98 12 18.98ZM12.98 2.06V5.06C16.41 5.58 18.98 8.48 18.98 12C18.98 12.89 18.8 13.73 18.52 14.53L21.14 16.08C21.7 14.81 21.98 13.45 21.98 12C21.98 6.8 18.05 2.53 12.98 2.06Z"/>"#
+            }
             Icon::Delete => r#"<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>"#,
             Icon::Delivered => r#"<circle cx="12" cy="12" r="9"/><path d="M7.5 12.5l3 3 6-6.5"/>"#,
             Icon::Display | Icon::LightMode => {
@@ -665,7 +671,7 @@ impl Icon {
             Icon::Share => {
                 r#"<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.8l7.6-3.6M8.2 13.2l7.6 3.6"/>"#
             }
-            Icon::Shield | Icon::DataSaver => {
+            Icon::Shield => {
                 r#"<path d="M12 3l7.5 3v5.5c0 4.5-3.2 8.2-7.5 9.5-4.3-1.3-7.5-5-7.5-9.5V6z"/>"#
             }
             Icon::Sim => r#"<path d="M7 3h7l4 4v14H7z"/><path d="M10 12h5v5h-5z"/>"#,

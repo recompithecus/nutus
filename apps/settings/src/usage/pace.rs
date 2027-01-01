@@ -133,11 +133,14 @@ impl Cycle {
     }
 }
 
+/// "No limit until Jan 1", when the cycle ends at `end`.
+pub fn no_limit_until(end: i64) -> String {
+    fill("No limit until {date}", &[("date", &day(end))])
+}
+
 /// What the page's lead offers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Act {
-    /// The limit becomes 1 GB above the total; data back on.
-    AddGb,
     /// No limit until the cycle ends; data back on.
     Anyway,
     /// Mobile data off, through dmail.
@@ -145,11 +148,10 @@ pub enum Act {
 }
 
 impl Act {
-    pub fn label(self) -> &'static str {
+    pub fn label(self, c: &Cycle) -> String {
         match self {
-            Act::AddGb => "Add 1 GB",
-            Act::Anyway => "Turn on anyway",
-            Act::TurnOff => "Turn off",
+            Act::Anyway => no_limit_until(c.end),
+            Act::TurnOff => tr("Turn off").to_owned(),
         }
     }
 }
@@ -160,13 +162,13 @@ impl Act {
 pub struct Lead {
     pub title: String,
     pub line: String,
-    pub acts: Vec<Act>,
+    pub act: Option<Act>,
 }
 
 pub fn lead(c: &Cycle, now: i64) -> Lead {
     let pace = c.pace(now);
     let over = fill("Starts over {date}.", &[("date", &day(c.end))]);
-    let lead = |title: String, line: String, acts: Vec<Act>| Lead { title, line, acts };
+    let lead = |title: String, line: String, act: Option<Act>| Lead { title, line, act };
     match c.phase {
         Phase::Cut => {
             return lead(
@@ -178,24 +180,24 @@ pub fn lead(c: &Cycle, now: i64) -> Lead {
                     "{} {over}",
                     fill("{used} used.", &[("used", &amount(c.total))])
                 ),
-                vec![Act::AddGb, Act::Anyway],
+                Some(Act::Anyway),
             );
         }
         Phase::Reached => {
             return lead(
                 tr("Limit reached, mobile data is still on").to_owned(),
                 tr("The phone could not turn it off.").to_owned(),
-                vec![Act::TurnOff],
+                Some(Act::TurnOff),
             );
         }
         Phase::Overridden => {
             return lead(
-                fill("No limit until {date}", &[("date", &day(c.end))]),
+                no_limit_until(c.end),
                 fill(
                     "{used} used. Data stays on however much you use.",
                     &[("used", &amount(c.total))],
                 ),
-                Vec::new(),
+                None,
             );
         }
         Phase::Ok | Phase::Warning => {}
@@ -217,7 +219,7 @@ pub fn lead(c: &Cycle, now: i64) -> Lead {
                 &[("used", &amount(c.total)), ("date", &day(pace.since))],
             ),
             line,
-            Vec::new(),
+            None,
         );
     }
     let used = if c.limit > 0 {
@@ -232,7 +234,7 @@ pub fn lead(c: &Cycle, now: i64) -> Lead {
                 &[("date", &day(cross))],
             ),
             format!("{used} {over}"),
-            Vec::new(),
+            None,
         ),
         None => lead(
             fill(
@@ -243,7 +245,7 @@ pub fn lead(c: &Cycle, now: i64) -> Lead {
                 ],
             ),
             format!("{used} {over}"),
-            Vec::new(),
+            None,
         ),
     }
 }
@@ -334,6 +336,28 @@ pub fn month(start: i64, end: i64) -> String {
     ];
     let tm = local(start + (end - start) / 2);
     tr(NAMES[tm.tm_mon.clamp(0, 11) as usize]).to_owned()
+}
+
+/// The first moment of `unix`'s day, in local time.
+pub fn day_start(unix: i64) -> i64 {
+    midnight(local(unix))
+}
+
+/// The first moment of the month `ahead` months after `unix`'s, in local
+/// time.
+pub fn month_start(unix: i64, ahead: i32) -> i64 {
+    let mut tm = local(unix);
+    tm.tm_mon += ahead;
+    tm.tm_mday = 1;
+    midnight(tm)
+}
+
+/// The first moment of the day `tm` is in.
+fn midnight(mut tm: libc::tm) -> i64 {
+    (tm.tm_hour, tm.tm_min, tm.tm_sec) = (0, 0, 0);
+    tm.tm_isdst = -1;
+    // SAFETY: mktime reads and corrects this `tm` only.
+    unsafe { libc::mktime(&mut tm) as i64 }
 }
 
 unsafe extern "C" {

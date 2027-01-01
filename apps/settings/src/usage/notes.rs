@@ -1,12 +1,12 @@
-//! The data usage notifier's cards, as the picked design words them, and
-//! how the one card follows divergence. Pure, so Settings' tests cover it;
-//! src/bin/data-usage-notifier.rs takes this file as it is.
+//! The data usage notifier's cards, and how the one card follows divergence.
+//! Pure, so Settings' tests cover it; src/bin/data-usage-notifier.rs takes
+//! this file as it is.
 //!
-//! The warning and the limit are one notification, replaced in place: after
-//! "Add 1 GB" or "Turn on anyway", or after data comes back on some other
-//! way, the card says "Mobile data on", so the shade never shows a stale
-//! "off". It says "Mobile data off" only when divergence's `LimitReached`
-//! says the link went down (`cut`).
+//! The warning and the limit are one notification, replaced in place: once
+//! data is back on, through the card's action or some other way, it says
+//! "Mobile data on", so the shade never shows a stale "off". It says "Mobile
+//! data off" only when divergence's `LimitReached` says the link went down
+//! (`cut`).
 
 use denial_look::words::{fill, tr};
 
@@ -23,7 +23,7 @@ pub enum Card {
     Still,
     /// The limit was raised past the total: data on again.
     Added,
-    /// "Turn on anyway": no limit until the cycle ends.
+    /// "No limit until Jan 1": no limit until the cycle ends.
     Anyway,
 }
 
@@ -66,7 +66,7 @@ pub fn follow(card: Card, phase: Phase, limit: u64) -> Follow {
         // longer overridden, or the limit they name is gone.
         (Card::Anyway, Phase::Ok | Phase::Warning) => Follow::Close,
         (Card::Added, _) if limit == 0 => Follow::Close,
-        // Back on below the limit: raised in Settings, or Add 1 GB.
+        // Back on below the limit: the limit was raised in Settings.
         (Card::Cut | Card::Still, Phase::Ok | Phase::Warning) => Follow::Become(Card::Added),
         // Turned on from the card, the tile or Settings.
         (Card::Cut | Card::Still, Phase::Overridden) => Follow::Become(Card::Anyway),
@@ -84,7 +84,7 @@ pub struct Note {
     pub icon: &'static str,
     pub summary: String,
     pub body: String,
-    pub actions: Vec<(&'static str, &'static str)>,
+    pub actions: Vec<(&'static str, String)>,
 }
 
 const ON: &str = "network-cellular-signal-excellent-symbolic";
@@ -92,7 +92,8 @@ const OFF: &str = "network-cellular-offline-symbolic";
 
 pub fn note(card: Card, c: &Cycle, now: i64) -> Note {
     let cross = c.pace(now).cross.map(pace::day);
-    let see = vec![("usage", "See usage")];
+    let act = |key: &'static str, label: &'static str| (key, tr(label).to_owned());
+    let see = vec![act("usage", "See usage")];
     let (icon, summary, body, actions) = match card {
         Card::Warning => {
             let summary = if c.limit > 0 {
@@ -129,7 +130,7 @@ pub fn note(card: Card, c: &Cycle, now: i64) -> Note {
                 "You reached your {limit} limit. Wi\u{2011}Fi and texts still work.",
                 c.limit,
             ),
-            vec![("add", "Add 1 GB"), ("anyway", "Turn on anyway")],
+            vec![("anyway", pace::no_limit_until(c.end))],
         ),
         Card::Still => (
             ON,
@@ -138,7 +139,7 @@ pub fn note(card: Card, c: &Cycle, now: i64) -> Note {
                 "You've used {used}. Mobile data is still on, because the phone could not turn it off.",
                 &[("used", &pace::amount(c.total))],
             ),
-            vec![("off", "Turn off")],
+            vec![act("off", "Turn off")],
         ),
         Card::Added => {
             let mut body = pace::fill_amount("Your limit is now {limit}.", c.limit);
@@ -160,7 +161,7 @@ pub fn note(card: Card, c: &Cycle, now: i64) -> Note {
                 "No limit until {date}. Data stays on however much you use.",
                 &[("date", &pace::day(c.end))],
             ),
-            vec![("add", "Add 1 GB")],
+            see,
         ),
     };
     Note {
@@ -206,13 +207,13 @@ mod tests {
         assert_eq!(n.summary, "You've used 8 GB of 10 GB");
         // 0.8 GB a day: 2 GB more on day 12.5.
         assert_eq!(n.body, "At this pace, mobile data turns off around Jan 13.");
-        assert_eq!(n.actions, vec![("usage", "See usage")]);
+        assert_eq!(n.actions, vec![("usage", "See usage".into())]);
         let early = note(Card::Warning, &cycle(8 * GB, 10 * GB, Phase::Warning), DAY);
         assert_eq!(early.body, "Mobile data turns off at 10 GB.");
     }
 
     #[test]
-    fn mobile_data_off_offers_more_or_no_limit() {
+    fn mobile_data_off_offers_no_limit() {
         utc();
         let n = note(Card::Cut, &cycle(10 * GB, 10 * GB, Phase::Cut), 10 * DAY);
         assert_eq!(n.summary, "Mobile data off");
@@ -220,10 +221,7 @@ mod tests {
             n.body,
             "You reached your 10 GB limit. Wi\u{2011}Fi and texts still work."
         );
-        assert_eq!(
-            n.actions,
-            vec![("add", "Add 1 GB"), ("anyway", "Turn on anyway")]
-        );
+        assert_eq!(n.actions, vec![("anyway", "No limit until Feb 1".into())]);
         assert_eq!(n.icon, OFF);
         let still = note(
             Card::Still,
@@ -231,7 +229,7 @@ mod tests {
             10 * DAY,
         );
         assert_eq!(still.summary, "Limit reached");
-        assert_eq!(still.actions, vec![("off", "Turn off")]);
+        assert_eq!(still.actions, vec![("off", "Turn off".into())]);
         assert_ne!(still.icon, OFF);
     }
 
@@ -253,7 +251,7 @@ mod tests {
             anyway.body,
             "No limit until Feb 1. Data stays on however much you use."
         );
-        assert_eq!(anyway.actions, vec![("add", "Add 1 GB")]);
+        assert_eq!(anyway.actions, vec![("usage", "See usage".into())]);
     }
 
     #[test]

@@ -5,10 +5,13 @@
 //! through a `Link`. A setter needs polkit's `org.divergence.configure`,
 //! which the active session's user has.
 
+pub mod apps;
 pub mod bus;
+pub mod day;
 #[cfg(test)]
 mod notes;
 pub mod pace;
+pub mod policy;
 pub mod sims;
 
 use std::time::Duration;
@@ -43,6 +46,7 @@ pub struct Usage {
     /// The day of the month cycles start on, 1-31.
     pub cycle_day: u8,
     pub cycle: Cycle,
+    pub day: day::Day,
     /// The SIM's ended cycles, newest first, `EARLIER` at most.
     pub earlier: Vec<Past>,
 }
@@ -97,12 +101,7 @@ impl Link {
         self.call("CorrectUsed", &(bytes,)).await
     }
 
-    /// "Add 1 GB": the limit `bytes` above the total, data back on.
-    pub async fn add_to_limit(&self, bytes: u64) -> Result<(), Refusal> {
-        self.call("AddToLimit", &(bytes,)).await
-    }
-
-    /// "Turn on anyway": no limit until the cycle ends.
+    /// "No limit until Jan 1": no limit until the cycle ends.
     pub async fn override_cycle(&self) -> Result<(), Refusal> {
         self.call("OverrideCycle", &()).await
     }
@@ -136,6 +135,7 @@ impl Link {
             sim: read.sim,
             cycle_day: read.cycle_day,
             cycle: read.cycle,
+            day: read.day,
             earlier,
         })
     }

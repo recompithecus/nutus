@@ -4,29 +4,34 @@
 //! the user sets goes to divergence through `usage::Link`; what changes
 //! comes back as a fresh `usage::Usage` (`follow_usage`).
 //!
-//! The lead after a cut-off offers the notification's two actions, Add 1 GB
-//! and Turn on anyway; with the limit reached and data still on, Turn off.
-//! Tapping Mobile data on the shade after a cut-off still turns data on
-//! with no question, as before (an open decision).
+//! The lead after a cut-off offers the notification's action, No limit until
+//! the next cycle; with the limit reached and data still on, Turn off.
 
 use std::future::Future;
 use std::rc::Rc;
 
 use denial_look::words::{fill, tr};
-use denial_look_gpui::{Icon, icon, say};
+use denial_look_gpui::{Icon, control, icon, say};
 use gpui::{
     AnyElement, AsyncApp, Context, Div, Focusable, SharedString, Stateful, Transformation,
-    WeakEntity, Window, div, prelude::*, px, radians,
+    WeakEntity, Window, div, prelude::*, px, radians, relative,
 };
+use serde_json::{Value, json};
 
 use super::{Dialog, Layer, Screen, Settings};
-use crate::clock;
-use crate::usage::pace::{self, Act, Cycle, GB};
+use crate::usage::day;
+use crate::usage::pace::{self, Act};
 use crate::usage::sims::Sims;
 use crate::usage::{self, Link, Past, Refusal, Usage};
+use crate::{clock, denial};
 
 /// The page lays the pace and the limits side by side from this wide.
 const TWO_COLUMNS: f32 = 760.0;
+
+/// Denial's setting for what the shade's Mobile data tile shows, and its
+/// two values, the first where it is not set.
+const TILE_SHOWS: &str = "mobileData.tileShows";
+const TILE_WORDS: [&str; 2] = ["cycle", "today"];
 
 /// Data usage as Settings knows it.
 #[derive(Default)]
@@ -39,10 +44,6 @@ pub(super) struct DataUsage {
     sims: Option<Sims>,
     /// The other SIM's slot and cycles, while the page shows it.
     other: Option<(u8, Vec<Past>)>,
-    /// Data Saver's switch, hidden (`data_saver::SHOWN`).
-    pub(super) saver: bool,
-    /// The apps Data Saver lets through, by name, hidden with it.
-    pub(super) unrestricted: Vec<(SharedString, bool)>,
 }
 
 impl Settings {
@@ -132,10 +133,7 @@ impl Settings {
         };
         let live = layer.live();
         let now = clock::seconds_now();
-        let mut pace_side = Vec::new();
-        if super::data_saver::SHOWN {
-            pace_side.push(self.saver_island(live, cx));
-        }
+        let mut pace_side: Vec<Div> = self.data_apps_island(live, cx).into_iter().collect();
         let mut limits_side = Vec::new();
         match &page.other {
             Some((slot, cycles)) => {
@@ -143,7 +141,10 @@ impl Settings {
                 limits_side.extend(self.earlier(cycles.iter().skip(1)));
             }
             None => {
-                pace_side.push(self.lead_island(&usage.cycle, now, live, cx));
+                pace_side.push(self.lead_island(usage, now, live, cx));
+                if usage.cycle.limit > 0 {
+                    pace_side.push(self.group().child(self.tile_row(live, cx)));
+                }
                 limits_side.push(self.chip_row("Limits"));
                 limits_side.push(self.limits_island(usage, live, cx));
                 limits_side
@@ -151,9 +152,15 @@ impl Settings {
                 limits_side.extend(self.earlier(usage.earlier.iter()));
             }
         }
+        self.columns(width, pace_side, limits_side)
+    }
+
+    /// `left` and `right` side by side on a page wide enough, else `right`
+    /// under `left`.
+    pub(super) fn columns(&self, width: f32, mut left: Vec<Div>, right: Vec<Div>) -> Vec<Div> {
         if width < TWO_COLUMNS {
-            pace_side.extend(limits_side);
-            return pace_side;
+            left.extend(right);
+            return left;
         }
         let column = |parts: Vec<Div>| {
             div()
@@ -169,25 +176,22 @@ impl Settings {
                 .flex()
                 .items_start()
                 .gap(px(self.gap()))
-                .child(column(pace_side))
-                .child(column(limits_side)),
+                .child(column(left))
+                .child(column(right)),
         ]
     }
 
     /// The pace sentence, the line under it, the chart, and the actions
     /// past the limit.
-    fn lead_island(&self, c: &Cycle, now: i64, live: bool, cx: &mut Context<Self>) -> Div {
+    fn lead_island(&self, usage: &Usage, now: i64, live: bool, cx: &mut Context<Self>) -> Div {
+        let c = &usage.cycle;
         let lead = pace::lead(c, now);
-        let acts = (!lead.acts.is_empty()).then(|| {
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(px(self.m(self.theme().space.gap_control)))
-                .children(lead.acts.iter().map(|&act| {
-                    self.word_button(act.label(), live, cx, move |this, _, cx| {
-                        this.usage_act(act, cx)
-                    })
-                }))
+        let act = lead.act.map(|act| {
+            div().flex().child(
+                self.word_button(act.label(c), live, cx, move |this, _, cx| {
+                    this.usage_act(act, cx)
+                }),
+            )
         });
         self.group()
             .p(px(self.row_pad()))
@@ -196,7 +200,67 @@ impl Settings {
             .gap(px(self.row_pad()))
             .child(self.lead_words(lead.title, lead.line))
             .child(self.usage_chart(c, now))
-            .children(acts)
+            .children(day::today(usage.day, c, now).map(|today| self.today_block(today)))
+            .children(act)
+    }
+
+    /// What the shade's Mobile data tile shows: the cycle, or today. Only
+    /// with a limit, since without one a day has no amount.
+    fn tile_row(&self, live: bool, cx: &mut Context<Self>) -> Stateful<Div> {
+        let today = self.kept(TILE_SHOWS).and_then(Value::as_str) == Some(TILE_WORDS[1]);
+        self.options_row(
+            TILE_SHOWS,
+            "Mobile data tile shows",
+            None,
+            &["This cycle", "Today"],
+            usize::from(today),
+            live,
+            (true, true),
+            cx,
+            Rc::new(|this, option, _, cx| {
+                let word = TILE_WORDS[option];
+                this.change(
+                    "Mobile data tile shows",
+                    move |document| denial::put(document, TILE_SHOWS, json!(word)),
+                    cx,
+                )
+            }),
+        )
+    }
+
+    /// Today under the chart: what is left of the day's safe amount, a bar
+    /// of what is used of it, and what the next days get.
+    fn today_block(&self, today: day::Today) -> Div {
+        let space = &self.theme().space;
+        let thick = self.m(space.highlight);
+        let bar = div()
+            .h(px(thick))
+            .rounded_full()
+            .overflow_hidden()
+            .bg(control(&self.look).bare())
+            .child(
+                div()
+                    .h_full()
+                    .w(relative(today.used))
+                    .rounded_full()
+                    .bg(self.ink()),
+            );
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(self.m(space.gap_control)))
+            .child(self.separator(0.0))
+            .child(
+                div()
+                    .pt(px(self.m(space.gap_control)))
+                    .flex()
+                    .items_baseline()
+                    .gap(px(self.m(space.gap_control)))
+                    .child(self.title_text(today.title).flex_1().min_w_0())
+                    .child(self.body_text(today.whole, self.ink3()).flex_none()),
+            )
+            .child(bar)
+            .child(self.body_text(today.line, self.ink3()))
     }
 
     /// The other SIM's lead: its open cycle, and that its limits are set
@@ -247,15 +311,15 @@ impl Settings {
     /// notification's actions.
     fn word_button(
         &self,
-        label: &'static str,
+        label: String,
         live: bool,
         cx: &mut Context<Self>,
         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
         let target = self.m(self.theme().sizes.target);
         let button = div()
-            .id(label)
-            .debug_selector(move || format!("button-{label}"))
+            .id("usage-act")
+            .debug_selector(|| "button-usage-act".to_owned())
             .h(px(target))
             .flex()
             .items_center()
@@ -366,7 +430,7 @@ impl Settings {
     }
 
     /// A quiet line under an island.
-    fn fine(&self, text: &'static str) -> Div {
+    pub(super) fn fine(&self, text: impl Into<SharedString>) -> Div {
         self.body_text(text, self.ink3()).px(px(self.row_pad()))
     }
 
@@ -490,9 +554,6 @@ impl Settings {
 
     fn usage_act(&mut self, act: Act, cx: &mut Context<Self>) {
         match act {
-            Act::AddGb => self.usage_call("Could not add 1 GB: {why}", cx, |link| async move {
-                link.add_to_limit(GB).await
-            }),
             Act::Anyway => self.usage_call(
                 "Could not turn mobile data on: {why}",
                 cx,
