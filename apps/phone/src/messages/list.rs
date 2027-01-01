@@ -22,9 +22,8 @@ use gpui::{
 };
 
 use super::parts::{Face, Fill, ICON, Pieces, SMALL_ICON, Segment, place};
-use super::{Candidate, Found, Held, Layer, Link, Messages, Overlay, Screen};
+use super::{Ask, Candidate, Found, Held, Layer, Link, Messages, Overlay, Screen};
 use crate::conversations::{self, Conversation};
-use crate::data;
 use denial_look_gpui::input::{TextInput, press_anywhere};
 
 /// The section island a conversation lists in, in list order.
@@ -245,7 +244,7 @@ impl Messages {
         let name = self.people.name(&peer).to_owned();
         let marks = query.map_or_else(Vec::new, |query| conversations::matches(&name, query));
         let preview = self.preview(conversation);
-        let time = data::list_time(conversation.last_time, data::now());
+        let time = conversation.last_written.short.clone();
         let ink = if unread {
             solid(palette.foreground)
         } else {
@@ -385,6 +384,16 @@ impl Messages {
                 action(peer, Self::toggle_unread),
             ),
         ];
+        if self.people.addable(peer) {
+            buttons.push(self.button(
+                "add-contact",
+                Face::Both(Icon::Plus, tr("Add to contacts")),
+                Fill::Clear,
+                true,
+                cx,
+                action(peer, |_, peer, cx| cx.emit(Ask::AddContact(peer))),
+            ));
+        }
         if !kept {
             buttons.push(self.button(
                 "archive",
@@ -526,7 +535,7 @@ impl Messages {
     /// dmail's hit `hit`: the message as an incoming bubble, its match in
     /// accent text, with who and when on a chip under it.
     fn hit(&self, hit: usize, layer: Layer, cx: &mut Context<Self>) -> Div {
-        let Some((peer, id, outgoing, text, time, _)) = self.hits.1.get(hit).cloned() else {
+        let Some(((peer, id, outgoing, text, ..), written)) = self.hits.1.get(hit).cloned() else {
             return div();
         };
         let marks = conversations::matches(&text, &self.hits.0);
@@ -555,7 +564,7 @@ impl Messages {
             .flex()
             .items_end()
             .gap(px(gutter()))
-            .child(self.peer_avatar(&self.hits.1[hit].0, AVATAR))
+            .child(self.peer_avatar(&self.hits.1[hit].0.0, AVATAR))
             .child(
                 div()
                     .flex_1()
@@ -565,10 +574,7 @@ impl Messages {
                     .items_start()
                     .gap(px(4.))
                     .child(bubble)
-                    .child(
-                        chip(&self.look)
-                            .child(format!("{who} · {}", data::full_time(time, data::now()))),
-                    ),
+                    .child(chip(&self.look).child(format!("{who} · {}", written.full))),
             )
     }
 
