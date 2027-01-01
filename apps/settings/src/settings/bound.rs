@@ -4,6 +4,7 @@
 //! lock, the lock's delay and the accent.
 
 use denial_look::words::{Language, fill, language};
+use denial_look::{NEWS_TINT, on_own_tint};
 use denial_look_gpui::{Icon, color as tint, icon, say, solid};
 use std::rc::Rc;
 use std::time::Duration;
@@ -249,6 +250,9 @@ impl Settings {
                     _ => self.picked(each),
                 })
                 .is_some_and(|picked| options.contains(&picked))
+                // What the theme picked over the user's Surfaces shows its own too.
+                || (key == super::surfaces::MATERIAL
+                    && self.theme_material().is_some_and(|picked| options.contains(&picked)))
         })
     }
 
@@ -273,16 +277,7 @@ impl Settings {
             }
             "language.system" => Some(self.language_picked()),
             "notifications.pushBackend" => Some(crate::push::backend_index(self.push.as_ref())),
-            "style.accent" => {
-                if self.kept("appearance.accentSource") != Some(&json!("custom")) {
-                    return Some(0);
-                }
-                let argb = self.kept("appearance.customAccentColor")?.as_u64()?;
-                self.accents()
-                    .iter()
-                    .position(|&(_, accent)| u64::from(accent) == argb)
-                    .map(|ix| ix + 1)
-            }
+            "style.accent" => Some(self.accent_choice()?.index(self.accent_offer())),
             _ => None,
         }
     }
@@ -327,6 +322,9 @@ impl Settings {
                 Some(fingers) => fill("{count} fingers", &[("count", &fingers.to_string())]).into(),
             };
         }
+        if item.key == super::themes::DOOR {
+            return self.theme_name();
+        }
         if item.key == "style.font" {
             return self
                 .kept("appearance.fontFamily")
@@ -367,7 +365,7 @@ impl Settings {
             return shown;
         }
         if item.key == "style.accent"
-            && let Some(name) = self.accent_name(item)
+            && let Some(name) = self.accent_name()
         {
             return name;
         }
@@ -533,22 +531,6 @@ impl Settings {
                 }
                 "language.system" => self.set_language(option, cx),
                 "notifications.pushBackend" => self.set_push_backend(option, cx),
-                "style.accent" => {
-                    let accent = option.checked_sub(1).map(|ix| self.accents()[ix].1);
-                    self.change(
-                        item.title,
-                        move |document| match accent {
-                            Some(argb) => {
-                                denial::put(document, "appearance.accentSource", json!("custom"));
-                                denial::put(document, "appearance.customAccentColor", json!(argb));
-                            }
-                            None => {
-                                denial::put(document, "appearance.accentSource", json!("wallpaper"))
-                            }
-                        },
-                        cx,
-                    );
-                }
                 _ => {}
             },
             _ => {}
@@ -680,6 +662,7 @@ impl Settings {
             }
             Kind::Action(_) if item.key == "style.cursorImport" => self.import_cursor(cx),
             Kind::Action(said) => self.note(said, cx),
+            Kind::Opens if item.key == super::themes::DOOR => self.open(Screen::Themes, window, cx),
             Kind::Opens if item.key.starts_with("power.") => self.choose_idle_power(item, cx),
             Kind::Opens if item.key == "style.font" => self.choose_font(cx),
             Kind::Opens if item.key == "apps.filePicker" => self.choose_file_picker(cx),
@@ -1009,7 +992,11 @@ impl Settings {
                 Some(say("The manual shows how to encrypt it")),
                 (true, true),
             )
-            .child(icon(Icon::Outgoing, px(20.), solid(error)));
+            .child(icon(
+                Icon::OpenExternal,
+                px(20.),
+                solid(on_own_tint(error, NEWS_TINT, self.look.palette.raised)),
+            ));
         let row = self.live(row, layer.live(), cx, |_, _, cx| {
             cx.open_url(match language() {
                 Language::Chinese => ENCRYPT_MANUAL_CHINESE,
@@ -1034,7 +1021,7 @@ impl Settings {
     /// An island in `color`, the error's red or the success's green.
     fn tinted_island(&self, color: u32) -> Div {
         self.group()
-            .bg(tint(color, 0.16))
+            .bg(denial_look_gpui::tint(&self.look, color, NEWS_TINT))
             .border_1()
             .border_color(tint(color, 0.45))
     }

@@ -6,7 +6,7 @@
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use denial_look_gpui::{Icon, color, control_fill, icon, say, solid};
+use denial_look_gpui::{Icon, color, control, icon, say, solid};
 use gpui::{
     Context, Div, ObjectFit, PathPromptOptions, SharedString, Stateful, div, img, prelude::*, px,
 };
@@ -168,7 +168,7 @@ impl Settings {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let look = &self.look;
-        let fill = control_fill(look);
+        let fill = control(look).bare();
         let radius = px((look.group_radius() - CARD_PAD).max(8.0));
         let previews = theme.previews.iter().map(|frames| {
             let frame = &frames[frame_at(frames, elapsed).0];

@@ -8,10 +8,12 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use denial_look::INSET;
+use denial_look::gutter;
 use denial_look::words::fill;
 use denial_look_gpui::input::{TextInput, press_anywhere};
-use denial_look_gpui::{Icon, control_fill, control_radius, icon, say, solid};
+use denial_look_gpui::{
+    Ground, Grounded, Icon, control, control_radius, icon, panel_fill, say, solid,
+};
 use gpui::{
     AnyElement, Context, Div, Focusable, ObjectFit, SharedString, Stateful, StyledImage, Window,
     div, img, prelude::*, px,
@@ -147,9 +149,9 @@ impl Settings {
         };
         let two_panes = width >= TWO_PANES;
         let detail_width = if two_panes {
-            width - SCOPES_WIDTH - 3.0 * INSET
+            width - SCOPES_WIDTH - 3.0 * gutter()
         } else {
-            width - 2.0 * INSET
+            width - 2.0 * gutter()
         };
         let detail = [
             self.environment_header(overrides, global, live, cx),
@@ -163,7 +165,7 @@ impl Settings {
                 div()
                     .flex()
                     .items_start()
-                    .gap(px(INSET))
+                    .gap(px(gutter()))
                     .child(self.environment_scopes(environment, live, cx))
                     .child(
                         div()
@@ -171,7 +173,7 @@ impl Settings {
                             .min_w_0()
                             .flex()
                             .flex_col()
-                            .gap(px(INSET))
+                            .gap(px(gutter()))
                             .children(detail),
                     ),
             );
@@ -349,7 +351,7 @@ impl Settings {
                         .child(icon(
                             Icon::Search,
                             px(18.),
-                            solid(self.look.palette.secondary),
+                            denial_look_gpui::control(&self.look).secondary(),
                         ))
                         .child(
                             div()
@@ -395,7 +397,7 @@ impl Settings {
             .px(px(8.))
             .py(px(6.))
             .rounded(control_radius(&self.look))
-            .when(selected, |tile| tile.bg(control_fill(&self.look)))
+            .when(selected, |tile| tile.bg(panel_fill(&self.look)))
             .child(div().flex_none().size(px(SCOPE_ICON)).child(picture))
             .child(
                 div()
@@ -423,7 +425,7 @@ impl Settings {
                     .flex_none()
                     .px(px(7.))
                     .rounded_full()
-                    .bg(control_fill(&self.look))
+                    .grounded(control(&self.look))
                     .text_size(px(12.))
                     .child(count.to_string())
             }));
@@ -595,10 +597,15 @@ impl Settings {
                 .bg(solid(self.look.accent))
                 .text_color(solid(self.look.on_accent))
         } else {
-            button.bg(control_fill(&self.look))
+            button.grounded(control(&self.look))
         };
         if live {
-            self.tappable(button, cx, action)
+            let ground = match accent {
+                true => Ground::accent(&self.look),
+                false => control(&self.look),
+            };
+            let lit = ground.lit(denial_look_gpui::pressed_fill(&self.look));
+            self.tappable_as(button, lit, cx, action)
         } else {
             button.opacity(0.5)
         }
@@ -634,7 +641,7 @@ impl Settings {
             .justify_center()
             .px(px(11.))
             .rounded(control_radius(&self.look))
-            .bg(control_fill(&self.look))
+            .grounded(control(&self.look))
             .child(content)
     }
 
@@ -685,7 +692,7 @@ impl Settings {
             Some(name) => self.boxed(
                 div()
                     .truncate()
-                    .text_color(solid(self.look.palette.secondary))
+                    .text_color(control(&self.look).secondary())
                     .child(name.clone()),
             ),
             None => press_anywhere(
@@ -883,7 +890,7 @@ impl Settings {
                     ))
                     .child(self.compact_icon(
                         format!("environment-remove:{name}"),
-                        Icon::Close,
+                        Icon::BuiltIn(&Icon::Close),
                         live,
                         cx,
                         move |this, _, cx| this.remove_environment_variable(&removed, cx),

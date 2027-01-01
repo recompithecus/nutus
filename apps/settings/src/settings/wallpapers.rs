@@ -18,11 +18,11 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use denial_look::mobile::CONTENT_EDGE;
-use denial_look::words::fill;
 use denial_look_gpui::{
-    Icon, Item, Segment, color, control_fill, grid_row, grid_rows, icon, say, solid,
+    Icon, Item, Segment, color, control, grid_row, grid_rows, icon, say, solid,
 };
+use denial_look::mobile::content_edge;
+use denial_look::words::fill;
 use denial_wallpaper::plan::{self, Pick};
 use denial_wallpaper::{
     Current, MAX_ZOOM, Picture, Placement, Places, Want, Wanted, mobile, state, video,
@@ -396,7 +396,7 @@ impl Settings {
 
     /// How high a picture is in the screen's shape, three to a row.
     pub(super) fn tile_height(&self, width: f32) -> f32 {
-        let inner = width - 2.0 * (CONTENT_EDGE + PAD) - (COLUMNS - 1) as f32 * GAP;
+        let inner = width - 2.0 * (content_edge() + PAD) - (COLUMNS - 1) as f32 * GAP;
         let (wide, high) = self.wallpaper_screen();
         inner / COLUMNS as f32 * high as f32 / wide as f32
     }
@@ -532,7 +532,7 @@ impl Settings {
 
     /// The home and the lock screen side by side; a tap opens one alone.
     fn previews_island(&self, width: f32, live: bool, cx: &mut Context<Self>) -> Div {
-        let room = (width - 2.0 * (CONTENT_EDGE + PAD) - self.row_pad()) / 2.0;
+        let room = (width - 2.0 * (content_edge() + PAD) - self.row_pad()) / 2.0;
         let places = [
             (Target::Home, "wallpaper-home", "Home screen"),
             (Target::Lock, "wallpaper-lock", "Lock screen"),
@@ -619,7 +619,7 @@ impl Settings {
             .h(px(height))
             .rounded(px(self.tile_radius()))
             .overflow_hidden()
-            .bg(control_fill(&self.look))
+            .bg(control(&self.look).bare())
             .children(picture)
             .when(target == Target::Lock, |screen| {
                 screen
@@ -704,7 +704,7 @@ impl Settings {
         div()
             .flex()
             .flex_col()
-            .gap(px(denial_look::INSET))
+            .gap(px(denial_look::gutter()))
             .child(self.chip_row(label))
             .child(panel)
     }
@@ -945,7 +945,7 @@ impl Settings {
     fn folder_row(&self) -> AnyElement {
         self.row(
             "wallpaper-folder",
-            Some(Icon::Photos),
+            Some(Icon::Wallpaper),
             "Wallpaper folder",
             Some(self.wallpapers.folder.clone()),
             (true, false),
@@ -987,7 +987,7 @@ impl Settings {
             .h(px(high))
             .rounded(px(self.tile_radius()))
             .overflow_hidden()
-            .bg(control_fill(&self.look))
+            .bg(control(&self.look).bare())
             .when(picked, |tile| {
                 tile.border(px(3.)).border_color(solid(self.look.accent))
             })
@@ -1159,7 +1159,7 @@ impl Settings {
             .px(px(PAD))
             .pt(px(PAD))
             .child(self.field(
-                icon(Icon::Search, px(self.icon_size()), solid(self.look.palette.secondary)),
+                icon(Icon::Search, px(self.icon_size()), control(&self.look).secondary()),
                 &self.wallhaven_field,
             ))
             .on_click(cx.listener(|this, _, window, cx| {

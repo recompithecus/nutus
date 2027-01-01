@@ -8,7 +8,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use denial_look::words::{fill as format_words, tr};
-use denial_look_gpui::{Icon, Item, Segment, color, control_fill, control_radius, say, solid};
+use denial_look_gpui::{
+    Grounded, Icon, Item, Segment, color, control, control_radius, say, solid,
+};
 use gpui::{
     Bounds, Context, Div, Hsla, PathBuilder, Pixels, SharedString, Task, canvas, div,
     fill as quad_fill, point, prelude::*, px, relative, size,
@@ -723,7 +725,7 @@ impl Settings {
                         .h(px(8.))
                         .rounded_full()
                         .overflow_hidden()
-                        .bg(control_fill(&self.look))
+                        .bg(control(&self.look).bare())
                         .flex()
                         .children(
                             report
@@ -1010,7 +1012,7 @@ impl Settings {
             .p(px(3.))
             .gap(px(3.))
             .rounded(control_radius(&self.look))
-            .bg(control_fill(&self.look))
+            .grounded(control(&self.look))
             .children(tabs)
     }
 
@@ -1204,7 +1206,7 @@ impl Settings {
                     .h(px(4.))
                     .rounded_full()
                     .overflow_hidden()
-                    .bg(control_fill(&self.look))
+                    .bg(control(&self.look).bare())
                     .child(
                         div()
                             .h_full()

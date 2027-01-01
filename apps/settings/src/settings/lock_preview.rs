@@ -1,7 +1,7 @@
 //! The lock screen in small: its picture where it sits, dimmed and blurred,
 //! and the clock in its style, as the shell draws them.
 
-use denial_look_gpui::{Icon, color, control_fill, icon, island, say, solid};
+use denial_look_gpui::{Icon, color, control, icon, island, say, solid};
 use gpui::{Div, ObjectFit, StyledImage, div, img, prelude::*, px, relative};
 
 use super::Settings;
@@ -362,7 +362,7 @@ impl Settings {
                 .h(px(188.))
                 .rounded(px(self.look.group_radius()))
                 .overflow_hidden()
-                .bg(control_fill(&self.look))
+                .bg(control(&self.look).bare())
                 .children(picture)
                 .child(self.lock_veil(0.5))
                 .child(self.lock_face(1.0)),

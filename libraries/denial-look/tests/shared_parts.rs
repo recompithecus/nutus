@@ -103,9 +103,8 @@ const SHOWS_ONLY: [&str; 14] = [
     "libraries/denial-markup-kit/src/ui/popover.rs",
 ];
 
-/// Whose dialogs are not in it here: Settings' are, on the branch above this
-/// one, `local/theme-look-settings`, which takes it out of this list.
-const NOT_TRUSTED_YET: &[&str] = &["apps/settings/"];
+/// Whose dialogs are not in it yet, with the reason: nobody's.
+const NOT_TRUSTED_YET: &[&str] = &[];
 
 /// A dialog's text is never a package's font, whose "Cancel" may be drawn as
 /// "Delete": `denial_look_gpui::trusted` around its surface says so.

@@ -29,12 +29,15 @@ mod dictation;
 mod dictation_screens;
 #[cfg(test)]
 mod dialog_tests;
+#[cfg(test)]
+mod lengths_tests;
 mod dialogs;
 mod display_controls;
 mod environment;
 mod extra_dim;
 #[cfg(test)]
 mod fake_denial;
+mod fields;
 mod fingers;
 mod home;
 mod idle_power;
@@ -64,12 +67,18 @@ mod position;
 mod power;
 mod profile;
 mod schedule;
+mod screen;
 #[cfg(test)]
 mod scroll_tests;
 mod shortcuts;
+mod surfaces;
 mod system;
 #[cfg(test)]
+mod page_tests;
+#[cfg(test)]
 mod test_window;
+mod theme_list;
+mod themes;
 mod tones;
 mod wallpapers;
 mod welcome;
@@ -80,13 +89,13 @@ use std::time::{Duration, Instant};
 
 use futures_lite::FutureExt;
 
-use denial_look::mobile::{GROUP_HEIGHT, ScrollAway, bottom_inset, content_bottom, CONTENT_EDGE};
-use denial_look::{INSET, Look, SettingsWatch, motion, Tween, decelerate, ease_out_cubic, stagger};
+use denial_look::mobile::{group_height, ScrollAway, bottom_inset, content_bottom, CONTENT_EDGE};
+use denial_look::{gutter, Look, SettingsWatch, motion, Tween, decelerate, ease_out_cubic, stagger};
 use denial_look_gpui::input::{Submitted, TextInput};
 use denial_look_gpui::motion::{Notice, Overlay, ContentEnter};
 use denial_look_gpui::{
-    Icon, Item, backing, chip, color, control_fill, grow_count, icon, island_list, list_state,
-    modal_layer, say, shadow, solid,
+    Icon, Item, backing, chip, color, control, grow_count, icon, island_list, list_state,
+    modal_layer, say, shadow, solid, trusted,
 };
 use gpui::{
     AnyElement, App, AsyncApp, Context, Div, ElementId, Entity, FocusHandle, Focusable, Font,
@@ -132,6 +141,8 @@ enum Screen {
     },
     /// The wallpapers to pick from.
     Wallpapers,
+    /// The installed themes to pick from.
+    Themes,
     /// A phone's home or lock screen alone: its picture, to place or change.
     PlaceWallpaper {
         lock: bool,
@@ -210,6 +221,7 @@ impl PartialEq for Screen {
             (Screen::Home, Screen::Home)
             | (Screen::SavedNetworks, Screen::SavedNetworks)
             | (Screen::Wallpapers, Screen::Wallpapers)
+            | (Screen::Themes, Screen::Themes)
             | (Screen::MonitorWallpapers, Screen::MonitorWallpapers)
             | (Screen::Fingers, Screen::Fingers)
             | (Screen::Zones, Screen::Zones)
@@ -256,6 +268,7 @@ impl Screen {
             Screen::Network { .. } => "network",
             Screen::Device { .. } => "device",
             Screen::Wallpapers => "wallpapers",
+            Screen::Themes => "themes",
             Screen::PlaceWallpaper { lock: false } => "wallpaper-home",
             Screen::PlaceWallpaper { lock: true } => "wallpaper-lock",
             Screen::MonitorWallpapers => "monitor-wallpapers",
@@ -322,6 +335,7 @@ impl Screen {
             "charging" => Some(Screen::Charging {
                 from_battery: false,
             }),
+            "theme" => Some(Screen::Themes),
             "keyring" => Some(Screen::Keyring),
             "data-usage" => Some(Screen::DataUsage),
             data_apps::PAGE => Some(Screen::DataApps),
@@ -924,6 +938,8 @@ pub struct Settings {
     environment_name: Entity<TextInput>,
     environment_value: Entity<TextInput>,
     shortcuts: shortcuts::Shortcuts,
+    /// The installed themes, read while Wallpaper and style or Theme shows.
+    themes: themes::Themes,
     /// The first-start tour, when this is Welcome and not Settings.
     welcome: Option<welcome::Welcome>,
     expanded_sections: HashSet<&'static str>,
@@ -944,6 +960,8 @@ pub struct Settings {
     /// Each screen's scroll position, by `Screen::key`. A page opened afresh
     /// starts at its top; one gone back to is where it was left.
     scrolls: HashMap<&'static str, ScrollHandle>,
+    /// Every text field below and the modules' own, for a change of look.
+    fields: fields::Fields,
     /// The same of the screens that are virtual lists.
     lists: HashMap<&'static str, ListState>,
     dialog: Overlay<Dialog>,
@@ -1131,6 +1149,7 @@ impl Settings {
             .key_context("Settings")
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(Self::back))
+            .on_key_down(cx.listener(Self::theme_keys))
             .bg(backing(&self.look))
             .font(self.font.clone())
             .text_color(solid(self.look.palette.foreground));
@@ -1170,6 +1189,8 @@ impl Settings {
         cx: &mut Context<Self>,
     ) -> Self {
         let look = Look::load();
+        // Before the first field is made, so it knows them all.
+        let fields = fields::Fields::gather(cx);
         let search = cx.new(|cx| {
             let mut field = TextInput::new("Search settings", &look, 1, cx);
             // Search text is a row title's size, as the theme gives it.
@@ -1326,6 +1347,9 @@ impl Settings {
                 this.submit_dialog(window, cx)
             }),
         ];
+        subscriptions.push(cx.observe_window_visibility(window, |this, seen, _, cx| {
+            this.themes_seen(seen.is_visible(), cx)
+        }));
         // A tone being tried stops as the person turns to something else.
         subscriptions.push(cx.observe_window_activation(window, |this, window, cx| {
             if !window.is_window_active() {
@@ -1346,7 +1370,7 @@ impl Settings {
             .as_deref()
             .and_then(Screen::named)
             .unwrap_or(Screen::Home);
-        let font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+        let font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
         let arrival = Arrival {
             clock: look.tween(0),
             launch: true,
@@ -1380,6 +1404,7 @@ impl Settings {
             environment_name,
             environment_value,
             shortcuts: shortcuts::Shortcuts::default(),
+            themes: themes::Themes::default(),
             welcome: welcome_state,
             expanded_sections: HashSet::new(),
             cursors: cursor::Cursors::default(),
@@ -1388,6 +1413,7 @@ impl Settings {
             top_away: ScrollAway::default(),
             top_bar_offset: ScrollHandle::new(),
             scrolls: HashMap::new(),
+            fields,
             lists: HashMap::new(),
             dialog: Overlay::default(),
             password,
@@ -1515,6 +1541,7 @@ impl Settings {
         if !welcome && !settings.screen.is_page("sound") {
             settings.read_call_volume(cx);
         }
+        settings.settle_theme(cx);
         settings.follow_screen(cx);
         #[cfg(debug_assertions)]
         settings.debug_keyring_dialog(window, cx);
@@ -1543,7 +1570,7 @@ impl Settings {
                 .await;
             let taken = this.update(cx, |view, cx| {
                 view.wallpaper_accents = accents;
-                view.take_look(look, cx)
+                view.receive_look(look, cx)
             });
             if taken.is_err() {
                 return;
@@ -1552,39 +1579,13 @@ impl Settings {
     }
 
     fn take_look(&mut self, look: Look, cx: &mut Context<Self>) {
-        self.font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
-        for input in [
-            &self.search,
-            &self.password,
-            &self.hidden_name,
-            &self.address_field,
-            &self.gateway_field,
-            &self.dns_field,
-            &self.environment_search,
-            &self.environment_name,
-            &self.environment_value,
-            &self.pin,
-            &self.code_field,
-            &self.name_field,
-            &self.finger_field,
-            &self.clock_field,
-            &self.output_field,
-            &self.wallhaven_field,
-            &self.country_field,
-            &self.city_field,
-            &self.push_server_field,
-            &self.push_auth_field,
-            &self.layout_field,
-            &self.app_field,
-            &self.input.layouts,
-            &self.input.options,
-        ] {
-            input.update(cx, |input, cx| input.restyle(&look, cx));
-        }
+        self.font = denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx);
+        self.fields.restyle(&look, cx);
         let size = self.m(look.theme.type_scale.title);
         self.search
             .update(cx, |search, cx| search.set_text_size(size, cx));
         self.look = look;
+        self.settle_theme(cx);
         cx.notify();
     }
 
@@ -1641,6 +1642,7 @@ impl Settings {
             let taken = this.update(cx, |view, cx| {
                 view.denial.document = document;
                 view.denial.read = true;
+                view.list_themes(cx);
                 view.follow_lock_wallpaper(cx);
                 view.follow_tones(cx);
                 view.follow_slots(cx);
@@ -1740,6 +1742,9 @@ impl Settings {
         let leaving = std::mem::replace(&mut self.screen, screen);
         if !back {
             self.scrolls.insert(self.screen.key(), ScrollHandle::new());
+            if self.screen == Screen::Themes {
+                self.themes.list.to_top();
+            }
             self.lists.remove(self.screen.key());
         }
         self.top_away = ScrollAway::shown(self.scrolled(&self.screen).unwrap_or(0.0));
@@ -1772,6 +1777,7 @@ impl Settings {
         self.follow_developer(cx);
         self.follow_profile(cx);
         self.follow_shortcuts(cx);
+        self.follow_themes(cx);
         self.follow_volume(cx);
         self.follow_tones(cx);
         self.follow_slots(cx);
@@ -1950,7 +1956,9 @@ impl Settings {
             } => Screen::SavedNetworks,
             Screen::Network { .. } | Screen::SavedNetworks => wifi,
             Screen::Device { .. } => catalog::page("bluetooth").map_or(Screen::Home, Screen::Page),
-            Screen::Wallpapers => catalog::page("style").map_or(Screen::Home, Screen::Page),
+            Screen::Wallpapers | Screen::Themes => {
+                catalog::page("style").map_or(Screen::Home, Screen::Page)
+            }
             Screen::PlaceWallpaper { .. } => Screen::Wallpapers,
             Screen::MonitorWallpapers => {
                 catalog::page("monitor").map_or(Screen::Home, Screen::Page)
@@ -2109,7 +2117,7 @@ impl Settings {
     fn follow_scroll(&mut self) {
         match self.scrolled(&self.screen) {
             Some(offset) if self.screen == Screen::Home && !self.searching => {
-                self.top_away.follow(offset, INSET + GROUP_HEIGHT);
+                self.top_away.follow(offset, gutter() + group_height());
             }
             offset => self.top_away = ScrollAway::shown(offset.unwrap_or(0.0)),
         }
@@ -2200,6 +2208,7 @@ impl Settings {
         self.arrival.running(now)
             || self.dialog.running(now)
             || self.notice.running(now)
+            || self.theme_changing(now)
             || self.keyboard.motion.running(now)
             || self.wallpapers.target_enter.running(now)
             || self.wallpapers.tab_enter.running(now)
@@ -2222,7 +2231,7 @@ impl Settings {
         content_bottom(self.keyboard.height(now), 0.0, 0.0)
     }
 
-    pub(super) fn screen_parts(
+    fn screen_parts(
         &self,
         screen: &Screen,
         layer: Layer,
@@ -2301,7 +2310,10 @@ impl Settings {
             | Screen::BatteryHours
             | Screen::BatteryBuilds => Vec::new(),
             Screen::AlwaysOn { .. } => self.always_on_screen(layer, cx),
-            Screen::Fingers => self.fingers_screen(layer, cx),
+            Screen::Fingers => {
+                let parts = self.fingers_screen(layer, cx).into_iter();
+                parts.map(|part| trusted(&self.look, cx, part)).collect()
+            }
             Screen::Zones => self.zones_screen(layer, cx),
             Screen::Countries => self.countries_screen(false, layer, cx),
             Screen::WeatherCountries => self.countries_screen(true, layer, cx),
@@ -2314,6 +2326,8 @@ impl Settings {
                 self.plugin_options_screen(page, part.as_deref(), layer, cx)
             }
             Screen::Charging { from_battery } => self.charging_screen(*from_battery, layer, cx),
+            // A virtual list of its own: `themes_pane`, `themes_wide`.
+            Screen::Themes => Vec::new(),
             Screen::Ai(ai) => self.ai_screen(ai, layer, cx),
             Screen::Keyring => self.keyring_screen(layer, cx),
             Screen::DataUsage => self.data_usage_screen(layer, width, cx),
@@ -2345,6 +2359,10 @@ impl Settings {
                     .opacity(self.item_motion(layer, 0, now).opacity)
                     .child(self.list(screen, count, layer, width, ends, cx))
             }
+            None if *screen == Screen::Themes => div()
+                .id(screen.key())
+                .size_full()
+                .child(self.themes_pane(layer, now, cx)),
             None => self.column(screen, layer, width, now, cx),
         };
         let mut layer_div = div()
@@ -2379,7 +2397,7 @@ impl Settings {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let scroll = self.scroll(screen);
-        let parts = self.screen_parts(screen, layer, width, cx);
+        let parts = self.drawn_parts(screen, layer, width, cx);
         let sliding = self.arrival.gone(now).is_some();
         let this = cx.entity().downgrade();
         div()
@@ -2474,20 +2492,21 @@ impl Settings {
         let button = div()
             .id("apply-changes")
             .flex_none()
-            .h(px(height))
+            .min_h(px(height))
             .px(px(self.row_pad()))
             .flex()
             .items_center()
             .gap(px(self.m(self.theme().space.gap_control)))
             .rounded(px(height / 2.0))
-            .bg(control_fill(&self.look))
+            .bg(control(&self.look).bare())
+            .text_color(control(&self.look).ink())
             .shadow(shadow(&self.look))
             .text_size(px(self.title_size()))
             .font_weight(self.medium())
-            .child(icon(Icon::Read, px(self.icon_size()), self.ink()))
+            .child(icon(Icon::Read, px(self.icon_size()), control(&self.look).ink()))
             .child(say("Apply"));
         let button = if live {
-            self.tappable(button, cx, move |this, window, cx| {
+            self.tappable_control(button, cx, move |this, window, cx| {
                 if displays {
                     this.apply_output_modes(cx);
                 } else {
@@ -2527,7 +2546,7 @@ impl Settings {
                     .w(px(width))
                     .opacity(opacity * self.arrival.group(now))
                     .bg(backing(&self.look))
-                    .child(self.top_contents(screen, layer, true, cx))
+                    .child(self.drawn_top(screen, layer, true, cx))
             })
         };
         let leaving = self
@@ -2548,8 +2567,7 @@ impl Settings {
             .children(shown)
     }
 
-    /// What the bar holds on `screen`.
-    pub(super) fn top_contents(
+    fn top_contents(
         &self,
         screen: &Screen,
         layer: Layer,
@@ -2587,6 +2605,7 @@ impl Settings {
             Screen::SuggestionLanguages => "Suggestion languages".into(),
             Screen::KeyboardLayouts => "Keyboard layouts".into(),
             Screen::Charging { .. } => "Battery and charging".into(),
+            Screen::Themes => "Theme".into(),
             Screen::BatteryHardware { .. } => "Hardware activity".into(),
             Screen::BatteryHours => "Hourly history".into(),
             Screen::BatteryBuilds => "Compare builds".into(),
@@ -2658,34 +2677,8 @@ impl Settings {
         scroll: &ScrollHandle,
         pane: Stateful<Div>,
     ) -> Div {
-        const WIDTH: f32 = 3.0;
-        const EDGE: f32 = 2.0;
-        const SHORTEST: f32 = 32.0;
-        // As the pane was last laid out: a frame behind at most.
-        let view = f32::from(scroll.bounds().size.height) - 2.0 * EDGE;
-        let over = f32::from(scroll.max_offset().y);
-        let mark = (view > SHORTEST && over > 0.0).then(|| {
-            let length = (view * view / (view + over)).max(SHORTEST);
-            let through = (-f32::from(scroll.offset().y) / over).clamp(0.0, 1.0);
-            let shade = color(self.look.palette.foreground, 0.35);
-            div()
-                .absolute()
-                .right(px(EDGE))
-                .top(px(EDGE + through * (view - length)))
-                .w(px(WIDTH))
-                .h(px(length))
-                .rounded_full()
-                .group_hover(group, move |mark| mark.bg(shade))
-        });
-        div()
-            .relative()
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .group(group)
-            .child(pane)
-            .children(mark)
+        let (view, over) = (scroll.bounds().size.height, scroll.max_offset().y);
+        self.marked_at(group, (view, over, scroll.offset().y), pane)
     }
 
     pub(super) fn wide_layout(&mut self, width: f32, now: Instant, cx: &mut Context<Self>) -> Div {
@@ -2743,6 +2736,31 @@ impl Settings {
             .overflow_hidden();
         let detail = if screen == Screen::Home {
             detail.child(div().p(px(edge)).child(self.notice_row("Select a setting")))
+        } else if screen == Screen::Themes {
+            let list = self.themes_wide(bottom, layer, cx);
+            let state = &self.themes.list.state;
+            let at = (
+                state.viewport_bounds().size.height,
+                state.max_offset_for_scrollbar().y,
+                state.scroll_px_offset_for_scrollbar().y,
+            );
+            let motion = if layer.live() {
+                self.arrival.rising(0, now)
+            } else {
+                Motion {
+                    opacity: 1.0,
+                    offset: 0.0,
+                }
+            };
+            let list = parts::place(list, motion).flex_1().min_h_0();
+            detail.child(
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .opacity(fade)
+                    .child(self.marked_at("page-pane", at, list)),
+            )
         } else {
             // A page is named by its row of the list, so it starts at the
             // top. What a page opens has no row: it keeps its name, and
@@ -2753,7 +2771,7 @@ impl Settings {
                     .flex_none()
                     .h(px(self.m(self.theme().sizes.bar)))
                     .mx(px(-edge))
-                    .child(self.top_contents(&screen, layer, true, cx))
+                    .child(self.drawn_top(&screen, layer, true, cx))
             });
             let rising = |view: &Self, index| {
                 if layer.live() {
@@ -2792,7 +2810,7 @@ impl Settings {
                     )
             } else {
                 let scroll = self.scroll(&screen);
-                let parts = self.screen_parts(&screen, layer, page_width, cx);
+                let parts = self.drawn_parts(&screen, layer, page_width, cx);
                 self.marked(
                     "page-pane",
                     &scroll,
@@ -2871,7 +2889,16 @@ impl Render for Settings {
         if self.animating(now) {
             window.request_animation_frame();
         }
+        self.settle_focus(window, cx);
         let root = self.render_root(window, now, cx);
+        // While a theme changes, the contents fade and the ground stays.
+        let root = match self.theme_fade(now) {
+            Some(shown) => div()
+                .size_full()
+                .bg(backing(&self.look))
+                .child(root.bg(gpui::transparent_black()).opacity(shown)),
+            None => root,
+        };
         if self.appeared.borrow_mut().finish_render() {
             window.request_animation_frame();
         }

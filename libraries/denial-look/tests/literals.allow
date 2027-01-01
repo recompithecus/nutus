@@ -79,7 +79,7 @@
 7 apps/packages/src/store.rs
 6 apps/phone/src/calls.rs
 10 apps/phone/src/calls/call.rs
-32 apps/phone/src/calls/contacts.rs
+31 apps/phone/src/calls/contacts.rs
 45 apps/phone/src/calls/editor.rs
 41 apps/phone/src/calls/keypad.rs
 1 apps/phone/src/calls/parts.rs
@@ -128,7 +128,7 @@
 3 apps/settings/src/mobile.rs
 1 apps/settings/src/plugins.rs
 1 apps/settings/src/presence.rs
-7 apps/settings/src/settings.rs
+4 apps/settings/src/settings.rs
 1 apps/settings/src/settings/ai/state.rs
 1 apps/settings/src/settings/always_on.rs
 10 apps/settings/src/settings/android.rs
@@ -154,6 +154,7 @@
 2 apps/settings/src/settings/input.rs
 1 apps/settings/src/settings/keyring.rs
 1 apps/settings/src/settings/kit.rs
+3 apps/settings/src/settings/layout.rs
 4 apps/settings/src/settings/lights.rs
 5 apps/settings/src/settings/lock_preview.rs
 1 apps/settings/src/settings/menu.rs
@@ -161,7 +162,7 @@
 6 apps/settings/src/settings/networks.rs
 1 apps/settings/src/settings/output_modes.rs
 14 apps/settings/src/settings/output_modes/arrangement.rs
-4 apps/settings/src/settings/page.rs
+3 apps/settings/src/settings/page.rs
 1 apps/settings/src/settings/permissions.rs
 20 apps/settings/src/settings/phone.rs
 2 apps/settings/src/settings/plan.rs
@@ -172,6 +173,7 @@
 1 apps/settings/src/settings/schedule.rs
 1 apps/settings/src/settings/shortcuts.rs
 4 apps/settings/src/settings/system.rs
+1 apps/settings/src/settings/themes.rs
 2 apps/settings/src/settings/tones.rs
 18 apps/settings/src/settings/wallpapers.rs
 31 apps/settings/src/settings/welcome.rs

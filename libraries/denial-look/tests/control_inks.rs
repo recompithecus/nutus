@@ -41,9 +41,8 @@ const INKS: [&str; 10] = [
 /// that is given what leads it.
 const STANDS: [&str; 3] = [".grounded(", "self.field(", ".boxed("];
 
-/// What is not drawn from the theme here: Settings is, on the branch above this
-/// one, `local/theme-look-settings`, which takes it out of this list.
-const NOT_YET: &[&str] = &["apps/settings/"];
+/// What is not drawn from the theme yet, with the reason: nothing.
+const NOT_YET: &[&str] = &[];
 
 /// How far under a control's fill what stands on it is looked for.
 const REACH: usize = 40;

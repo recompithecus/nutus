@@ -7,7 +7,8 @@
 use std::rc::Rc;
 
 use denial_look::theme::Fill;
-use denial_look_gpui::{control_radius, say, solid};
+use denial_look_gpui::parts::Choice;
+use denial_look_gpui::{Ground, control, control_radius, pressed_fill, say, solid};
 use gpui::{
     Axis, Bounds, Context, DispatchPhase, Div, ElementId, HitboxBehavior, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, Stateful, TouchDragEvent,
@@ -83,7 +84,7 @@ impl Settings {
             pad: if disc {
                 thumb / 2.0
             } else {
-                self.theme().space.gutter
+                self.m(self.theme().space.gutter)
             },
         }
     }
@@ -229,7 +230,7 @@ impl Settings {
     fn slider_line(&self, shape: SliderShape, level: f32, mark: Option<f32>) -> Div {
         let states = &self.theme().states;
         let (rail, fill, ink) = (
-            self.state(states.control),
+            control(&self.look).bare(),
             self.state(states.quantity),
             self.ink(),
         );
@@ -303,7 +304,7 @@ impl Settings {
             .top(top)
             .h(px(shape.rail))
             .rounded(radius)
-            .bg(self.state(self.theme().states.control));
+            .bg(control(&self.look).bare());
         let travel = div()
             .absolute()
             .top(top)
@@ -352,7 +353,7 @@ impl Settings {
         } else {
             self.look.palette.secondary
         };
-        let (width, length) = (shape.thumb / 2.0, self.theme().space.gutter);
+        let (width, length) = (shape.thumb / 2.0, self.m(self.theme().space.gutter));
         let notch = || {
             div()
                 .absolute()
@@ -419,7 +420,14 @@ impl Settings {
         };
         let stack = self.segments_stack(options);
         let count = options.len().max(1) as f32;
-        let slab = self.state(states.picked);
+        let track = Ground::of(&self.look, states.segment_track);
+        let choice = Choice::in_track_inked(
+            &self.look,
+            match quiet {
+                true => self.look.palette.tertiary,
+                false => self.look.palette.foreground,
+            },
+        );
         let marker = (picked < options.len()).then(|| {
             div()
                 .absolute()
@@ -451,15 +459,12 @@ impl Settings {
                             .bottom(px(if stack { pad } else { 0.0 }))
                             .right(px(if stack { 0.0 } else { pad }))
                             .rounded(px(corner))
-                            .bg(slab),
+                            .bg(choice.picked),
                     )
                 }))
         });
-        let (picked_ink, rest_ink) = if quiet {
-            (self.ink(), self.ink3())
-        } else {
-            (solid(self.look.on_accent), self.ink())
-        };
+        let picked_ink = choice.ink(1.0);
+        let rest_ink = choice.ink(0.0);
         let size = if quiet {
             self.body_size()
         } else {
@@ -483,7 +488,8 @@ impl Settings {
                 .child(say(*option));
             if ix != picked && live {
                 let pick = pick.clone();
-                self.tappable(segment, cx, move |this, window, cx| {
+                let lit = choice.lit_in_track(pressed_fill(&self.look));
+                self.tappable_as(segment, lit, cx, move |this, window, cx| {
                     pick(this, ix, window, cx)
                 })
             } else {
@@ -498,7 +504,7 @@ impl Settings {
             .p(px(pad))
             .gap(px(pad))
             .rounded(control_radius(&self.look))
-            .bg(self.state(states.segment_track))
+            .bg(track.bare())
             .children(marker)
             .children(segments)
     }

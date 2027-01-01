@@ -14,7 +14,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use denial_look::words::tr;
-use denial_look_gpui::{Icon, say};
+use denial_look_gpui::{Icon, say, trusted};
 use futures_lite::{FutureExt, StreamExt};
 use gpui::{Context, Div, SharedString, Task, prelude::*};
 use zbus::zvariant::{OwnedValue, Value};
@@ -488,7 +488,7 @@ impl Settings {
             .map(|(id, answer)| (id, *answer, self.permission_app(id)))
             .collect();
         apps.sort_by_cached_key(|(id, _, name)| (name.to_lowercase(), *id));
-        Some(
+        let answers =
             self.rows_island(apps.into_iter(), 0., |(id, answer, name), ends| {
                 let row = self
                     .row(
@@ -505,8 +505,8 @@ impl Settings {
                 self.live(row, live, cx, move |this, _, cx| {
                     this.choose_permission(id.clone(), answer, cx)
                 })
-            }),
-        )
+            });
+        Some(trusted(&self.look, cx, answers))
     }
 
     fn choose_permission(&mut self, app: String, answer: Answer, cx: &mut Context<Self>) {

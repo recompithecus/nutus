@@ -91,7 +91,7 @@ mod tests {
         ..DENIAL
     };
     const SPACE: Space = Space {
-        gutter: UNIT.touch,
+        gutter: UNIT,
         edge: STEP.m,
         edge_tight: STEP.s,
         narrow: Metric::shell(400.0, 360.0),
