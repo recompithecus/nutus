@@ -1332,6 +1332,10 @@ pub static GROUPS: &[Group] = &[
                         item("apps.phone", "Phone", Kind::Choice(&["Calls"], 0))
                             .icon(Icon::Phone)
                             .fixed(),
+                        // Which portal backend opens and saves files for apps.
+                        item("apps.filePicker", "File picker", Kind::Opens)
+                            .icon(Icon::Folder)
+                            .from(Source::Own),
                         item("apps.camera", "Camera app", Kind::Opens)
                             .icon(Icon::Image)
                             .from(Source::Own),
