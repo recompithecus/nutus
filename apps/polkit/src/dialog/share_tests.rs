@@ -23,7 +23,7 @@ fn picker(theme: denial_look::theme::Theme, cx: &mut TestAppContext) -> gpui::En
     look.set_accent(look.chosen_accent);
     let sources = sources("Monitor: DP-1 Example 27\nWindow: notes (a1)\n");
     let (view, _) = cx.add_window_view(|window, cx| {
-        Share::new(Frame::plain(look, true), sources, window, cx)
+        Share::new(Frame::plain(look, true), Request::default(), sources, window, cx)
     });
     view
 }

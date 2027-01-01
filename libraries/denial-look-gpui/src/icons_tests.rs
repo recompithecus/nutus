@@ -8,7 +8,24 @@ use super::*;
 use crate::fonts::put_in_use;
 
 /// Denial's own drawings that no theme has a word for yet.
-const UNNAMED: [Icon; 2] = [Icon::Move, Icon::PictureInPicture];
+const UNNAMED: [Icon; 16] = [
+    Icon::Move,
+    Icon::PictureInPicture,
+    Icon::BellOff,
+    Icon::DoNotDisturb,
+    Icon::Flash,
+    Icon::FlashAuto,
+    Icon::FlashOff,
+    Icon::Torch,
+    Icon::Hdr,
+    Icon::Night,
+    Icon::Level,
+    Icon::Histogram,
+    Icon::Raw,
+    Icon::Stop,
+    Icon::Camera,
+    Icon::Aperture,
+];
 
 #[test]
 fn every_icon_has_a_meaning_the_shared_list_knows() {
@@ -23,6 +40,23 @@ fn every_icon_is_listed_once_and_served() {
     for (ix, icon) in ALL.iter().enumerate() {
         assert!(!ALL[ix + 1..].contains(icon), "{icon:?} is twice in ALL");
         assert!(Assets.load(&icon.path()).unwrap().is_some(), "{icon:?}");
+    }
+}
+
+/// Each is drawn by itself and, for a picture GPUI does not paint, inside
+/// another SVG, where it takes its colour.
+#[test]
+fn every_icon_is_valid_alone_and_inside_another_svg() {
+    for icon in ALL {
+        let name = icon.name();
+        let kebab = |b: u8| b.is_ascii_lowercase() || b == b'-';
+        assert!(!name.is_empty() && name.bytes().all(kebab), "{icon:?}: {name}");
+        let bytes = Assets.load(&icon.path()).unwrap().unwrap();
+        let svg = std::str::from_utf8(&bytes).unwrap();
+        assert!(svg.starts_with(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24""#));
+        assert!(svg.ends_with("</svg>"));
+        let embedded = icon.in_svg(0.0, 0.0, 24.0, 0xabcdef);
+        assert!(embedded.contains("#abcdef") && !embedded.contains("\"black\""), "{icon:?}");
     }
 }
 

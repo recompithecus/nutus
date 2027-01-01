@@ -18,7 +18,7 @@ use crate::country;
 use crate::denial::{self, Refusal};
 use crate::fingerprint::{self, Opened};
 use crate::lock::{self, Outcome};
-use crate::{tones, wallpaper};
+use crate::{tones, vibration, wallpaper};
 
 /// The manual's steps to encrypt a phone's data, in each language it has.
 const ENCRYPT_MANUAL: &str =
@@ -91,12 +91,19 @@ impl Settings {
             return 1.0;
         }
         match item.source {
-            Source::Range(path, low, high) => self
-                .kept(path)
-                .and_then(Value::as_f64)
-                .map_or(start, |value| {
+            Source::Range(path, low, high) => {
+                let start = if item.key == "display.alwaysOnBrightness" {
+                    self.denial
+                        .document
+                        .as_ref()
+                        .map_or(start, |document| always_on_brightness_default(document, start))
+                } else {
+                    start
+                };
+                self.kept(path).and_then(Value::as_f64).map_or(start, |value| {
                     ((value as f32 - low) / (high - low)).clamp(0.0, 1.0)
-                }),
+                })
+            }
             Source::Speed(path, fastest, slowest) => self
                 .kept(path)
                 .and_then(Value::as_f64)
@@ -140,6 +147,10 @@ impl Settings {
                 Some(word) => words.iter().position(|&each| each == word),
                 None => Some(start),
             },
+            Source::Numbers(path, numbers) => match self.kept(path).and_then(Value::as_f64) {
+                Some(number) => numbers.iter().position(|&each| f64::from(each) == number),
+                None => Some(start),
+            },
             Source::Own => self.own_picked(item),
             Source::Made => Some(self.values.picked(item)),
             _ => Some(start),
@@ -164,12 +175,25 @@ impl Settings {
         if item.key == "style.allowTransparency" {
             return self.opaque_until_accepted();
         }
+        if item.key == "style.wallpaperAccent" && self.wallpaper_accents.is_empty() {
+            return false;
+        }
         // The always-on display needs a panel that keeps a picture while
         // off; the sensor's ring, an under-display sensor too.
         if matches!(
             item.key,
             "display.alwaysOn" | "display.aod" | "display.alwaysOnContent" | "security.alwaysOn"
         ) && !crate::lock::always_on_display()
+        {
+            return false;
+        }
+        if item.key == "display.alwaysOnBrightness"
+            && !(crate::lock::always_on_display()
+                && self
+                    .denial
+                    .document
+                    .as_ref()
+                    .is_some_and(always_on_brightness_supported))
         {
             return false;
         }
@@ -184,11 +208,16 @@ impl Settings {
         if matches!(
             item.key,
             "display.homeLabels"
+                | "display.homeIcons"
+                | "display.homeColumns"
+                | "display.homeColumnsLandscape"
                 | "display.hidePills"
                 | "style.homeZoom"
                 | "security.shortcutLeft"
                 | "security.shortcutRight"
                 | "apps.camera"
+                | "sound.notificationVibration"
+                | "sound.silent"
         ) && std::env::var("DENIAL_SHELL_PROFILE").as_deref() != Ok("mobile")
         {
             return false;
@@ -246,6 +275,24 @@ impl Settings {
             }
             _ => None,
         }
+    }
+
+    /// Which of the wallpaper's colours is the accent, ARGB: the one picked
+    /// while the wallpaper offers it, else the one Denial uses now.
+    pub(super) fn wallpaper_accent(&self) -> u32 {
+        self.kept("appearance.wallpaperAccentColor")
+            .and_then(Value::as_u64)
+            .and_then(|argb| u32::try_from(argb).ok())
+            .filter(|argb| self.wallpaper_accents.contains(argb))
+            .unwrap_or(0xFF00_0000 | self.look.accent)
+    }
+
+    pub(super) fn pick_wallpaper_accent(&mut self, argb: u32, cx: &mut Context<Self>) {
+        self.change(
+            "Accent colour",
+            move |document| denial::put(document, "appearance.wallpaperAccentColor", json!(argb)),
+            cx,
+        );
     }
 
     /// What a choice, or a row that opens a screen, shows under its title.
@@ -372,6 +419,7 @@ impl Settings {
             _ => None,
         };
         if let Some((path, value)) = number {
+            let strength = f64::from(value);
             let value = if matches!(
                 item.slider_unit,
                 Some(SliderUnit::Count | SliderUnit::WholePixels)
@@ -383,6 +431,11 @@ impl Settings {
             let edit = move |document: &mut Value| denial::put(document, path, value.clone());
             if done {
                 self.change(item.title, edit, cx);
+                if item.key == "sound.notificationVibration" {
+                    // A phone without a motor has nothing to play it.
+                    cx.background_spawn(vibration::notification(strength))
+                        .detach();
+                }
             } else if let Some(document) = self.denial.document.as_mut() {
                 edit(document);
                 cx.notify();
@@ -416,6 +469,14 @@ impl Settings {
                 self.change(
                     item.title,
                     move |document| denial::put(document, path, json!(word)),
+                    cx,
+                );
+            }
+            Source::Numbers(path, numbers) => {
+                let number = numbers[option];
+                self.change(
+                    item.title,
+                    move |document| denial::put(document, path, json!(number)),
                     cx,
                 );
             }
@@ -1239,9 +1300,27 @@ fn speed_scale(level: f32, fastest: f32, slowest: f32) -> f32 {
     slowest * (fastest / slowest).powf(level.clamp(0.0, 1.0))
 }
 
+/// Whether the active display declared an adjustable always-on brightness range
+/// in Denial's settings document metadata.
+fn always_on_brightness_supported(document: &Value) -> bool {
+    denial::at(document, "alwaysOnBrightnessSupported") == &json!(true)
+}
+
+/// Where the always-on brightness slider starts before the user moves it:
+/// Denial maps the panel profile's default `brightness` into `0..=1`.
+fn always_on_brightness_default(document: &Value, fallback: f32) -> f32 {
+    denial::at(document, "alwaysOnBrightnessDefault")
+        .as_f64()
+        .filter(|value| value.is_finite())
+        .map_or(fallback, |value| (value as f32).clamp(0.0, 1.0))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{json, reset, speed_level, speed_scale};
+    use super::{
+        always_on_brightness_default, always_on_brightness_supported, json, reset, speed_level,
+        speed_scale,
+    };
 
     #[test]
     fn a_reset_keeps_what_is_not_its_own() {
@@ -1272,5 +1351,37 @@ mod tests {
             let back = speed_level(speed_scale(level, 0.5, 2.0), 0.5, 2.0).unwrap();
             assert!((back - level).abs() < 1e-4, "{level}");
         }
+    }
+
+    #[test]
+    fn always_on_brightness_follows_compositor_capability_and_default() {
+        assert!(!always_on_brightness_supported(&json!({})));
+        assert!(!always_on_brightness_supported(
+            &json!({"alwaysOnBrightnessSupported": false})
+        ));
+        assert!(!always_on_brightness_supported(
+            &json!({"alwaysOnBrightnessSupported": "yes"})
+        ));
+        assert!(always_on_brightness_supported(
+            &json!({"alwaysOnBrightnessSupported": true})
+        ));
+
+        assert_eq!(always_on_brightness_default(&json!({}), 0.5), 0.5);
+        assert_eq!(
+            always_on_brightness_default(&json!({"alwaysOnBrightnessDefault": 0.1618}), 0.5),
+            0.1618
+        );
+        assert_eq!(
+            always_on_brightness_default(&json!({"alwaysOnBrightnessDefault": -0.2}), 0.5),
+            0.0
+        );
+        assert_eq!(
+            always_on_brightness_default(&json!({"alwaysOnBrightnessDefault": 1.8}), 0.5),
+            1.0
+        );
+        assert_eq!(
+            always_on_brightness_default(&json!({"alwaysOnBrightnessDefault": "bad"}), 0.5),
+            0.5
+        );
     }
 }
