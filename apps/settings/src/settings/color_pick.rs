@@ -13,7 +13,7 @@ use gpui::{
 };
 use image::{Frame, RgbaImage};
 
-use super::color::Pad;
+use super::controls::{Handle, Pad};
 use super::parts::Fill;
 use super::{Dialog, Settings};
 use crate::color::wheel_hue;
@@ -210,6 +210,7 @@ impl Settings {
             .children(puck)
             .child(self.pad(
                 "color-pick-wheel".into(),
+                Handle::Whole,
                 cx,
                 Rc::new(move |this, (x, y), _: Pad, cx| {
                     let picked = this.color_picked.unwrap_or(Picked::of(WHITE));
@@ -261,6 +262,7 @@ impl Settings {
             )
             .child(self.pad(
                 "color-pick-brightness".into(),
+                Handle::Whole,
                 cx,
                 Rc::new(move |this, (x, _), _: Pad, cx| {
                     let picked = this.color_picked.unwrap_or(Picked::of(WHITE));
