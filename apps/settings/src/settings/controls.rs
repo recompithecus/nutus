@@ -6,7 +6,7 @@
 use denial_look::theme::Fill;
 use denial_look_gpui::{control_radius, say, solid};
 use gpui::{
-    Context, DispatchPhase, Div, ElementId, HitboxBehavior, MouseButton, MouseDownEvent,
+    Axis, Context, DispatchPhase, Div, ElementId, HitboxBehavior, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Pixels, Stateful, TouchDragEvent, TouchPhase, canvas, div,
     prelude::*, px, relative,
 };
@@ -60,8 +60,9 @@ impl Settings {
         }
     }
 
-    /// A slider across the row. A touch on it claims the drag, so the page
-    /// does not scroll under the finger.
+    /// A slider across the row. A finger that moves along it slides it, and
+    /// the page does not scroll under it; one that goes up or down scrolls the
+    /// page and leaves the level alone.
     pub(super) fn slider(
         &self,
         key: ElementId,
@@ -85,7 +86,7 @@ impl Settings {
     }
 
     /// What takes a slider's touches and pointer: the level under the
-    /// finger, `edge` in from the band's ends. A touch claims the drag.
+    /// finger, `edge` in from the band's ends. A touch along it claims the drag.
     pub(super) fn slider_input(
         &self,
         key: ElementId,
@@ -110,8 +111,17 @@ impl Settings {
                         return;
                     }
                     let started = event.phase == TouchPhase::Started;
-                    if started && !touch_hitbox.is_hovered(window) {
-                        return;
+                    if started {
+                        if !touch_hitbox.is_hovered(window) {
+                            return;
+                        }
+                        match event.axis() {
+                            Some(Axis::Horizontal) => {}
+                            Some(Axis::Vertical) => return,
+                            // It just landed: which way it goes is not known
+                            // yet. A tap comes as a mouse press.
+                            None => return window.defer_touch_drag(),
+                        }
                     }
                     let done = matches!(event.phase, TouchPhase::Ended | TouchPhase::Cancelled);
                     let taken = touch_view.update(cx, |this, cx| {

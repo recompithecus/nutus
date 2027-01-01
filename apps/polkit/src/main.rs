@@ -9,8 +9,8 @@
 //! denial-files backend starts it with `--denial-files` for the same
 //! question in the Denial Files picker. Each of these
 //! talks to whoever started it over a private socket the environment names.
-//! xdg-desktop-portal-wlr starts it with `--screen-share` to ask which
-//! screen or window an app records, over stdin and stdout.
+//! denial-portal also starts it with `--screen-share` to ask which screens or
+//! windows an app records, over stdin and stdout.
 
 #![deny(unsafe_op_in_unsafe_fn)]
 #![deny(clippy::undocumented_unsafe_blocks)]
@@ -32,7 +32,7 @@ const USAGE: &str = "denial-polkit-agent [--prompt | --access | --app-chooser | 
   --app-chooser   denial-portal's app chooser, started by the portal
   --file-chooser  denial-portal's file chooser, started by the portal
   --denial-files  The Denial Files file chooser, started by the portal's denial-files backend
-  --screen-share  xdg-desktop-portal-wlr's source picker: sources on stdin, the picked one on stdout";
+  --screen-share  denial-portal's source picker: sources on stdin, the picked ones on stdout";
 
 fn main() {
     let mut arguments = std::env::args().skip(1);
