@@ -978,6 +978,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "denial-places"
+version = "0.1.0"
+dependencies = [
+ "denial-look",
+ "denial-look-gpui",
+ "gpui",
+ "libc",
+]
+
+[[package]]
 name = "denial-plugins"
 version = "0.1.0"
 dependencies = [
@@ -3719,6 +3729,7 @@ dependencies = [
  "async-channel",
  "denial-look",
  "denial-look-gpui",
+ "denial-places",
  "futures-lite",
  "gpui",
  "gpui_platform",
