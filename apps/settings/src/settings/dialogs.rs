@@ -524,15 +524,16 @@ impl Settings {
             Dialog::DataApp { id } => island.child(self.data_app_sheet(id, cx)),
             // Shown as a menu at its row (`menu`), never on the edge.
             Dialog::PickColour { .. } => island,
+            Dialog::PluginAct { place } => self.plugin_sheet(place, island, cx),
         }
     }
 
     /// A dialog of text, fields and answers.
-    fn form(&self, island: Stateful<Div>) -> Stateful<Div> {
+    pub(super) fn form(&self, island: Stateful<Div>) -> Stateful<Div> {
         island.gap(px(7.)).px(px(20.)).pt(px(21.)).pb(px(16.))
     }
 
-    fn dialog_title(&self, title: impl Into<SharedString>) -> Div {
+    pub(super) fn dialog_title(&self, title: impl Into<SharedString>) -> Div {
         div()
             .text_size(px(20.))
             .font_weight(self.strong())
@@ -795,6 +796,7 @@ impl Settings {
             }
             Dialog::Clock { date, .. } => self.set_clock(date, window, cx),
             Dialog::WeatherCity => self.set_weather_city(window, cx),
+            Dialog::PluginAct { place } => self.send_plugin_sheet(&place, cx),
             Dialog::PushServer => self.set_push_server(window, cx),
             Dialog::PushAuth => self.set_push_auth(window, cx),
             Dialog::Finger { finger } => {

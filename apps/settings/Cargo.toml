@@ -46,7 +46,8 @@ ureq = { version = "3", default-features = false, features = ["rustls"] }
 ai-providers = ["dep:denial-ai-providers", "dep:url"]
 
 [dev-dependencies]
-# GPUI's test window, for the dialog tests (settings/dialog_tests.rs).
+# GPUI's test window, for the dialog tests (settings/dialog_tests.rs) and the
+# plugin action tests (settings/plugin_act_tests.rs).
 gpui = { path = "../../../gpui/crates/gpui", features = ["test-support"] }
 
 # A workspace of its own: Denial builds Settings and the Polkit agent from

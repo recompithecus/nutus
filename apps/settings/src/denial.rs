@@ -383,6 +383,12 @@ impl Link {
         Link { socket }
     }
 
+    /// A deniald at `socket`, for tests.
+    #[cfg(test)]
+    pub fn at(socket: PathBuf) -> Self {
+        Link { socket }
+    }
+
     /// Sends `method` and reads its first answer, keeping the connection
     /// for more when `stream` wants them.
     async fn ask(
@@ -810,6 +816,11 @@ impl Link {
     /// The settings pages of the plugins the shell runs.
     pub async fn plugin_pages(&self) -> Result<Value, Refusal> {
         self.call("settings.plugins.get", None).await
+    }
+
+    /// Gives the plugin the press `params` names, and waits for what it says.
+    pub async fn act_on_plugin(&self, params: Value) -> Result<Value, Refusal> {
+        self.call("settings.plugins.act", Some(params)).await
     }
 
     /// Asks the shell to edit the tablet lock screen's layout in place.

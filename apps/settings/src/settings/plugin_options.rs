@@ -14,6 +14,9 @@ use gpui::{
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::plugin_act::PluginActs;
+use super::plugin_meters::{Bar, Tone};
+use super::plugin_rows::{Button, Confirm, Glyph, Layout, Part};
 use super::{Dialog, Layer, Screen, Settings};
 use crate::{catalog, lights};
 
@@ -25,31 +28,40 @@ const READ: Duration = Duration::from_secs(2);
 pub(super) struct PluginOptions {
     pages: Vec<Page>,
     following: Option<Task<()>>,
+    pub(super) acts: PluginActs,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
-struct Page {
-    id: String,
+pub(super) struct Page {
+    pub(super) id: String,
     title: String,
-    rows: Vec<Row>,
+    pub(super) rows: Vec<Row>,
+    /// Worked out from the rows when the page is read.
+    #[serde(skip)]
+    pub(super) layout: Layout,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
-struct Row {
-    id: String,
-    label: String,
+pub(super) struct Row {
+    pub(super) id: String,
     #[serde(default)]
-    description: String,
-    /// Null for a row that opens a page.
+    pub(super) label: String,
+    #[serde(default)]
+    pub(super) description: String,
+    /// Null for a row that keeps nothing.
     #[serde(default)]
     initial: Value,
     #[serde(flatten)]
-    kind: Kind,
+    pub(super) kind: Kind,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
-#[serde(tag = "kind", rename_all = "lowercase")]
-enum Kind {
+#[serde(
+    tag = "kind",
+    rename_all = "lowercase",
+    rename_all_fields = "camelCase"
+)]
+pub(super) enum Kind {
     Switch,
     Slider {
         min: f64,
@@ -73,6 +85,43 @@ enum Kind {
         on: Option<On>,
         rows: Vec<Row>,
     },
+    // What shows and acts, and keeps nothing (`plugin_rows`).
+    Heading {
+        #[serde(default)]
+        trailing: String,
+        #[serde(default, deserialize_with = "Glyph::read")]
+        icon: Option<Glyph>,
+    },
+    Meters {
+        bars: Vec<Bar>,
+    },
+    Actions {
+        buttons: Vec<Button>,
+    },
+    Action {
+        button: Button,
+        #[serde(default)]
+        note: String,
+        #[serde(default)]
+        note_tone: Tone,
+        #[serde(default, deserialize_with = "Glyph::read")]
+        icon: Option<Glyph>,
+        #[serde(default)]
+        confirm: Option<Confirm>,
+        /// Shows the row as a switch at this position.
+        #[serde(default)]
+        on: Option<bool>,
+        /// Shows the row as a choice between these, `picked` in use.
+        #[serde(default)]
+        choices: Vec<Choice>,
+        #[serde(default)]
+        picked: String,
+    },
+    Notice {
+        text: String,
+        #[serde(default)]
+        tone: Tone,
+    },
 }
 
 /// The switch that turns what a page is about on and off. The page's rows
@@ -84,9 +133,9 @@ struct On {
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq)]
-struct Choice {
-    value: String,
-    label: String,
+pub(super) struct Choice {
+    pub(super) value: String,
+    pub(super) label: String,
 }
 
 impl Page {
@@ -106,12 +155,16 @@ impl Row {
 
 /// The pages this Settings understands: one from a newer Denial with
 /// something else in it is left out.
-fn pages(answer: &Value) -> Vec<Page> {
+pub(super) fn pages(answer: &Value) -> Vec<Page> {
     answer["pages"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter_map(|page| Page::deserialize(page).ok())
+        .filter_map(|page| {
+            let mut page = Page::deserialize(page).ok()?;
+            page.layout = Layout::of(&page.rows);
+            Some(page)
+        })
         .collect()
 }
 
@@ -149,6 +202,7 @@ impl Settings {
         catalog::set_plugin_pages(!pages.is_empty());
         if self.plugin_options.pages != pages {
             self.plugin_options.pages = pages;
+            self.follow_plugin_sheets();
             cx.notify();
         }
     }
@@ -179,6 +233,13 @@ impl Settings {
                 cx.background_executor().timer(READ).await;
             }
         }));
+    }
+
+    /// Reads the pages again without waiting for the next turn: something
+    /// was just done on one.
+    pub(super) fn read_plugin_pages_now(&mut self, cx: &mut Context<Self>) {
+        self.plugin_options.following = None;
+        self.follow_plugin_options(cx);
     }
 
     /// A row for each plugin with options, which opens its page.
@@ -237,7 +298,7 @@ impl Settings {
             .map(|choice| choice.label.clone().into())
     }
 
-    fn plugin_page(&self, id: &str) -> Option<&Page> {
+    pub(super) fn plugin_page(&self, id: &str) -> Option<&Page> {
         self.plugin_options.pages.iter().find(|page| page.id == id)
     }
 
@@ -276,7 +337,7 @@ impl Settings {
                 }
                 rows
             }
-            None => &page.rows,
+            None => return self.plugin_parts(page, live, cx),
         };
         if !rows.is_empty() {
             islands.push(self.rows_island(rows.iter(), 0., |row, ends| {
@@ -284,6 +345,25 @@ impl Settings {
             }));
         }
         islands
+    }
+
+    /// A page's own rows: sections, cards of bars, notices, and groups of
+    /// options.
+    fn plugin_parts(&self, page: &Page, live: bool, cx: &mut Context<Self>) -> Vec<Div> {
+        let parts = page.layout.parts.iter().enumerate();
+        parts
+            .map(|(ix, part)| match part {
+                Part::Heading(row) => self.plugin_heading(&page.rows[*row], ix == 0),
+                Part::Notice(row) => self.plugin_notice(&page.rows[*row]),
+                Part::Card(rows) => self.plugin_card(page, rows, live, cx),
+                Part::Options(rows) => {
+                    self.rows_island(page.rows[rows.clone()].iter(), 0., |row, ends| {
+                        self.plugin_action_row(page, row, ends, live, cx)
+                            .unwrap_or_else(|| self.plugin_option(&page.id, row, ends, live, cx))
+                    })
+                }
+            })
+            .collect()
     }
 
     /// What the user kept for the option `id`.
@@ -462,6 +542,12 @@ impl Settings {
                     },
                 )
             }
+            // Shown by `plugin_rows`, never as an option.
+            Kind::Heading { .. }
+            | Kind::Meters { .. }
+            | Kind::Actions { .. }
+            | Kind::Action { .. }
+            | Kind::Notice { .. } => line(detail),
         }
     }
 

@@ -538,6 +538,23 @@ starts `settings --welcome --autostart` with every desktop session; with
 `--autostart` it opens only while that file is missing. Remove the file to
 see the tour on the next start again. The launcher's entry always opens it.
 
+## Plugin pages
+
+The shell describes a running plugin's page (`settings.plugins.get`), and
+Settings reads it every two seconds while it shows. Rows of the kinds
+`switch`, `slider`, `choice`, `color` and `text` keep an option in Denial's
+settings (`src/settings/plugin_options.rs`). Five kinds show and act instead
+(`plugin_rows.rs`): `heading` names a section, `meters` starts a card of bars
+(`plugin_meters.rs`), `actions` and `action` join that card, and `notice` says
+how things stand. A page with a kind this Settings does not know is left out;
+the other pages still show.
+
+A press goes to the plugin as `settings.plugins.act` with a `requestId` of its
+own (`plugin_act.rs`). An `action` with a `confirm` asks on a sheet first. A
+request with no clear answer (`uncertain`, a timeout, a closed connection)
+stays on its sheet, also when the sheet is closed and opened again, and Try
+again sends the same id.
+
 ## Older glibc
 
 Denial packages Settings for systems whose glibc is older than the one it is
