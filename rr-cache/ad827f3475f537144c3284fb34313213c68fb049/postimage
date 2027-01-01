@@ -7,7 +7,8 @@
 //! publishes in $XDG_RUNTIME_DIR/denial/settings.json, the accent taken from
 //! the wallpaper from Denial's ~/.local/state/denial/accent-color-v1, and
 //! `SettingsWatch` follows both, and the file of the chosen theme.
-//! The language the apps' words are in comes from there too (`words`).
+//! The language the apps' words are in comes from there too (`words`), and
+//! the clock their times are written on (`clock`).
 //!
 //! Every value comes from a [`Theme`]: Denial's own look ([`theme::DENIAL`])
 //! unless `appearance.theme` names another, a file in the data folders
@@ -19,6 +20,7 @@ mod accent;
 mod apart;
 mod bounds;
 mod chosen;
+pub mod clock;
 mod color;
 pub mod contributed;
 mod alone;
@@ -42,7 +44,12 @@ pub mod words;
 use std::path::PathBuf;
 use std::time::Instant;
 use serde_json::Value;
+use std::sync::Arc;
+use crate::chosen::{Chosen, last_loaded};
+use crate::icons::IconFamily;
+use crate::theme::Surfaces;
 pub use accent::{Accent, from_hsl, to_hsl};
+pub use marks::MarkColours;
 pub use alone::{alone, run_alone};
 pub use bounds::{theme_at_every_length, themes_of_every_length};
 pub use color::{
@@ -54,7 +61,6 @@ pub use live::{
     content_edge, group_height, gutter, island_gap, nested_radius, session_input, set_theme,
     touch_size,
 };
-pub use marks::MarkColours;
 pub use spring::{Spring, SpringParams, springs};
 pub use theme::{Input, Metric, Theme};
 pub use watch::SettingsWatch;
@@ -163,6 +169,13 @@ pub mod palette {
     /// Fill of a confirm button for something that cannot be undone, and of
     /// the end-call button. Nothing else is red.
     pub const DESTRUCTIVE: u32 = 0xD2453B;
+
+    /// A warning in each appearance: `performanceWarning` of the shell's
+    /// ShellColorScheme (denial, packages/denial_flutter_sdk/lib/src/theme/
+    /// shell_color_scheme.dart), whose tiles and widgets show it too. It is kept
+    /// here by hand, since no file the apps read holds it: change both together.
+    pub(crate) const WARNING_DARK: u32 = 0xFFCC66;
+    pub(crate) const WARNING_LIGHT: u32 = 0x7A5900;
 
     /// Fill of the button that places or answers a call. Nothing else is
     /// green.
@@ -503,6 +516,7 @@ const DEFAULT_ACCENT: u32 = 0xD0BCFF;
 /// contrast against canvas.
 const ACCENT_TEXT_CONTRAST: f32 = 4.5;
 
+#[derive(Clone)]
 pub struct Look {
     /// Every value the look is built from; `palette` is its colours in the
     /// appearance the user chose.
@@ -606,9 +620,19 @@ fn wallpaper_accent(bytes: &[u8]) -> Option<u32> {
 }
 
 impl Look {
+    /// The colour of a warning: something runs out soon, or unused. The
+    /// error colour is for what has gone wrong.
+    pub fn warning(&self) -> u32 {
+        match self.appearance {
+            Appearance::Dark => palette::WARNING_DARK,
+            Appearance::Light => palette::WARNING_LIGHT,
+        }
+    }
+
     pub fn load() -> Self {
         let settings = settings();
         words::follow(&settings);
+        clock::follow(&settings);
         let wallpaper = wallpaper_accent_path()
             .and_then(|path| std::fs::read(path).ok())
             .and_then(|bytes| wallpaper_accent(&bytes));
@@ -1034,6 +1058,12 @@ mod tests {
                     "group on {frost:06x}"
                 );
             }
+        }
+        for (palette, warning) in [
+            (palette::DARK, palette::WARNING_DARK),
+            (palette::LIGHT, palette::WARNING_LIGHT),
+        ] {
+            assert!(contrast(warning, palette.raised) >= 4.5);
         }
         assert!(contrast(on(palette::DESTRUCTIVE), palette::DESTRUCTIVE) >= 3.0);
         assert!(contrast(on(palette::CALL), palette::CALL) >= 3.0);

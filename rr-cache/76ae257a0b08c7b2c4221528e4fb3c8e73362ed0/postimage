@@ -678,6 +678,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
+name = "calculator"
+version = "0.1.0"
+dependencies = [
+ "denial-look",
+ "denial-look-gpui",
+ "gpui",
+ "gpui_platform",
+ "num-bigint",
+ "num-integer",
+ "num-traits",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "calloop"
 version = "0.14.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -706,6 +721,7 @@ name = "camera"
 version = "0.1.0"
 dependencies = [
  "async-channel",
+ "async-io",
  "braun",
  "denial-look",
  "denial-look-gpui",
@@ -714,6 +730,8 @@ dependencies = [
  "gpui_platform",
  "image",
  "libc",
+ "serde",
+ "serde_json",
  "zbus 5.19.0",
 ]
 
@@ -1101,7 +1119,6 @@ version = "0.1.0"
 dependencies = [
  "async-io",
  "libc",
- "log",
  "serde_json",
 ]
 
@@ -1155,6 +1172,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "denial-places"
+version = "0.1.0"
+dependencies = [
+ "denial-look",
+ "denial-look-gpui",
+ "gpui",
+ "libc",
+]
+
+[[package]]
 name = "denial-privacy"
 version = "0.1.0"
 dependencies = [
@@ -1163,17 +1190,6 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
-]
-
-[[package]]
-name = "denial-procs"
-version = "0.1.0"
-dependencies = [
- "libc",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -1540,6 +1556,7 @@ dependencies = [
  "async-io",
  "denial-look",
  "denial-look-gpui",
+ "denial-places",
  "futures-lite",
  "gpui",
  "gpui_platform",
@@ -3993,6 +4010,7 @@ name = "packages-service"
 version = "0.1.0"
 dependencies = [
  "alpm",
+ "alpm-sys",
  "async-channel",
  "async-io",
  "denial-look",
@@ -5381,20 +5399,6 @@ dependencies = [
  "serde",
  "slotmap",
  "smallvec 1.16.3",
-]
-
-[[package]]
-name = "tasks"
-version = "0.1.0"
-dependencies = [
- "async-channel",
- "denial-look",
- "denial-look-gpui",
- "denial-procs",
- "gpui",
- "gpui_platform",
- "libc",
- "serde_json",
 ]
 
 [[package]]
