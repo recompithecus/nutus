@@ -20,7 +20,7 @@ layout, saving, drafts, the Share list and the command line.
 ## Icon
 
 `org.denialwm.Markup.png` is Yaru's `screenshot-app` from
-`icons/src/fullcolor/default/apps/` (commit `7f18973e`), CC BY-SA 4.0, made
-as the other apps' icons are: the 256-unit drawing of its source sheet, the
-viewBox cropped to the drawing, rendered at 512 px with `rsvg-convert`.
+`icons/src/fullcolor/default/apps/` (commit `7f18973e`), CC BY-SA 4.0:
+the 256-unit drawing of its source sheet, the viewBox cropped to the
+drawing, rendered at 512 px with `rsvg-convert`.
 
