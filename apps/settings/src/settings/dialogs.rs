@@ -593,16 +593,13 @@ impl Settings {
             .gap(px(self.row_gap()))
             .px(px(14.))
             .rounded(control_radius(&self.look))
-            .bg(color(
-                self.look.palette.foreground,
-                denial_look::CONTROL_FILL,
-            ))
+            .grounded(control(&self.look))
             .child(
                 div()
                     .flex_none()
                     // As wide as the longest, so what is typed lines up.
                     .min_w(px(80.))
-                    .text_color(solid(self.look.palette.secondary))
+                    .text_color(control(&self.look).secondary())
                     .child(say(name)),
             )
             .child(div().flex_1().min_w_0().child(input.clone()));
