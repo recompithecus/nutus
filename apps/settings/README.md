@@ -87,7 +87,11 @@ range; a tap joins one, asking for the password when it takes one, and asks
 again after a wrong one. A saved network's screen has Connect or
 Disconnect, Forget (confirmed), the connection's details, and how it is
 joined: by itself or not, metered, and the hardware address
-(NetworkManager only). Hidden networks are added by name. Enterprise
+(NetworkManager only). Its IP settings, also NetworkManager's only, are
+automatic, or an IPv4 address with its gateway and DNS servers typed in a
+dialog; with an automatic address the DNS servers can be fixed alone. They
+are used at once while the phone is on the network, and Automatic goes
+back to all the network gives. Hidden networks are added by name. Enterprise
 (802.1X) networks cannot be joined yet. Changes need polkit's yes, which
 NetworkManager gives the user's seat session: Settings started from Denial
 has it, one started over SSH does not.
@@ -185,7 +189,17 @@ Battery is real (`src/battery.rs`, `src/settings/power.rs`), through UPower
 that report the energy they hold when full count, so a firmware battery
 that reports a level and nothing else is left out. The page has the level
 and what the battery is doing (charging and until when, or the time left),
-then its health, charge cycles, temperature and power.
+then its health, charge cycles, temperature, voltage, current and power, and
+what a USB charger agreed to. The last four are the kernel's
+(`/sys/class/power_supply`), read every two seconds while the page is open.
+What a driver leaves out has no row; a voltage far under what the battery was
+designed for is one cell's of several, so it has none either, and the power
+is UPower's then, as it is with several batteries. Where Phonewave's
+`battery-statsd` runs or has recorded history (`src/battery_stats.rs`,
+`src/settings/battery_stats.rs`), the page also shows a Battery usage
+section with 24-hour, 7-day and 31-day level and activity charts, per-state
+energy breakdown, and drill-downs for hardware activity, hourly history and
+build comparisons, refreshed every 10 seconds while open.
 
 About phone is real (`src/about.rs`, `src/settings/phone.rs`): the model
 and Denial's version (deniald's `denial.version`) at the top, then the
@@ -293,9 +307,11 @@ where its value lives (`src/settings/bound.rs`):
   fingerprint unlock, the lock's delay once the screen goes off
   (`power.screenOffLockDelaySeconds`; Never turns `power.idleLockEnabled`
   off),
-  the accent, the material and what it takes (glass opacities and frost,
-  or blur quality and panel and card opacity), roundness and the lock
-  screen's clock and wallpaper.
+  the accent and, from the wallpaper, which of the colours the shell keeps
+  in `$XDG_STATE_HOME/denial/wallpaper-accents.json` it is
+  (`appearance.wallpaperAccentColor`), the material and what it takes (glass
+  opacities and frost, or blur quality and panel and card opacity), roundness
+  and the lock screen's clock and wallpaper.
 - Media volume controls apps, alarms and other playback through
   Denial's `audio.get` and `audio.set`. Phones also show Ring volume
   (`sound.ringVolume` in Denial's settings, 0 to 100%, which Phonewave's
@@ -333,7 +349,10 @@ where its value lives (`src/settings/bound.rs`):
   lets go, "Same as home" for the lock screen, and the same pictures, which
   there go to that screen unasked. On a desktop one screen switches between
   the desktop and the lock screen; the monitor beside a phone has one of its
-  own.
+  own. A picture picked for the desktop goes on every display, as "All
+  displays" does in the shell's picker; the screen names the displays that
+  have had one of their own, which end with it. On a phone the monitor
+  beside it keeps its own.
   - Local: Denial's own and the pictures in the wallpaper folder
     (`$DENIAL_WALLPAPER_DIR`, else `~/Pictures/Wallpapers`, as the shell has
     it), three to a row in the screen's shape, from thumbnails kept in
@@ -370,7 +389,8 @@ where its value lives (`src/settings/bound.rs`):
   now, Undo and Standard desktop as the manager allows each. A plugin's
   switch saves the selection at once; the desktop changes with Apply. A
   plugin is added from a folder or a Git link, and Update plugins applies
-  with their newest revisions. Plugins of the community list that were
+  with their newest revisions. One the user added can be removed from the
+  list while it is off. Plugins of the community list that were
   never added have a section of their own, and Refresh community plugins
   reads that list again. Use Denial defaults makes the selection the
   plugins Denial comes with, and only them. What a build took in because a
@@ -521,7 +541,7 @@ test binary over and run it as root:
   reports; run it as a user in the `dmail` group.
 - `reads_bluez` prints what BlueZ reports; it runs on any machine with
   BlueZ and changes nothing.
-- `reads_upower` prints the battery as UPower reports it.
+- `reads_upower` prints the battery as UPower and the kernel report it.
 - `reads_facts` prints what About reads from the kernel; it runs on any
   machine.
 - `reads_denial` prints the panel, its brightness, the display settings and

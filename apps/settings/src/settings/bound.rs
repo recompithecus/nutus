@@ -18,7 +18,7 @@ use crate::country;
 use crate::denial::{self, Refusal};
 use crate::fingerprint::{self, Opened};
 use crate::lock::{self, Outcome};
-use crate::{tones, wallpaper};
+use crate::{tones, vibration, wallpaper};
 
 /// The manual's steps to encrypt a phone's data, in each language it has.
 const ENCRYPT_MANUAL: &str =
@@ -175,6 +175,9 @@ impl Settings {
         if item.key == "style.allowTransparency" {
             return self.opaque_until_accepted();
         }
+        if item.key == "style.wallpaperAccent" && self.wallpaper_accents.is_empty() {
+            return false;
+        }
         // The always-on display needs a panel that keeps a picture while
         // off; the sensor's ring, an under-display sensor too.
         if matches!(
@@ -213,6 +216,8 @@ impl Settings {
                 | "security.shortcutLeft"
                 | "security.shortcutRight"
                 | "apps.camera"
+                | "sound.notificationVibration"
+                | "sound.silent"
         ) && std::env::var("DENIAL_SHELL_PROFILE").as_deref() != Ok("mobile")
         {
             return false;
@@ -270,6 +275,24 @@ impl Settings {
             }
             _ => None,
         }
+    }
+
+    /// Which of the wallpaper's colours is the accent, ARGB: the one picked
+    /// while the wallpaper offers it, else the one Denial uses now.
+    pub(super) fn wallpaper_accent(&self) -> u32 {
+        self.kept("appearance.wallpaperAccentColor")
+            .and_then(Value::as_u64)
+            .and_then(|argb| u32::try_from(argb).ok())
+            .filter(|argb| self.wallpaper_accents.contains(argb))
+            .unwrap_or(0xFF00_0000 | self.look.accent)
+    }
+
+    pub(super) fn pick_wallpaper_accent(&mut self, argb: u32, cx: &mut Context<Self>) {
+        self.change(
+            "Accent colour",
+            move |document| denial::put(document, "appearance.wallpaperAccentColor", json!(argb)),
+            cx,
+        );
     }
 
     /// What a choice, or a row that opens a screen, shows under its title.
@@ -396,6 +419,7 @@ impl Settings {
             _ => None,
         };
         if let Some((path, value)) = number {
+            let strength = f64::from(value);
             let value = if matches!(
                 item.slider_unit,
                 Some(SliderUnit::Count | SliderUnit::WholePixels)
@@ -407,6 +431,11 @@ impl Settings {
             let edit = move |document: &mut Value| denial::put(document, path, value.clone());
             if done {
                 self.change(item.title, edit, cx);
+                if item.key == "sound.notificationVibration" {
+                    // A phone without a motor has nothing to play it.
+                    cx.background_spawn(vibration::notification(strength))
+                        .detach();
+                }
             } else if let Some(document) = self.denial.document.as_mut() {
                 edit(document);
                 cx.notify();

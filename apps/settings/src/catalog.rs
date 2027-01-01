@@ -556,8 +556,12 @@ pub static GROUPS: &[Group] = &[
                 id: "sound",
                 title: "Sound and vibration",
                 icon: Icon::Speaker,
-                summary: "Volume, ringtone, vibration",
+                summary: "Silent, volume, ringtone, vibration",
                 content: Content::Settings(&[
+                    lead(&[item("sound.silent", "Silent", Kind::Toggle(false))
+                        .detail("Calls and notifications vibrate and make no sound")
+                        .icon(Icon::BellOff)
+                        .denial("sound.silent")]),
                     section(
                         "Volume",
                         &[
@@ -613,6 +617,16 @@ pub static GROUPS: &[Group] = &[
                             item("sound.notificationTone", "Notification sound", Kind::Opens)
                                 .icon(Icon::Bell)
                                 .from(Source::Own),
+                            measured(
+                                "sound.notificationVibration",
+                                "Notification vibration",
+                                "sound.notificationVibration",
+                                1.0,
+                                0.0,
+                                1.0,
+                                SliderUnit::Percent,
+                            )
+                            .detail("Android apps, and every app in Silent"),
                             item("sound.alarmTone", "Alarm sound", Kind::Opens)
                                 .icon(Icon::Timer)
                                 .from(Source::Own),
@@ -656,7 +670,7 @@ pub static GROUPS: &[Group] = &[
                     lead(&[
                         item("notifications.dnd", "Do not disturb", Kind::Toggle(false))
                             .detail("No popups, sounds or vibration")
-                            .icon(Icon::Moon)
+                            .icon(Icon::DoNotDisturb)
                             .denial("notifications.doNotDisturb"),
                     ]),
                     section(
@@ -847,6 +861,9 @@ pub static GROUPS: &[Group] = &[
                         )
                         .icon(Icon::Palette)
                         .from(Source::Own),
+                        item("style.wallpaperAccent", "Wallpaper colours", Kind::Opens)
+                            .from(Source::Own)
+                            .only("style.accent", &[0]),
                         item("style.customAccent", "Custom accent colour", Kind::Opens)
                             .detail("The focused-window border follows the accent.")
                             .from(Source::Own),
@@ -1252,7 +1269,7 @@ pub static GROUPS: &[Group] = &[
                 id: "permissions",
                 title: "Permissions",
                 icon: Icon::Key,
-                summary: "Keyboard shortcut access",
+                summary: "Keyboard shortcuts, screen sharing",
                 content: Content::Permissions,
             },
             // The apps' remote-control answers follow the switch.

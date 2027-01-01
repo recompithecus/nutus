@@ -35,6 +35,11 @@ call, Recents and the messages name their SIM, and the composer shows the one
 the next message goes out on, which a tap changes for that conversation. With
 one SIM none of this shows.
 
+Times are on the 24-hour or the 12-hour clock, as Settings' 24-hour clock
+says (Denial's `localization.twentyFourHourClock`) and the shell's clocks
+are. They are written as they come in (`Written` in `src/data.rs`), and again
+when the setting, the language or the day changes.
+
 It is drawn to Denial's mobile materials, Islands
 (denial/docs/MOBILE_APP_MATERIALS.md): one screen stack, the keyboard inset, and
 one Back action for Denial's Back gesture (`back`) and Escape. Content
@@ -135,7 +140,8 @@ conversation list (Pinned, Today, Yesterday, then months; an Unread filter),
 search through dmail's `Search`, New conversation, the thread, the archive,
 settings (delivery reports, the SIM for new conversations, blocked numbers) and the
 folder of blocked messages. A long press lifts a message or a conversation and shows its
-actions under it; deleting and blocking ask first.
+actions under it; deleting and blocking ask first. With a number no contact
+has, Add to contacts is among them, and opens New contact with it.
 
 Drafts, pinned conversations and those
 marked unread are kept on the phone, in `$XDG_STATE_HOME/denial/messages/`

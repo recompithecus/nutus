@@ -166,14 +166,19 @@ impl Messages {
         let new_day = previous
             .and_then(|i| self.line_time(index, i))
             .is_none_or(|previous| !data::same_day(previous, time));
-        let day = new_day.then(|| {
+        let line = &self.timeline[ix];
+        let written = if line.call {
+            Some(&self.log[line.ix].written)
+        } else {
+            self.line_message(index, ix).map(|message| &message.written)
+        };
+        let day = written.filter(|_| new_day).map(|written| {
             div()
                 .pt(px(12.))
                 .flex()
                 .justify_center()
-                .child(chip(&self.look).child(data::day(time, data::now())))
+                .child(chip(&self.look).child(written.day.clone()))
         });
-        let line = &self.timeline[ix];
         if line.call {
             let motion = self.item_motion(layer, self.timeline.len() - 1 - ix, false, now);
             return div()
@@ -216,10 +221,8 @@ impl Messages {
                 column.items_start()
             }
         };
-        let details = lift.map(|_| {
-            let details = message.details(data::now());
-            chip(&self.look).child(self.with_sim(details, message.slot))
-        });
+        let details =
+            lift.map(|_| chip(&self.look).child(self.with_sim(message.details(), message.slot)));
         let label = match (lift, last) {
             (Some(_), _) => Some(self.message_actions(message, now, cx)),
             (None, true) => Some(div().pt(px(4.)).child(self.label_chip(message))),
@@ -246,7 +249,7 @@ impl Messages {
     /// happened and when. Tapped, it opens the peer's page.
     fn call_line(&self, call: &Call, layer: Layer, cx: &mut Context<Self>) -> Div {
         let missed = call.direction == Direction::Missed;
-        let text = format!("{} · {}", call.summary(), data::clock(call.time));
+        let text = format!("{} · {}", call.summary(), call.written.clock);
         let text = self.with_sim(text, call.slot);
         let mut chip = self
             .reason_chip(direction_icon(call.direction), text, missed)
@@ -478,8 +481,9 @@ impl Messages {
         bubble
     }
 
-    /// The actions under a held message: Copy, Delete, and Retry when it did
-    /// not go out or arrive.
+    /// The actions under a held message: Copy, Delete, Retry when it did not
+    /// go out or arrive, and Add to contacts when it came from a number no
+    /// contact has.
     pub(super) fn message_actions(
         &self,
         message: &Message,
@@ -501,7 +505,23 @@ impl Messages {
                 },
             ));
         }
-        buttons.extend(self.copy_delete(id, cx));
+        let [copy, delete] = self.copy_delete(id, cx);
+        buttons.push(copy);
+        let sender = self.message_peer(id).filter(|_| !message.outgoing);
+        if let Some(sender) = sender.filter(|sender| self.people.addable(sender)) {
+            buttons.push(self.button(
+                "add-contact",
+                Face::Both(Icon::Plus, tr("Add to contacts")),
+                Fill::Clear,
+                true,
+                cx,
+                move |this, _, cx| {
+                    this.dismiss(cx);
+                    cx.emit(Ask::AddContact(sender.clone()));
+                },
+            ));
+        }
+        buttons.push(delete);
         self.action_group(now, buttons)
     }
 

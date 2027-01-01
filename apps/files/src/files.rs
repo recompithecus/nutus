@@ -250,6 +250,8 @@ pub struct Files {
     viewport_height: f32,
     content_width: f32,
     status_top: f32,
+    /// What the wide layout leaves to Denial's gestures at the bottom.
+    gesture_zone: f32,
     keyboard: Keyboard,
 
     home: PathBuf,
@@ -442,6 +444,7 @@ impl Files {
             viewport_height: vh,
             content_width: if wide { (vw - SIDEBAR_WIDTH).max(260.0) } else { vw },
             status_top,
+            gesture_zone: 0.0,
             keyboard,
 
             home: home.clone(),
@@ -1899,14 +1902,14 @@ impl Files {
         let Some(dest) = self.location.folder().map(PathBuf::from) else {
             return;
         };
-        let Some(clip) = self.clipboard.take() else {
-            return;
+        let (kind, sources) = match self.clipboard.clone() {
+            Some(FileClipboard::Copy(paths)) => (TransferKind::Copy, paths),
+            Some(FileClipboard::Cut(paths)) => (TransferKind::Move, paths),
+            None => return,
         };
-        let (kind, sources) = match clip {
-            FileClipboard::Copy(paths) => (TransferKind::Copy, paths),
-            FileClipboard::Cut(paths) => (TransferKind::Move, paths),
-        };
-        self.start_transfer(kind, sources, Some(dest), cx);
+        if self.start_transfer(kind, sources, Some(dest), cx) {
+            self.clipboard = None;
+        }
     }
 
     pub(super) fn trash_selected(&mut self, cx: &mut Context<Self>) {
@@ -1947,16 +1950,17 @@ impl Files {
         }
     }
 
+    /// Starts a transfer, and says whether it did: only one runs at a time.
     pub(super) fn start_transfer(
         &mut self,
         kind: TransferKind,
         sources: Vec<PathBuf>,
         destination: Option<PathBuf>,
         cx: &mut Context<Self>,
-    ) {
+    ) -> bool {
         if self.transfer.is_some() {
             self.show_notice(tr("Another operation is already running"), true, cx);
-            return;
+            return false;
         }
         let look = self.look.clone();
         let wide = self.wide;
@@ -1980,6 +1984,7 @@ impl Files {
         .detach();
         self.transfer = Some(entity);
         cx.notify();
+        true
     }
 
     // --- Modal Sheets ---
@@ -2657,6 +2662,8 @@ impl Files {
 
             return div()
                 .size_full()
+                .pt(px(self.status_top))
+                .pb(px(self.gesture_zone))
                 .flex()
                 .flex_col()
                 .child(self.desktop_top_bar(now, cx))
@@ -2768,6 +2775,7 @@ impl gpui::Render for Files {
         let height = f32::from(viewport.height);
         self.viewport_width = width;
         self.viewport_height = height;
+        self.gesture_zone = denial_look_gpui::gesture_zone(window);
 
         let new_wide = width >= WIDE_MIN_WIDTH;
         let content_width = if new_wide {
