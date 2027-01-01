@@ -521,6 +521,7 @@ impl Settings {
                         cx,
                     ))
             }
+            Dialog::DataApp { id } => island.child(self.data_app_sheet(id, cx)),
             // Shown as a menu at its row (`menu`), never on the edge.
             Dialog::PickColour { .. } => island,
         }
@@ -717,7 +718,10 @@ impl Settings {
             }
             Dialog::OutputPosition { name } => self.set_output_position(&name, window, cx),
             Dialog::OutputScale { name } => self.set_custom_output_scale(&name, window, cx),
-            Dialog::Pick { .. } | Dialog::PickColour { .. } | Dialog::PickApp { .. } => {}
+            Dialog::Pick { .. }
+            | Dialog::PickColour { .. }
+            | Dialog::PickApp { .. }
+            | Dialog::DataApp { .. } => {}
             Dialog::Confirm { confirm, .. } | Dialog::Widen { confirm, .. } => {
                 self.dismiss(window, cx);
                 confirm(self, window, cx);

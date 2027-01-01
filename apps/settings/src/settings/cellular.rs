@@ -195,6 +195,7 @@ impl Settings {
                 .child(self.separator(self.row_indent()))
                 .child(data),
         ];
+        parts.extend(self.usage_row(live, cx));
 
         match state.sims.len() {
             // A dmail that runs one SIM and does not say which there are.
@@ -545,7 +546,7 @@ impl Settings {
 
     /// Turns mobile data on or off; the switch moves at once, and back if
     /// dmail says no.
-    fn set_mobile_data(&mut self, on: bool, cx: &mut Context<Self>) {
+    pub(super) fn set_mobile_data(&mut self, on: bool, cx: &mut Context<Self>) {
         let Some(link) = self.mobile.link.clone() else {
             return;
         };

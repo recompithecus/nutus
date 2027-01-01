@@ -109,6 +109,7 @@
 2 apps/sensors/src/steiner.rs
 1 apps/settings/src/ai/probe.rs
 2 apps/settings/src/battery.rs
+1 apps/settings/src/bin/data-usage-notifier/beside.rs
 4 apps/settings/src/bluetooth.rs
 1 apps/settings/src/cursor_theme.rs
 2 apps/settings/src/denial.rs
@@ -134,10 +135,14 @@
 22 apps/settings/src/settings/color.rs
 9 apps/settings/src/settings/color_pick.rs
 10 apps/settings/src/settings/cursor.rs
+1 apps/settings/src/settings/data_apps.rs
+1 apps/settings/src/settings/data_chart.rs
+1 apps/settings/src/settings/data_usage.rs
 1 apps/settings/src/settings/default_apps.rs
 4 apps/settings/src/settings/developer.rs
 8 apps/settings/src/settings/devices.rs
 32 apps/settings/src/settings/dialogs.rs
+2 apps/settings/src/settings/dictation.rs
 1 apps/settings/src/settings/display_controls.rs
 49 apps/settings/src/settings/environment.rs
 3 apps/settings/src/settings/extra_dim.rs
@@ -166,6 +171,9 @@
 2 apps/settings/src/settings/tones.rs
 18 apps/settings/src/settings/wallpapers.rs
 31 apps/settings/src/settings/welcome.rs
+3 apps/settings/src/usage.rs
+2 apps/settings/src/usage/pace.rs
+2 apps/settings/src/usage/policy.rs
 3 apps/settings/src/wallhaven.rs
 3 apps/settings/src/wifi.rs
 2 apps/settings/src/wifi/iwd.rs

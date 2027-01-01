@@ -19,9 +19,14 @@ mod color;
 mod controls;
 mod color_pick;
 mod cursor;
+mod data_chart;
+mod data_apps;
+mod data_usage;
 mod default_apps;
 mod developer;
 mod devices;
+mod dictation;
+mod dictation_screens;
 #[cfg(test)]
 mod dialog_tests;
 mod dialogs;
@@ -176,6 +181,16 @@ enum Screen {
     Ai(ai::AiScreen),
     /// Lock screen and security › Keyring.
     Keyring,
+    /// Mobile network › Data usage: the cycle, its pace and its limits.
+    DataUsage,
+    /// Data usage › Apps and mobile data: what each app used and may use.
+    DataApps,
+    /// Language and keyboard › Speech models.
+    SpeechModels,
+    /// One speech model, by the provider's id.
+    SpeechModel {
+        id: SharedString,
+    },
     /// Hardware activity counters recorded by `battery-statsd` for one state.
     BatteryHardware {
         state: crate::battery_stats::State,
@@ -201,6 +216,9 @@ impl PartialEq for Screen {
             | (Screen::SuggestionLanguages, Screen::SuggestionLanguages)
             | (Screen::KeyboardLayouts, Screen::KeyboardLayouts)
             | (Screen::Keyring, Screen::Keyring)
+            | (Screen::DataUsage, Screen::DataUsage)
+            | (Screen::DataApps, Screen::DataApps)
+            | (Screen::SpeechModels, Screen::SpeechModels)
             | (Screen::AlwaysOn { .. }, Screen::AlwaysOn { .. })
             | (Screen::Charging { .. }, Screen::Charging { .. })
             | (Screen::BatteryHours, Screen::BatteryHours)
@@ -219,6 +237,7 @@ impl PartialEq for Screen {
                 Screen::PluginOptions { page: a, part: c },
                 Screen::PluginOptions { page: b, part: d },
             ) => a == b && c == d,
+            (Screen::SpeechModel { id: a }, Screen::SpeechModel { id: b }) => a == b,
             _ => false,
         }
     }
@@ -254,6 +273,10 @@ impl Screen {
             Screen::Charging { .. } => "charging",
             Screen::Ai(ai) => ai.key(),
             Screen::Keyring => "keyring",
+            Screen::DataUsage => "data-usage",
+            Screen::DataApps => data_apps::PAGE,
+            Screen::SpeechModels => "speech-models",
+            Screen::SpeechModel { .. } => "speech-model",
             Screen::BatteryHardware { .. } => "battery-hardware",
             Screen::BatteryHours => "battery-hours",
             Screen::BatteryBuilds => "battery-builds",
@@ -264,6 +287,9 @@ impl Screen {
     /// `charging`, `android-app:<package>`, or `app:<desktop id>` (an
     /// Android app's id opens its Android screen).
     fn named(id: &str) -> Option<Self> {
+        if Self::data_app(id).is_some() {
+            return Some(Screen::DataApps);
+        }
         if let Some(package) = id.strip_prefix("android-app:") {
             let valid = !package.is_empty()
                 && package
@@ -291,10 +317,19 @@ impl Screen {
                 from_battery: false,
             }),
             "keyring" => Some(Screen::Keyring),
+            "data-usage" => Some(Screen::DataUsage),
+            data_apps::PAGE => Some(Screen::DataApps),
+            "speech-models" => Some(Screen::SpeechModels),
             _ => ai::AiScreen::named(id)
                 .map(Screen::Ai)
                 .or_else(|| catalog::page(id).map(Screen::Page)),
         }
+    }
+
+    /// The app whose sheet `data-apps:<desktop id>` opens over the page.
+    fn data_app(id: &str) -> Option<SharedString> {
+        let app = id.strip_prefix(data_apps::PAGE)?.strip_prefix(':')?;
+        (app.ends_with(".desktop") && !app.contains('/')).then(|| app.to_owned().into())
     }
 
     /// Whether this is the page with id `id`.
@@ -526,6 +561,10 @@ enum Dialog {
         title: SharedString,
         apps: Vec<(SharedString, Option<std::path::PathBuf>)>,
         pick: OnPick,
+    },
+    /// One app's mobile data, by its desktop entry's id.
+    DataApp {
+        id: SharedString,
     },
     /// Something that cannot be undone.
     Confirm {
@@ -948,6 +987,8 @@ pub struct Settings {
     keyboard: Keyboard,
     wifi: Wifi,
     mobile: Mobile,
+    data_usage: data_usage::DataUsage,
+    data_apps: data_apps::DataApps,
     location: Location,
     power: Power,
     battery_stats: battery_stats::BatteryStats,
@@ -981,6 +1022,7 @@ pub struct Settings {
     ai: ai::Ai,
     /// Lock screen and security › Keyring.
     keyring: keyring::KeyringPage,
+    dictation: dictation::Dictation,
     wallpapers: Wallpapers,
     /// The colours the wallpaper offers as the accent (`wallpaper::accents`).
     wallpaper_accents: Vec<u32>,
@@ -1018,6 +1060,8 @@ pub struct Settings {
     /// Joining a network, until it is joined or fails.
     _joining: Task<()>,
     _mobile: Task<()>,
+    _usage: Task<()>,
+    _data_apps: Task<()>,
     _location: Task<()>,
     _power: Task<()>,
     _display: Task<()>,
@@ -1368,6 +1412,10 @@ impl Settings {
             _joining: Task::ready(()),
             mobile: Mobile::default(),
             _mobile: cx.spawn(async move |this, cx| Self::follow_mobile(this, cx).await),
+            data_usage: Default::default(),
+            data_apps: Default::default(),
+            _data_apps: cx.spawn(async move |this, cx| Self::follow_data_apps(this, cx).await),
+            _usage: cx.spawn(async move |this, cx| Self::follow_usage(this, cx).await),
             location: Location::default(),
             _location: cx.spawn(async move |this, cx| Self::follow_location(this, cx).await),
             power: Power::default(),
@@ -1413,6 +1461,7 @@ impl Settings {
             installed: Installed::default(),
             ai,
             keyring: keyring::KeyringPage::default(),
+            dictation: dictation::Dictation::default(),
             wallpapers: Wallpapers::default(),
             wallpaper_accents: wallpaper::accents(),
             tones: tones::Tones::default(),
@@ -1456,6 +1505,9 @@ impl Settings {
         settings.follow_screen(cx);
         #[cfg(debug_assertions)]
         settings.debug_keyring_dialog(window, cx);
+        if let Some(app) = page.as_deref().and_then(Screen::data_app) {
+            settings.show_data_app(app, cx);
+        }
         settings
     }
 
@@ -1652,6 +1704,9 @@ impl Settings {
             Some(screen) => self.open(screen, window, cx),
             None => eprintln!("settings: no page {id}"),
         }
+        if let Some(app) = Screen::data_app(id) {
+            self.show_data_app(app, cx);
+        }
     }
 
     fn open(&mut self, screen: Screen, window: &mut Window, cx: &mut Context<Self>) {
@@ -1728,7 +1783,7 @@ impl Settings {
             || self.screen.is_page("shortcuts")
             || self.screen.is_page("security")
             || matches!(self.screen, Screen::Slot(_))
-            || matches!(self.screen, Screen::Charging { .. })
+            || matches!(self.screen, Screen::Charging { .. } | Screen::DataApps)
         {
             self.read_apps(cx);
         }
@@ -1921,6 +1976,10 @@ impl Settings {
             }
             Screen::Ai(ai) => ai.parent(),
             Screen::Keyring => catalog::page("security").map_or(Screen::Home, Screen::Page),
+            Screen::DataUsage => catalog::page("mobile").map_or(Screen::Home, Screen::Page),
+            Screen::DataApps => Screen::DataUsage,
+            Screen::SpeechModels => catalog::page("language").map_or(Screen::Home, Screen::Page),
+            Screen::SpeechModel { .. } => Screen::SpeechModels,
             Screen::BatteryHardware { .. } | Screen::BatteryHours | Screen::BatteryBuilds => {
                 catalog::page("battery").map_or(Screen::Home, Screen::Page)
             }
@@ -2244,6 +2303,10 @@ impl Settings {
             Screen::Charging { from_battery } => self.charging_screen(*from_battery, layer, cx),
             Screen::Ai(ai) => self.ai_screen(ai, layer, cx),
             Screen::Keyring => self.keyring_screen(layer, cx),
+            Screen::DataUsage => self.data_usage_screen(layer, width, cx),
+            Screen::DataApps => self.data_apps_screen(layer, width, cx),
+            Screen::SpeechModels => self.speech_models_screen(layer, cx),
+            Screen::SpeechModel { id } => self.speech_model_screen(id, layer, cx),
             Screen::BatteryHardware { state } => self.battery_hardware_screen(*state, layer, cx),
         }
     }
@@ -2522,9 +2585,14 @@ impl Settings {
             Screen::App { id } => self.app_title(id),
             Screen::Ai(ai) => self.ai_title(ai),
             Screen::Keyring => "Keyring".into(),
+            Screen::DataUsage => "Data usage".into(),
+            Screen::DataApps => "Apps and mobile data".into(),
+            Screen::SpeechModels => "Speech models".into(),
+            Screen::SpeechModel { id } => self.speech_model_title(id),
         };
         let action = match screen {
             Screen::Ai(ai) => self.ai_top_action(ai, layer, cx),
+            Screen::DataUsage => self.usage_top_action(layer, cx),
             _ => None,
         };
         self.top_row()

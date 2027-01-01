@@ -32,6 +32,8 @@ mod presence;
 mod props;
 mod push;
 mod settings;
+mod speech;
+mod usage;
 mod tones;
 mod values;
 mod vibration;
