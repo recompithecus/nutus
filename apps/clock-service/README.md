@@ -25,7 +25,10 @@ as `dawn` too. Files are decoded by Phonewave's
 at `sound.alarmVolume` whatever the media volume is, else to `pw-play`,
 `paplay` or `aplay`, which play it under the media volume (`src/playback.rs`).
 A player that fails or ends while the alarm rings is replaced by the next,
-after 0.25 seconds at first and at most 5, until the alarm is answered.
+after 0.25 seconds at first and at most 5, until the alarm is answered. When
+every player has failed in a row, or when one plays in the place of
+`denial-sounds` while the output is muted or at zero (`wpctl`), a notification
+says that the alarm makes no sound.
 
 Packaging files for systemd and D-Bus live under `packaging/` and are installed
 by Phonewave's `denial-app-clock` split package in
