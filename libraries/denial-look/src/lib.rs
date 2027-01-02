@@ -6,28 +6,33 @@
 //! roundness and motion come from the settings the running Denial session
 //! publishes in $XDG_RUNTIME_DIR/denial/settings.json, the accent taken from
 //! the wallpaper from Denial's ~/.local/state/denial/accent-color-v1, and
-//! `SettingsWatch` follows both.
+//! `SettingsWatch` follows both, and the file of the chosen theme.
 //! The language the apps' words are in comes from there too (`words`), and
 //! the clock their times are written on (`clock`).
 //!
 //! Every value comes from a [`Theme`]: Denial's own look ([`theme::DENIAL`])
-//! unless `appearance.theme` names another. The constants below are Denial's
+//! unless `appearance.theme` names another, a file in the data folders
+//! ([`theme_file`]) or one the build has ([`contributed`]). The constants below are Denial's
 //! own values, kept for apps that do not read the theme yet.
 
 mod accent;
+mod apart;
 pub mod clock;
 pub mod contributed;
+mod files;
+mod installed;
 mod look;
 mod marks;
 pub mod spring;
 pub mod theme;
+pub mod theme_file;
 mod watch;
 pub mod words;
 
 use std::path::PathBuf;
 use std::time::Instant;
 use serde_json::Value;
-use look::chosen_theme;
+use look::{chosen_theme, last_loaded};
 pub use accent::{Accent, from_hsl, to_hsl};
 pub use marks::MarkColours;
 pub use spring::{Spring, SpringParams, springs};
@@ -589,7 +594,9 @@ impl Look {
         let wallpaper = wallpaper_accent_path()
             .and_then(|path| std::fs::read(path).ok())
             .and_then(|bytes| wallpaper_accent(&bytes));
-        Self::from_settings_and_wallpaper(&settings, wallpaper)
+        let look = Self::from_settings_and_wallpaper(&settings, wallpaper);
+        *last_loaded() = Some(look.theme);
+        look
     }
 
     pub fn from_settings(settings: &Value) -> Self {
