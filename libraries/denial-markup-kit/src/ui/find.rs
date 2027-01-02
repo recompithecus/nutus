@@ -10,8 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use denial_look_gpui::{Icon, glass_group, solid};
 use denial_ocr::chain::Event;
-use denial_ocr::recent::{Recent, Use};
-use denial_ocr::{Chain, Request, Source as Readers};
+use denial_ocr::{Chain, Source as Readers};
 use gpui::{AnyElement, Context, Div, FontWeight, IntoElement, div, prelude::*, px};
 
 use super::editor::{Editor, Source};
@@ -30,8 +29,6 @@ pub struct Reader {
     names: Vec<(String, String)>,
 }
 
-/// The service name in the record of recent reads.
-const SERVICE: &str = "markup-redact";
 /// A find's hit floor, u: small boxes still take a finger.
 const HIT: f32 = 44.0;
 /// The panel's buttons: Denial's touch target, a pill.
@@ -63,11 +60,11 @@ impl<H: Host> Editor<H> {
         find::panel_layout(&self.plan, &state.words().1, self.k.btn)
     }
 
-    /// The readers in their order, NPU then CPU, made once and kept (the
+    /// Both local engines, made once and kept (the
     /// NPU keeps its models loaded). Find and "Check now" share them.
     pub fn find_chain(&mut self) -> Arc<Mutex<Chain>> {
         let reader = self.reader.get_or_insert_with(|| {
-            let chain = Chain::new(Readers::default().entries(Request::redact(None).limit));
+            let chain = Chain::new(Readers::default().engines());
             let names = chain.entries().iter().map(|e| (e.route.clone(), e.display.clone())).collect();
             Reader { chain: Arc::new(Mutex::new(chain)), names }
         });
@@ -95,21 +92,16 @@ impl<H: Host> Editor<H> {
         };
         self.close_pop();
         self.select(None);
-        let request = Request::redact(None);
         let chain = self.find_chain();
         let names = self.reader.as_ref().map(|r| r.names.clone()).unwrap_or_default();
-        let first = names.first().map_or_else(String::new, |(_, d)| d.clone());
+        // The worker reloads the order. Do not claim the NPU before it does.
+        let first = "This phone";
         self.show_chip(format!("Reading text with {first}"), false);
-        self.set_find(Some(FindState::reading(&first)), cx);
+        self.set_find(Some(FindState::reading(first)), cx);
         let read = cx.background_spawn(async move {
             let mut chain = chain.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             let mut events: Vec<Event> = Vec::new();
-            let result = chain.run(&base, &request, &mut |e| events.push(e.clone()));
-            if let Some(path) = Recent::default_path()
-                && let Err(error) = Recent::append(&path, Use::from_run(SERVICE, &events, result.as_ref().err()))
-            {
-                eprintln!("denial-markup: recording the read: {error}");
-            }
+            let result = chain.markup_redact(&base, true, &mut |e| events.push(e.clone()));
             Outcome { result, events, names }
         });
         self.find_task = Some(cx.spawn(async move |this, cx| {

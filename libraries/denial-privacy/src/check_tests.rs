@@ -35,15 +35,21 @@ fn line(text: &str) -> Line {
     Line { text: text.into(), score: 0.9, quad: [[0.0, 100.0], [x, 100.0], [x, 120.0], [0.0, 120.0]], words }
 }
 
-fn chain(answers: Vec<Result<Vec<Line>, EngineError>>) -> Chain {
-    let names = [("phone-npu/x", "This phone (NPU)"), ("phone-cpu/x", "This phone (CPU)")];
-    Chain::new(
+struct Isolated(Chain, #[allow(dead_code)] tempfile::TempDir);
+impl std::ops::Deref for Isolated { type Target=Chain; fn deref(&self)->&Chain { &self.0 } }
+impl std::ops::DerefMut for Isolated { fn deref_mut(&mut self)->&mut Chain { &mut self.0 } }
+
+fn chain(answers: Vec<Result<Vec<Line>, EngineError>>) -> Isolated {
+    let runtime = tempfile::tempdir().unwrap();
+    let names = [(ROUTE_NPU, "This phone (NPU)"), (denial_ocr::source::ROUTE_CPU, "This phone (CPU)")];
+    let chain = Chain::new(
         answers
             .into_iter()
             .zip(names)
             .map(|(a, (route, display))| Entry { route: route.into(), display: display.into(), reach: Reach::Phone, budget: Duration::from_secs(1), engine: Box::new(Fake(a)) })
             .collect(),
-    )
+    ).with_providers(denial_ocr::source::DEFAULT_ORDER, runtime.path().into()).unwrap();
+    Isolated(chain, runtime)
 }
 
 fn cool() -> Sysfs {
