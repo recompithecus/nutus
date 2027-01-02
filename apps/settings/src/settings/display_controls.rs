@@ -96,6 +96,9 @@ impl Settings {
         }
         if self.display_controls.page != Some(page) && page == Page::Display {
             self.display_controls.levels = None;
+            if Self::shows_recents() {
+                self.read_apps(cx);
+            }
         }
         self.display_controls.page = Some(page);
         let link = self.denial.link.clone();
