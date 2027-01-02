@@ -1,0 +1,51 @@
+[package]
+name = "settings"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+async-channel = "2.5"
+async-io = "2.6"
+denial-look = { path = "../../libraries/denial-look" }
+# The plugin manager, run here: Settings starts no program for it.
+denial-plugins = { path = "../../libraries/denial-plugins" }
+# What shows on the home and lock screens, and setting it.
+denial-wallpaper = { path = "../../libraries/denial-wallpaper" }
+denial-look-gpui = { path = "../../libraries/denial-look-gpui" }
+# Packages' service: which package installed an app, and when it went.
+denial-packages = { path = "../../libraries/denial-packages" }
+futures-lite = "2.6"
+image = { version = "0.25", default-features = false, features = ["ico", "jpeg", "png", "webp"] }
+libc = "0.2"
+libm = "0.2"
+log = "0.4"
+serde = "1"
+serde_json = "1"
+zbus = "5.19"
+# The local denialwm/gpui checkout, as Phone builds against; see
+# apps/phone/Cargo.toml for what it carries beyond upstream GPUI.
+gpui = { path = "../../../gpui/crates/gpui" }
+gpui_platform = { path = "../../../gpui/crates/gpui_platform", features = ["wayland"] }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[dev-dependencies]
+<<<<<<<
+# GPUI's test window, for the dialog tests (settings/dialog_tests.rs).
+=======
+# GPUI's test window, for the plugin action tests (settings/plugin_act_tests.rs).
+>>>>>>>
+gpui = { path = "../../../gpui/crates/gpui", features = ["test-support"] }
+
+# A workspace of its own: Denial builds Settings and the Polkit agent from
+# this repository and gpui alone, where the other apps' workspace also
+# needs Phonewave. What follows is that workspace's, kept the same as the
+# repository root's.
+[workspace]
+members = [".", "../polkit", "../../libraries/denial-plugins"]
+
+[profile.release]
+lto = "thin"
+strip = true
+codegen-units = 1
