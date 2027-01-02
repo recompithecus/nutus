@@ -5,7 +5,20 @@
 use gpui::{AnyElement, Context, Entity, Focusable, FocusHandle, IntoElement, Render, Subscription, Window, div, prelude::*};
 
 use super::output::{Editor, Markup};
-use super::grid::{Pick, Shots};
+use denial_markup_kit::recent;
+use denial_markup_kit::ui::grid::{Pick, Shots, Source};
+
+/// Markup's recent files: the screenshots.
+const SCREENSHOTS: Source = Source {
+    context: "Markup",
+    title: "Screenshots",
+    one: "1 screenshot",
+    many: "screenshots",
+    empty: "No screenshots yet. The ones you take appear here.",
+    dir: recent::dir,
+    wanted: recent::is_image,
+    thumbnail: |path, side| Some((image::open(path).ok()?.thumbnail(side, side).to_rgba8(), None)),
+};
 use denial_markup_kit::ui::Leave;
 use crate::cli::Args;
 
@@ -61,7 +74,7 @@ impl Root {
     fn open_grid(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let top = self.status_top;
         let grid = cx.new(|cx| {
-            let mut shots = Shots::new(cx);
+            let mut shots = Shots::new(SCREENSHOTS, cx);
             shots.status_top = top;
             shots
         });

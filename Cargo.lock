@@ -805,6 +805,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "clip"
+version = "0.1.0"
+dependencies = [
+ "denial-look",
+ "denial-look-gpui",
+ "denial-markup-kit",
+ "gpui",
+ "gpui_platform",
+ "image",
+ "libc",
+ "serde",
+ "serde_json",
+ "tiny-skia",
+]
+
+[[package]]
 name = "clock"
 version = "0.1.0"
 dependencies = [
@@ -3267,7 +3283,6 @@ dependencies = [
  "gpui",
  "gpui_platform",
  "image",
- "libc",
 ]
 
 [[package]]

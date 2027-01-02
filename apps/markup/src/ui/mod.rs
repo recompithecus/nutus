@@ -1,7 +1,6 @@
 //! Markup's window: the editor, shared with Clip, as Markup hosts it, and
 //! the recent screenshots.
 
-mod grid;
 mod output;
 mod private;
 mod root;

@@ -1,6 +1,5 @@
 //! Markup: a screenshot markup editor for Denial.
 
-mod shots;
 mod ui;
 
 // The editor's model and stores, shared with Clip.
