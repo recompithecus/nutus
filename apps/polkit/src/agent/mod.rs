@@ -336,17 +336,29 @@ pub fn run() -> Result<(), String> {
     let bus_events = events.clone();
     let bus_locked = locked.clone();
     std::thread::spawn(move || {
-        for attempt in 0..5 {
+        let mut failures = 0;
+        loop {
             match bus::run(bus_events.clone(), bus_locked.clone()) {
-                Ok(()) => return,
-                Err(error) => {
+                Ok(bus::Ended::Replaced) => return,
+                Ok(bus::Ended::Moved) => {
+                    failures = 0;
                     bus_locked.store(true, Ordering::Release);
                     let _ = bus_events.send(Event::Unavailable);
-                    if attempt == 4 {
+                    eprintln!(
+                        "denial-polkit-agent: the user's display session changed; registering again"
+                    );
+                }
+                Err(error) => {
+                    failures += 1;
+                    bus_locked.store(true, Ordering::Release);
+                    let _ = bus_events.send(Event::Unavailable);
+                    if failures == 5 {
                         let _ = bus_events.send(Event::Exit(Some(error.to_string())));
                         return;
                     }
-                    eprintln!("denial-polkit-agent: authority unavailable; retrying registration");
+                    eprintln!(
+                        "denial-polkit-agent: authority unavailable; retrying registration: {error}"
+                    );
                     std::thread::sleep(Duration::from_secs(1));
                 }
             }

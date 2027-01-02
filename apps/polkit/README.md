@@ -130,10 +130,16 @@ Cancel, Escape or closing the window declines. More than six sources bring a sea
 
 - Only the unique system-bus owner of the Polkit authority can begin or
   cancel requests; the owner is pinned for each registration.
-- Registration uses the current Unix session. A user-manager service is
-  outside session cgroups, so it finds the compositor's session through the
-  Wayland socket's peer credentials. Another agent already registered for
-  the session keeps it: this one logs a warning and exits successfully.
+- Registration uses the session polkitd counts the agent in. A user-manager
+  service is outside session cgroups, so for polkitd it is in the user's
+  display session, as the apps Denial starts are. That can be another login
+  of the user, such as an older SSH one: the agent asks logind for it and
+  registers again when it changes. Another agent already registered for the
+  session keeps it: this one logs a warning and exits successfully.
+- While the display session is an SSH login, `pkexec` typed there also asks
+  in Denial's dialog: polkitd cannot tell it from the user's services.
+- Lock and activity are always those of the compositor's session, found
+  through the Wayland socket's peer credentials.
 - `PolkitAgentSession` owns the conversation and runs Polkit's privileged
   helper. This program implements no PAM and never reports success itself;
   nothing the dialog sends can grant anything.
