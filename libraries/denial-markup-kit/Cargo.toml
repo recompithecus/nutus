@@ -1,0 +1,26 @@
+[package]
+name = "denial-markup-kit"
+version = "0.1.0"
+edition = "2024"
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+denial-look = { path = "../denial-look" }
+denial-look-gpui = { path = "../denial-look-gpui" }
+# Auto-redact: reading the picture and finding what to hide.
+denial-ocr = { path = "../denial-ocr" }
+# How private details are hidden in pixels, shared with denial-redact.
+denial-privacy = { path = "../denial-privacy" }
+# Finds the font the text marks are drawn in, as GPUI's own text system does.
+fontdb = "0.23"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1_smol = "1"
+# Draws the marks into the saved picture at its own pixel size.
+tiny-skia = "0.12"
+ttf-parser = "0.25"
+# The apps' GPUI fork, denialwm/gpui; see apps/messages/Cargo.toml for details.
+gpui = { path = "../../../gpui/crates/gpui" }

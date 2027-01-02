@@ -32,6 +32,7 @@ profile changes.
 | [`clock-service`](apps/clock-service) | `denial-clockd` (session alarm/timer daemon) and `denial-clock-wake` (`CAP_WAKE_ALARM` system wake helper for `s2idle`) |
 | [`files`](apps/files) | Denial's file manager for desktop and mobile: Places, Bookmarks, Storage, List and Grid views, thumbnails, previews, search, FreeDesktop Trash |
 | [`gallery`](apps/gallery) | Photo and video gallery for desktop and phones: timeline, albums, favorites, basic editor and Denial wallpaper |
+| [`markup`](apps/markup) | `denial-markup`: marks up and redacts screenshots, opened by the shell's preview card |
 | [`settings`](apps/settings) | Denial's Settings and Welcome, on the desktop and the phones; Denial builds and packages it |
 | [`polkit`](apps/polkit) | Denial's Polkit agent, its password and PIN dialog, and denial-portal's Access dialog; Denial builds and packages it |
 | [`packages`](apps/packages) | Denial's package manager: search, install, update and remove the repositories' packages, apps named and drawn from AppStream |
@@ -49,6 +50,7 @@ profile changes.
 | [`denial-places`](libraries/denial-places) | Where files are, for Files and the file chooser: the user's folders, the mounted drives and the room on them, and paths as people read and type them |
 | [`denial-wallpaper`](libraries/denial-wallpaper) | The wallpapers of the home and lock screens, pictures and videos, as Settings and Gallery set them: what a pick changes, as pure functions, and carrying it out |
 | [`denial-look-gpui`](libraries/denial-look-gpui) | The mobile materials as GPUI elements: island, glass group, chip, the text field, shared icons, `motion`, `island_list`, the virtual list every screen scrolls with, and `scroll_bar`, for a list a mouse works |
+| [`denial-ocr`](libraries/denial-ocr) | Text in images: PP-OCR on the phone's NPU (npud) or CPU behind a fallback order, and the auto-redact rules |
 
 ### Motion
 
@@ -125,6 +127,10 @@ new app's icon follows it:
 |---|---|---|---|
 | `icon.svg` | `#ffffff` | `#8b6ad6`, `#c7b7fa` | `#8b6ad6`, 22% |
 | `icon-dark.svg` | `#1d1b27` | `#ffffff`, `#c7b7fa` | black, 50% |
+
+Markup's is not of this set. It is `screenshot-app` of the
+[Yaru](https://github.com/ubuntu/yaru) icon theme and keeps that theme's license,
+[CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt); its README says how it is made.
 
 On the phone, an app's `.desktop` file goes in `~/.local/share/applications`
 and its icon in `~/.local/share/icons/hicolor/512x512/apps`; the `Icon=` key
