@@ -50,6 +50,14 @@ Stage Phonewave beside the apps workspace, including
 `phonewave/services/ai/denial-ai-providers`. Use a Phonewave integration
 tag containing `local/ai-secret-service`.
 
+Small text in photos comes out of the detector faint and in pieces.
+`PipelineEngine::with_params` with `DbParams { join: 16, .. }` widens the map
+by 16 pixels to both sides and joins them. On 40 invented signs and receipts
+the CPU entry read 149 of 151 words with it and 134 without. It is off by
+default, because it also joins what stands close together on one row: on 12
+invented lists with private details 44 of 60 were found with it and 52
+without. Never use it for redaction.
+
 ## Files on the phone
 
 | What | Default path |
