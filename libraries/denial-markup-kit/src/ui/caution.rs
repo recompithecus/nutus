@@ -8,8 +8,9 @@
 //! the found chip's shield in the tone with Review filled. Once the details
 //! are hidden, nothing uses the tone: the concern is gone.
 
+use denial_look::theme::Fill;
 use denial_look::{Look, contrast, on};
-use denial_look_gpui::solid;
+use denial_look_gpui::{Ground, solid};
 use gpui::{Hsla, Styled, Svg};
 
 use super::icons::{Glyph, glyph};
@@ -34,14 +35,15 @@ pub fn ink(look: &Look) -> Hsla {
     solid(on(tone(look)))
 }
 
-/// The tone as text and marks on the window's own ground.
+/// The tone as text and marks on an island, a sheet or the window, or what
+/// reads there where a theme has its colour.
 pub fn text(look: &Look) -> Hsla {
-    solid(tone(look))
+    Ground::of(look, Fill::Clear).mark(fill(look))
 }
 
-/// The shield with an alert, in the tone.
-pub fn shield(look: &Look, size: f32) -> Svg {
-    glyph(Glyph::ShieldAlert, size, text(look))
+/// The shield with an alert, in `ink`: the tone where it reads on its ground.
+pub fn shield(ink: Hsla, size: f32) -> Svg {
+    glyph(Glyph::ShieldAlert, size, ink)
 }
 
 /// A control filled with the tone: Share hidden, the chip's Review.
