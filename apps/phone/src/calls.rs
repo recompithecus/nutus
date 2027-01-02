@@ -10,9 +10,16 @@ mod call;
 mod contacts;
 mod editor;
 mod keypad;
+#[cfg(test)]
+mod lengths_tests;
 mod parts;
 mod recents;
 
+use denial_look::{Look, SettingsWatch, Tween, decelerate, gutter, motion};
+use denial_look::mobile::{
+    GESTURE_INSET, ScrollAway, TAB_BAR, bottom_inset, content_bottom, content_top, group_height,
+    island_gap,
+};
 use denial_look::words::tr;
 use futures_lite::StreamExt;
 use std::collections::HashMap;
@@ -23,14 +30,10 @@ use std::time::{Duration, Instant};
 
 use denial_contacts::sim::Sim;
 use denial_contacts::{Contact, Contacts, Watch, dialable, same_number, vcard};
-use denial_look::mobile::{
-    GESTURE_INSET, GROUP_HEIGHT, ISLAND_GAP, KEYBOARD_GAP, ScrollAway, TAB_BAR, bottom_inset,
-    content_bottom, content_top,
-};
-use denial_look::{INSET, Look, SettingsWatch, Tween, decelerate, motion};
 use denial_look_gpui::input::TextInput;
 use denial_look_gpui::motion::Indicator;
-use denial_look_gpui::{Icon, backing, solid};
+use denial_look_gpui::parts::text;
+use denial_look_gpui::{Icon, backing, remeasure, solid};
 use gpui::{
     AnyElement, App, AsyncApp, AsyncWindowContext, ClipboardItem, Context, Div, Entity,
     FocusHandle, Focusable, Font, FontFallbacks, KeyDownEvent, KeyboardInset, ListAlignment,
@@ -307,7 +310,7 @@ pub struct Calls {
     folder: Option<PathBuf>,
     people: Rc<People>,
     /// The conversations.
-    messages: Entity<Messages>,
+    pub(crate) messages: Entity<Messages>,
     page: Page,
     /// The tab to open on next time.
     tab: Tab,
@@ -433,8 +436,16 @@ impl Calls {
     /// says whether the session is, before its first frame.
     pub fn new(asked: Asked, locked: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let look = Rc::new(Look::load());
-        let search = cx.new(|cx| TextInput::new(tr("Search contacts and numbers"), &look, 1, cx));
-        let picker_search = cx.new(|cx| TextInput::new(tr("Search contacts"), &look, 1, cx));
+        let search = cx.new(|cx| {
+            TextInput::new(tr("Search contacts and numbers"), &look, 1, cx)
+                .on_island(&look)
+                .themed()
+        });
+        let picker_search = cx.new(|cx| {
+            TextInput::new(tr("Search contacts"), &look, 1, cx)
+                .on_island(&look)
+                .themed()
+        });
         let mut subscriptions = vec![
             cx.observe(&search, |this, _, cx| {
                 this.found.reset(0);
@@ -602,7 +613,7 @@ impl Calls {
     fn font(look: &Look, cx: &App) -> Font {
         Font {
             fallbacks: Some(FontFallbacks::from_fonts(vec![EMOJI_FONT.into()])),
-            ..gpui::font(look.font_family(&cx.text_system().all_font_names()))
+            ..denial_look_gpui::ui_font(&look, denial_look_gpui::Faces::Installed, cx)
         }
     }
 
@@ -675,27 +686,44 @@ impl Calls {
                 return eprintln!("phone: following Denial's settings: {error}");
             }
             let look = cx.background_spawn(async { Look::load() }).await;
-            let taken = this.update(cx, |view, cx| {
-                view.font = Self::font(&look, cx);
-                view.search
-                    .update(cx, |search, cx| search.restyle(&look, cx));
-                view.picker_search
-                    .update(cx, |search, cx| search.restyle(&look, cx));
-                if let Some(editor) = &view.editor {
-                    editor.restyle(&look, cx);
-                }
-                view.haptics.set_strength(look.vibration_strength);
-                view.tab_indicator.restyle(&look, Instant::now());
-                view.look = Rc::new(look);
-                let look = view.look.clone();
-                view.messages
-                    .update(cx, |messages, cx| messages.take_look(look, cx));
-                cx.notify();
-            });
+            let taken = this.update(cx, |view, cx| view.take_look(look, cx));
             if taken.is_err() {
                 return;
             }
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn wear(&mut self, look: Look, cx: &mut Context<Self>) {
+        self.take_look(look, cx);
+        self.arrival.clock = self.look.tween(0);
+        self.arrival.leaving = None;
+    }
+
+    fn take_look(&mut self, look: Look, cx: &mut Context<Self>) {
+        let font = Self::font(&look, cx);
+        let lists = [
+            &self.recents,
+            &self.contacts,
+            &self.found,
+            &self.picker_list,
+        ];
+        let resized = remeasure((&self.look, &self.font), (&look, &font), lists);
+        self.font = font;
+        self.search
+            .update(cx, |search, cx| search.restyle(&look, cx));
+        self.picker_search
+            .update(cx, |search, cx| search.restyle(&look, cx));
+        if let Some(editor) = &self.editor {
+            editor.restyle(&look, cx);
+        }
+        self.haptics.set_strength(look.vibration_strength);
+        self.tab_indicator.restyle(&look, Instant::now());
+        self.look = Rc::new(look);
+        let look = self.look.clone();
+        self.messages
+            .update(cx, |messages, cx| messages.take_look(look, resized, cx));
+        cx.notify();
     }
 
     /// Follows dmail's calls for as long as the window lives, across its
@@ -1775,9 +1803,9 @@ impl Calls {
     /// going on behind; 0 when there are none.
     fn fixed_zone(&self, screen: &Screen) -> f32 {
         match (screen.tab(), self.call_behind(screen)) {
-            (true, true) => TAB_BAR + INSET + GROUP_HEIGHT,
+            (true, true) => TAB_BAR + gutter() + group_height(),
             (true, false) => TAB_BAR,
-            (false, true) => GROUP_HEIGHT,
+            (false, true) => group_height(),
             (false, false) => 0.0,
         }
     }
@@ -1800,7 +1828,7 @@ impl Calls {
         match offset {
             Some(offset) if !searching => {
                 self.top_away
-                    .follow(offset, self.status_top + INSET + GROUP_HEIGHT);
+                    .follow(offset, self.status_top + gutter() + group_height());
             }
             offset => self.top_away = ScrollAway::shown(offset.unwrap_or(0.0)),
         }
@@ -1810,13 +1838,13 @@ impl Calls {
     /// gap under it. Screens reach the window's top, so what scrolls passes
     /// under the top group and the status bar.
     pub(super) fn screen_top(&self) -> f32 {
-        self.status_top + INSET + content_top()
+        self.status_top + gutter() + content_top()
     }
 
-    /// Over a list's first item, whose island keeps `ISLAND_GAP` over
+    /// Over a list's first item, whose island keeps `island_gap` over
     /// itself: the rest of [`Self::screen_top`].
     pub(super) fn first_item_top(&self) -> f32 {
-        self.screen_top() - ISLAND_GAP
+        self.screen_top() - island_gap()
     }
 
     /// Padding under the last island of `screen`'s scrolling content: clear
@@ -1829,8 +1857,8 @@ impl Calls {
     /// on its bars, or on the gesture zone or the keyboard.
     fn zone_inset(&self, screen: &Screen, now: Instant) -> f32 {
         let fixed = self.fixed_zone(screen);
-        let bars = if fixed > 0.0 { fixed + INSET } else { 0.0 };
-        (GESTURE_INSET + bars).max(self.keyboard.height(now) + KEYBOARD_GAP)
+        let bars = if fixed > 0.0 { fixed + gutter() } else { 0.0 };
+        (GESTURE_INSET + bars).max(self.keyboard.height(now) + gutter())
     }
 
     /// One screen: its content, which scrolls from the window's top edge to
@@ -1874,7 +1902,7 @@ impl Calls {
             Screen::Person(who) => self.person(who, layer, now, cx),
             Screen::Edit => self.edit_screen(layer, now, cx),
             Screen::PickContact(number) => self.pick_contact_list(number, layer, now, cx),
-            Screen::Call => self.call_screen(layer, now),
+            Screen::Call => self.call_screen(layer, now, cx),
         };
         let bottom = match layer {
             Layer::Shown => self.arrival.bottom(now),
@@ -1925,7 +1953,7 @@ impl Calls {
                     .left_0()
                     .right_0()
                     .bottom(gpui::relative(1.))
-                    .pb(px(INSET))
+                    .pb(px(gutter()))
                     .flex()
                     .justify_center()
                     .opacity(fade.progress(now))
@@ -1936,7 +1964,7 @@ impl Calls {
             .left_0()
             .right_0()
             .bottom(px(-motion.offset))
-            .px(px(INSET))
+            .px(px(gutter()))
             .pb(px(self.zone_inset(screen, now)))
             .opacity(motion.opacity)
             .children(notice)
@@ -2022,12 +2050,12 @@ impl Calls {
                 } else {
                     Layer::Shown
                 };
-                let lift = up * (TAB_BAR + INSET);
+                let lift = up * (TAB_BAR + gutter());
                 Some(
                     div()
                         .absolute()
-                        .left(px(INSET))
-                        .right(px(INSET))
+                        .left(px(gutter()))
+                        .right(px(gutter()))
                         .bottom(px(GESTURE_INSET + lift - motion.offset))
                         .opacity(motion.opacity)
                         .children(self.call_bar(layer, now, cx)),
@@ -2066,10 +2094,10 @@ impl Calls {
         let shown_in = self.arrival.group(now);
         let mut area = div()
             .absolute()
-            .top(px(self.status_top + INSET))
-            .left(px(INSET))
-            .right(px(INSET))
-            .h(px(GROUP_HEIGHT));
+            .top(px(self.status_top + gutter()))
+            .left(px(gutter()))
+            .right(px(gutter()))
+            .h(px(group_height()));
         // The tabs' search bars and menu button.
         let tabs = [
             Some((&self.screen, Layer::Shown)),
@@ -2134,16 +2162,16 @@ impl Calls {
                     "add-contact",
                     Icon::Plus,
                     Fill::Accent,
-                    GROUP_HEIGHT,
+                    group_height(),
                     live && self.screen == Screen::Contacts,
                     cx,
                     |this, window, cx| this.new_contact(None, window, cx),
                 );
                 div()
                     .flex_none()
-                    .w(px(GROUP_HEIGHT * add_progress))
-                    .h(px(GROUP_HEIGHT))
-                    .ml(px(INSET * add_progress))
+                    .w(px(group_height() * add_progress))
+                    .h(px(group_height()))
+                    .ml(px(gutter() * add_progress))
                     .opacity(add_progress)
                     .when(add_progress < 1.0, |slot| slot.overflow_hidden())
                     .flex()
@@ -2165,7 +2193,7 @@ impl Calls {
                     .child(
                         div()
                             .flex_none()
-                            .ml(px(INSET))
+                            .ml(px(gutter()))
                             .child(self.menu_button(live, cx)),
                     ),
             );
@@ -2286,6 +2314,7 @@ impl Render for Calls {
         let size = window.viewport_size();
         let viewport = (f32::from(size.width), f32::from(size.height));
         let root = div()
+            .text_size(text(&self.look, 16.))
             .size_full()
             .relative()
             .key_context("Calls")

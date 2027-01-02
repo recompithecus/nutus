@@ -6,13 +6,13 @@
 
 use std::time::Instant;
 
-use denial_look::mobile::{GESTURE_INSET, GROUP_HEIGHT, TAB_BAR, TOUCH};
-use denial_look::words::tr;
 use denial_look::{INSET, decelerate, floating, lerp_rgb, motion};
-use denial_look_gpui::input::press_anywhere;
+use denial_look::mobile::{GESTURE_INSET, GROUP_HEIGHT, TAB_BAR, TOUCH};
 use denial_look_gpui::{
-    Icon, bar_fill, color, control_fill, control_radius, glass_group, icon, island, solid,
+    Grounded, Icon, bar_fill, color, control, control_radius, glass_group, icon, island, solid,
 };
+use denial_look::words::tr;
+use denial_look_gpui::input::press_anywhere;
 use gpui::{Context, Div, FontWeight, ObjectFit, div, img, list, prelude::*, px};
 
 use super::parts::{
@@ -98,8 +98,8 @@ impl Gallery {
                     .gap(px(8.))
                     .px(px(10.))
                     .rounded(control_radius(&look))
-                    .bg(control_fill(&look))
-                    .child(icon(Icon::Search, px(18.), secondary(&look)))
+                    .grounded(control(&look))
+                    .child(icon(Icon::Search, px(18.), control(&look).secondary()))
                     .child(div().flex_1().min_w_0().child(self.search.clone())),
             )
             .children((!self.query.is_empty()).then(|| {
@@ -369,7 +369,7 @@ impl Gallery {
                     .size(px(32.))
                     .rounded(px(7.))
                     .overflow_hidden()
-                    .bg(control_fill(look))
+                    .bg(control(look).bare())
                     .flex()
                     .items_center()
                     .justify_center()
@@ -380,7 +380,7 @@ impl Gallery {
                             .rounded(px(7.))
                             .object_fit(ObjectFit::Cover)
                             .into_any_element(),
-                        None => icon(Icon::Folder, px(16.), secondary(look)).into_any_element(),
+                        None => icon(Icon::Folder, px(16.), control(look).secondary()).into_any_element(),
                     }),
             )
             .child(
@@ -408,6 +408,8 @@ impl Gallery {
 
     fn render_wide_top_bar(&self, cx: &mut Context<Self>) -> Div {
         let look = self.look.clone();
+        // What is on the two that change the size of the pictures.
+        let on = control(&look).look(&look);
         let (title, subtitle) = self.section_header();
         let can_shrink = self.density != Density::Compact;
         let can_grow = self.density != Density::Large;
@@ -468,16 +470,16 @@ impl Gallery {
                             .px(px(4.))
                             .h(px(36.))
                             .rounded_full()
-                            .bg(control_fill(&look))
+                            .grounded(control(&look))
                             .child(
                                 icon_button(
-                                    &look,
+                                    &on,
                                     "density-smaller",
                                     Icon::Minus,
                                     if can_shrink {
-                                        look.palette.foreground
+                                        on.palette.foreground
                                     } else {
-                                        look.palette.secondary
+                                        on.palette.secondary
                                     },
                                 )
                                 .size(px(30.))
@@ -489,13 +491,13 @@ impl Gallery {
                             )
                             .child(
                                 icon_button(
-                                    &look,
+                                    &on,
                                     "density-larger",
                                     Icon::Plus,
                                     if can_grow {
-                                        look.palette.foreground
+                                        on.palette.foreground
                                     } else {
-                                        look.palette.secondary
+                                        on.palette.secondary
                                     },
                                 )
                                 .size(px(30.))
@@ -715,8 +717,8 @@ impl Gallery {
                         .gap(px(8.))
                         .px(px(11.))
                         .rounded(control_radius(&look))
-                        .bg(control_fill(&look))
-                        .child(icon(Icon::Search, px(ICON_SIZE), secondary(&look)))
+                        .grounded(control(&look))
+                        .child(icon(Icon::Search, px(ICON_SIZE), control(&look).secondary()))
                         .child(div().flex_1().min_w_0().child(self.search.clone())),
                 )
                 .children((!self.query.is_empty()).then(|| {

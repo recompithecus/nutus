@@ -1,0 +1,9 @@
+{
+  "format":1, "id":"held-choice", "surfaces":"opaque",
+  "suggests":{"accent":"#D0BCFF"},
+  "apps":{
+    "parts":{"roles":true},
+    "dark":{"control":"#292825"},"light":{},
+    "states":{"picked":"accent", "pressed":{"kind":"tier","tier":"control"}}
+  }
+}

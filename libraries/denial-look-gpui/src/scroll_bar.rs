@@ -7,7 +7,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use denial_look::Look;
-use denial_look::mobile::CONTENT_EDGE;
+use denial_look::mobile::content_edge;
 use gpui::{
     App, Bounds, CursorStyle, DispatchPhase, Element, ElementId, GlobalElementId, Hitbox,
     HitboxBehavior, Hsla, InspectorElementId, LayoutId, ListState, MouseButton, MouseDownEvent,
@@ -204,7 +204,7 @@ impl<S: Scrolled> Element for ScrollBar<S> {
         };
         style.inset.top = px(0.).into();
         style.inset.right = px(0.).into();
-        style.size.width = px(CONTENT_EDGE).into();
+        style.size.width = px(content_edge()).into();
         style.size.height = relative(1.).into();
         (window.request_layout(style, [], cx), ())
     }

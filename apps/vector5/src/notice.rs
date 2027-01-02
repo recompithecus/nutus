@@ -7,9 +7,11 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use denial_look::mobile::{GESTURE_INSET, GROUP_HEIGHT, TOUCH};
-use denial_look::{Appearance, INSET, Look, PRESSED_FILL, Spring, SpringParams, floating};
-use denial_look_gpui::{color, control_radius, island, modal_island, motion, say, shadow, solid};
+use denial_look::{Appearance, Look, Spring, SpringParams, floating, gutter};
+use denial_look_gpui::{
+    control_radius, island, modal_island, motion, pressed_fill, say, shadow, solid, trusted,
+};
+use denial_look::mobile::{GESTURE_INSET, group_height, touch_size};
 use gpui::{
     AnyWindowHandle, Bounds, Context, Div, Entity, Font, FontWeight, MouseButton, Pixels,
     SharedString, Size, Stateful, WeakEntity, Window, WindowBackgroundAppearance, WindowBounds,
@@ -87,20 +89,20 @@ impl Layout {
             let width = (over_w - 2.0 * edge).clamp(1.0, DESK_WIDEST);
             let left = (over_w - edge - width).max(0.0);
             let bottom = if keyboard > 0.0 {
-                keyboard + INSET
+                keyboard + gutter()
             } else {
                 edge
             };
             (width, DESK_HEIGHT, left, bottom)
         } else {
-            let width = (over_w - 2.0 * INSET).clamp(1.0, WIDEST);
+            let width = (over_w - 2.0 * gutter()).clamp(1.0, WIDEST);
             let left = ((over_w - width) / 2.0).max(0.0);
             let bottom = if keyboard > 0.0 {
                 keyboard
             } else {
                 GESTURE_INSET
-            } + INSET;
-            (width, GROUP_HEIGHT, left, bottom)
+            } + gutter();
+            (width, group_height(), left, bottom)
         };
         let card_right = (card_slot_left + card_max_width).min(over_w);
         let card_top = (over_h - bottom - card_height).max(0.0);
@@ -346,7 +348,7 @@ fn card_shell(
     button: Option<Stateful<Div>>,
 ) -> Div {
     let height = layout.card_height;
-    let button_height = if desk { DESK_BUTTON } else { TOUCH };
+    let button_height = if desk { DESK_BUTTON } else { touch_size() };
     let button_pad = (height - button_height) / 2.0;
     let card_right_pad = if button.is_some() { button_pad } else { 16.0 };
     let min_width = if button.is_some() {
@@ -373,8 +375,8 @@ fn card_shell(
 }
 
 fn button_shell(look: &Rc<Look>, desk: bool, label: SharedString) -> Stateful<Div> {
-    let button_height = if desk { DESK_BUTTON } else { TOUCH };
-    let pressed = color(look.palette.foreground, PRESSED_FILL);
+    let button_height = if desk { DESK_BUTTON } else { touch_size() };
+    let pressed = pressed_fill(look);
     div()
         .id("act")
         .flex_none()
@@ -554,7 +556,7 @@ impl Render for Notice {
         )
         .absolute()
         .inset_0();
-        let mut face = modal_island(&look);
+        let mut face = trusted(&look, cx, modal_island(&look));
         face.style().backdrop_blur = None;
         if frosted {
             face = face
@@ -632,9 +634,9 @@ mod tests {
         let card_left = layout.window_left + layout.pad_left;
         let card_right = card_left + layout.card_max_width;
         let card_bottom = layout.window_top + layout.pad_top + layout.card_height;
-        assert!((card_left - INSET).abs() < 0.01);
-        assert!(((412.0 - card_right) - INSET).abs() < 0.01);
-        assert!((card_bottom - (915.0 - GESTURE_INSET - INSET)).abs() < 0.01);
+        assert!((card_left - gutter()).abs() < 0.01);
+        assert!(((412.0 - card_right) - gutter()).abs() < 0.01);
+        assert!((card_bottom - (915.0 - GESTURE_INSET - gutter())).abs() < 0.01);
         assert!(layout.window_left >= 0.0);
         assert!(layout.window_left + layout.window_width <= 412.0);
         assert!(layout.window_top + layout.window_height <= 915.0);

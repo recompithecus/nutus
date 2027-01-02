@@ -8,14 +8,14 @@ use std::ops::Range;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use denial_look::mobile::{GESTURE_INSET, GROUP_HEIGHT, ISLAND_GAP};
+use denial_look::mobile::{GESTURE_INSET, group_height, island_gap};
 use denial_look::{
-    INSET, Look, SettingsWatch, Spring, Tween, decelerate, floating, motion, springs,
+    Look, SettingsWatch, Spring, Tween, decelerate, floating, gutter, motion, springs,
 };
 use denial_look_gpui::motion::Shake;
 use denial_look_gpui::{
-    Icon, backing, chip, color, control_fill, control_radius, glass_group, icon, island,
-    modal_layer, modal_sheet, say, solid,
+    Faces, Grounded, Icon, backing, chip, color, control, control_radius, glass_group, icon, island,
+    modal_layer, modal_sheet, say, solid, trusted, ui_font,
 };
 use gpui::{
     AnyElement, App, AsyncApp, Bounds, ClipboardItem, Context, Div, ElementId, FocusHandle,
@@ -273,7 +273,7 @@ impl Focusable for Calculator {
 impl Calculator {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let look = Look::load();
-        let font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+        let font = ui_font(&look, Faces::Installed, cx);
         let (status_top, insets) =
             denial_look_gpui::under_status_bar(window, cx, |this: &mut Self| &mut this.status_top);
         let eval_spring = look.spring(springs::BOUNCY, 1.0);
@@ -334,7 +334,7 @@ impl Calculator {
     }
 
     fn take_look(&mut self, look: Look, cx: &mut Context<Self>) {
-        self.font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+        self.font = ui_font(&look, Faces::Installed, cx);
         self.look = look;
         cx.notify();
     }
@@ -1379,6 +1379,7 @@ impl Calculator {
         cx: &mut Context<Self>,
         on: impl Fn(&mut Self, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
+        let on_it = control(&self.look);
         let mut button = div()
             .id(id)
             .size(px(34.))
@@ -1387,14 +1388,14 @@ impl Calculator {
             .flex()
             .items_center()
             .justify_center()
-            .bg(control_fill(&self.look))
+            .bg(on_it.bare())
             .child(self.glyph(
                 glyph,
                 px(18.),
                 if enabled {
-                    self.ink()
+                    on_it.ink()
                 } else {
-                    self.secondary()
+                    on_it.secondary()
                 },
             ));
         if enabled {
@@ -1421,7 +1422,7 @@ impl Calculator {
         let (fill, ink) = if active {
             (self.accent(), solid(self.look.on_accent))
         } else {
-            (control_fill(&self.look), self.ink())
+            (control(&self.look).bare(), control(&self.look).ink())
         };
         div()
             .id(id)
@@ -1524,10 +1525,10 @@ impl Calculator {
         let mut bar = glass_group(&self.look)
             .id("calc-top")
             .absolute()
-            .top(px(self.status_top + INSET))
-            .left(px(INSET))
-            .right(px(INSET))
-            .h(px(GROUP_HEIGHT))
+            .top(px(self.status_top + gutter()))
+            .left(px(gutter()))
+            .right(px(gutter()))
+            .h(px(group_height()))
             .px(px(8.))
             .flex()
             .items_center()
@@ -1541,10 +1542,10 @@ impl Calculator {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .bg(control_fill(&self.look))
+                    .bg(control(&self.look).bare())
                     .cursor_pointer()
                     .on_click(cx.listener(|this, _, window, cx| this.back(&Back, window, cx)))
-                    .child(self.glyph(Icon::Back, px(20.), self.ink())),
+                    .child(self.glyph(Icon::Back, px(20.), control(&self.look).ink())),
             )
             .child(title_col)
             .child(self.mode_switcher(compact_mode, cx));
@@ -1707,12 +1708,12 @@ impl Calculator {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .bg(control_fill(&self.look))
+                        .bg(control(&self.look).bare())
                         .text_size(px(12.))
                         .text_color(if can_left {
-                            self.ink()
+                            control(&self.look).ink()
                         } else {
-                            self.secondary()
+                            control(&self.look).secondary()
                         })
                         .opacity(if can_left { 1.0 } else { 0.35 })
                         .cursor_pointer()
@@ -1731,12 +1732,12 @@ impl Calculator {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .bg(control_fill(&self.look))
+                        .bg(control(&self.look).bare())
                         .text_size(px(12.))
                         .text_color(if can_right {
-                            self.ink()
+                            control(&self.look).ink()
                         } else {
-                            self.secondary()
+                            control(&self.look).secondary()
                         })
                         .opacity(if can_right { 1.0 } else { 0.35 })
                         .cursor_pointer()
@@ -2111,6 +2112,7 @@ impl Calculator {
     ) -> Stateful<Div> {
         let expr = fit_left(&entry.expr, 30);
         let result = fit_left(&entry.result, 26);
+        let on_it = control(&self.look);
         div()
             .id(("calc-history-row", index))
             .flex()
@@ -2119,7 +2121,7 @@ impl Calculator {
             .px(px(12.))
             .py(px(9.))
             .rounded(control_radius(&self.look))
-            .bg(control_fill(&self.look))
+            .grounded(control(&self.look))
             .cursor_pointer()
             .on_click(cx.listener(move |this, _, _, cx| this.reuse_history(index, cx)))
             .child(
@@ -2132,7 +2134,7 @@ impl Calculator {
                     .child(
                         div()
                             .text_size(px(12.))
-                            .text_color(self.secondary())
+                            .text_color(on_it.secondary())
                             .whitespace_nowrap()
                             .truncate()
                             .child(expr),
@@ -2141,13 +2143,13 @@ impl Calculator {
                         div()
                             .text_size(px(20.))
                             .font_weight(FontWeight::MEDIUM)
-                            .text_color(self.ink())
+                            .text_color(on_it.ink())
                             .whitespace_nowrap()
                             .truncate()
                             .child(result),
                     ),
             )
-            .child(self.glyph(Icon::Chevron, px(16.), self.secondary()))
+            .child(self.glyph(Icon::Chevron, px(16.), on_it.secondary()))
     }
 
     /// The history as a virtual list: only the rows on screen are laid out
@@ -2212,10 +2214,10 @@ impl Calculator {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .bg(control_fill(&self.look))
+                    .bg(control(&self.look).bare())
                     .text_size(px(12.))
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(self.secondary())
+                    .text_color(control(&self.look).secondary())
                     .cursor_pointer()
                     .on_click(cx.listener(|this, _, _, cx| this.clear_history(cx)))
                     .child(say("Clear")),
@@ -2242,12 +2244,12 @@ impl Calculator {
         let now = Instant::now();
         let appear = self.overlay_appear(now);
         let sheet_h = (self.viewport.1 * 0.6).clamp(260.0, 620.0);
-        let sheet = modal_sheet(&self.look)
+        let sheet = trusted(&self.look, cx, modal_sheet(&self.look))
             .id("calc-history-sheet")
             .h(px(sheet_h))
-            .px(px(INSET))
+            .px(px(gutter()))
             .pt(px(18.))
-            .pb(px(GESTURE_INSET + INSET))
+            .pb(px(GESTURE_INSET + gutter()))
             .flex()
             .flex_col()
             .on_click(|_, _, cx| cx.stop_propagation())
@@ -2296,16 +2298,16 @@ impl Render for Calculator {
 
         let (vw, vh) = self.viewport;
         let landscape = vw >= 640.0 && vw > vh * 1.15;
-        let content_top = self.status_top + INSET + GROUP_HEIGHT + ISLAND_GAP;
-        let content_h = (vh - content_top - (GESTURE_INSET + INSET)).max(120.0);
-        let content_w = (vw - 2.0 * INSET).max(120.0);
+        let content_top = self.status_top + gutter() + group_height() + island_gap();
+        let content_h = (vh - content_top - (GESTURE_INSET + gutter())).max(120.0);
+        let content_w = (vw - 2.0 * gutter()).max(120.0);
 
         self.refresh_display(if landscape { 14 } else { 17 });
         let display = self.display_island(landscape, now, cx);
         let keypad = self.keypad(landscape, now, cx);
 
         let content = if landscape {
-            let side_w = ((content_w - ISLAND_GAP) * 0.35).clamp(190.0, 310.0);
+            let side_w = ((content_w - island_gap()) * 0.35).clamp(190.0, 310.0);
             let display_h = (content_h * 0.48).clamp(124.0, 230.0);
             let side = div()
                 .w(px(side_w))
@@ -2313,31 +2315,31 @@ impl Render for Calculator {
                 .flex_none()
                 .flex()
                 .flex_col()
-                .gap(px(ISLAND_GAP))
+                .gap(px(island_gap()))
                 .child(display.h(px(display_h)))
                 .child(self.history_panel(cx).flex_1().min_h(px(0.)));
             div()
                 .absolute()
-                .left(px(INSET))
-                .right(px(INSET))
+                .left(px(gutter()))
+                .right(px(gutter()))
                 .top(px(content_top))
                 .h(px(content_h))
                 .flex()
                 .flex_row()
-                .gap(px(ISLAND_GAP))
+                .gap(px(island_gap()))
                 .child(side)
                 .child(keypad.flex_1().h_full().min_w(px(0.)))
         } else {
             let display_h = (content_h * 0.28).clamp(160.0, 240.0);
             div()
                 .absolute()
-                .left(px(INSET))
-                .right(px(INSET))
+                .left(px(gutter()))
+                .right(px(gutter()))
                 .top(px(content_top))
                 .h(px(content_h))
                 .flex()
                 .flex_col()
-                .gap(px(ISLAND_GAP))
+                .gap(px(island_gap()))
                 .child(display.h(px(display_h)))
                 .child(keypad.flex_1().min_h(px(0.)))
         };

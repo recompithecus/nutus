@@ -4,11 +4,12 @@
 
 use std::time::Duration;
 
-use denial_look::mobile::{GESTURE_INSET, ISLAND_GAP, TOUCH};
-use denial_look::{Look, PRESSED_FILL};
+use denial_look::Look;
+use denial_look::mobile::{GESTURE_INSET, island_gap, touch_size};
 use denial_look_gpui::input::TextInput;
 use denial_look_gpui::{
-    Icon, Item, Segment, chip, color, icon, island, island_list, list_state, say, solid,
+    Icon, Item, Segment, chip, icon, island, island_list, list_state, pressed_fill, say,
+    solid,
 };
 use gpui::{
     AnyElement, ClickEvent, Context, Div, Entity, Hsla, ListState, MouseButton, SharedString,
@@ -38,7 +39,7 @@ pub struct Listed {
     rows: Option<Vec<(Entry, Segment)>>,
     /// What is looked up in it.
     text: String,
-    state: ListState,
+    pub(crate) state: ListState,
     filter: Task<()>,
     _search: Subscription,
 }
@@ -195,7 +196,7 @@ impl Browser {
             };
             let said = div()
                 .pt(px(self.screen_top()))
-                .px(px(denial_look::mobile::CONTENT_EDGE))
+                .px(px(denial_look::mobile::content_edge()))
                 .child(
                     island(&self.look)
                         .p(px(PAD))
@@ -204,7 +205,7 @@ impl Browser {
                 );
             return self.column(said).into_any_element();
         }
-        let bottom = GESTURE_INSET + ISLAND_GAP + self.keyboard_over_page();
+        let bottom = GESTURE_INSET + island_gap() + self.keyboard_over_page();
         let list = island_list(
             &listed.state,
             &self.look,
@@ -232,7 +233,7 @@ impl Browser {
         }
         let secondary = solid(self.look.palette.secondary);
         let radius = px(self.look.group_radius());
-        let pressed = color(self.look.palette.foreground, PRESSED_FILL);
+        let pressed = pressed_fill(&self.look);
         let id = row.id;
         let has_more = row.end == Some(Icon::More);
         let tap = move |this: &mut Self, end: bool, pos: gpui::Point<gpui::Pixels>| {
@@ -244,7 +245,7 @@ impl Browser {
         let element = div()
             .id(("row", id as usize))
             .w_full()
-            .min_h(px(TOUCH + 12.0))
+            .min_h(px(touch_size() + 12.0))
             .flex()
             .items_center()
             .gap(px(GAP))

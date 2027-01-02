@@ -8,9 +8,10 @@ use std::ops::Range;
 use std::time::{Duration, Instant};
 
 use denial_contacts::{dialable, same_number};
-use denial_look::mobile::CONTENT_EDGE;
+use denial_look::{Appearance, ease_out_back, ease_out_cubic, gutter, lerp_rgb, palette};
+use denial_look::mobile::content_edge;
 use denial_look::words::tr;
-use denial_look::{Appearance, INSET, ease_out_back, ease_out_cubic, lerp_rgb, palette};
+use denial_look_gpui::parts::{self, Name};
 use denial_look_gpui::{Icon, chip, color, icon, island, island_fill, shadow, solid};
 use gpui::{
     BorderStyle, Bounds, Context, Div, FontWeight, HitboxBehavior, LongPressEvent, MouseButton,
@@ -266,7 +267,7 @@ struct PadMetrics {
 
 impl PadMetrics {
     fn dialer(width: f32, avail_height: f32) -> Self {
-        let usable_w = (width - CONTENT_EDGE * 2.0).max(220.0);
+        let usable_w = (width - content_edge() * 2.0).max(220.0);
         let key = (usable_w * 0.235)
             .min(avail_height * 0.128)
             .clamp(60.0, 78.0);
@@ -279,7 +280,7 @@ impl PadMetrics {
     }
 
     fn in_call(width: f32) -> Self {
-        let usable_w = (width - CONTENT_EDGE * 2.0).max(220.0);
+        let usable_w = (width - content_edge() * 2.0).max(220.0);
         let key = (usable_w * 0.20).clamp(54.0, 66.0);
         Self {
             key,
@@ -704,7 +705,7 @@ impl Calls {
             .gap(px(10.))
             .children(
                 self.suggested(&found, live, cx)
-                    .map(|list| div().px(px((CONTENT_EDGE - INSET).max(0.0))).child(list)),
+                    .map(|list| div().px(px((content_edge() - gutter()).max(0.0))).child(list)),
             )
             .child(self.number_stage(exact, live, cx))
             .child(self.circular_keys("key", metrics, false, live, now, cx))
@@ -722,7 +723,7 @@ impl Calls {
     ) -> Div {
         let stage = div()
             .h(px(NUMBER_STAGE))
-            .px(px((CONTENT_EDGE - INSET).max(0.0)))
+            .px(px((content_edge() - gutter()).max(0.0)))
             .flex()
             .flex_col()
             .items_center()
@@ -791,8 +792,7 @@ impl Calls {
             });
         }
 
-        let accent_bg = color(self.look.accent, 0.16);
-        let accent_ink = solid(self.look.accent_text);
+        let (accent_bg, accent_ink) = parts::tint(&self.look, 0.16);
         let sub_pill = match exact {
             Some((index, number)) => {
                 let contact = &self.people.all()[index];
@@ -873,7 +873,7 @@ impl Calls {
         let mut island = div();
         for (ix, suggestion) in found.iter().enumerate() {
             let segment = Segment::of(ix, found.len(), |_| ());
-            let label = segment.first.then(|| tr("Suggestions").to_owned());
+            let label = segment.first.then(|| Name::at(ix, tr("Suggestions")));
             let number = suggestion.number.clone();
             let marked = |text: String, range: Option<Range<usize>>| {
                 StyledText::new(SharedString::from(text))
@@ -908,7 +908,7 @@ impl Calls {
                 .py(px(8.))
                 .child(self.avatar(suggestion.contact, &number, ROW_AVATAR))
                 .child(self.row_text(title, None, div().truncate().child(detail)))
-                .child(self.button(
+                .child(self.row_button(
                     ("suggestion-dial", ix),
                     Face::Icon(Icon::Phone),
                     Fill::Clear,
@@ -1148,7 +1148,7 @@ impl Calls {
             .sample(key_id, now, self.look.duration_scale);
         let dark = self.look.appearance == Appearance::Dark;
         let foreground = self.look.palette.foreground;
-        let accent = self.look.accent;
+        let accent = parts::mark_fill(&self.look);
         let edge_alpha = self.look.palette.edge_alpha;
         let light_fill = island_fill(&self.look);
         let view = cx.weak_entity();
@@ -1230,9 +1230,9 @@ impl Calls {
                                 window.paint_quad(quad(
                                     disc_bounds,
                                     radius,
-                                    color(accent, 0.14 * glow),
+                                    accent.opacity(0.14 * glow),
                                     px(0.),
-                                    color(accent, 0.0),
+                                    accent.opacity(0.0),
                                     BorderStyle::Solid,
                                 ));
                             }
@@ -1258,9 +1258,9 @@ impl Calls {
                                 window.paint_quad(quad(
                                     disc_bounds,
                                     radius,
-                                    color(accent, 0.10 * glow),
+                                    accent.opacity(0.10 * glow),
                                     px(0.),
-                                    color(accent, 0.0),
+                                    accent.opacity(0.0),
                                     BorderStyle::Solid,
                                 ));
                             }

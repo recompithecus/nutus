@@ -6,11 +6,12 @@
 //! geotagging toggle is strictly disabled and non-interactive so location
 //! settings cannot be altered without unlocking the device.
 
-use denial_look::mobile::{CONTENT_EDGE, TOUCH, bottom_inset};
+use denial_look::mobile::{bottom_inset, content_edge, touch_size};
 use denial_look::words::{fill, tr};
-use denial_look::{HOVER_FILL, Look, PRESSED_FILL, nested_radius};
+use denial_look::{Look, nested_radius};
 use denial_look_gpui::{
-    Icon, color, control_fill, control_radius, icon, modal_layer, modal_sheet, solid,
+    Icon, color, control, control_radius, hover_fill, icon, modal_layer, modal_sheet, pressed_fill,
+    solid,
 };
 use gpui::{AnyElement, App, Div, FontWeight, SharedString, Window, div, prelude::*, px, relative};
 
@@ -93,7 +94,7 @@ pub(super) fn settings_sheet(
         .child(
             div()
                 .h(px(54.))
-                .px(px(CONTENT_EDGE + 4.))
+                .px(px(content_edge() + 4.))
                 .flex()
                 .items_center()
                 .justify_between()
@@ -109,16 +110,16 @@ pub(super) fn settings_sheet(
                         .id("settings-close")
                         .size(px(44.))
                         .rounded_full()
-                        .bg(control_fill(look))
+                        .bg(control(look).bare())
                         .flex()
                         .items_center()
                         .justify_center()
                         .cursor_pointer()
                         .active({
-                            let pressed = color(look.palette.foreground, PRESSED_FILL);
+                            let pressed = pressed_fill(look);
                             move |btn| btn.bg(pressed)
                         })
-                        .child(icon(Icon::Close, px(20.), solid(look.palette.foreground)))
+                        .child(icon(Icon::Close, px(20.), control(look).ink()))
                         .on_click(move |_, window, cx| {
                             cx.stop_propagation();
                             close_button(SettingChange::Close, window, cx);
@@ -135,7 +136,7 @@ pub(super) fn settings_sheet(
         .min_h_0()
         .overflow_y_scroll()
         .restrict_scroll_to_axis()
-        .px(px(CONTENT_EDGE))
+        .px(px(content_edge()))
         .pt(px(14.))
         .pb(px(bottom_inset(0.0) + 18.))
         .flex()
@@ -805,8 +806,8 @@ fn segmented_row<T: Copy + PartialEq + 'static>(
 ) -> AnyElement {
     let outer_radius = control_radius(look);
     let inner_radius = px(nested_radius(outer_radius.as_f32(), SEGMENT_GAP));
-    let hover_bg = color(look.palette.foreground, HOVER_FILL);
-    let active_bg = color(look.palette.foreground, PRESSED_FILL);
+    let hover_bg = hover_fill(look);
+    let active_bg = pressed_fill(look);
 
     let segments = options.into_iter().enumerate().map(|(ix, (text, value))| {
         let picked = value == selected;
@@ -830,7 +831,7 @@ fn segmented_row<T: Copy + PartialEq + 'static>(
         if picked {
             btn = btn.bg(solid(look.accent)).text_color(solid(look.on_accent));
         } else {
-            btn = btn.text_color(solid(look.palette.secondary));
+            btn = btn.text_color(control(look).secondary());
             if enabled {
                 btn = btn
                     .hover(move |el| el.bg(hover_bg))
@@ -865,7 +866,7 @@ fn segmented_row<T: Copy + PartialEq + 'static>(
             div()
                 .p(px(SEGMENT_GAP))
                 .rounded(outer_radius)
-                .bg(control_fill(look))
+                .bg(control(look).bare())
                 .flex()
                 .items_center()
                 .gap(px(SEGMENT_GAP))
@@ -917,7 +918,7 @@ fn toggle_row(
 
     let mut row = div()
         .id(id)
-        .min_h(px(TOUCH))
+        .min_h(px(touch_size()))
         .px(px(14.))
         .py(px(10.))
         .flex()
@@ -946,12 +947,12 @@ fn toggle_switch(look: &Look, on: bool) -> Div {
     let track = if on {
         solid(look.accent)
     } else {
-        control_fill(look)
+        control(look).bare()
     };
     let knob = if on {
         solid(look.on_accent)
     } else {
-        solid(look.palette.secondary)
+        control(look).secondary()
     };
     let knob_left = if on {
         TOGGLE_W - TOGGLE_KNOB - TOGGLE_PAD

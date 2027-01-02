@@ -11,10 +11,10 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use denial_look::mobile::{GESTURE_INSET, GROUP_HEIGHT, TAB_BAR};
+use denial_look::mobile::{GESTURE_INSET, TAB_BAR, group_height};
 use denial_look::words::{fill, tr};
 use denial_look::{
-    INSET, Look, MIN_RADIUS, Spring, SpringParams, Tween, decelerate, lerp, motion, palette,
+    Look, MIN_RADIUS, Spring, SpringParams, Tween, decelerate, gutter, lerp, motion, palette,
 };
 use denial_look_gpui::{Icon, color, glass_group, icon, solid};
 use gpui::{
@@ -309,7 +309,7 @@ impl Gallery {
         } else {
             GESTURE_INSET
         };
-        (self.status_top + INSET, bottom)
+        (self.status_top + gutter(), bottom)
     }
 
     fn visible_tile_rect(&self, path: &Path, window: &Window) -> Option<(f32, f32, f32, f32)> {
@@ -325,7 +325,7 @@ impl Gallery {
         let w = f32::from(bounds.size.width);
         let h = f32::from(bounds.size.height);
         let min_x = if self.wide { SIDEBAR_WIDTH - 4.0 } else { -w };
-        let mut top_cover = self.status_top + INSET + GROUP_HEIGHT;
+        let mut top_cover = self.status_top + gutter() + group_height();
         if !self.wide && self.query.is_empty() && !matches!(self.section, Section::Album(_)) {
             top_cover = (top_cover - self.scroll_away.away()).max(0.0);
         }
@@ -1488,9 +1488,9 @@ impl Gallery {
             let top_bar = dark_smoke(look)
                 .absolute()
                 .top(px(top_y))
-                .left(px(INSET))
-                .right(px(INSET))
-                .h(px(GROUP_HEIGHT))
+                .left(px(gutter()))
+                .right(px(gutter()))
+                .h(px(group_height()))
                 .px(px(6.))
                 .flex()
                 .items_center()
@@ -1658,8 +1658,8 @@ impl Gallery {
 
             let bottom_wrap = div()
                 .absolute()
-                .left(px(INSET))
-                .right(px(INSET))
+                .left(px(gutter()))
+                .right(px(gutter()))
                 .bottom(px(bottom_y))
                 .flex()
                 .flex_col()
@@ -1690,7 +1690,7 @@ impl Gallery {
                         }))
                         .child(icon(Icon::Back, px(22.), solid(fg)))
                 });
-                let next_right = 16.0 + info_p * (SIDE_INFO_WIDTH + INSET);
+                let next_right = 16.0 + info_p * (SIDE_INFO_WIDTH + gutter());
                 let next = has_next.then(|| {
                     dark_smoke(look)
                         .id("viewer-next-btn")
@@ -1735,8 +1735,8 @@ impl Gallery {
                 current_item.map(|item| {
                     self.render_info_overlay(
                         item,
-                        top_y + GROUP_HEIGHT + INSET,
-                        bottom_y + BOTTOM_BAR + INSET,
+                        top_y + group_height() + gutter(),
+                        bottom_y + BOTTOM_BAR + gutter(),
                         info_p * hero_bars_alpha,
                         cx,
                     )
@@ -1841,7 +1841,7 @@ impl Gallery {
             .absolute()
             .top(px(top))
             .bottom(px(bottom))
-            .right(px(INSET - slide_x))
+            .right(px(gutter() - slide_x))
             .w(px(SIDE_INFO_WIDTH))
             .opacity(progress)
             .overflow_hidden()

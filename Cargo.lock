@@ -2096,7 +2096,7 @@ dependencies = [
  "futures-core",
  "futures-lite",
  "pin-project",
- "smallvec",
+ "smallvec 1.16.3",
 ]
 
 [[package]]
